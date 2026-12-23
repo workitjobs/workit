@@ -79,7 +79,7 @@ from apply import (
     workit,
 )
 from apply.accounts import NEEDS_SIGN_IN, Accounts, SignIns
-from apply.adapters import Adapters, ClaudeError, JobSite, SetupError, Tracker
+from apply.adapters import Adapters, AIModelError, JobSite, SetupError, Tracker
 from apply.answers_tab import Refused
 from apply.asking import for_essay
 from apply.captcha import Waiter
@@ -162,7 +162,10 @@ TAB_CLOSED = "The form's tab was closed: start it again"
 FINAL = re.compile(r"\b(submit|send)\b", re.IGNORECASE)
 # Approve and submit (ADR 0006): why Apply didn't press Submit, and a press the job system never confirmed.
 APPLIED_FIRST = "You applied here before: dismiss that note on the form first, if you mean to apply again."
-HELD_FIRST = "Submit is held on the form: dismiss its red note first, or fix the answer it names."
+# Approve and submit reads no field again (Rehearsed.holding): a fix on the page lifts the hold only with Dismiss,
+# Send anyway or a Fill again (_Planned.reviewed_before drops a problem whose answer the student typed over), so a
+# fix alone left Submit held under words that said it would do. The window knows it by its first words (view.ts isHeld).
+HELD_FIRST = "Submit is held on the form: check the answer its red note names, then dismiss the note."
 # A stay press (apply.keepalive) holds it, which Send anyway never lifts: unlike HELD_FIRST, the window offers none.
 SESSION_HELD = "Submit is held while Apply kept the job site's session open: dismiss the note on the form first."
 PRESSED_ALREADY = "Submit was pressed already: Apply never presses it twice."
@@ -1045,7 +1048,7 @@ def _after_the_limit(adapters: Adapters, ended: Callable[[], bool] = lambda: Fal
     while not ended():
         try:
             reading = adapters.usage.reading()
-        except (SetupError, ClaudeError):
+        except (SetupError, AIModelError):
             break
         version = reading.bank_version
         if not reading.limited or reading.capped:
@@ -1178,7 +1181,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
         noted = len(refused)
     shown: list[Rehearsed] = []  # each pause's summary, already handed out: the fill's Record goes on them too
     vaulted: set[str] = set()  # the hosts this fill signed in to from the vault: each once (apply.vault_sign_in)
-    posting, result = resolve(url, site)
+    posting, result = resolve(url, site, adapters.feed)
     posting = replace(posting, job_id=adapters.jobs.get(url, ""))
     # Before any page opens (form_behind opens one for an unknown job system): never fill a form sent already.
     applied = adapters.applied_before.of(posting, url)
@@ -1190,7 +1193,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
         behind = embedded.form_behind(posting, site, fetched)  # a job system's form in the page
     if behind != posting:
         fetched = None  # the form's own job system's text is read instead
-        form = resolve(behind.url, site)[0]  # named by its job system now, where it names the job
+        form = resolve(behind.url, site, adapters.feed)[0]  # named by its job system now, where it names the job
         posting = replace(form, id=posting.id, company=form.company or posting.company, title=form.title or posting.title,
                           job_id=posting.job_id)
         applied = applied or adapters.applied_before.of(posting, url)
@@ -1437,8 +1440,8 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
                 # Not on the step showing: it may be on an earlier one, which a form in steps saved without it (KAN-686).
                 filled = rescue.field(page, question, answer, blank) or rescue.field(page, question, answer, blank, elsewhere=held)
                 why = "Claude couldn't find the field on this step or an earlier one, or it wouldn't take the answer"
-            except ClaudeError as e:
-                if "WorkIt Auto Apply doesn't" not in str(e):
+            except AIModelError as e:
+                if "The app doesn't" not in str(e):  # student.NO_MODEL
                     raise  # a real Claude error (quota, connection): surface it
                 # A Developer checkout running the Student path (NoClaude): the Fill engine as a fallback (KAN-1009).
                 filled = _engine_fill(page, done, question, answer, own)

@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 
+import { DialogBody, DialogFooter } from "@/components/shadcn/dialog";
 import { Handle, LINE_AFTER, LINE_BEFORE } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -140,18 +141,8 @@ export function SkillGroupDialog({
 
   return (
     <BankDialog returnTo={returnTo} onLeave={onClose}>
-      <DialogHead
-        title={
-          <>
-            <SectionMark id="skills" />
-            Edit Skill Group
-          </>
-        }
-      />
-      <div
-        data-slot="dialog-scroller"
-        className="@container/main flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-none px-4 py-4 sm:px-6"
-      >
+      <DialogHead mark={<SectionMark id="skills" />} title="Edit Skill Group" />
+      <DialogBody className="@container/main gap-5">
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -226,7 +217,7 @@ export function SkillGroupDialog({
               }}
             />
           </div>
-          <Button type="submit" variant="secondary" disabled={busy || !skill.trim()}>
+          <Button type="submit" variant="secondary" size="field" disabled={busy || !skill.trim()}>
             {busy ? "Adding…" : "Add Skill"}
           </Button>
         </form>
@@ -235,10 +226,10 @@ export function SkillGroupDialog({
             {error}
           </p>
         )}
-      </div>
-      <div className="border-border-subtle flex shrink-0 justify-end border-t px-4 py-3 sm:px-6">
+      </DialogBody>
+      <DialogFooter>
         <Button onClick={onClose}>Done</Button>
-      </div>
+      </DialogFooter>
     </BankDialog>
   );
 }

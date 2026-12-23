@@ -501,7 +501,12 @@ function workitProfile(profile, today) {
           degree_level_now: levelNow(school),
           // As written ("B.S."): the kind a list of kinds (BA, BS) picks by.
           degree_type: school.degree,
+          // The major alone (KAN-891): a minor and a concentration have fields of their own, so
+          // Discipline gets "Computer Science", never "Computer Science, minor in Economics".
           majors: school.field_of_study ? [school.field_of_study] : null,
+          // Only when the bank names some: an empty list tells the engine "none", which no bank
+          // read before KAN-891, or by a reading that missed the minor, can say.
+          minors: school.minors?.length ? school.minors : null,
           gpa_cumulative: school.gpa,
           gpa_scale: school.gpa_scale,
           start_date: school.start_month,
@@ -683,6 +688,7 @@ export async function planFill({ url, profile, bank = {}, today, call, fetchText
   const asked = [...read.questions, ...extra.filter((q) => !known.has(q.name))];
   const questions = await optional(() => call("limits", asked), asked);
   const { posting, plan, planFor } = await planQuestions({ job, url, questions, profile, bank, today, fetchText: fetchOnce, jobType, reading });
+  unguessSelfId(plan, profile, planFor);
   holdBack(plan, questions, off, (id) => planFor(profile, id));
   const answers = withFiles(plan.answers, profile);
   const prepared = { covered: true, site, posting, questions, plan, answers, applicantId: profile.id, step: read.step, state: read.state };
@@ -706,17 +712,49 @@ async function planBasic({ job, url, profile, bank, today, call, fetchText, jobT
   if (engine.stepped(site)) throw new Error("WorkIt can't reach its server, so it can't fill this step");
   const questions = await call("readBasic");
   const { posting, plan, planFor } = await planQuestions({ job, url, questions, profile, bank, today, fetchText: once(fetchText), jobType });
+  unguessSelfId(plan, profile, planFor);
   holdBack(plan, questions, off, (id) => planFor(profile, id));
   const answers = Object.fromEntries(Object.entries(plan.answers).filter(([, answer]) => typeof answer === "string"));
   const prepared = { covered: true, basic: true, site, posting, questions, plan, answers, applicantId: profile.id };
   return { ...prepared, rows: planRows(prepared), selfId: null };
 }
 
+// Every self-identification answer engineProfile reads into voluntary_self_id, declined.
+const ALL_DECLINED = {
+  gender: "declined", hispanic_latino: "declined", race: "declined", veteran_status: "declined", disability_status: "declined",
+  sexual_orientation: "declined", transgender: "declined", communities: ["declined"],
+};
+
+/**
+ * Drops the engine's guesses at how the student identifies: since engine
+ * v0.3.51 an optional Yes/No question with no fact on file is answered No, a
+ * guess, and that took Do you identify as transgender? too. WorkIt never
+ * guesses a self-identification (KAN-387): a question the student hasn't
+ * answered stays blank, theirs to answer or the self-identification card's.
+ * Which guesses are self-identification is the engine's to say, never a list
+ * of labels here: the Plan is made again with every self-identification
+ * answer declined, and a guess that answer changes rests on those facts.
+ */
+function unguessSelfId(plan, profile, planFor) {
+  const guessed = Object.keys(plan.answers).filter((name) => plan.sources?.[name] === "guessed");
+  if (!guessed.length) return;
+  const declined = planFor({ ...profile, answers: { ...profile.answers, ...ALL_DECLINED } });
+  for (const name of guessed) {
+    if (JSON.stringify(declined.answers[name]) === JSON.stringify(plan.answers[name])) continue;
+    delete plan.answers[name];
+    delete plan.sources[name];
+    delete plan.accepted?.[name];
+  }
+}
+
 /**
  * Holds back the answers of the Fields to autofill categories the student
  * switched off (KAN-480): each category's are the answers a Plan without its
- * facts doesn't give the same (`planWithout(id)`), so which questions are a
- * category's is the engine's to say. They leave the Plan's answers for
+ * facts doesn't give the same, from the same source (`planWithout(id)`), so
+ * which questions are a category's is the engine's to say. The source counts
+ * since engine v0.3.51 answers an optional Yes/No it has no fact for as No, a
+ * guess: the profile's No to Hispanic/Latino is the guessed No without it,
+ * and is still the Demographics category's. They leave the Plan's answers for
  * `plan.off`, each with its question and category, and the form keeps them
  * blank. The saved answers themselves are never touched.
  */
@@ -726,7 +764,8 @@ function holdBack(plan, questions, off, planWithout) {
   for (const category of CATEGORIES.filter((c) => off.includes(c.id))) {
     const without = planWithout(category.id);
     for (const [name, value] of Object.entries(plan.answers)) {
-      if (name in without.answers && JSON.stringify(without.answers[name]) === JSON.stringify(value)) continue;
+      const same = name in without.answers && JSON.stringify(without.answers[name]) === JSON.stringify(value);
+      if (same && without.sources?.[name] === plan.sources?.[name]) continue;
       const q = byName.get(name);
       plan.off.push({ name, label: q?.label ?? name, required: Boolean(q?.required), category: category.id, categoryLabel: category.label });
       delete plan.answers[name];
@@ -908,7 +947,10 @@ export function planRows({ plan, questions = [] }) {
   const waiting = Object.keys(plan.waiting ?? {}).map((name) => byName.get(name)).filter(Boolean);
   const handed = Object.entries(plan.handed ?? {}).filter(([name]) => byName.has(name));
   const notes = (plan.handoffs ?? []).filter((text) => !handed.some(([, h]) => h.handoff === text));
-  if (plan.not_eligible) notes.push(`You may not meet this requirement: ${plan.not_eligible}`);
+  // A required field with no true answer is handed to the student, and since engine v0.3.51 is the Plan's
+  // not_eligible too ("No true answer: <label> (<why>)"), for Apply to skip the form: here its row says it, once.
+  const handedNoAnswer = handed.some(([name, h]) => plan.not_eligible === `No true answer: ${byName.get(name).label.trim()} (${h.reason})`);
+  if (plan.not_eligible && !handedNoAnswer) notes.push(`You may not meet this requirement: ${plan.not_eligible}`);
   return {
     written: [
       ...plan.essays.map((q) => ({ ...row(q), max_length: q.maxLength ?? null })),

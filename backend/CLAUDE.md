@@ -62,12 +62,27 @@ up to `MAX_DESCRIPTION_ATTEMPTS` (3) times before it gives up. **A 429, or a
 page the cycle had no time for, uses no try** (`HELD`, `NOT_READ`): a 429
 says the host is busy, not that the page is broken, and three of them gave
 a Workday page up for good. The summary counts them
-(`descriptions_held`, `descriptions_left`). Results commit in batches of 50
-(`DESCRIPTION_BATCH_SIZE`). Enrichment failures roll back the active batch
-and still allow closure detection. A page is read for the posting as
+(`descriptions_held`, `descriptions_left`). **Pages are written as they
+come in**, `DESCRIPTION_BATCH_SIZE` (50) to a transaction
+(`descriptions._write`), and **a batch that fails is rolled back alone**:
+its pages keep their stamps and tries, so they are read again next cycle,
+the phase goes on with the next batch, and the run fails
+(`page_batches_failed`), as phase 1's writer does with a batch of boards.
+The first real worker cycle (2026-12-15) read every page before writing
+any, then wrote the batches in turn: its first batch failed, and the some
+600 pages it had read for ten minutes were lost. A crash outside a batch
+(`errors: ["pages"]`) still leaves closure detection to run. A page is read for the posting as
 stored, so it has what the list said (Rippling's work model, a Workday
 posting's places). Description is pure enrichment: it never filters
 a posting out.
+
+**A page stored read with no description is never read again by itself**:
+its stamp is current. When a reader fix finds text that one hiring system's
+pages were missing, mark only those rows unread (`description_version`
+NULL, `description_attempts` 0) in a data migration, as `775d206d9d01` does
+for SuccessFactors' empty pages (KAN-1066). Raising `PAGE_VERSION` instead
+reads every system's kept pages again, about 13,000 in December 2026,
+Workday's among them, while Workday's unread pages are the backlog.
 
 ### Each row is the scheduled scrape's own (KAN-1066)
 
@@ -88,6 +103,18 @@ posting as the store writes it (`Job.to_row`, its page included; NULL for
 one the shortlist cannot keep, so phase 2 reads no page for it), and
 `scraper_schedules.site`, the board's `logo`, `website`, `address` and
 `logo_version` as the store's maps hold them, a key present once read.
+**No posting is SQL NULL, never the JSON value null, and a reader asks
+`rows.KEPT`** (`jsonb_typeof(js.posting) = 'object'`), never `posting IS
+NOT NULL`. A plain JSONB column writes Python's None as the JSON null,
+which `IS NOT NULL` lets through: the first real worker cycle (2026-12-15)
+stored one for each of some 292,000 listed postings not kept
+(`bulk_update_sources`), phase 2's `republish` read one as a posting and
+crashed (`stored_job(None)`), and phase 1's next batches would have too
+(`stored_postings`). Both columns are `JSONB(none_as_null=True)` now, a
+write binds the column's own type (`_STAMP_OK`, the site update), and
+`a4c9e2f7d1b6` clears the nulls already stored. Tests:
+`test_a_json_null_posting_is_no_posting_to_any_reader`,
+`test_a_listed_posting_not_kept_stores_no_posting`.
 **A board's site is read once**, in the reader's thread with the cycle's
 `Robots` (`rows.read_site`: `logos.fetch`, then `check_addresses` for a
 board with no domain yet), so it is paced with the board reads; a failure
@@ -118,8 +145,9 @@ closes for `board_gone`.
 (`app/scripts/scrape_worker.py`):
 - **exits 1 only when the cycle failed as a whole** (`failure`): more than
   half the boards read failed, the lease was lost, phase 2 crashed
-  (`errors`), or a batch could not be written (`batches_failed`; the
-  writer goes on past it, "Reader/writer architecture" below). It exited 1
+  (`errors`), or a batch could not be written (`batches_failed` for boards,
+  `page_batches_failed` for pages; each phase goes on past it,
+  "Reader/writer architecture" below and "Scraper cycle phases" above). It exited 1
   when any board failed, and some fail every cycle, so every scheduled run
   would have shown red. A held lease is no failure: another cycle is doing
   the work.
@@ -1588,23 +1616,34 @@ Find files with a directory listing; these are the rules for where code goes.
   show it, `load_holdings`) and `resumes`; other `bank_response` callers
   (Scout) send none. Tests: `tests/test_bank_import.py`, "owners" and
   "Add under a resume pick".
-- **Onboarding reads a resume before saving it** (KAN-372, ADR 0006).
-  `POST .../resumes/preview` runs upload's read (`_extract`, then
-  `read_upload`) and writes nothing but the AI use and its row in the
-  reading log: no Storage file, no resume row, no bank row. The student confirms with the normal upload plus
-  `?replace=matching`, which also deletes the other uploads' entries and
+- **Every upload screen reads a resume before saving it** (KAN-372, ADR
+  0006; every screen since KAN-895). `POST .../resumes/preview` runs
+  upload's read (`_extract`, then `read_upload`) and writes nothing but the
+  AI use and its row in the reading log (KAN-898): no Storage file, no
+  resume row, no bank row. **It checks for a
+  duplicate first** (KAN-895) and answers one with no entries and no
+  reading: a file already uploaded is never saved, so reading it spent the
+  day's AI reading on nothing. `?replacing=<resume_id>` (the student's own
+  upload, else 404) previews Import Updated Resume: that row's own text is
+  no duplicate, as the PUT's check skips it. Onboarding confirms with the
+  normal upload plus `?replace=matching`, which also deletes the other uploads' entries and
   skills the reading matches (`bank.upload_matches`: section, title and
   organization, or a skill's name, ignoring case; never an entry with no
   owner), so a newer resume leaves one copy. The preview lists those rows
-  beside each item. **The confirm sends the preview's reading back**
+  beside each item, and the resume's lines no field of the reading holds
+  (`not_saved`, KAN-897, `services/not_saved.py`: the header block and
+  headings never), which the confirm never sends back. **The confirm sends the preview's reading back**
   (KAN-732, ADR 0007): the form field `reading` (`ConfirmedReading`, 422
   when it is not one), as the student edited it there (an entry changed or
   left out), which the upload saves, each entry checked as an
   Add is, without reading the file again; a second reading would be a
   second AI use, and at the daily limit of 1 it would give the confirm the
-  parser's reading instead of what the student checked. Every other upload
-  keeps ADR 0005's no-merge rule. Tests: `tests/test_bank_import.py`, "the
-  parse preview and its confirm" and "reading with the model".
+  parser's reading instead of what the student checked. **Every other
+  upload screen confirms the same way without `replace=matching`**
+  (KAN-895: the Resumes page, the resume picker's Upload Resume): it sends
+  `reading` and `removed_skills` and keeps ADR 0005's no-merge rule.
+  Tests: `tests/test_bank_import.py`, "the parse preview and its confirm",
+  "every upload screen previews first" and "reading with the model".
 - **Import Again** is `POST /applicants/{id}/bank/import`: the same read on
   a stored upload, replacing what it owns, from intake's Use One I
   Uploaded, the Jobs page's empty-bank card and the Experiences view's
@@ -1615,7 +1654,15 @@ Find files with a directory listing; these are the rules for where code goes.
   of the student holds it (the hash is unique per student), and the
   stored text stands when Storage fails or the file is gone: Import Again
   never fails over Storage. Tests reach no bucket (conftest's
-  `_storage_down`).
+  `_storage_down`). **It saves with no review, on purpose** (KAN-895):
+  every way in that the app shows reads an upload that owns nothing (the
+  Experiences view's prompt) or a student whose bank is empty (the Jobs
+  page's card, which then opens Experiences on that upload), so it
+  replaces no edits, and the student lands where every entry is in view
+  and editable with the review's own rows and form. A review would need a
+  preview of the stored file (a second route) and a `reading` on this one;
+  add both before a screen offers Import Again on an upload that owns
+  entries.
 - **Import Updated Resume** is `PUT /applicants/{id}/resumes/{resume_id}`
   with a file, from an upload's row on the Resumes view: a newer version replaces the row's
   file and is read as an upload is, replacing what the upload owned. The row keeps its id and
@@ -1623,8 +1670,12 @@ Find files with a directory listing; these are the rules for where code goes.
   shows. The file goes to a new Storage path: a sent resume may point at the
   old one, and a sent resume's file never changes, so the old file goes only
   when `file_in_use` says no row needs it. A failed commit removes the new
-  file and leaves the row as it was. Tests:
-  `tests/test_bank_import.py`.
+  file and leaves the row as it was. **It takes `reading` and
+  `removed_skills` as upload does** (KAN-895): the resume picker previews
+  the new file with `?replacing=` this row, the student checks it, and the
+  PUT saves that reading without a second AI reading; `reading` is checked
+  before anything is frozen, stored or written (422 leaves the row as it
+  was). Tests: `tests/test_bank_import.py`.
 - **Rename** is `PATCH /applicants/{id}/resumes/{resume_id}` with
   `{"name"}` (KAN-268). It writes `original_filename`, the name every
   screen shows and a DOCX downloads under, so it adds the stored file's
@@ -1641,7 +1692,8 @@ Find files with a directory listing; these are the rules for where code goes.
   pool), `bank_import.read_resume` asks the model, checks every field it
   wrote against the resume's text (`_backed`), and takes project links,
   the words of any bullet the seam put a placeholder in
-  (`with_own_wording`) from the parser's reading, then combines the two
+  (`with_own_wording`) from the parser's reading, and a project's link
+  from the file's links behind its words (KAN-896), then combines the two
   entry by entry (`with_parsers_reading`: what the model left out comes
   from the parser, and the model's value wins where both have one); the merge rules are
   in `app/utils/CLAUDE.md`, "The model reads first". It saves the parser's reading when no use is
@@ -1852,7 +1904,9 @@ Find files with a directory listing; these are the rules for where code goes.
   partial unique index `resumes_text_hash_key` catches two uploads at
   once: the loser's commit fails, it removes its file and answers the same
   409. **Changing `_extract` or `text_hash` makes stored hashes stale**: a
-  re-upload of an old resume then gets through (never the reverse).
+  re-upload of an old resume then gets through (never the reverse). So the
+  links behind a file's words travel beside the text (KAN-896,
+  `text_extraction.Extracted`), never in it.
   Uploads from before KAN-267 have no hash (not backfilled). **Generate**
   (`generate(..., refuse_duplicate=True)`, the route only; Tailor's own
   Generate never refuses) compares the new resume's view with every built
@@ -1968,6 +2022,10 @@ Find files with a directory listing; these are the rules for where code goes.
   For the same reason a blank list item (`"bullets": [""]`) is dropped, and
   an `end_kind` of `month` or `expected` with no `end_month` becomes no
   end: "summer 2024" got both.
+  **A minor or a concentration the model writes into the major goes to its
+  own field** (`_study_apart`, KAN-891, the upload's rule:
+  `resume_parser.split_study`), so a school's card keeps the major alone,
+  which a form's Discipline asks for.
   **The code reads a month the model drops** (`_fill_dates`, for sections
   that need dates): when the card still lacks its dates after the reply, a
   month and year in the student's latest line ("August 2023", "Aug 2025",
@@ -2447,7 +2505,9 @@ go then. A change needs to work on Cloudflare only.
   never `wrangler.jsonc`, which is committed. The
   Worker's `Api` class copies the names in its `FORWARDED` list into the
   container's environment, skipping any the Worker lacks so the code's
-  default applies. **A new setting the API reads must join `FORWARDED`**, or
+  default applies. **A new setting the API reads must join `FORWARDED`**,
+  and one that is no `vars` entry also gets its `API_<NAME>` line in `deploy.yml`'s
+  "Set runtime secrets" step (CI checks the two match, KAN-1106), or
   the container never sees it: the connector's `CONNECTOR_*` were left out,
   so production's OAuth issuer and MCP address read `http://localhost:8000`
   and no student's Claude could sign in (KAN-377, found 2026-10-31). A public
@@ -2641,6 +2701,33 @@ go then. A change needs to work on Cloudflare only.
   either way: their applied-job filter names only the stages before applied
   (`dto.BEFORE_APPLIED`, the models' CLAUDE.md). Merge the migration to
   `main` in its own PR first, then apply it, then test the branch.
+- **Apply `d0f6c68dae1d` (`bank_entries.minors` and `.concentration`,
+  KAN-891) before the deploy that maps them.** Every entry INSERT names the
+  columns and every bank read selects them, so deployed first, uploads,
+  Import Again, Add, the Experiences page, Generate and every resume answer
+  500. It adds a list with a default, a nullable column and a CHECK, and
+  moves each minor and specialization joined into a school's
+  `field_of_study` out to them (the parser's rule, tested against it in
+  `tests/test_minors.py`). The old code then reads the major alone and
+  ignores the new columns, so applying it early is safe. **The resume
+  reading group's four migrations are one line** (KAN-888 to KAN-898,
+  written in parallel on `36d339a2d6b4`, chained when merged, and moved
+  onto `f45841235b98`, KAN-916, when main was merged in, since two heads
+  fail `upgrade head`): `74b507514e4a` (KAN-898), then this one, then
+  `e4bac6ea0c32` (KAN-892), then `a9d4c2e7f893` (KAN-893). All four go to
+  `main` in their own PR first, then are applied with one `uv run alembic
+  upgrade head`, then the code merges.
+  `models/bank.py` changed, so the bank job needs a pull and a restart
+  after the merge (below); its old code ignores the columns.
+- **Apply `a9d4c2e7f893` (`bank_entries.organization_note`, KAN-893)
+  before the deploy that maps it.** Every entry INSERT names the column
+  and every bank read selects it, so deployed first, uploads, Import
+  Again, Add, the Experiences page, Generate and every resume answer 500.
+  It only adds a nullable column, so applying it early is safe. It sits on
+  `e4bac6ea0c32` (KAN-892), the last of the resume reading group's line
+  (above). `models/bank.py` changed, so the bank job needs a pull and a
+  restart after the merge (below); its old code never reads the column, so
+  the order between the two is free once the migration is on.
 - **Apply `f4c7a2d9b318` (`bank_entries.tools`, KAN-738) before the deploy
   that maps it.** Every entry INSERT names the column and every bank read
   selects it, so deployed first, uploads, Import Again, Add, the
@@ -2651,6 +2738,16 @@ go then. A change needs to work on Cloudflare only.
   changed, so the bank job needs a pull and a restart after the merge
   (below); its old code ignores the column, so the order between the two
   is free once the migration is on.
+- **Apply `e4bac6ea0c32` (`bank_entries.link_on_title`, KAN-892) before
+  the deploy that maps it**, for the same reason as `f4c7a2d9b318` above:
+  every entry INSERT names the column and every bank read selects it, so
+  deployed first, uploads, Import Again, Add, the Experiences page,
+  Generate and every resume answer 500. It only adds a boolean with a
+  default of false, so applying it early is safe and every resume prints
+  as before. It sits on `d0f6c68dae1d` (KAN-891), in the resume reading
+  group's line (above). `models/bank.py` changed, so the bank job needs a
+  pull and a restart after the merge (below); its old code ignores the
+  column.
 - **Apply `7b59d19d13a8` (`job_applications.apply_by`) and `0d8dd3b7d8fd`
   (`application_events.ends_at`), KAN-429's two, before the deploy that
   maps them.** The models select each column with every row, so deployed
@@ -2703,6 +2800,17 @@ go then. A change needs to work on Cloudflare only.
   and the role resolver use stays. A database without it still shows "AI
   Machine Learning Engineer", which wraps onto two lines on onboarding's
   role tile.
+- **Apply `0e7b3c9d5a21` (saved filters, KAN-1104) right before the deploy
+  that reads it.** It adds `saved_filters`, `saved_filter_roles` and
+  `saved_filter_places` and copies each student's `applicant_preferences`
+  row in as their default saved filter (`app/models/CLAUDE.md`, "Saved
+  filters"). It only adds: the API before it never reads the new tables,
+  and the API after it never reads the old ones. Deployed first, the new
+  API finds no saved filter for anyone, so the Jobs page opens with no
+  filters and Top Matches look at every job until it runs. Applied long
+  before, a student who saves Job Preferences on the old API meanwhile
+  loses that save, since the copy already ran. A later migration drops the
+  three old tables.
 - **Apply `a3c6e9f1b274` (`built_resumes.page_settings`, KAN-435) as soon as
   it merges.** It only adds a JSONB column whose default `{}` is Jake's own
   page, and no code maps it yet, so it is safe for every deploy. The Format

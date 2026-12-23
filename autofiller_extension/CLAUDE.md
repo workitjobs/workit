@@ -15,8 +15,9 @@ build, `store/build.mjs`, minifies a copy). It's loaded into Chrome
 as an unpacked extension and talks to the **existing** WorkIt backend over
 HTTP. Nearly everything it fills is read-only against data that already
 had an endpoint: `applicant_profiles`, the **experience bank** (`GET
-/applicants/{id}/bank`, KAN-212), the onboarding **job preferences** (`GET
-/applicants/{id}/preferences`, KAN-231), and the **Application answers**
+/applicants/{id}/bank`, KAN-212), the student's **default saved filter** (`GET
+/applicants/{id}/preferences`, KAN-231; the route reads the default of
+the saved filters since KAN-1104), and the **Application answers**
 (`GET /applicants/{id}/autofill-answers`, KAN-283) — the same rows the
 Experience Bank and onboarding screens read and write, never an uploaded
 resume's `parsed_json`. Same rule the recommender and Scout follow
@@ -305,7 +306,11 @@ builds it: `dist/engine.js` is committed in the engine repo.
 - **The profile adapter gives only what WorkIt holds.** Name, email,
   phone, home, links, the default resume, the transcript, the latest school and the jobs from the
   bank, and the nine autofill answers, in the words the engine's rules
-  read. The home is the profile's free-text location (KAN-372) as the
+  read. A school's `majors` is its `field_of_study`, the major alone since
+  KAN-891 (a form's Discipline once got "Computer Science, minor in
+  Economics"), and its `minors` the bank's minors, only when it names some:
+  an empty list tells the engine "none", which a bank read before KAN-891
+  can't say. The concentration has no engine fact yet. The home is the profile's free-text location (KAN-372) as the
   engine's `homePlace` reads it: a city with a US state ("Stony Brook, NY")
   or a city, region and country; anything less certain is left out, so the
   form's location questions and phone country stay the student's. Never
@@ -2007,13 +2012,17 @@ the bank, with no new input: `experience_facts.prior_internships_count`
   (workitjobs/fill-engine#205) and reaches students when the pointer moves
   to it.
 - **`work_authorized_us`/`needs_sponsorship` fall back to the onboarding
-  "Visa Sponsorship" job-search filter** (`applicant_preferences.visa`,
-  KAN-231) when a student hasn't answered KAN-283's questions yet —
+  "Visa Sponsorship" job-search filter** (the default saved filter's `visa`,
+  `saved_filters.visa`, KAN-231 and KAN-1104) when a student hasn't answered KAN-283's questions yet —
   `background/api.js`'s `inferredAnswers`. `null` ("I Don't Need One")
   means authorized and no sponsorship needed; `"sponsors"` means
   sponsorship will be needed (it says nothing about current work
   authorization, so that one stays unanswered). A real saved answer always
-  wins.
+  wins. **`api.js`'s and `shared/types.js`'s comments still say "job
+  preferences" and name `schemas/preferences.py`** (now
+  `schemas/saved_filters.py`'s `FilterValues`): KAN-1104 changed no code
+  here, and a comment edit in `src/` needs a `store/store.json` bump,
+  which publishes a Store build. Fix the comments with the next bump.
 - **An unanswered question is the student's, never a guess** — a wrong
   answer on a legal-eligibility or self-identification question is worse
   than one the student fills in. The Plan lists it as a Missing fact; the
@@ -3056,8 +3065,8 @@ Both of the extension's surfaces, the popup and the panel, follow
 WorkIt's design system (`frontend/docs/design.md`). **The tokens are
 defined once, in `src/shared/tokens.js`**: WorkIt's `--color-*`,
 `--radius-*`, `--shadow-lift` and type-scale values, copied by hand from
-`frontend/src/app/globals.css` (no build step can import its Tailwind
-`@theme`), in px where globals.css has rem, since the overlay sits on an
+`frontend/src/shared-ui/tokens.css`, which `globals.css` imports (no build
+step can import its Tailwind `@theme`), in px where tokens.css has rem, since the overlay sits on an
 employer's page whose root font size isn't WorkIt's. Change a value in
 both; `test/tokens.spec.ts` fails when they differ, and when the popup or
 the overlay writes a colour of its own (a hex, `rgb()` or `hsl()`). The

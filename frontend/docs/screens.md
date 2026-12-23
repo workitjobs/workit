@@ -18,12 +18,25 @@ API refuses (403). Newest (`?sort=newest`) is the plain feed. Each option keeps
 the filters as they stand. Until KAN-288 these were two views, Recommended and
 All Jobs, behind a switcher (KAN-231); they drew the same filter row and cards,
 so students read them as one page. An old `?view=all` link opens Newest and
-`?view=recommended` opens Best Match (`readSort` in jobs/page.tsx). **Saved
-preferences apply on a fresh visit only**: a bare /jobs visit draws Best
-Match with the saved filters in the same response, where the row shows them
+`?view=recommended` opens Best Match (`readSort` in jobs/page.tsx). **The
+default saved filter applies on a fresh visit only** (KAN-1104): a bare /jobs
+visit draws Best Match with it in the same response, where the row shows them
 checked, then writes that exact address into the address bar in place (a
 shallow replace, `jobs/canonical-url.tsx`; KAN-368). From then on the URL is
 the truth, so Clear All clears rather than bringing the saved ones back.
+**Saved Filters is the filter row's menu after Sort** (KAN-1104,
+2026-12-19, `jobs/saved-filters.tsx`). Its trigger names the saved filter
+whose picks the row shows, or says Saved Filters. The menu lists the
+student's saved filters (up to five, the default marked), then Update “X”
+when the row has changed since X was picked, Save as New (a dialog asks the
+name; off at five, or with nothing picked that a saved filter keeps), and
+Rename, Make Default and Delete for the one in use. Picking one sets the
+row's filters to it and keeps Date Posted and Auto Apply Supported, which
+are never saved. Each write shows a toast and the menu's list at once.
+With none saved the menu says what saving does. Below 29.75rem of the row
+the trigger is its icon alone, and each facet after Sort shows 12.5rem
+later than before, so on most laptops Job Type sits in All Filters. It
+replaced Settings' Job Preferences and My Profile's card of it.
 **A filtered list with no jobs offers Clear Filters** (KAN-823), as Up
 Next's and Documents' empty states do: "No Jobs Match These Filters" said
 "clear them all" with no button. It lands where the row's Clear does,
@@ -50,10 +63,10 @@ what kind of job it is (Internship, Full-Time, Part-Time, Contract);
 Experience Level how much experience it asks for (Entry Level / New Grad,
 Experienced). Experience used to offer Student, which meant exactly the
 internships, so Student with Full-Time matched no job; with Job Type in All
-Filters only, a fresh visit on those saved preferences opened on "No Roles
+Filters only, a fresh visit on those saved picks opened on "No Roles
 Match These Filters" and the seeker never saw the pick that caused it. Every
 internship counts as entry level (the API's `filter_levels`), so Internship
-with Entry Level / New Grad shows the internships. A saved preference or link
+with Entry Level / New Grad shows the internships. A saved filter or link
 that still says `?experience=student` reads as Internship
 (`withLegacyStudent` in jobs/filter-query.ts): beside other job types it
 joins them, alone it becomes them, and with no job type and another level it
@@ -112,7 +125,7 @@ where Internship is picked, and Experience Level is in All Filters only. **A fac
 (KAN-252, asked for 2026-10-17), an outlined X at its height with "Clear
 filters" in its tooltip, and turns every filter off, keeping ?sort and ?q; a
 cleared /jobs with no ?sort lands on ?sort=match, since the bare URL would
-bring the saved preferences back. As the words "Clear Filters" it took
+bring the default saved filter back. As the words "Clear Filters" it took
 a facet's room at every width and wrapped the row on a phone. The
 widths at which the facets step in leave room for it whether or not it shows,
 so a pick never pushes a facet out of the row (filters.tsx lists them). Role
@@ -127,7 +140,8 @@ KAN-172 link's "data_ai/ml" is dropped, not sent.
 
 All Filters opens one panel (jobs/all-filters.tsx) on the frame every page's
 panel shares (components/all-filters-dialog.tsx, KAN-823: `AllFiltersDialog`,
-`AllFiltersBody`, `FilterSection`), and while the places and roles load it
+`AllFiltersBody`, `FilterSection`; the shared dialog's own header, body and
+foot since KAN-1138, its sections set apart by space), and while the places and roles load it
 shows `AllFiltersSkeleton`, its sections as bars, where it said "Loading the
 filters…". It holds every facet's options in
 view as chips, or a search picker for the long lists, and no facet popups inside
@@ -159,7 +173,10 @@ minimum; a posting matches when its own range overlaps it, compared as yearly
 figures in USD.
 
 Location, Role and Start Date in the panel are one picker (SearchPicker in
-components/filter-controls.tsx, shared with onboarding; Role's specialties indented under their category, as a
+components/filter-controls.tsx, shared with onboarding and, in its `typed` mode,
+with the entry editor's Coursework and Tools, KAN-894, Experiences below; that
+mode changes nothing here: no add row, and a pick keeps the search; Role's
+specialties indented under their category, as a
 country's states are, and named whole, "Mechanical Engineering", since a search
 lists them alone): a search field whose checklist opens only from the field and
 floats over the panel like a dropdown (it never pushes the sections down; it
@@ -454,7 +471,7 @@ at the header's whole width. The gaps say where a section ends, so the eye
 can drop to the one it wants. From 2026-11-10 it was one white panel, after
 Jobright's, its parts under rules across it. Before that they were two cards
 under the header that stopped where its rail started (`JOB_BODY`, 17.25rem
-short), so an empty column ran down the right; the page is the Cards view's 944px, as the card it was opened
+short), so an empty column ran down the right; the page is the Cards view's old 944px, as the card it was opened
 from (736px of content, `max-w-job`, the day before). With no Overview
 heading, the text before the first section goes under Overview; with no
 such text, Overview is left out: its "It may be in the text above" line
@@ -507,16 +524,26 @@ Pick a Resume would have picked (tailored, else the default). Yes, I
 Applied stays off, over the list's skeleton (`ResumeListsSkeleton`, the
 three dialogs' one, KAN-561), until that list is in:
 before it, the pick is only a guess. **Upload Resume**, in the list's row
-beside the search and the Type filter (KAN-406), uploads the file the
-student sent (`uploadResume`, which reads it into Experiences as any
-upload does): the new resume is picked once the list reloads, under
-Uploaded, with the search and the filter cleared so nothing hides it, and a duplicate picks the one
-it matched, saying "Duplicate Resume found: <name>". **At the 5-upload
-limit** (`lib/resume-limits.ts`, the API's own) a file waits under the
-row while the student picks an upload to replace, then Replace It runs Import Updated
-Resume (`replaceResume`) on that row: the old file's sent resumes keep a
-frozen copy, so past applications lose nothing. Yes, I Applied stays off
-while an upload runs or a file waits. The hidden
+beside the search and the Type filter (KAN-406), reads the file the
+student sent and shows its reading for them to check before anything is
+saved (KAN-895; Resumes, "Every upload is checked first"): here the
+review is a step of the dialog, its body swapped for the review's head,
+cards and foot, never a dialog over it. Save Resume saves the file with
+the reading they checked (`uploadResume`'s `reading`): the new resume is
+picked once the list reloads, under Uploaded, with the search and the
+filter cleared so nothing hides it, and a duplicate, caught before any
+reading, picks the one it matched, saying "Duplicate Resume found:
+<name>". **At the 5-upload limit** (`lib/resume-limits.ts`, the API's own)
+a file waits under the row while the student picks an upload to replace,
+and the line above the choices says first that the upload's entries and
+skills in Experiences, with any edits made to them, give way to what they
+check and save from the new file (ADR 0005). Replace It reads the file
+(`previewResume` with `replacing`), the review says the same over its
+Save Resume, and Save Resume runs Import Updated Resume (`replaceResume`
+with the reading) on that row: the old file's sent resumes keep a frozen
+copy, so past applications lose nothing. A cancelled review leaves the
+file waiting. Yes, I Applied stays off while an upload runs or a file
+waits. The hidden
 steps stay in `jobs/apply-button.tsx`, commented out, with how to bring
 them back. What follows describes them as they were.
 Apply Now (`jobs/apply-button.tsx`,
@@ -636,12 +663,12 @@ Auto Apply button gets, so it costs no fetch of its own. A job posting
 already queued or applied stays as it is, and a toast says where it is.
 Saving never queues a job: Start Auto Apply's batches skip saved jobs, and
 only the job's own Auto Apply button queues one. The
-card's own row has Not Interested, Save, Ask
-Scout, Auto Apply, Tailor My Resume and Apply Now, on one row once the card's body
-is 576px (`@xl`). Below that (KAN-569) Apply Now has a row of its own across the
-card, under the icon buttons, Auto Apply and Tailor, which grow to fill their row
-and wrap whole: as one row the six fell into ragged rows with Apply Now alone, and
-one row needs about 540px. Tailor My Resume is the
+Cards view card has the header's buttons in the header's order
+(2026-12-16): the way to apply (the Auto Apply split button, or Apply Now)
+then Tailor My Resume, under the title, with Save and "⋯" at the card's top
+right. Under 448px of card (`@max-md`) the apply button takes a row across
+the card and Tailor one under it; until 2026-12-16 the card's buttons sat
+at its foot with Tailor first. Tailor My Resume is the
 page's button on the card too (KAN-241): it opens `/jobs/[jobId]/tailor`
 and reads "Tailored Resume" once the student has one for that job
 posting. /jobs and /search read the built resumes once beside the first
@@ -782,26 +809,36 @@ more", with all of them on the job posting's page. The tidying never
 guesses: a city with no state, or one abroad, prints as written, and a
 remote place keeps its country. No city is filtered on, as the team decided
 (2026-10-09): the label is display text only.
-A live card still has the full shape of a fixture card: its facts are two
-fixed rows of three (location, job type, salary; then work style, level,
-and start or years), each value in ink beside a grey glyph, so each fact sits in the same column on every card
-(KAN-157). Every `job_postings` fact the posting does not state (the scraper
-fills job type, salary and years when it does, plus job type Full-Time for a
-silent new-grad role, a measured rule in `scraper/CLAUDE.md`) is passed as `NOT_LISTED`
-from `components/job-posting-card.tsx` and leaves its slot empty; a screen
-reader still hears "Salary not listed". The slots used to print that in
-italic, and over half the feed's cards had at least one. Under 448px of card
-body the empty slots close up instead. The title is one line, trailing off
-with an ellipsis (a wrapped title made its card taller than the rest), two on
-a phone's card, where no card stands beside it (one cut every title to
-"Software Engine…", 2026-11-10), and a fact stops at its column's edge.
+A live card is laid out as the job's header card (2026-12-16, the header
+notes above): who is hiring, the title, the buttons, then the header's six
+named facts (`JobFacts`) in two fixed rows of three, Location, Job Type,
+Salary; then Workplace, Level, and Start Date or Experience, so each fact
+sits in the same column on every card (KAN-157). Every `job_postings` fact
+the posting does not state (the scraper fills job type, salary and years
+when it does, plus job type Full-Time for a silent new-grad role, a measured
+rule in `scraper/CLAUDE.md`) is passed as `NOT_LISTED` from
+`components/job-posting-card.tsx` and draws the header's faint dash under
+its name (`Missing`); a screen reader hears "Not listed". The slots printed
+"Not listed" in italic once, and over half the feed's cards had at least
+one; then they were empty, which read as a gap until the facts had names.
+Under 448px of facts they take two columns. The title is one line, trailing
+off with an ellipsis (a wrapped title made its card taller than the rest),
+two on a phone's card, where no card stands beside it (one cut every title
+to "Software Engine…", 2026-11-10), and from three columns of facts each
+fact is one line, cut at its column's edge (`JobFacts oneLine`), so every
+card in the list is one height; in two columns a fact wraps. On a card wider
+than about 1190px the six facts stand in one row and the match tile is a
+320px row beside them (2026-12-16, when the Cards view came to fill the
+page's width; `frontend/CLAUDE.md`, "The Cards view fills the page's
+column").
 Below 576px of card the match tile is a row, the 48px ring beside the tier
 and the reasons: the 88px ring stacked over them made a phone's card about
-650px tall. A title is whole on hover; a fact
-isn't, on a card that opens its job posting's page, since the card's click
-layer sits over the facts (the job posting's page shows every fact whole). An internship shows when it
-starts in place of years (the card's `startTerm` fact: "Start in Summer
-2027"). **An internship's job type is "Internship" and its level
+650px tall. A title is whole on hover; a fact isn't, on a card that opens
+its job posting's page, since the card's click layer sits over the facts
+(the job posting's page shows every fact whole). An internship shows when it
+starts in place of years: "Summer 2027" under Start Date, and any other role
+"2+ years" under Experience (`startTerm`, `formatMinYears`; they read "Start
+in Summer 2027" and "2+ yrs exp" beside a bare glyph until 2026-12-16). **An internship's job type is "Internship" and its level
 "Student"**, whatever hours its posting states, as Jobright shows it (decided
 2026-10-10: "Full-Time Internship" beside "Part-Time Internship" read as two
 kinds of internship). Since KAN-233 the data says so too: `job_type` holds
@@ -819,6 +856,46 @@ too, with nothing for a screen reader. A live fetch in a page calls
 
 /home is the seeker's home: sign-in lands there.
 
+**Home holds the student too, since 2026-12-19** (KAN-1107, when My
+Profile went: both felt half made, so the user had them merged, after two
+dashboards they picked). Where a note further down disagrees, this holds:
+
+- **Two columns from `@5xl/main`** (`home/frame.tsx`): the search on the
+  left (the range switch, the four numbers, Top Matches) and a 21rem rail
+  on the right (`home/rail.tsx`): the student's card (the photo, the name,
+  the headline and Edit Profile, which opens Settings' Personal Details,
+  then the location, the school, the contact email, the phone and the
+  links), and Activity under it. The rail's cards are Application Info's
+  section cards (`SECTION_CARD`, `(seeker)/field-styles.ts`). Below
+  `@5xl/main` the rail follows the search, its two cards side by side
+  from `@3xl/main`.
+- **Home fits the screen from `@5xl/main`**: the columns run to the
+  page's foot (`--fill-height`, `home/fill-height.tsx`, never under
+  32rem), so the page does not scroll; Top Matches' cards scroll inside
+  their section, all twelve, and the rail inside itself when it is taller
+  than the screen. The user's ask: the whole page scrolled to reach the
+  next match, and the numbers and the rail left with it. Below
+  `@5xl/main` the page scrolls as one and Top Matches shows three cards
+  (`SHOWN`) over View All. **Still open:** at 1485 × 812 the rail is about
+  70px taller than the screen and scrolls; narrow widths were not checked
+  on the merged page.
+- **The four numbers are one strip**: cells of one flat card with
+  hairlines between them (`StatTile on="strip"`), two by two below
+  `@4xl/main`, each named by a status badge in its stage's tone
+  (`STAT_BADGE`: Excellent Matches green, Saved grey, Applied violet,
+  Interviewing amber). The four tiles with tinted glyph chips (KAN-423,
+  below) read as AI-made, and a grey name told the four apart no better.
+- **Top Matches are the Jobs page's own cards** (`ListingCard`,
+  `home/top-matches-list.tsx`): Save and the more menu, Auto Apply in the
+  brand's violet, Tailor My Resume, the six facts and the match tile with
+  its reasons, as the Jobs page's Cards view draws them. The rows below
+  (KAN-1030) were half a table and half a feed of cards, a look found
+  nowhere else on the site.
+- **Activity is the rail's second card** (`home/activity-rail.tsx`): the
+  last 13 weeks as a grid of days, with the two streaks; Past Year opens
+  the whole year in a dialog (`Streak framed={false}`), with its 3D view
+  and its numbers. It was a full-width card under Top Matches.
+
 **Its title is the greeting** in the top bar ("Good Evening, Alex", by the
 student's clock; `(seeker)/greeting.tsx`). Below sm it is "Hi, Alex", with
 the full line as its `title` (KAN-570): in a phone's bar the full line cut
@@ -828,7 +905,7 @@ the name off.
 header's Find Jobs button is gone (the sidebar's Jobs row and the Good
 Matches tile lead there). The tracker stores no dated events yet, so Next Up and
 Up Next only said "nothing scheduled", and Waiting's buckets were a fixture.
-Under the numbers, Activity runs the full width.
+Activity is a card in the right rail (above).
 The archived tiles' code stays (`next-up-hero.tsx`, `up-next.tsx`,
 `getUpNext`, `waiting.tsx`, `WAITING`); a note in `home/page.tsx` says
 how to bring them back. The notes below still describe them.
@@ -941,7 +1018,7 @@ positions the tiles; from `@3xl/main` they pair up two by two through
 `grid-flow-dense`; stacked, the numbers come first, then Next Up.
 Activity's canvas is capped in height (`MAX_H2`/`MAX_H3` in
 `streak-canvas.ts`) so its row stays short.
-Draw a new Home section with `<Card tone="tile">`, never a one-off box.
+Draw a new Home section as a flat card (`elevated={false}`, as the numbers' strip) or, in the rail, with `SECTION_CARD`, never a one-off box: `tone="tile"` is the bento's look, gone from Home since KAN-1107.
 Dates and times sit in pills (`<Badge variant="tag" pill>`): Next Up's,
 which links to the Calendar, Up Next's and New Matches' posted time; as 12px
 meta grey in Plus Jakarta Sans they read too faint. A pill sits in its text's
@@ -1096,16 +1173,19 @@ Select All clears the pick. The pick is shared through
 `TrackerPickProvider` around the filter bar and the list, which are
 siblings on the page. The grid (Cards) has no boxes.
 
-**Its name on screen is Tracker** (2026-11-05): in the panel, the bar's
-title, the browser tab, and "Back to Tracker" on an application's page
+**Its name on screen is Application Tracker** (KAN-1113, 2026-12-19, at
+Xiang's ask, the feature's name on the marketing site; it was Tracker from
+2026-11-05): in the panel, the bar's title, the browser tab, and "Back to
+Application Tracker" on an application's page
 when the tracker opened it (its Back names the page that did, KAN-363). It
 was "Applications", the word the Home also used for a count, so the page
 and the number read as one thing; then "Tracker" in the sidebar with
 "Application Tracker" as its heading; then "Applications Tracker"
 everywhere (KAN-342) but on the rail, which kept "Tracker" for its 72px
 tile. Two names for one page read as inconsistent, so the user chose the
-short one for every place, as with Resumes and Profile. The marketing
-site still calls the feature "Application Tracker". The URL, the folder
+short one for every place, as with Resumes and Profile, until KAN-1113
+made the long one the name everywhere: it wraps to two lines on the rail's
+tile. The URL, the folder
 and the code keep `applications`: moving the folder would collide with
 every open branch that edits the page. Say "the Tracker" in copy; a stage
 is one of Saved, Applied, Interviewing, Offer and Rejected (`GLOSSARY.md`).
@@ -1812,7 +1892,7 @@ beside Start until KAN-424, three bordered buttons of one weight for a
 page with one action.
 
 - **The tabs** (`auto-apply/layout.tsx`, `auto-apply-tabs.tsx`,
-  2026-11-23): Queue, Application Info and Desktop App, Documents' tabs
+  2026-11-23): Queue and Application Info, Documents' tabs
   (`ui/tabs.tsx`, ruled), over the section's pages. The bar's title is
   "Auto Apply" on each, and none has a Back to Auto Apply. **Written
   Answers is not a tab**: it was the third, with a count of the questions
@@ -2022,8 +2102,10 @@ page with one action.
   dialog (`auto-apply/add-jobs-dialog.tsx`). **The one place a seeker
   queues several jobs at once**: the Jobs page and Home keep one
   click per job, and the Applications Tracker is the record. A row's
-  checkbox, or a click on the row but its title, picks it; Select All picks
-  every job auto apply can fill. One it can't fill (its hiring system is
+  checkbox, or a click on the row but its title, picks it; Select All, shown
+  from two such jobs up (KAN-1138: over one job it was a second box for the
+  same pick), picks every job auto apply can fill, and beside it, when some
+  can't be, "Auto Apply can fill 3 of your 5 saved jobs". One it can't fill (its hiring system is
   not in `backend/app/auto_apply/hosts.py`) can't be picked and is dimmed,
   and says why on a line of its own
   in `ink-meta`, outside the dimmed block (KAN-568: dimmed with it, the
@@ -2142,50 +2224,246 @@ are the runner's live states, kept for when the extension reports them;
 the statuses are `job_applications.stage` and the routes are in
 `backend/app/routers/auto_apply.py`.
 
-## Auto Apply's Desktop App tab (`/auto-apply/desktop`, KAN-835)
+## WorkIt for Mac on the website (KAN-835, KAN-922, KAN-1126)
 
-The page that promotes WorkIt Auto Apply, the desktop app (KAN-723), and
-where a student downloads it: W8's download page in
-`docs/desktop_application_auto_apply.md`. **It is the third of Auto
-Apply's tabs** (2026-11-23, `auto-apply/auto-apply-tabs.tsx`). It was a
-rail row of its own, "Auto Apply Desktop" at `/auto-apply-desktop`, which
-`next.config.ts` forwards here: the rail lists the places a student works
-in, the row led to a download that is not ready, and the app and the
-Chrome extension fill one queue, so two rows read as two products.
-In WorkIt Auto Apply's window the tab is gone, and the page sends an old
-link to Application Info (D36).
+**One download page, `/download`, and no Desktop App tab** (KAN-1126,
+the user's call, 2026-12-21). From 2026-11-23 Auto Apply had a third tab,
+Desktop App at `/auto-apply/desktop` (before that the rail's Auto Apply
+Desktop row at `/auto-apply-desktop`, KAN-835), that offered the Mac app
+to a signed-in student. With the marketing site's `/download` and the
+Auto Apply feature page, that made three places that sold the app, and
+the tab and `/download` each sold the app and Auto Apply at once, which
+the user found confusing. So the tab and its page are deleted,
+`next.config.ts` sends both old addresses to `/download`, and the tabs are
+Queue and Application Info (`auto-apply/auto-apply-tabs.tsx`). The jobs
+are now split: **`/download` sells the app, the Auto Apply feature page
+explains the feature.** In WorkIt Auto Apply's window (D36) the tab was
+already gone.
 
-It is mostly drawings (`auto-apply/desktop/graphics.tsx`), each copied from
-the app's own window (`apply-agent/window/src`) with its words: a hero with
-the app's window in front of a Chrome window it fills, Download for Mac and
-what the app needs (an Apple Silicon Mac on macOS 13 or later, Google
-Chrome, free in the beta with a daily limit), then one tile for each moment
-of a run, two by two from lg so each drawing stays big: it fills each
-form, it writes the essay answers ("Why do you want to work here?") from
-the student's own experiences and in their voice, it asks when it needs
-you, and you press Submit. Below lg a tile's grey stage grows with its
-drawing; from lg it is 320px, so the titles under the drawings line up.
-The copy follows what the app does: it never says WorkIt applies or
-submits, and the essay names nothing about the company beyond its posting,
-since company facts wait on W9. The drawings are `aria-hidden` with no headings. Their one motion
-is each progress bar drawing out once on load.
+**The app is sold as "WorkIt for Mac"**: its sidebar holds the website's
+own sections (Home, Jobs, the Application Tracker, Experiences,
+Documents) as well as Auto Apply (`apply-agent/docs/apply-window.md`,
+"The window's frame is the website's own"), so it is the WorkIt app for
+Mac, with Auto Apply built in. **The app is named WorkIt** (KAN-1126,
+the same day; D19, revised): its bundle, window and menu bar say WorkIt,
+and the website's pages about it (the sign-in page, Application Info,
+Settings, Privacy, Terms) say WorkIt for Mac. It was WorkIt Auto Apply;
+its identifiers keep that name (the root `GLOSSARY.md`, WorkIt for Mac). "Your whole search, in one window" claims only what the sidebar
+shows; whether each of those pages works in a student's build is W14's
+(D36), not shipped yet.
 
-**Setup is one line under the tiles** (2026-11-23): open the download,
-sign in with WorkIt, add the app's Chrome extension, and the app guides
-the rest. A Set Up WorkIt Auto Apply section closed the page until then,
-two more screens: a violet Before You Start band with buttons to
-Application Info and Auto Apply (now the tabs beside this one), and six
-numbered cards that drew the app's first run (`setup-graphics.tsx`, in
-git's history). The app walks the student through those steps itself, so
-the page does not repeat them.
+**`/download` is laid out as Claude's download page** (claude.com/download,
+the user's ask; `app/(landing)/download/page.tsx`). On the white page,
+under the app's Dock icon, a centred hero names the download ("Download
+WorkIt for Mac"), says in one line what the app is and that nothing is
+sent until the student approves it, and gives the two ways as its two
+buttons, Download for Mac beside Add to Chrome, with one quiet line on
+the price under them. **The page is the launch page before
+the launch too** (the user's call, 2026-12-21: "make this page's content
+sound like WorkIt for Mac exists"): while there is no build, the only
+change is that each Mac button is drawn faded, with Coming soon on it and
+no link (`DownloadButton` with a null `href`), so no button offers a file
+that does not exist and the layout does not move at the launch. The hero
+had the sign-up in the Mac button's place, a "coming soon" headline and a
+"When can I download it?" question; the sign-up stays in the header and
+the closing section. **Download for Mac and Add to Chrome are two
+choices, not two steps**: WorkIt for Mac needs Google Chrome, not
+WorkIt for Chrome. It sets up a Chrome of its own the first time it
+opens, and that setup adds its own helper, the Worker extension, to that
+Chrome, never to the student's (design doc 3.1); a posting a site blocks
+goes to the student's everyday Chrome, where WorkIt for Chrome can fill
+it (1.3). The FAQ's "Do I need WorkIt for Chrome too?" says so. Under the
+hero stands the app's real window on Auto Apply's Queue, in a
+`StudioBox` on WorkIt's violet. Then sections as Claude sets them: a
+hairline above, the heading and its line on the left and the cards on
+the right from lg. **Pick your version** ("Same profile, same queue,
+either way.") has a card for each way to fill the queue, WorkIt for Mac
+and WorkIt for Chrome, each its platform's mark on a grey tile, a name,
+one line on what it is and whom it is for ("The desktop app, for Apple
+Silicon Macs on macOS 13 or later."; "The browser extension, for Windows
+and any Mac.") and its button under a hairline. **The two cards share
+their rows** (`grid-rows-subgrid`, `row-span-4`), so the mark, the name,
+the line and the button stand level across the pair whatever the words'
+length: each card had a row with a name and a foot of its own, and the
+pair's hairlines and buttons stood at different heights (the user's
+catch, 2026-12-21). Keep the two cards' parts the same, in the same
+order.
+**Why Auto Apply is better on Mac** is a product's feature table: a real
+`<table>` with a column for each way (its mark over its name; "Mac" and
+"Chrome" on a phone) and a row for each step the app takes off the
+student, named as a feature. WorkIt for Mac's cell is a tick (the Pricing
+page's violet disc); WorkIt for Chrome's says in a few words how the
+student does that step there ("You fill the form", "One tab at a
+time", "You press Submit"). It links to the feature page (See how Auto
+Apply works). The FAQ and the sign-up close it. **The sign-up is the
+home page's own get started** (`getStarted` in data.ts, on WorkIt's
+violet blend at 22%, the user's call, 2026-12-21): the page closed on
+"Set up WorkIt first" over Auto Apply's gold backdrop, and gold is Auto
+Apply's colour across the site, so it said the page was Auto Apply's.
+The page sells WorkIt, so it closes on WorkIt's colour. A page that is
+not one feature's never wears that feature's colour. It is marketing
+copy, so it is in sentence case. The rules it set:
+- **The table shows only why WorkIt for Mac is better** (the user's
+  asks, 2026-12-21: the section was What's in the app, a row a thing the
+  app does, and a student choosing between the two could not tell how
+  they differ; then a row a step of a run with a sentence for each way,
+  which read as two paragraphs side by side, so the user asked for "a
+  table with proper columns like a product comparison, with checkmarks";
+  then for it to "sound more like an improvement"; then "we don't need to
+  show the features where they overlap, purely show why WorkIt for Mac
+  is better"). So no row is ticked for both: what both do (the queue, the
+  profile) is the cards' line, "Same profile, same queue, either way.",
+  and this section's line says only what the table is ("What the Mac app
+  takes off your hands."). Where each runs is the cards', never a row. **Chrome's cell says how,
+  never a dash**: a dash reads as a missing feature, the few words as the
+  work the app saves. Each cell is still a claim tied to its source in
+  `COMPARE`'s comment, so the step up is told only with what each way
+  really does. **No row says the app is faster** (asked 2026-12-21):
+  nothing measures the two against each other, the app fills with one to
+  four Workers and the extension in up to five tabs, and the site sells
+  quality, never volume, so no row gives a count of forms at once either.
+  When either way changes (the extension gains a submit, the app's
+  Workers move out of view, the app reaches Windows), change its row.
+- **Each fact is said once on the page** (the user's copy review,
+  2026-12-21: "don't be redundant like saying Chrome twice"). The hero
+  says what the app is and that it sends only what the student approves;
+  the line under its buttons gives the price; each card gives what it is
+  and whom it is for; the table, why the Mac is better; the FAQ, only what
+  those leave open (that the app needs Google Chrome and not the
+  extension, and what to set up on WorkIt first). Before, the Mac card's
+  line was the hero's line word for word, the Macs it needs and the price
+  stood under the hero, in the Mac card's foot and in two questions, and
+  the Chrome card said "Chrome" five times. A word the platform's name
+  already says (Chrome on WorkIt for Chrome's card, beside its Add to
+  Chrome) is not said again in its line. The extension's card names the
+  systems the team runs it on, Windows and the Mac, never Linux, which
+  nobody has tested.
+- **A row is something the app does because it is a desktop app, never
+  something a plan gives** (the user's call, 2026-12-21). "Written
+  answers drafted for you" went: the app's written answers come from
+  WorkIt's models (D5, W1), a cost WorkIt pays per call, free only during
+  the beta under a daily cap of about three forms with essays (D6), and
+  the extension leaves them to the student's own Claude by choice (its
+  essay route, KAN-164, was taken out), not because a browser can't. Sold
+  as a reason to pick the Mac, it would be wrong once billing ships and
+  WorkIt's AI becomes a plan's feature. Whether it does, on both, is the
+  team's decision.
+- **A cell is a tick or at most four words.** A sentence in a
+  cell makes the table two paragraphs again; what a row means goes in
+  its feature's name.
+- **A row's name is a feature's name, never a sentence about how it
+  works** (the user's asks, 2026-12-21: "Leaves your own Chrome free
+  while it fills" read as an explanation). A few words a reader takes in
+  at a glance, the way a product's feature list reads ("Every form in one
+  window", "Keeps your own Chrome free"), each on one line at a laptop's
+  width. How the feature works is the feature page's job. **A name says
+  the difference, not a thing both have**: "Live view of every form" was
+  confusing, since the Chrome tabs show their forms too; what differs is
+  that the app shows them all in one window. "One place for missing
+  details" was vague: it is filling in the answers the profile lacks
+  from the app, without opening the form. No two names end on the same
+  words ("at once" was on two).
+- **What it replaced**: a green hero with a drawing of the app's window
+  over a Chrome window, four tiles of drawings of a run and "Two ways to
+  auto apply" (`components/auto-apply-desktop/graphics.tsx` and
+  `needs.tsx`, deleted; git history has them). On the tab, for a day,
+  the same claude.com layout with the Queue scene under the hero; before
+  that a hero card split between the words and the scene, under "Fill
+  Out Applications While You Do Something Else". The user found the
+  headlines and the layout off, such drawings AI-made, and the subject
+  split.
+- **Its picture is the app, never a drawing of it** (2026-12-21, after
+  the user found the page bare, with no visuals and no icons for Chrome
+  or the Mac): `public/download/workit-for-mac.webp` is a screenshot of
+  the app's own window page (`apply-agent/window/`, built into the
+  student page) with sample jobs and the Mac's window buttons drawn where
+  the title bar leaves them room, and `app-icon.webp` is the app's Dock
+  icon (`apply-agent/assets/app-icon.png`). Both are made by
+  `apply-agent/scripts/download_page_pictures.py`, which runs the real
+  page in the system's Chrome behind a fake bridge; retake them after a
+  change to the window's look that the picture shows. The sample student
+  is the marketing site's Alex Morgan, with an `example.edu` address.
+- **Each platform wears its own mark** (`download/brand-marks.tsx`, the
+  one place they are drawn): Apple's on Download for Mac, the Mac card and
+  the comparison's head, Chrome's on every Add to Chrome, the Chrome card
+  and the comparison's head. A Download with a longer label keeps the
+  download arrow. **The marks are the platforms' real ones** (the user's
+  ask, 2026-12-21): Phosphor's Apple glyph is a drawing of the logo and
+  did not look like it, so Apple's is Simple Icons' path of the real
+  mark; Chrome's is Google's own file in colour, unchanged
+  (`public/download/chrome-logo.svg`, from google.com/chrome), drawn as an
+  image, since inline copies would share its gradients' ids and a copy
+  hidden at one width took the colour from the rest. Apple's trademark
+  guidelines allow its logo only under a licence from Apple, which WorkIt
+  does not hold.
+- **A short button is named for a screen reader**: the Mac card's
+  Download adds "WorkIt for Mac" in hidden words.
+- **Its button follows `DESKTOP_DOWNLOAD_URL`** (frontend/CLAUDE.md, "The
+  Mac app's offers wait for its build"). The tab had its own address,
+  `https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg` (KAN-950), so a
+  signed-in student could download the one build there; with the tab
+  gone, nothing on the site offered that file until the constant was
+  set, which was the launch: on 2026-12-22 (KAN-1045), to that same
+  address, after the first notarized build.
 
-**Download for Mac links the newest build** (KAN-950): `DOWNLOAD_URL` in
-`page.tsx` is `https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg`, which
-each run of `publish-app.yml` replaces with a signed, notarized DMG. R2 sends
-it as an attachment named "WorkIt Auto Apply.dmg", since a browser ignores
-`download` on another site's link. To turn the button off, set it to null:
-the button is drawn but cannot be pressed, and the line under it says the
-download is coming.
+**The Queue scene** (KAN-1126, 2026-12-21,
+`components/auto-apply-desktop/queue-scene.tsx` and its `.css`) is the
+Auto Apply feature page's `onMac` section, on that page's ground in a
+`StudioBox` (through `QueueSceneAnimation` in `features/animations.tsx`,
+so only that page loads it); it stood under the tab's hero for a day. It
+replaced a still drawing of the app's window over a Chrome window, on
+violet. It follows Calendly's scenes: a white card of rows on a gradient
+box, and a pointer doing the one thing the scene is about. Four jobs of
+the queue (Stripe, Figma, Spotify, Nike) pass through every status in one
+16 s loop: queued, filling, a question for the student, filled and
+waiting for review, submitting, submitted. The student's pointer answers
+Figma's question and presses each Review and Submit, since the app
+submits only what the student approves (ADR 0006); the loop ends with all
+four Submitted and Applied, holds, fades and starts again. **The user's
+ask, 2026-12-21**: the first version, three rows under the Queue's tabs
+and a title in a 10 s loop, was too simple, since only a ring turned and
+no status changed, and it ended mid-run; the tabs and the title said
+nothing the rows did not. Calendly draws each scene in Rive; this one is
+HTML and CSS, so its words stay text and its parts stay the app's. The
+rules it set:
+- **A scene is built from the app's own words and looks, never grey
+  bars**: each step's name and dot as `progress.tsx` draws them
+  (`stepsOf`, `Dot`), each row's one button as `view.ts` names it
+  (`opensFor`), and real employers with their logos; change them with
+  the window's. Applied, the Tracker's stage, is the one word the
+  window has not got.
+- **A timer steps the story and CSS draws each change**: `BEATS` holds
+  the timeline, and each place stacks every state it can take and
+  shows one (`data-on`), so a swap moves nothing around it. The server
+  draws the first frame. The timer stops off screen and in a hidden
+  tab, and the turning rings pause with it (`data-paused`).
+- **Two states in one place never cross-fade**: the old one goes 0.1 s
+  before the new one comes and a label rises into place. Cross-faded,
+  "Filling" over "Filled" read as garbled, and the loop goes back to its
+  start while every step is faded out.
+- **Its sizes live in its CSS file**: the card's em is a share of the
+  box's width (`cqw`), 15px at most. A size class added only in the
+  `.tsx` drew nothing on the dev server (the Turbopack trap under
+  Commands in `frontend/CLAUDE.md`).
+- **A box under 35rem gets its own layout**: each job's steps go under
+  its role and each button shows its icon only. Scaled down whole, a
+  375px phone drew the step names 6px tall; now they are 10px. At 36rem
+  the 572px box of a 1280 × 800 window drew that layout, a 330px card
+  alone in the box.
+- **A bold glyph must be in `components/icon-weights.ts`**, or it draws
+  nothing: the first version's amber dot showed no "!". `npm test`
+  (`icon-weights.test.ts`) catches it.
+- With reduced motion it is the finished frame, still, with no pointer.
+  **Still open:** it loops with no way to stop it on the page, which
+  WCAG 2.2.2 asks of motion longer than 5 s; the team took the site's
+  Pause Animations out on 2026-11-19, so a control here is its call.
+
+**Setup is not on the website** (2026-11-23, kept on 2026-12-21): the app
+walks the student through its first run itself (open the download, sign
+in with WorkIt, add the app's Chrome extension), so no page repeats it.
+The tab once closed on a Set Up WorkIt Auto Apply section, a violet
+Before You Start band and six numbered cards that drew the app's first
+run (`setup-graphics.tsx`, in git's history).
 
 ## Calendar
 
@@ -2363,125 +2641,37 @@ link into the Calendar from anywhere else goes through `DayLink` in
 `(seeker)/local-time.tsx`, which picks the viewer's local day the way
 `<When>` picks their words.
 
-## My Profile
+## My Profile (gone since 2026-12-19)
 
-**My Profile is the student as an employer sees them** (KAN-550): white
-cards on the grey ground, two columns from `@4xl/main`. The left column is
-the identity card: the photo (96px), the name, the headline and Edit
-Profile, a link to Settings' Personal Details, where the photo, name and
-headline are edited (KAN-326); then, under a hairline, a left-aligned list
-of facts with grey glyphs: the home location, when set, and the school
-(the latest education entry's school, its degree and field, and "Senior ·
-Class of 2026" from `lib/school-year`), or Add Your School, a link to
-Experiences, without one. The right column holds Contact & Links, then
-**Job Preferences** and **Top Skills** side by side where they fit, then
-three link cards, each a whole-card link (`<Card href>`) with a grey glyph and an ink arrow:
-Resumes, Experiences and Application Info (`profile/more-of-you.tsx`),
-three across where they fit and stacked beside the identity card until
-`@6xl/main`. The link cards show no counts: each would be another API read
-on every visit. While the profile loads, Contact & Links is a skeleton card
-and the identity card draws its photo, name and headline as bars (KAN-561).
+**There is no My Profile page.** It was the student as an employer sees
+them (KAN-550): an identity card (the photo, the name, the headline, the
+home location, the school), Contact & Links, Job Preferences, Top Skills
+and three link cards. Both it and Home felt half made, so the user had
+them merged (2026-12-19). Where each part went:
 
-- **The page is a server page around a client screen** (`profile/page.tsx`,
-  `profile-screen.tsx`). The screen still reads the photo and profile
-  through `getProfilePage` and its cache; the page reads the experience
-  bank and the saved preferences on the server and streams the school row
-  and the two cards (`profile-facts.tsx`) into it, each in its own
-  `<Suspense>` over a skeleton, so neither the identity card nor Contact &
-  Links waits for them. The bank is read once for both.
-- **Job Preferences** shows what onboarding saved and Settings' Job
-  Preferences edits: roles, job type, workplace, experience, locations, start
-  and pay ("$80,000 – $120,000 a year"), each row only when set, names
-  taken from the Jobs page's own
-  options. Its Edit in Settings opens Settings there, so the preferences
-  keep one editor; the label says where it goes, since Contact & Links'
-  Edit edits in place. With none saved (or a failed read, which the API's read cannot
-  tell apart) it says none show.
-- **Top Skills** shows up to 12 skills from the bank as tag pills
-  (`<Badge variant="tag" pill>`, KAN-558), those on
-  the most uploads first, each name once (ADR 0005 gives each upload its
-  own copy), with View All to Experiences' Skills card.
+- **The identity card and Contact & Links' values** are Home's profile
+  card, at the top of its right rail (`home/rail.tsx`; Seeker Home,
+  above). Its Edit Profile opens Settings' Personal Details.
+- **Contact & Links' editor** is Settings' Personal Details, the card
+  under the photo, name and headline (Settings, below). It was edited
+  only on My Profile, and Auto Apply, the extension and the resume header
+  read it, so it moved before the page went.
+- **Job Preferences** gave way to the Jobs page's saved filters
+  (KAN-1104). **Top Skills** and the three link cards went: Home is for
+  the search, and the rail already links to each place.
+- **`/profile` forwards to Home**, and `/profile#writing-samples`, which
+  extension versions before KAN-550 open, to Application Info's Writing
+  Samples, with a full load (`(seeker)/profile/page.tsx`, a client page:
+  a hash never reaches the server). The sidebar's Profile row, its bar
+  title and its Back link went with it.
+- **Its cache went too** (`profile-cache.tsx`, `getProfilePage`): Home
+  reads on the server.
 
 **What left on KAN-550:** the work authorization and self-identification
 answers, Application Answers, the Transcript and Writing Samples moved to
 Application Info (`/auto-apply/info`, below), since only the autofiller and
 the student's Claude read them; they made My Profile a long form the
-student scrolled past to find their own name and links. The "Resumes &
-Experiences" section, a paragraph and two buttons, became the link cards.
-The extension's older versions open `/profile#writing-samples`, which the
-page forwards to `/auto-apply/info#writing-samples` with a full load.
-
-**Contact & Links (KAN-262)** is a card in the right column, over the link
-cards. It lists all seven fields under visible labels, two
-columns where the page is wide: Contact Email, Phone, LinkedIn, GitHub,
-Portfolio or Website, Other Link, with **Location** after Phone (KAN-550): the
-home location onboarding asks ("Stony Brook, NY", KAN-372), which no screen
-showed or edited after onboarding until then, though Application Answers'
-Address said its city and state came from here. Each field is drawn like a job posting's
-section heading (bold ink beside a brand glyph), its value hanging
-under the heading's text. That glyph only informs, so `design.md`'s icon rule
-makes it `ink-meta`, and the label 600, not bold (KAN-571; `design.md`,
-Still open).
-Address said its city and state came from here. Each field is a 16px
-semibold ink label beside a 20px grey glyph (`ink-meta`, since the glyph only
-informs; KAN-571), its value hanging under the label's text. It was drawn
-like a job posting's section heading, bold beside a brand glyph, before the
-icon colour rule. A link value is underlined in ink at rest, and every value
-carries its full text in `title`, since a long one is cut short.
-
-- **Two modes, like a form you open.** Reading, each field is text: its
-  value (the email a mail link, the phone a call link, each link opening in
-  a new tab, printed as the resume header prints it: `linkedin.com/in/jake`)
-  or "Not added" in grey. The section's Edit turns every value into a text
-  field in place, the first one focused, with Cancel and Save under them;
-  Escape cancels. Clearing a field and saving removes it. Save sends what
-  changed since Edit was clicked, as Application Info's cards do.
-- **Tried and dropped on 2026-10-20:** only the filled fields in one row
-  under the name (a seeker with no links saw no sign they could add any,
-  and nothing said which email it was), then an Add button on each empty
-  field (it offered an edit while the section was not being edited).
-- **These fields are edited here only**, and the photo, name and headline
-  in Settings only, so no value has two editors. The identity band's Edit
-  opened a Full Name and Headline dialog, and a pencil on the photo changed
-  it, until KAN-326 moved both to Settings' Personal Details. (The resume
-  editor's header still writes the name, phone and links back.)
-- **Example text only where it cannot pass for a saved value**
-  (`you@example.com`, "Your phone number", `your-name`): the sign-in email
-  as Contact Email's placeholder read as already filled in, and so did a
-  realistic headline and phone number. Other Link has no example and no
-  hint: each site named there (Behance, then LeetCode and Devpost) read as
-  the only kind of link it takes.
-
-The identity card holds only the photo, the name, the headline and Edit
-Profile. With no headline the line is dropped, rather than an empty row
-under the name. **The phone prints as "+1 646-736-8801"** when it is a U.S.
-number of 10 digits, or 11 starting with 1 (`phoneText` in
-`lib/profile-links.ts`, KAN-550): the bare "16467368801" read as an account
-number. Any other number prints as typed, and the saved value, which
-resumes print, never changes.
-
-- **Two emails, on purpose.** The sign-in email belongs to Supabase Auth and
-  is never edited here. The contact email is the one employers see: resume
-  headers print it and the autofiller fills it. Empty means the sign-in
-  email, so the section and every reader fall back to it. The section says
-  "Your sign-in email" under the address whenever it is the sign-in one.
-  In edit mode, a Contact Email that is empty or differs from the sign-in
-  email shows Use Sign-In Email, which fills the field with it, and the hint
-  says which email employers will see. The sign-in email in the field is
-  saved as empty: retyping it by hand left a seeker unsure it was the
-  sign-in one (2026-10-20). A seeker may apply with a different
-  address than the one they sign in with.
-- **Four link fields, named for what hiring systems ask:** LinkedIn,
-  GitHub, Portfolio or Website, and Other Link. Each matches a box that
-  Greenhouse or Lever asks for by name, so the autofiller can fill it. Any
-  other page goes in Other Link, and the section labels it by its site
-  when it knows the site (a LeetCode link reads "LeetCode", `siteName`
-  in `lib/profile-links.ts`). A list of any number of links was weighed and
-  left out: it needs a new table and a rule for which link fills which box.
-- **A link is a web address or nothing.** "linkedin.com/in/jake" gains
-  `https://` on Save, in the section and again in the API; anything that
-  is not an http(s) address is refused with "Enter a web address" under the
-  field. The section never makes an href of a link that fails the check.
+student scrolled past to find their own name and links.
 
 **Resumes moved
 out on 2026-10-18**: the Resume card (the uploads and their dropzone) became
@@ -2491,7 +2681,7 @@ each page's "n of 5" and star depended on a list the other page held. The Applic
 Settings section, an "Autofill Applications" switch that saved nothing,
 went the same day; the extension's own popup runs autofill.
 
-**Resume facts are not edited here or on Resumes** (KAN-211). The
+**Resume facts are not edited in Settings or on Resumes** (KAN-211). The
 parsed-JSON editor (a review dialog after upload, and Work Experience and
 Skills cards editing the primary resume's `parsed_json`) is gone, so the
 experience bank is the only place to edit resume facts. KAN-240 dropped
@@ -2499,23 +2689,8 @@ experience bank is the only place to edit resume facts. KAN-240 dropped
 places to edit the same facts drift apart, and the bank is what built
 resumes read.
 
-**My Profile is cached for the life of the seeker shell.**
-`(seeker)/profile-cache.tsx` keeps the page's last state (the photo URL,
-and the applicant profile fields; the answer bank left with Application
-Info on KAN-550) in a provider
-in `(seeker)/layout.tsx`. A
-return visit renders it at once and refetches in the background, through one
-server action (`getProfilePage`), since Next runs server actions one at a time
-(KAN-368). Only
-settled state is saved: not mid-load, not while a photo upload's `blob:`
-preview is on screen (that URL is revoked once the upload ends), and not
-after a failed load. It lives in the layout, not a module variable, because
-sign-out redirects to `/login`, outside the shell, and that unmount is what
-drops it — a module variable would show one account's resumes to the next
-person to sign in in that tab.
-
 **Profile photo upload is wired** in Settings' Personal Details (KAN-326),
-where it moved from My Profile. Its button opens a file picker restricted to JPEG/PNG/WebP; the file is checked against
+where it moved from My Profile before the page went. Its button opens a file picker restricted to JPEG/PNG/WebP; the file is checked against
 `avatar-rules.ts`, previewed immediately, and sent through `uploadAvatar`,
 rolling back on failure. The API re-encodes it to a 512px WebP and returns a
 signed URL valid for an hour — so it is fetched per page load, never stored.
@@ -2529,15 +2704,15 @@ Everything the extension and the student's Claude fill into a form that is
 not on a resume, under the feature that uses it. It is a tab of Auto
 Apply (2026-11-23): the top bar reads "Auto Apply", the h1 on every part
 (each part's card is an h2 under it, KAN-822), and the tabs over the menu
-are the way to the queue. Reached from My Profile's Application Info card
-and from Auto Apply's tabs. Until then its bar title was "Application
+are the way to the queue. Reached from Auto Apply's tabs (and from My
+Profile's Application Info card, until the page went). Until then its bar title was "Application
 Info" and the setup row linked it.
 
 **It works as Settings does** (2026-11-24): a menu beside one part at a
 time, the shared side menu (`components/side-nav.tsx`), Settings' own, a
 glyph and a label per part at body size. The parts are Work Authorization,
 Self-Identification, Application Answers, Answer Bank (W11, its own
-section below, with Answers From WorkIt Auto Apply under it) and Files &
+section below, with Answers From WorkIt for Mac under it) and Files &
 Sign-Up (`auto-apply/info/sections.ts`), each
 at `/auto-apply/info/<part>`. A
 click in the menu switches the part in place, with no read, and one
@@ -2597,8 +2772,8 @@ person, a speech bubble, a scroll, a pen nib, a key); the first set
 borrowed the Tracker's checklist, Tailored's pencil and the Student
 backpack. Each card's actions (Edit, Show Answers, Replace, Add, Remove)
 are glyphs with their word in a tooltip (`SectionAction`), in
-Experiences' heading action's 32px round look, as on My Profile.
-**A fact reads its value first** (2026-11-11, `profile/field-styles.ts`):
+Experiences' heading action's 32px round look.
+**A fact reads its value first** (2026-11-11, `(seeker)/field-styles.ts`):
 its name small and grey, its answer in ink under it, a missing one a faint
 dash, with no glyph per field (14 named what the labels said, and each
 16px label outweighed its answer); Application Answers' groups are 13px
@@ -2724,7 +2899,7 @@ goes into the other.
   an answer about one company) says the rule's reason under the box and
   keeps the text.
 - **An open box with a change counts as unsaved** (`useUnsavedChanges` and
-  `data-unsaved`), here and in Answers From WorkIt Auto Apply and the style
+  `data-unsaved`), here and in Answers From WorkIt for Mac and the style
   card, so leaving Application Info asks first, as the forms do.
 
 **Written Answers (2026-11-27)** (`written-answers-link.tsx`) is the
@@ -2734,7 +2909,7 @@ a question waits). Its glyph is the extension's puzzle piece, as the
 page's line is. It says "Read or remove": the page's saved answers have
 Remove with Undo and no edit.
 
-**Answers From WorkIt Auto Apply (W11, 2026-11-27)** (`app-answers.tsx`,
+**Answers From WorkIt for Mac (W11, 2026-11-27)** (`app-answers.tsx`,
 `lib/app-answers-actions.ts`, `lib/app-answers.ts`) is the second card of
 the Answer Bank part: what WorkIt Auto Apply's Needs You kept in the
 student's Fill engine profile on WorkIt (`fill_profile`), which the
@@ -2842,23 +3017,48 @@ picked from three layouts tried in the page): one toolbar, as every page
 table's (`docs/design.md`), held at the top while the cards scroll under
 it (the Jobs page's `FeedHeader`): the search with **Add Experience** at
 its right (a menu of the sections and Add a Section, each opening what
-that card's + opens; Fill With Scout beside it while it is offered), then
-the filter row: the **resume filter** (All Experiences, where the page
-opens, or one resume: a dropdown with a search, as the Tracker's Company
-dropdown, tinted while a resume is picked), Open Resume while one is, and
-Clear. Under it, the **side menu** (Settings' and Application Info's) with
-every section and its count, held beside the cards and lit on the one in
-view, with Add a Section under it; then the section cards and Skills.
+that card's + opens; Fill With Scout beside it while it is offered), and
+Clear beside the search while it narrows the page. **It has no filter row
+since 2026-12-21** (KAN-1129, the user's call): the **resume filter** (All
+Experiences, or one resume: a dropdown with a search, as the Tracker's
+Company dropdown), Open Resume and Clear were its row, and the page now
+shows All Experiences only (`docs/bank_by_resume.md`). Under it, 16px
+below its hairline, the **side menu** (Settings' and Application Info's)
+with every section and its count, held beside the cards and lit on the one
+in view; then the section cards and Skills. The menu and the first card
+start level, 16px under the line, as far as the search stands over it:
+with no room, the stuck menu sat on the line (the user's catch).
+**The menu is drawn as the page's contents** (`SideNav`'s `track` look,
+KAN-1129): a 2px grey track down its left edge, the cards' timeline line,
+and a brand mark on it beside the section in view, which glides along the
+track as the page scrolls or a click jumps; a grey fill glides under the
+pointer and the keyboard's focus. The lit section is ink and semibold
+with a brand glyph and no fill, and an empty section (0) is a step
+lighter. The track draws down and the items rise in turn as the page
+opens. **The track's ends meet the mark's**: it stops 8px short of the
+list's top and foot, as the mark stops short of its item, so with the
+first or last section lit no grey runs past the mark (the user's catch,
+2026-12-21: edge to edge, 8px showed above it and 12px below). It had the brand tint on the lit item, as Settings does: beside
+the app's sidebar, lit the same way, the page showed two menus with two
+lavender blocks, the strongest shapes on it (the user found it ugly,
+2026-12-21). Settings and Application Info keep the tint.
 Only the cards scroll. Where the page is narrower than `@4xl/main`, the
 toolbar scrolls away and the section nav (KAN-349) takes the menu's
 place: a row of links, one per card with its count (a muted 0 for an
 empty one, KAN-814), held at the top while the cards scroll under it; on
-a phone Add Experience moves into the filter row as "Add". A click on a
+a phone Add Experience wraps under the search. A click on a
 section glides to its card and the card in view is lit, so a long bank is
 one click from end to end. An entry's editor names the other built
-resumes a save changes too (KAN-363); a name in it shows that resume
-here. While the bank loads, `experiences/loading.tsx` draws this layout as
-bars (KAN-561). The page is the filled-out bank itself.
+resumes a save changes too (KAN-363), as plain names since the filter
+went (each was a link that showed that resume here). While the bank loads, `experiences/loading.tsx` draws this layout as
+bars (KAN-561): the one-row toolbar, the menu on its track, the row of
+section links on a phone, and two cards as timelines (Education's rows
+with a degree line, Work Experience's with a bullet), each bar in its
+line's box, so the page lands with nothing moving (measured against the
+page at 1440px and 375px, 2026-12-21). A change to this layout changes
+the skeleton in the same change: it kept the filter's bar, solid menu
+blocks and plain rows for a day after the page lost them (the user's
+catch). The page is the filled-out bank itself.
 **It replaced three bands of tools** (the review's findings, ranked):
 the search alone on a row, a full-width Showing card that opened a dialog
 of radio cards (three presses to a pick), and a row of section links that
@@ -2913,14 +3113,16 @@ like the editor's Sections outline of it, keeps the heading "Experience"
 **Sections the student names** (KAN-498, `../../docs/custom_sections.md`)
 follow Skills (KAN-814), each with the one mark every custom section wears
 (`SECTION_ICONS.custom`) and a link in the side menu and the section nav.
-**Add a Section** is a text button under the side menu, never a filled
-one, and the last row of Add Experience's menu: a section of the
-student's own is rare, and a filled button would outweigh every card's +. Its card (`custom-sections.tsx`)
+**Add a Section** is the last row of Add Experience's menu, in the held
+toolbar, so it is in reach from anywhere on the page: a section of the
+student's own is rare, and a button of its own would outweigh every
+card's +. It was a text button under the side menu until 2026-12-21,
+which the user found hard to find and reach under a long menu. Its card (`custom-sections.tsx`)
 takes a name, offers Summary, Volunteering, Languages, Interests and
 Publications (each setting the layout it usually takes), and asks how it
 prints: **Entries** (title, organization, dates and bullets, no location)
 or **Lines** (plain lines, a summary or the languages spoken). It saves into
-the picked resume, then opens the new section to fill. An Entries section
+no upload, then opens the new section to fill. An Entries section
 lists rows as any section does; a Lines section shows its lines as plain
 text, and its + opens them in the entry editor with only the lines
 (`EntryEditor`'s `lines`: no title, place, dates or dots, "Add Line", no
@@ -2941,8 +3143,51 @@ is taken.
 **The resume dialog's footer stays put** (`ChooseResume`): its middle scrolls,
 since the whole dialog scrolling put Cancel and Show past a short window.
 
-**Every entry is one row, `EntryRow`** (`bank/entry-row.tsx`, KAN-440),
-here and in the resume editor's panel, so the two never drift apart. It
+**On the page, a section with dates is a timeline** (KAN-1129,
+`experiences/timeline-entry.tsx`): Education, Work Experience, Projects,
+Leadership & Activities and a custom section of entries. One grey line runs
+down the card through a dot per entry, newest first (the API's order), in
+the column under the heading's glyph, so every title starts where the
+heading's words do. An entry reads as a career timeline does: the
+organization and place, in words alone, the title at 16px with its
+badges and the dates at that line's right end, as a printed resume sets
+them (under the title with a calendar mark below `@xl/main`; under the
+title on a wide card, every row stopped two-thirds across and left the
+right side bare, the user's catch, 2026-12-21), a school's degree, a
+project's tools as pills (Skills' pill), then the other details
+(coursework, honors, a link) and every bullet, whole. **Nothing in a row
+folds** (the user's call, 2026-12-21): it had Show More and Show Less, the
+first bullet cut to two lines, and a student had to press once per row to
+read their own bank. A card still lists its first three rows, then Show
+All. To see every section filled, open `/experiences/mock` under `npm run
+dev`: the page on a fake bank, where nothing opens or saves. **The dot says when**: a filled green
+dot runs to Present, a brand ring is a degree still to come (Expected,
+"on"), and a grey ring is the past; an empty section's card draws one
+dashed dot by its line. **A Present row says so in words** (2026-12-21):
+its dates end in a green Present badge, "Sep 2026 –" then the badge, since
+only the dot's colour told it apart. The badge and the dot are both
+`positive`, the user's picks over the brand's purple, so the row's state
+is one colour. A pale halo round the dot that rippled out as the page
+opened was tried the same day and taken out (the user's call): the badge
+does the job, and the dot stays plain. **No icon or logo on an entry**
+(the user's catch, 2026-12-21): a small grey tile of the section's glyph
+stood beside the organization, in the place of a company's logo. WorkIt
+holds no logos for a bank's employers and schools, so every row of a
+section repeated the mark its heading already shows. A tile of the
+company's initials is no answer: it can read as a logo that failed to
+load. **Awards and Certifications are tiles**
+(`EntryTile`): grey boxes two across from `@2xl/main`, each the title,
+who gave it and when, and its first bullet, four to a card before Show All
+(three left one tile alone on its row). The line and the dots are the
+tracker's (`ui/timeline-rail.tsx`, shared with an application's timeline).
+It replaced one row per entry with a chevron, the same in every section,
+whose company was the weakest line, whose dates sat at the card's far
+edge, and whose bullets all waited behind a press (the design review of
+2026-12-21).
+
+**Everywhere else an entry is one row, `EntryRow`** (`bank/entry-row.tsx`,
+KAN-440): a section's list (Show All and the pencil), the resume editor's
+panel and onboarding's resume preview, so those never drift apart. It
 opens closed: the title with its badges and the dates, then the place or a
 school's degree, and a project's tools, one italic line under the place, as
 the resume prints them under the project's heading (KAN-738). A press opens the other details and the
@@ -3256,18 +3501,71 @@ in Docs (suggested answers in the chat, not a banner).
   page). A school leads with its degree, dates and GPA and ends with its
   optional college, location, coursework and honors. In Scout's panel the
   form had been one column of up to thirteen boxes, with the college and
-  location ahead of the dates intake was asking about. Coursework is a
-  `TextAreaField` that grows with its text (`grow`) and turns a line break
-  into a comma (a one-line field cut the list off), and a GPA has no spin
+  location ahead of the dates intake was asking about. A GPA has no spin
   arrows.
-  **A project lists its tools** (KAN-738): Tools, under the dates, is a
-  comma list as Coursework is, saved as the entry's `tools` in the order
-  typed. A comma inside parentheses stays in its tool ("Supabase
-  (PostgreSQL, pgvector)"), as the API splits a tools line typed on a
-  resume. Which sections hold tools is `sections.ts`'s `holdsTools`, the
-  same list as the API's `SECTION_FIELDS`: the field shows only there, and
-  the API refuses tools on any other section (422). Each tool is at most 60
-  characters and an entry holds at most 30; the API checks both.
+  **A school has Minors and Concentration beside its major** (KAN-891):
+  under Degree and Field of Study, as a pair. Field of Study is the major
+  alone, which a form's Discipline gets; a second major stays in it
+  ("Computer Science and Economics"). Minors is picked as Coursework is
+  (below), each minor typed and added as a pill, since there is no list of
+  minors. Concentration keeps the resume's word ("Concentration in
+  Finance"); the subject alone prints as "Concentration in X". The bank
+  row's degree line and the onboarding review (the same row and form) show
+  both as the resume prints them (`sections.ts`'s `degreeLine`,
+  `minorsText`, `concentrationText`, the API's `resume_render/fields.py`).
+  **Coursework and Tools are picked from a search list, each pick a pill
+  with a ×** (KAN-894): the Jobs filters' `SearchPicker` in its `typed`
+  mode (`ListPicker` in `entry-editor.tsx`), drawn as the form's field
+  (`field`: a field label over a `TextField`'s box). Each was one box
+  typed with commas. The list suggests; it never limits what is saved:
+  - **Tools** offers WorkIt's skills list (`backend/data/skills.txt`,
+    `GET /skills/catalog` through `app/api/skills`, kept a day in the
+    browser, read once per page load by `skill-catalog.ts`, and only by a
+    form with Tools). **Coursework** offers the courses of the student's
+    other schools (`coursesOf`, every resume's on the bank page and in
+    the resume editor's form, the other read schools in onboarding's
+    review), since there is no course list.
+  - A name the list lacks is added as typed: "Add “…”" is the list's last
+    row, and Enter takes the active row, with the list shut too (after
+    Escape), so Enter in the field never submits the form. A search lists
+    the name typed whole first, then names that start with it ("go" leads
+    with Go, not Django). A typed name an option already is ignoring case
+    picks the option. A pick clears the search for the next name and keeps
+    the list open; a × hands the focus back to the field.
+  - **What is typed is never dropped**: a name typed and not added stays in
+    the box and is saved with the entry (`withTyped` in the editor,
+    `pendingNames`), as the comma box saved every word typed, and the
+    editor's `onChange` reports it (intake's card, Discard Your Changes?).
+    It is not made a pill when focus leaves: the pill row grew the dialog,
+    moved Save from under the pointer, and the click was lost.
+  - **The lists saved are the ones the comma box saved**: trimmed names in
+    the student's spelling and in the order picked, never checked against
+    the list (the API stores `bank_entries.tools` as sent). A pasted comma
+    list adds one pill per item, split as the box split it; a comma inside
+    parentheses stays in its tool ("Supabase (PostgreSQL, pgvector)"), as
+    the API splits a tools line typed on a resume. The rules are
+    `components/pick-list.ts`, tested.
+  **A project lists its tools** (KAN-738), under the dates, saved as the
+  entry's `tools`. Which sections hold tools is `sections.ts`'s
+  `holdsTools`, the same list as the API's `SECTION_FIELDS`: the field
+  shows only there, and the API refuses tools on any other section (422).
+  Each tool is at most 60 characters (the field stops typing there) and an
+  entry holds at most 30; the API checks both.
+  **A project's Link has Put Link on Title under it** (KAN-892), a check
+  box in the look of a school's On this resume switches: on, the resume
+  prints the title as the link, with no address after the bar. It is
+  disabled until there is a link, and clearing the link keeps it. An
+  upload turns it on for a project titled by its site ("budgetbuddy.app |
+  Personal Finance Tracker"), which gets that site as its link.
+  **A company or club has an optional description** (KAN-893): Company
+  Description (Organization Description on a club role) sits under the
+  organization, in the organization's column where the form is wide. It is
+  what the resume says in brackets after the name ("Series A Fintech
+  Startup"), saved as the entry's `organization_note`: the resume prints it
+  after the name in brackets, and a form gets the name alone. A job and a
+  club role always show it; any other section only when the entry has one
+  (an upload may read one), by `sections.ts`'s `offersOrganizationNote`.
+  The Experiences search finds an entry by it too.
   **Bullets read as the list they make** (KAN-249): each is a box with its
   bullet mark drawn in, and under them a dashed box of the same size, Add
   Bullet Point, whose + sits under the marks. The box it makes takes the
@@ -3512,7 +3810,8 @@ with no proposals to accept and no Done (2026-10-25).
 - **The screen picks through the shared resume list** (KAN-318, KAN-406):
   `ResumeLists` from `jobs/resume-picker.tsx`, as every resume dialog
   does, with its search, Type filter and Upload Resume (the same limit,
-  replace step and duplicate rule) and the Uploaded, Generated and
+  replace step, duplicate rule and review, KAN-895: here the review is a
+  dialog of its own over the page, `ReadingDialog`) and the Uploaded, Generated and
   Tailored groups. A dropdown and a dropzone under it stood here first;
   the dropzone took more room than the list. It starts on the resume
   tailored to this job, else the primary unless that is tailored to
@@ -3936,10 +4235,29 @@ upload's page.
   closed. Any failure closes it and shows the message over the list. Until then the
   button's label read "Generating…" for the whole wait, about 3.6 s from a
   laptop, and nothing else moved.
-- **Uploads** in Your Uploaded Resumes: picking a file uploads it at once
-  (`uploadResume`); the API reads it itself, and the client never sends
-  parsed content. **A file whose text the student already uploaded is
-  refused** (KAN-267): nothing is kept, whenever and however the file was
+- **Uploads** in Your Uploaded Resumes: picking a file reads it first and
+  saves nothing (`previewResume`); the API reads it itself, and the
+  client sends back only what the student checked, which the API checks
+  as an Add (below). **Every upload is checked first** (KAN-895): the
+  review every upload screen shows (`components/resume-reading/`) opens
+  over the page as the experience bank's dialog (`BankDialog`): the file's
+  name over the hint "Check that every detail from your resume is here",
+  then the reading as onboarding's resume step draws it (`ReadingCards`:
+  a card per section with Experiences' rows, every entry open with its
+  pencil, Skills with their edit mode), and a foot with Cancel and Save
+  Resume. An entry's pencil opens Experiences' entry form as a step of the
+  dialog, with Back; its Delete leaves the entry out. Escape, the × and a
+  press outside ask "Discard This Reading?" across the foot (Keep It,
+  Discard Reading), since the reading may hold edits and a second reading
+  the same day is the parser's; Cancel discards at once. Save Resume
+  uploads the file with the reading as the student left it and the skills
+  they took out, and the API saves that without reading the file again:
+  one AI reading per upload. While the file is read the list's first row
+  says "Reading your resume…", and once saved "Saved" until the list has
+  it. Until KAN-895 every upload here saved at once, so a misread reached
+  the bank unchecked. **A file whose text the student already uploaded is
+  refused** (KAN-267), by the preview before any reading, so it spends no
+  AI reading: nothing is kept, whenever and however the file was
   exported again, and the same modal opens: "You Already Have This
   Resume. Your upload <name> has the same text." with the upload's card,
   its first page and Close (OK until KAN-817)
@@ -3969,7 +4287,7 @@ upload's page.
   the same: deleting an upload deletes its entries and skills, and the new
   upload brings its own (ADR 0005). Only the primary star does not carry
   over. The resume picker's replace at the 5-upload limit (Job posting
-  page) still uses `replaceResume`. The `ResumeUpload` component
+  page) still uses `replaceResume`, after the same review (KAN-895). The `ResumeUpload` component
   (`src/components/resume-upload.tsx`) is a pure dropzone + file preview —
   it knows nothing about upload logic or limits.
 - **The list** (`resumes/resume-list.tsx`) is one card that scrolls
@@ -4515,10 +4833,10 @@ student who opened a resume from Experiences landed on another view.
   no box, and a click on it on the page types it like any line. A value saves as the student leaves its field (Enter or
   a click away), through the same typed-line path as the page
   (`saveText(HEADER, ...)`), so it has Undo. The email is read only (it is
-  set on My Profile). Its fields are My Profile's and onboarding's own
+  set in Settings' Contact & Links). Its fields are onboarding's own
   (`TextInput`, the label in `FIELD_LABEL` with its glyph,
-  `profile/icons.tsx`): a link
-  is typed without "https://", which the API adds, as on My Profile;
+  `(seeker)/link-glyphs.tsx`): a link
+  is typed without "https://", which the API adds, as in Settings;
   Simplify's fixed "https://" prefix was not drawn, since no field in the
   app has one. **It is the Sections outline's first row** (KAN-586), the
   Header, which never moves, in the side panel's Sections tab: in Scout's
@@ -4955,10 +5273,10 @@ nothing, and it did not say a role could be typed. **A role WorkIt doesn't
 list can be typed** (2026-11-16): when no role has the typed name, the
 list's last row is "Add “UX Researcher” as your own role" (Enter or a
 click), and the role becomes a pill, a filter chip and the preview's card
-titles like any other. It is saved with the preferences (`custom_role`, at
+titles like any other. It is saved in the first saved filter (`custom_role`, at
 most 5) and the Jobs page finds it in job titles, as one Role filter with
 the listed roles; its Role dropdown lists the typed ones first, to untick,
-and All Filters and Settings add them the same way. A typed role satisfies
+and All Filters adds them the same way. A typed role satisfies
 "Pick a role to continue". **Contact's Find Jobs saves
 everything and opens /jobs**, so a student goes from sign-up to their jobs
 with no install in between. Until 2026-11-16 the first page held all seven
@@ -5020,7 +5338,7 @@ held several pages, so a mark stood still while the student moved on.
 
 **The footer holds the bar and the buttons (KAN-572).** The one forward
 button on the right (Continue; Read Resume, Save Resume on the resume page;
-Find Jobs on Contact), and a skip beside it in muted ink (`section`): on
+Find Jobs on Contact), and a skip beside it in muted ink (`ghost`): on
 a question (Not Sure Yet) or the resume (Decide Later) it clears that
 page's picks and moves on; Skip Setup and
 Skip Practice leave the extension track for /jobs. Where the forward button
@@ -5067,7 +5385,7 @@ Contact pages pin a card over the window's corner: the resume's state, the
 two answers, and the location with a tile per link. The postings, their
 pay and the scores are made up, as the landing page's are, so the panel is
 `aria-hidden`. **Every visit starts blank** (2026-11-16): a student who
-saved preferences before (a finished onboarding, or Settings' Job
+saved answers before (a finished onboarding, or Settings' old Job
 Preferences) found their chips and cards filled on the first page with no
 reason given, so the wizard no longer opens on them (below). The extension track's right half is the
 showcase (`showcase.tsx`): three scenes of what WorkIt does on one clock,
@@ -5132,7 +5450,7 @@ options are real forms' options (`lib/autofill-answers.ts`). They are not
 filters: Find Jobs saves them to the answer bank (`PATCH
 /applicants/{id}/autofill-answers`, only the changed ones), and the location
 and links to the profile (`PATCH /applicants/{id}/profile`, only the
-changed ones; My Profile edits the same fields), which auto apply fills
+changed ones; Settings' Contact & Links edits the same fields), which auto apply fills
 forms from. A link that is no web address is marked under its box and
 stops Find Jobs before anything saves.
 
@@ -5149,7 +5467,10 @@ Asked at sign-up, they were five more questions before a student had seen a
 single form; asked on the form, the student sees why. Application Info's
 Voluntary Self-Identification card still shows and edits them all.
 
-**The job preferences are the Jobs page's filters.** Every question takes
+**The role questions' answers are the Jobs page's filters**, and they become
+the student's first saved filter, the default (KAN-1104), named after the
+first role picked, else the first typed role, else "My Filters". The Role
+page says so. Every question takes
 `FeedFilters` and the options in `jobs/filter-query.ts`, and Role, Location,
 Start Date and Salary use All Filters' own pickers
 (`components/filter-controls.tsx`), so the saved answers fill the feed's
@@ -5288,12 +5609,24 @@ with a Remove; Read Resume is disabled until one is picked, and Decide Later
 is the way on without one. **The student sees the reading before it is saved
 (KAN-372, ADR 0006; `onboarding/applicant/resume-step.tsx`).** Read Resume
 sends the file to `POST .../resumes/preview`, which saves nothing, and the
-step shows what it found: each entry by section (title, organization and
-dates, bullets), then the skills, each a tag with a × (Remove <name>,
+step shows what it found under the file's name: the review every upload
+screen shows (`ReadingCards`, KAN-895; Resumes, "Every upload is checked
+first"), a card per section with Experiences' rows, each entry's pencil
+opening the entry form (a dialog of its own here, as onboarding is a
+page), then the skills, whose edit mode shows a × on each (Remove <name>,
 KAN-369). A skill taken out goes with the upload as `removed_skills`: it is
 not saved, and no later reading or Tailor adds it again. The skills shown
 are only those the skills catalog knows. An entry an earlier upload already holds
-carries Replaces Earlier Copy, and the note above counts them. Save Resume
+carries Replaces Earlier Copy, and the note above counts them. **Not Saved**
+(KAN-897) is the last card, drawn by `ReadingCards`, so every upload screen's
+review shows it: the resume's lines no field of the reading holds
+(the preview's `not_saved`; never the name and contact lines above the first
+heading, the headings, or a line of dates alone), as the resume writes them,
+under one line that says to add one to an entry with its pencil before the
+save, or as a new entry on Experiences after, since the step has no Add
+Entry. Its mark is amber, as the editor's Cut From Resume mark is. It is the
+API's list: an edit in the step takes no line off it. Without such a line
+the card is not drawn. Save Resume
 uploads the same file with `?replace=matching`, so the earlier copies are
 replaced, not doubled, then opens Authorization; Choose Another File drops the
 reading. A file already uploaded says so, and Next goes on. A file with
@@ -5309,21 +5642,22 @@ still runs on the Experiences view for what the resume missed.
 Authorization answers go to the answer bank first (`PATCH
 /applicants/{id}/autofill-answers`, only the ones answered here that differ
 from the saved ones, KAN-283), then Contact's filled fields to the profile
-the same way, then the job preferences (`PUT
+the same way, then the default saved filter (`PUT
 /applicants/{id}/preferences`, KAN-231, which also marks onboarding
-complete). The preferences go last because a finished seeker is never sent
+complete; a second visit's answers replace the default's picks). It goes last because a finished seeker is never sent
 back here. The button stays on Saving… until the Jobs page replaces the
 wizard. A failed save or upload leaves the seeker on the page, saying why in
 the API's words (a sixth upload's 409 among them), and a retry saves the
 answers again harmlessly. A student who leaves before Find Jobs keeps a
-saved resume but no preferences, so sign-in brings them back to a wizard
+saved resume but no saved filter, so sign-in brings them back to a wizard
 that starts blank. Date Posted is not asked: a saved "past 24 hours" would
 empty the feed within days. Sign-in sends an applicant here until they
 finish (`docs/auth.md`); a finished one who opens the page again finds it
 blank too. The saved answers are only the baseline Find Jobs compares with:
 a question or field left blank is never sent, so it never erases a saved
-answer or link, while the preferences are replaced whole by the new ones.
-To clear a saved answer, the student uses Application Info or My Profile.
+answer or link, while the default saved filter's picks are replaced whole by
+the new ones.
+To clear a saved answer, the student uses Application Info or Settings.
 **Every page has an address, `?step=<slug>`** (`PAGE_SLUGS` in `steps.ts`:
 `role`, `job-type`, `level`, `where`, `pay`, `resume`, `authorization`,
 `contact`, `extension`, `claude`, `practice`). The wizard replaces the
@@ -5346,9 +5680,14 @@ Its own progress bar counts its three pages, and Back stops at its first.
 Chrome and Pin It to the Toolbar, each turning done (a green check and an
 Added or Pinned badge) as the page sees it: the page asks the extension
 (`ping`, `lib/autofill-extension.ts`'s `extensionState`) every 1.5 seconds,
-so no reload is needed. Add to Chrome opens
-`NEXT_PUBLIC_EXTENSION_INSTALL_URL`, the Chrome Web Store listing once there
-is one; unset, the line says to ask the WorkIt team for it. Chrome lets no
+so no reload is needed. **Each line holds only what the student acts on**
+(KAN-1123, Brian's ask, 2026-11-16): the Add to Chrome button, and the
+pin's one-line how, each gone once its badge says done; the page's line
+under the title says what the extension does. Add to Chrome opens
+`EXTENSION_INSTALL_URL` (`lib/autofill-extension.ts`): the Chrome Web Store
+listing, as Auto Apply's notice does. Until KAN-1123 the step read only
+`NEXT_PUBLIC_EXTENSION_INSTALL_URL` and, with it unset, told the student to
+ask the WorkIt team for an extension the store already listed. Chrome lets no
 page pin an extension, so the pin line says how (the puzzle piece, then the
 pin) and the extension reports whether it is pinned
 (`chrome.action.getUserSettings`); a pin is asked for, not required. Next
@@ -5410,10 +5749,9 @@ Settings address opens it over Home** (`(seeker)/settings/layout.tsx`
 draws Home page under it), and closing goes to Home. A
 full Settings page came first; the user asked for the modal on every way
 in. Escape, the close button and a click outside all close. **The modal opens
-before its sections have read** (KAN-368): Personal Details and Job
-Preferences stream in their own `<Suspense>` over section-shaped skeletons,
-so it no longer waits for the slowest of the profile, photo, preferences and
-role option reads. There is no `loading.tsx` for the modal: one drew a second
+before its sections have read** (KAN-368): Personal Details streams in its
+own `<Suspense>` over a section-shaped skeleton, so it no longer waits for
+the slowest of its reads. There is no `loading.tsx` for the modal: one drew a second
 modal and backdrop over the first.
 
 **Every section is drawn when the modal opens and stays mounted**
@@ -5445,8 +5783,7 @@ three columns) read the modal's width. Each section is cards in a column.
 the title and h1 of the page behind (`bar-title.tsx`).
 
 **Unsaved edits are guarded** (`settings/unsaved-changes.tsx`): a form with
-unsaved changes (Personal Details' names and headline, Job Preferences)
-reports them, and closing the modal asks "Discard Your Changes?" (Keep
+unsaved changes (Personal Details' names and headline) reports them, and closing the modal asks "Discard Your Changes?" (Keep
 Editing, Discard Changes); closing the tab or reloading gets the browser's
 own warning. Switching sections needs no question, since nothing unmounts.
 A history Back is not caught: the browser gives a page no way to hold it.
@@ -5455,8 +5792,9 @@ The question is a bar across the modal's foot, never a dialog over it
 section with no edge of its own. Keep Editing takes the focus, and Escape
 or a click outside answers it.
 **Save and Discard sit in a bar pinned to the foot of what scrolls**, so
-Job Preferences' Save is in view however far down the student is; at the
-end of seven fields it sat below the fold. The modal's scroller carries no
+a section's Save is in view however far down the student is; at the end
+of Job Preferences' seven fields (the section went with KAN-1104) it sat
+below the fold. The modal's scroller carries no
 padding of its own for the same reason: a sticky bar stops at the
 scroller's padding edge, and with 24px there the fields showed through
 under it.
@@ -5480,8 +5818,41 @@ not it scrolls.
   asks it, KAN-372) and Last Name, and Headline, with Save and Discard. Save sends only
   what changed; the API joins the parts into the full name every other
   screen prints (`backend/app/models/CLAUDE.md`, Names). These are edited
-  here only; My Profile shows them and links here. Saving
+  here only; Home's profile card shows them and links here. Saving
   refreshes the route so the bar's name and photo follow.
+- **Contact & Links**, the second card on Personal Details (2026-12-19,
+  `settings/personal/contact-links.tsx`): Contact Email, Phone, Location
+  (the home location onboarding asks, KAN-372, which Application Answers'
+  Address falls back to) and the four links, each a labelled field with
+  its glyph, always open, with Save and Discard pinned at the foot as
+  Personal Details' are. **Two groups, side by side where they fit**:
+  Contact (the email, the phone, the location) and Links, each a column
+  under its name, as Application Answers' groups are; in one grid of
+  seven, the location shared a row with LinkedIn (the user's catch). It moved here
+  from My Profile, where it was a card that read first and turned into
+  fields with Edit; Settings' forms are open, so it is one now. The rules
+  it keeps from there:
+  - **Two emails, on purpose.** The sign-in email belongs to Supabase Auth
+    and is changed in Sign-In & Security. The contact email is the one
+    employers see: resume headers print it and Auto Apply fills it. Empty
+    means the sign-in email, which the hint under the box names. Use
+    Sign-In Email, shown while another address is typed, puts the sign-in
+    email in the box, and the sign-in email saves as empty (2026-10-20:
+    retyping it by hand left a student unsure it was the sign-in one).
+  - **Four link fields, named for what hiring systems ask:** LinkedIn,
+    GitHub, Portfolio or Website, and Other Link, each a box Greenhouse or
+    Lever asks for by name. A list of any number of links was weighed and
+    left out: it needs a new table and a rule for which link fills which
+    box.
+  - **A link is a web address or nothing.** "linkedin.com/in/jake" gains
+    `https://` on Save, here and in the API; anything that is not an
+    http(s) address is held with "Enter a web address" under its box, and
+    Save waits.
+  - **Example text only where it cannot pass for a saved value**
+    (`you@example.com`, "Your phone number", "City, State"); Other Link
+    has none, since each site named there read as the only kind it takes.
+  - Save sends only what changed; a cleared field removes the value.
+    Saving refreshes the route, so Home's card follows.
 - **Sign-In & Security** (`/settings/security`), signing in to WorkIt
   only: two cards of rows, Sign Out, then Delete Account:
   Sign-In (Email with Change, Password with Change Password or, for a
@@ -5528,21 +5899,12 @@ not it scrolls.
   unverified-app warning, and the user found it too much text and the
   Connect button bare without the app's logo. That detail belongs in the
   step Connect opens.
-- **Job Preferences** (`/settings/preferences`): onboarding's own first
-  step (`RoleStep` in `onboarding/applicant/role-step.tsx`, `dense`), on
-  the saved preferences, drawn at Settings' size, not onboarding's: 14px h3
-  headings with a 16px glyph, 16px apart, the pickers at their default
-  42px, and the answers (job type, experience, workplace) as the Jobs
-  page's filter chips in a wrapping row, not onboarding's 56px tiles
-  (2026-11-03). `dense` shrank only the headings until then, and the
-  section read as onboarding dropped into Settings. The three required
-  answers carry a red *, the four others no mark (KAN-829; it said
-  "Optional" on those too). With Save
-  and Discard; Save needs the role, job type and workplace onboarding
-  requires, and saves as onboarding does (PUT, a picked state narrowing its
-  country). The pickers' options come from `role-options.ts`, which
-  onboarding reads too, so the two offer the same roles, places and start
-  dates. No other screen edits saved preferences.
+- **Job Preferences went** (KAN-1104, 2026-12-19): it edited the one saved
+  set of filters onboarding made, with onboarding's own controls at
+  Settings' size. A student now keeps several named saved filters and
+  changes them in the Jobs page's Saved Filters menu, so
+  `/settings/preferences` redirects to `/jobs` (`next.config.ts`) and the
+  nav has no row for it.
 - **Auto Apply** (`/settings/auto-apply`, KAN-1075): how WorkIt Auto
   Apply, the Mac app, fills forms. One row, **Optional Cover Letters**,
   with a switch (`settings/profile-switch.tsx`, the one New Matches uses:

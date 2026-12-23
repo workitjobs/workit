@@ -31,10 +31,11 @@ import { INBOX_LIVE } from "./inbox/live";
  * find the jobs, apply to them, track what was sent. It carries the queue's
  * count (./queue-badge.tsx, 2026-11-09), the queue's one status outside its
  * page; the Inbox's count was taken out as out of place, but a queue's is a
- * count of work waiting on the seeker's own pipeline. The desktop app's
- * download page is a tab of Auto Apply (/auto-apply/desktop, 2026-11-23),
- * not a row: it was the Auto Apply Desktop row right under this one
- * (KAN-835), a page read one time among the places a student works in.
+ * count of work waiting on the seeker's own pipeline. The desktop app has
+ * no row: it was the Auto Apply Desktop row right under this one (KAN-835),
+ * a page read one time among the places a student works in, then a tab of
+ * Auto Apply (2026-11-23), and since 2026-12-21 the marketing site's
+ * /download is its one download page (KAN-1126).
  *
  * Applications' glyph is ListChecks, what the page is for (tracking what was
  * sent), not how it is laid out. It was SquareKanban, the board's shape, and
@@ -49,11 +50,10 @@ import { INBOX_LIVE } from "./inbox/live";
  * the Interviewing stage's glyph (../stage-colors.ts), and a nav row wearing
  * it would read as a stage.
  *
- * Profile is a row rather than something behind the account in the bar:
- * a profile is somewhere a job seeker goes back to all through a hunt, not
- * somewhere they visit once, and a click of depth is the wrong price for
- * that. It was "My Profile" until 2026-11-05; in the seeker's own shell no
- * employer's profile is ever named, so "My" told nothing apart.
+ * No Profile row (2026-12-19): My Profile went into Home, whose right rail
+ * shows the student's card, and Settings' Personal Details edits it (the
+ * photo, the name, the headline and Contact & Links). It was the rail's
+ * last row, "My Profile" until 2026-11-05; /profile now forwards to Home.
  *
  * Experiences and Documents sit right after the Applications Tracker,
  * beside the work they feed: every application goes out with a resume, and
@@ -70,10 +70,11 @@ import { INBOX_LIVE } from "./inbox/live";
  * The rows themselves are `seekerRail` in ../../shared-ui/shell.tsx, so
  * WorkIt Auto Apply's window draws the same rail (KAN-944, D36).
  *
- * One set of names (2026-11-05): Tracker, Experiences, Documents and
- * Profile on the rail and on the phone's sheet alike. They were the rail's
- * short names, beside "Applications Tracker", "Resumes & Experiences" and
- * "My Profile" on the sheet, and the user found two names for one section
+ * One set of names (2026-11-05): Application Tracker (Tracker until
+ * KAN-1113), Experiences and Documents on the rail and on the phone's sheet
+ * alike. They were the rail's short names,
+ * beside "Applications Tracker", "Resumes & Experiences" and "My Profile"
+ * on the sheet, and the user found two names for one section
  * confusing. The bar's title, page titles, Back links and breadcrumbs use
  * the same names.
  */

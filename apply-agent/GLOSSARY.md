@@ -160,6 +160,10 @@ _Avoid_: ban, captcha, stealth
 The action that continues a paused Rehearsal on its open page. A Rehearsal pauses when its fill stops mid-form for Lisul, for example on a step that does not go on. He fixes the page, then presses Resume on its card or Needs you item. Apply reads the page as it is, keeps his fixes and fills the remaining steps. It never starts over, never submits and never asks for a new code. When the tab is closed, the button says why it cannot continue. A filling Rehearsal also shows Resume when Apply waits on Claude, the page shows a field error, or the fill makes no progress for 45 seconds. There, Resume stops the wait and continues from the page as he left it.
 _Avoid_: retry, restart, continue
 
+**Write It Myself**:
+The button on each essay or short question that WorkIt writes for a filling Rehearsal. The window lists each one with its stage: not sent, planning, waiting for a fact, writing, checking or written. The press makes the question the student's, on this form only. WorkIt sends no more model calls for it. A call to WorkIt that carries only taken questions ends at once. The question then waits in Needs you, and its answer goes into no Answer bank. When WorkIt already sent it to the model, the window first says that its usage is spent. The answer box then starts with WorkIt's text.
+_Avoid_: skip essay, skip generation, cancel essay
+
 **Session keep-alive**:
 What Apply does to keep a job site's session open while a form is held for the applicant. It acts on every job site, and its site table adds what is known of each system. It sends a request for the page's own address and a mouse-move event to the page. When the site shows a "session about to expire" dialog, Apply presses only that dialog's stay-signed-in button, with the guards on. The applicant's Submit then stays held until they press Dismiss on the page. It never saves, never sends the Application and never changes a field. When a session ends, the tile and the phone push say to press Fill again.
 _Avoid_: heartbeat, refresh, keep awake
@@ -193,7 +197,7 @@ The Worker profile that gets the Worker extension once, by the applicant's own c
 _Avoid_: template profile, base profile
 
 **Student build**:
-Apply as the app that students download from WorkIt, named WorkIt Auto Apply. It has no developer parts, signs in only to WorkIt, and makes every model call through WorkIt.
+Apply as the app that students download from WorkIt: **WorkIt for Mac** (the root `GLOSSARY.md`), whose bundle and window are named WorkIt. It was WorkIt Auto Apply until 2026-12-21 (KAN-1126), the name older docs, code comments and its identifiers still carry. It has no developer parts, signs in only to WorkIt, and makes every model call through WorkIt.
 _Avoid_: release, production app, desktop version
 
 **Developer checkout**:

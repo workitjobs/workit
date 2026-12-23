@@ -32,6 +32,7 @@ import {
 import { AllFiltersPanel } from "./all-filters";
 import { useFeedTransition } from "./feed-transition";
 import type { JobFacets, JobLocationOption } from "./listings";
+import { SavedFiltersMenu, SavedFiltersPlaceholder } from "./saved-filters";
 
 /**
  * The filter row on /jobs and on /search, built from the filter parts every
@@ -407,8 +408,8 @@ export function JobFilters({
       for (const key of FILTER_KEYS) query.delete(key);
       for (const [key, value] of filterEntries(next)) query.append(key, value);
       let search = query.toString();
-      // Bare /jobs is a fresh visit, which the page sends on to the saved
-      // preferences, so a cleared row with no ?sort (as Home's
+      // Bare /jobs is a fresh visit, which the page sends on to the default
+      // saved filter, so a cleared row with no ?sort (as Home's
       // week and month links open it) names the default order instead.
       if (!search && pathname === "/jobs") search = "sort=match";
       router.replace(search ? `${pathname}?${search}` : pathname, { scroll: false });
@@ -486,7 +487,8 @@ export function JobFilters({
           8px gaps, so the row fits them on one line from these widths of row
           (the page's @container, so an open sidebar or Scout counts): on
           /search Location and All Filters anywhere, then Role from 476px,
-          Workplace 676 and Job Type 876, each counted at 192px. Each facet
+          Workplace 676 and Job Type 876, each counted at 192px; on the Jobs
+          page two places later (Sort and Saved Filters, below). Each facet
           was at least 144px, and 48px each sooner, until its picks' names
           showed (2026-12-15). Those leave room for
           Clear Filters whether or not it shows, so a pick never pushes a
@@ -508,14 +510,25 @@ export function JobFilters({
           every facet, and Salary, Start Date and Date Posted, which the row has no
           room for. */}
       {/* Sort is always in the row, first, so on the Jobs page each facet steps
-          out one place sooner: Sort takes Location's place on a phone. */}
+          out one place sooner: Sort takes Location's place on a phone.
+          SAVED FILTERS COMES NEXT, on the Jobs page only (KAN-1104,
+          ./saved-filters.tsx), and takes one more place: each facet steps
+          out a place sooner again (12.5rem, a facet's 192px and its gap).
+          Below a 29.75rem row it is its glyph alone (36px), so a phone's
+          row holds Sort, it, Clear and All Filters; from there it says the
+          saved filter in use, up to the facets' 192px. */}
       {shownSort && <SortMenu value={shownSort} options={SORT_OPTIONS} onChange={applySort} />}
+      {sort && (
+        <Suspense fallback={<SavedFiltersPlaceholder className="shrink-0" />}>
+          <SavedFiltersMenu shown={shown} onApply={apply} className="shrink-0" />
+        </Suspense>
+      )}
       {sort ? (
         <>
-          {facet.location("hidden @min-[29.75rem]:flex")}
-          {facet.role("hidden @min-[42.25rem]:flex")}
-          {facet.workplace("hidden @min-[54.75rem]:flex")}
-          {facet.jobType("hidden @min-[67.25rem]:flex")}
+          {facet.location("hidden @min-[42.25rem]:flex")}
+          {facet.role("hidden @min-[54.75rem]:flex")}
+          {facet.workplace("hidden @min-[67.25rem]:flex")}
+          {facet.jobType("hidden @min-[79.75rem]:flex")}
         </>
       ) : (
         <>
@@ -532,8 +545,8 @@ export function JobFilters({
           was a round soft-grey X named by its tooltip, and before that the
           words "Clear Filters" (93px), which cost the row a facet. It keeps
           ?sort and ?q as every pick does, and apply() keeps /jobs off the
-          bare URL, so the list stays cleared rather than bringing the saved
-          preferences back. The press hands focus to All Filters,
+          bare URL, so the list stays cleared rather than bringing the
+          default saved filter back. The press hands focus to All Filters,
           since the button leaves with the last pick. */}
       {filtered && (
         <ClearFiltersButton

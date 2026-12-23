@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import { answerText, ordered, parseAnswer, sameQuestion, type BankEntry } from "@/lib/answer-bank";
 import { changeAnswerBank, getAnswerBank, type BankSave } from "@/lib/answer-bank-actions";
 
-import { SectionAction } from "../../profile/section-action";
+import { SectionAction } from "../../section-action";
 import { INFO_CARD, InfoCardHead } from "./card-head";
 import { useUnsavedChanges } from "../../settings/unsaved-changes";
 

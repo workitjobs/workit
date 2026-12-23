@@ -44,7 +44,7 @@ export const INFO_SECTIONS = [
   // W11: what WorkIt Auto Apply's Needs You kept, a card under the Answer Bank in its part.
   {
     key: "app-answers",
-    label: "Answers From WorkIt Auto Apply",
+    label: "Answers From WorkIt for Mac",
     Icon: SealQuestionIcon,
     hash: "#section-app-answers",
   },
@@ -78,8 +78,8 @@ export const INFO_ROOT = "/auto-apply/info";
  * page (2026-11-23, for a day); cards that are open forms are tall, and
  * six of them down one page is the long form the user rejected on
  * 2026-11-11. Application Info sets WorkIt up, so its cards are forms, as
- * Settings' are; My Profile is what an employer sees, so its cards read
- * first. Keep the pair: a part goes back to the one page only if its card
+ * Settings' are; My Profile was what an employer sees, so its cards read
+ * first (it went into Home on 2026-12-19). Keep the pair: a part goes back to the one page only if its card
  * goes back to reading first.
  *
  * FILES & SIGN-UP HOLDS THREE CARDS: Transcript, Writing Samples and

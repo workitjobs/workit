@@ -210,7 +210,7 @@ export function FeedList({
 
   return (
     <>
-      <ul ref={list} className="mt-4 flex flex-col gap-3">
+      <ul ref={list} className="mt-4 flex flex-col gap-4">
         {first.map((job, i) => (
           // The cards rise in as the feed arrives, 50ms apart and capped at
           // the sixth, about a screenful, so the list never makes anyone wait.

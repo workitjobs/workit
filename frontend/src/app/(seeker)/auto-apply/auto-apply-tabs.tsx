@@ -4,23 +4,27 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { TabLinks, type TabLink } from "@/components/ui/tabs";
-import { useAppMode } from "@/components/workit-app";
 
 import { INFO_ROOT, partHref } from "./info/sections";
 
 const ANSWERS = "/auto-apply/answers";
-const DESKTOP = "/auto-apply/desktop";
 
 const under = (pathname: string, path: string) =>
   pathname === path || pathname.startsWith(`${path}/`);
 
 /**
  * Auto Apply's tabs (./layout.tsx), Documents' own (`ui/tabs.tsx`, ruled):
- * Queue, Application Info and Desktop App, the section's three pages. They
- * replaced the setup row, three cards over the queue that linked the same
- * pages (2026-11-10 to 2026-11-23), and the rail's Auto Apply Desktop row
- * (KAN-835): cards that looked alike read as three required steps, and a
- * download page is not a place a student works in.
+ * Queue and Application Info, the section's two pages. They replaced the
+ * setup row, three cards over the queue that linked the same pages
+ * (2026-11-10 to 2026-11-23): cards that looked alike read as three
+ * required steps.
+ *
+ * NO DESKTOP APP TAB (KAN-1126, the user's call, 2026-12-21). A third tab
+ * at /auto-apply/desktop offered the Mac app from 2026-11-23 (before that,
+ * the rail's Auto Apply Desktop row, KAN-835). It was a second download
+ * page between the marketing site's /download and the Auto Apply feature
+ * page, and sold the app and the feature at once, which confused the user.
+ * next.config.ts sends its address to /download, the one download page.
  *
  * NO WRITTEN ANSWERS TAB. It was the third tab for a few hours on
  * 2026-11-23, with a count, and the user took it out: the queue is where a
@@ -36,30 +40,19 @@ const under = (pathname: string, path: string) =>
  * The open tab is scrolled into the row sideways only: `scrollIntoView`
  * moved the page too, on a return to a page scrolled down.
  *
- * IN WORKIT AUTO APPLY'S WINDOW (D36) Desktop App, the page that offers the
- * app, is gone. Queue still opens /auto-apply, where the app draws its own
- * queue once the page tells it where it is (`page`, lib/workit-app.ts).
+ * IN WORKIT AUTO APPLY'S WINDOW (D36) Queue still opens /auto-apply, where
+ * the app draws its own queue once the page tells it where it is (`page`,
+ * lib/workit-app.ts).
  */
-function tabs(inApp: boolean): TabLink[] {
-  const queue: TabLink = { value: "queue", label: "Queue", href: "/auto-apply" };
-  const info: TabLink = {
-    value: "info",
-    label: "Application Info",
-    href: partHref("work-authorization"),
-  };
-  if (inApp) return [queue, info];
-  return [queue, info, { value: "desktop", label: "Desktop App", href: DESKTOP }];
-}
+const TABS: TabLink[] = [
+  { value: "queue", label: "Queue", href: "/auto-apply" },
+  { value: "info", label: "Application Info", href: partHref("work-authorization") },
+];
 
 export function AutoApplyTabs() {
   const pathname = usePathname();
-  const inApp = useAppMode() != null;
   const hidden = under(pathname, ANSWERS);
-  const value = under(pathname, INFO_ROOT)
-    ? "info"
-    : under(pathname, DESKTOP)
-      ? "desktop"
-      : "queue";
+  const value = under(pathname, INFO_ROOT) ? "info" : "queue";
 
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -76,13 +69,7 @@ export function AutoApplyTabs() {
   return (
     // mb-4: Documents' gap between its tabs and its toolbar.
     <div ref={row} className="-mx-1 -mt-1 mb-4 [scrollbar-width:none] overflow-x-auto px-1 pt-1">
-      <TabLinks
-        ruled
-        label="Auto Apply"
-        value={value}
-        className="min-w-max"
-        options={tabs(inApp)}
-      />
+      <TabLinks ruled label="Auto Apply" value={value} className="min-w-max" options={TABS} />
     </div>
   );
 }

@@ -21,7 +21,7 @@ import { applicationHref, filterApplications, parseQuery } from "./query";
 import { ViewPanes } from "./view-panes";
 
 export const metadata: Metadata = {
-  title: "Tracker",
+  title: "Application Tracker",
   description: "Track and manage your career progress.",
 };
 

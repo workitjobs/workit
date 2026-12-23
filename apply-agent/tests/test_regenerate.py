@@ -83,6 +83,19 @@ def test_an_answer_over_the_forms_cap_or_with_an_invented_name_stays_off_the_for
     assert form.get("why").text == EARLIER
 
 
+# Fault: Regenerate reads the gates and the truth check but not the giveaway words, so an essay a fresh fill holds
+# for "I should be upfront" went on the form with no note.
+def test_a_regenerated_essay_that_gives_away_how_it_was_written_says_so_on_its_note(tmp_path):
+    profile = ApplicantProfile.load(profile_with(tmp_path))
+    form = a_form(regenerate.Written(WHY, EARLIER, regenerate.ESSAY, essay=Essay(WHY, EARLIER)))
+
+    redone = regenerate.regenerate(FakeClaude(essays={"Why are you interested": f"I should be upfront. {LATER}"}),
+                                   form, "why", CONTEXT, profile, AnswerBank(), TODAY)
+
+    assert any("I should be upfront" in check for check in redone.checks), redone.checks
+    assert form.get("why").essay.giveaways == ("I should be upfront",)  # Fill again holds it, as a fresh fill does
+
+
 def test_a_one_off_answer_is_drafted_again_and_replaces_its_draft_in_the_answer_bank(tmp_path):
     profile = ApplicantProfile.load(profile_with(tmp_path))
     bank = AnswerBank()

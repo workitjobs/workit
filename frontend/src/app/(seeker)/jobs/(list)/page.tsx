@@ -21,7 +21,7 @@ import {
   type FeedFilters,
   type Sort,
 } from "../filter-query";
-import { getJobListings, getJobsView, getRecommendedPage, getSavedFilters } from "../listings";
+import { getDefaultFilters, getJobListings, getJobsView, getRecommendedPage } from "../listings";
 import { JobsListFrame, ListFallback, ListViews } from "../list-views";
 import type { JobsView } from "../view";
 
@@ -49,16 +49,18 @@ export const metadata: Metadata = {
  * as one page, and they were merged into one list with a sort. An old
  * ?view=all link opens Newest; ?view=recommended opens Best Match.
  *
- * SAVED PREFERENCES APPLY ON A FRESH VISIT ONLY. /jobs with no query at all
- * (the sidebar's link, onboarding's Start Matching) draws Best Match with the
- * seeker's saved preferences, where the filter row shows them checked and can
- * loosen them, and writes them into the URL in place (../canonical-url). From
- * then on the URL is the truth: Clear All leaves ?sort=, which is "no
- * filters", rather than bringing the saved ones back as it would if an empty
- * filter set meant "use the saved ones".
+ * THE DEFAULT SAVED FILTER APPLIES ON A FRESH VISIT ONLY (KAN-1104). /jobs
+ * with no query at all (the sidebar's link, onboarding's Start Matching)
+ * draws Best Match with the seeker's default saved filter, where the filter
+ * row shows it checked and can loosen it, and writes it into the URL in
+ * place (../canonical-url). From then on the URL is the truth: Clear All
+ * leaves ?sort=, which is "no filters", rather than bringing the default
+ * back as it would if an empty filter set meant "use the default". The
+ * student picks another saved filter from the Saved Filters menu
+ * (../saved-filters.tsx).
  *
  * IN ONE ROUND TRIP. This was a redirect() to that URL, so the sidebar's
- * most used link cost two: the first answer (after the preferences read)
+ * most used link cost two: the first answer (after the saved filters' read)
  * held only the redirect, and the router then asked for the page again. Now
  * the page draws the redirect's target itself, from the address that target
  * would have (`shown` below), so every part of it (the Sort menu, the
@@ -168,11 +170,11 @@ function NoJobs({ filters, sort }: { filters: FeedFilters; sort: Sort }) {
 
 export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const params = await searchParams;
-  // A fresh visit with saved preferences draws the address it stands for,
-  // which ../canonical-url then puts in the address bar.
+  // A fresh visit with a default saved filter draws the address it stands
+  // for, which ../canonical-url then puts in the address bar.
   let canonical: string | null = null;
   if (Object.keys(params).length === 0) {
-    const saved = await getSavedFilters();
+    const saved = await getDefaultFilters();
     if (saved && isFiltered(saved)) canonical = sortHref("match", saved);
   }
   const shown = canonical ? queryParams(canonical.slice("/jobs".length)) : params;

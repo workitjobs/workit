@@ -5,6 +5,7 @@ import { ArrowRightIcon, TrendIcon } from "@/components/icons";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Card } from "@/components/ui/card";
+import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import { formatCount } from "@/lib/format-count";
 
@@ -22,9 +23,17 @@ export type StatDelta = {
  * `page`, a raised Home tile on the page ground (`Card tone="tile"`);
  * `card`, a grey well inside a white card (Activity's numbers); `tint`, a
  * white box with a hairline inside a tinted card (an application's Open
- * and Days Since, beside the match box, which is drawn the same way).
+ * and Days Since, beside the match box, which is drawn the same way);
+ * `strip`, one cell of a row of numbers in one card (Home's four).
+ *
+ * `strip` (KAN-1107) names its number with a status
+ * badge in `badge`'s tone, glyph and name, over the figure with its line
+ * beside it. The page's frame puts the four cells in one card with
+ * hairlines between them (../app/(seeker)/home/frame.tsx), in place of four
+ * tiles each with a tinted glyph chip. The name was grey for an hour, as a
+ * job fact's is, and the user found nothing told the four apart.
  */
-export type StatTileOn = "page" | "card" | "tint";
+export type StatTileOn = "page" | "card" | "tint" | "strip";
 
 /**
  * ONE STAT TILE (KAN-828): a label, a figure, and a line under it. Home's
@@ -71,6 +80,7 @@ export function StatTile({
   href,
   on = "page",
   plain = false,
+  badge = "inert",
 }: {
   label: string;
   /** The glyph in the tile's chip at its top right. Decoration only: the
@@ -96,6 +106,8 @@ export function StatTile({
    *  and the direction a small round marker beside it. Ignores `on`,
    *  `Icon`, `unit` and `href`. */
   plain?: boolean;
+  /** `strip` only: the tone of the badge that names the number. */
+  badge?: BadgeTone;
 }) {
   if (plain) {
     const moved = delta && delta.value !== 0;
@@ -160,6 +172,42 @@ export function StatTile({
           </p>
         )}
       </div>
+    );
+  }
+
+  if (on === "strip") {
+    return (
+      <Frame on={on} link={href !== undefined}>
+        <div className="flex">
+          <Badge tone={badge} className="min-w-0 gap-1.5">
+            {Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}
+            {href ? (
+              <Link
+                href={href}
+                className="truncate after:absolute after:inset-0 after:z-10 focus-visible:outline-none"
+              >
+                {label}
+              </Link>
+            ) : (
+              <span className="truncate">{label}</span>
+            )}
+          </Badge>
+        </div>
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-2.5">
+          <p className="text-figure text-ink">
+            {typeof value === "number" ? <AnimatedNumber value={value} /> : (value ?? "–")}
+            {value !== null && suffix}
+          </p>
+          <div
+            key={
+              delta ? `${delta.value} ${delta.period}` : typeof note === "string" ? note : undefined
+            }
+            className="text-note text-ink-meta animate-fade flex min-h-5 items-center gap-1.5"
+          >
+            {delta ? <Change delta={delta} suffix={suffix} /> : (note ?? " ")}
+          </div>
+        </div>
+      </Frame>
     );
   }
 
@@ -247,6 +295,24 @@ function Frame({
   children: ReactNode;
   "aria-hidden"?: boolean;
 }) {
+  // A cell of the strip: no box of its own (the strip's card is the box),
+  // and under the pointer the row's grey, as a list row's, not a lift.
+  if (on === "strip") {
+    return (
+      <div
+        className={cn(
+          "bg-panel @container/stat relative flex min-w-0 flex-col px-5 py-4",
+          link &&
+            "group/stat hover:bg-hover has-[a:focus-visible]:ring-brand-ring transition-colors duration-150 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-inset",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </div>
+    );
+  }
+
   const classes = cn(
     "@container/stat flex min-w-0 flex-col",
     link && [
@@ -271,7 +337,9 @@ function Frame({
     <div
       className={cn(
         "rounded-card relative p-4",
-        on === "card" ? "bg-well" : "bg-panel border-border-subtle border",
+        // `card` was a grey well (bg-well) until KAN-1107;
+        // it now draws as `tint` does, white with the thin edge.
+        "bg-panel border-border-subtle border",
         classes,
       )}
       {...props}
@@ -319,6 +387,20 @@ export function StatTileSkeleton({
   on?: StatTileOn;
   chip?: boolean;
 }) {
+  if (on === "strip") {
+    return (
+      <Frame on={on} aria-hidden>
+        <div className="flex h-6 items-center">
+          <Skeleton className="h-6 w-28 max-w-full rounded-full" />
+        </div>
+        <div className="mt-2 flex h-10 items-center gap-2.5">
+          <Skeleton className="h-8 w-10" />
+          <Skeleton className="h-3 w-24 max-w-full" />
+        </div>
+      </Frame>
+    );
+  }
+
   return (
     <Frame on={on} aria-hidden>
       <div className={cn("flex items-center", chip ? "min-h-9" : "min-h-5")}>

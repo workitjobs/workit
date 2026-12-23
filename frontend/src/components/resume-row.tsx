@@ -61,7 +61,8 @@ import type { ResumeItem } from "@/lib/resume-actions";
  *  five icons (12px apart on touch) left the name under half the row. A
  *  phone's row is about 317px, and from a 768px window it is 606px. */
 export const RESUME_ROW =
-  "border-border-subtle bg-well rounded-control @container mt-2 flex items-center gap-3 border p-2";
+  // White since KAN-1107: it was bg-well, a grey fill on every row.
+  "border-border-subtle bg-panel rounded-control @container mt-2 flex items-center gap-3 border p-2";
 
 /** The row's icons, side by side with no gap: each is a 32px box already.
  *  On touch they stand 12px apart (KAN-575), so each icon's hit area

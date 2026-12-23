@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -76,16 +77,16 @@ export function ChooseResume({
       {/* A column, so the footer stays put and the middle scrolls: the
           whole dialog scrolled, and the All Experiences row over the shared
           list's fixed height pushed Cancel and Show past the window */}
-      <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-3xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Choose a Resume to Show</DialogTitle>
           <DialogDescription>
             Experiences shows the entries and skills this resume holds.
           </DialogDescription>
         </DialogHeader>
-        <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1">
-          {/* Drawn as the list's cards are: a pick in the same radio group. */}
-          <label className={cn(pickRowClasses(all), "mt-0")}>
+        <DialogBody>
+          {/* Drawn as the list's rows are: a pick in the same radio group. */}
+          <label className={cn(pickRowClasses(all), "-mx-3")}>
             <Radio name="bank-resume" value={ALL} checked={all} onChange={() => setPicked(ALL)} />
             <span className="min-w-0 flex-1">
               <span className="text-label text-ink block">All Experiences</span>
@@ -99,7 +100,7 @@ export function ChooseResume({
             picked={picked}
             onPick={setPicked}
           />
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button variant="secondary" onClick={onCancel}>
             Cancel

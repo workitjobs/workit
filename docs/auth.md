@@ -92,9 +92,13 @@ Auth directly. Set these on any new Supabase project:
   self-report its type, at the same trust as the signup form, and a type-less
   account can do nothing protected (`get_current_account` 401s it).
 - **OAuth providers** (Authentication → Providers): Client ID/Secret from
-  Google Cloud Console for `google`, and from a LinkedIn Developer app with
-  "Sign In with LinkedIn using OpenID Connect" for `linkedin_oidc` (the older
-  `linkedin` provider is deprecated).
+  the team-owned Google client (`docs/secrets.md`, `workit-prod/web`) for
+  `google`,
+  and from a LinkedIn Developer app with "Sign In with LinkedIn using OpenID
+  Connect" for `linkedin_oidc` (the older `linkedin` provider is deprecated).
+  Keep each provider's app in a project the team account owns: the first
+  Google client sat in a teammate's personal project, nobody else could
+  reach it, and its deletion broke every Google sign-in (KAN-1105).
 - **Email (KAN-293)**: Providers → Email → "Confirm email" ON; a custom SMTP
   provider (the built-in one sends a handful an hour); Attack Protection's
   CAPTCHA OFF (the app checks Turnstile itself); each origin's
@@ -182,8 +186,8 @@ sign-in started there comes back too (KAN-723, `lib/sign-in-next.ts`):
 Google's flow cookie and LinkedIn's `redirectTo` carry `next`. A first
 sign-in, a new account, goes to onboarding instead.
 
-The student disconnects from WorkIt, not only from Claude: My Profile's
-Disconnect calls `DELETE /applicants/{id}/connector`, which deletes every
+The student disconnects from WorkIt, not only from Claude: Settings'
+Integrations' Disconnect calls `DELETE /applicants/{id}/connector`, which deletes every
 access and refresh token given for them (every client) and any sign-in
 they allowed whose code wasn't traded, so the next `/mcp` call is a 401
 and a refresh fails. Removing the connector in Claude alone leaves
@@ -238,7 +242,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   can't stop a phisher who starts the sign-in with their own challenge,
   sends a signed-in student the page's link and asks for "the code to
   verify your account": the phisher holds the verifier. So the page opens
-  the app's link by itself, and its Open WorkIt Auto Apply button opens
+  the app's link by itself, and its Open WorkIt for Mac button opens
   it again with no `href`: nothing on screen to copy or send. Only for
   WorkIt's admins (`WORKIT_ADMINS`; the API answers `paste`) the page
   shows the code with Copy Code, for a Developer checkout where the
@@ -298,7 +302,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   4. Change the password in Settings: the next `apply doctor` says the
      login expired.
   5. Signed in as an account not on `WORKIT_ADMINS`, the page shows no
-     code after Connect, only Open WorkIt Auto Apply.
+     code after Connect, only Open WorkIt for Mac.
 - Against a local stack, set `APPLY_WORKIT_WEB` and `APPLY_WORKIT_API`
   (`apply-agent/docs/workit.md`) in a Developer checkout; the built app
   ignores them and is always on the live WorkIt. The local API's database

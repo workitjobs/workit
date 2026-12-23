@@ -19,7 +19,7 @@ const STEPS: { title: string; body: ReactNode }[] = [
   },
   {
     title: "Create your free account and finish onboarding",
-    body: "Sign up with Google, LinkedIn, or email (confirm your email first if you used one), then WorkIt walks you through your résumé, school, and job preferences.",
+    body: "Sign up with Google, LinkedIn, or email (confirm your email first if you used one), then WorkIt walks you through your résumé, school, and the jobs you want.",
   },
   {
     title: "Add your experience",

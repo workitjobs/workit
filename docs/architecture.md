@@ -152,7 +152,7 @@ Almost every screen still renders from a fixture, not a live call:
 page.tsx  →  imports ./data.ts  →  hand-written TypeScript literals
 ```
 
-That's true for `(seeker)/jobs`, `/applications`, `/profile`, `/search`,
+That's true for `(seeker)/jobs`, `/applications`, `/search`,
 `company/*`, `onboarding/applicant`, and `design-kit`. That is on purpose
 (`frontend/CLAUDE.md`, Architecture): a screen's `data.ts` is meant to become
 the real fetch later without `page.tsx` itself changing shape.

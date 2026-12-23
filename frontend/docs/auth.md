@@ -15,7 +15,8 @@ signup or OAuth path.
   on onboarding; a returning one (login, or a returning OAuth sign-in in
   `auth/callback/route.ts`) goes there until `onboarding_completed`, then to
   `/home`. Saving onboarding's answers (`PUT
-  /applicants/{id}/preferences`) is what sets it (KAN-231, which ended
+  /applicants/{id}/preferences`, which writes the student's default saved
+  filter since KAN-1104) is what sets it (KAN-231, which ended
   KAN-141's skip). The onboarding page lets a finished applicant back in,
   with their saved answers filled in. Companies skip the onboarding check because
   nothing sets their `onboarding_completed_at` yet, so it would send every
@@ -72,7 +73,11 @@ signup or OAuth path.
   OAuth, Google redirects to `<ref>.supabase.co/auth/v1/callback`, so its
   account chooser read "to continue to zhdrvdrojipkluhzgsea.supabase.co":
   Google names the redirect's domain until the brand is verified, and a
-  brand verifies only on a domain WorkIt owns. Now the Google button (and
+  brand verifies only on a domain WorkIt owns. The brand is verified and
+  published since 2026-12-19 (KAN-1105): workitjobs.team@gmail.com owns
+  `workitjobs.ai` in Search Console through its own `google-site-verification`
+  TXT record in Cloudflare (keep that record), so the chooser names "WorkIt".
+  Now the Google button (and
   Settings' Connect Google) calls `startGoogleFlow` (`lib/google-oauth-start.ts`):
   a state and a nonce go into a 10-minute httpOnly cookie, and Google
   redirects to `/auth/google/callback`. That route checks the state, trades

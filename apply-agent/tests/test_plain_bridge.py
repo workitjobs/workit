@@ -48,7 +48,8 @@ def read(stream) -> dict | None:
 
 @pytest.fixture
 def bridge():
-    folder = Path(tempfile.mkdtemp(prefix="apw-", dir="/tmp"))
+    # /tmp keeps the Mac's socket path short; on Windows the path only names the pipe, and C:\tmp may not exist.
+    folder = Path(tempfile.mkdtemp(prefix="apw-", dir="/tmp" if os.name == "posix" else None))
     bridge = Bridge(folder / "workers.sock", engine=ENGINE)
     bridge.start()
     yield bridge
@@ -81,17 +82,20 @@ def serve(sock, answer):
     threading.Thread(target=loop, daemon=True).start()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Windows has no Unix modes")
 def test_the_socket_is_only_lisuls(bridge):
     """Fault: the socket or its secret is readable by other users (the secret proves a host is Apply's, P4)."""
     assert stat.S_IMODE(os.stat(bridge.path).st_mode) == 0o600
     assert stat.S_IMODE(os.stat(channel.secret_path(bridge.path)).st_mode) == 0o600
 
 
+@pytest.mark.skipif(os.name != "posix", reason="a Unix socket's entry: Windows has no os.getuid, and its pipe has no "
+                    "length limit (test_each_os.py's named pipe)")
 def test_a_long_data_folder_puts_the_socket_under_tmp():
     long = Path("/tmp") / ("x" * 120)
-    path = channel.socket_path(long)
+    path = channel.socket_path(long, "darwin")
     assert len(str(path)) < 104 and path.parent.name == f"apply-{os.getuid()}"
-    assert channel.socket_path(Path("/tmp/short")) == Path("/tmp/short/workers.sock")
+    assert channel.socket_path(Path("/tmp/short"), "darwin") == Path("/tmp/short/workers.sock")
 
 
 def test_each_profiles_folder_has_its_own_socket(tmp_path):
@@ -381,7 +385,8 @@ def test_an_old_extension_that_cant_reload_is_refused_with_where_to_update(bridg
     bridge.folder = Path("/somewhere/wt/sync/apply-agent/worker-extension")
     sock = fake_worker(bridge, engine={"version": "0.3.12+old", "sha256": "zzz"}, features=2)
     refused = read(sock)
-    assert refused["type"] == "refuse" and "/somewhere/wt/sync" in refused["reason"] and "git pull" in refused["reason"]
+    assert refused["type"] == "refuse" and "git pull" in refused["reason"]
+    assert str(Path("/somewhere/wt/sync")) in refused["reason"]  # "\somewhere\..." on Windows
 
 
 def test_an_extension_is_never_reloaded_without_developer_mode(bridge):

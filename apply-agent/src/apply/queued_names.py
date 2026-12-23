@@ -21,9 +21,13 @@ from urllib.parse import urlsplit
 from apply import greenhouse, request, workit
 from apply.browsers import USER_AGENT
 from apply.dashboard import QUEUED_JOB
+from apply.feed import LIVE, SimplifyFeed
 from apply.model import Posting
 
 TIMEOUT = 15  # seconds for each read: a slow job board leaves the row on its host a while, and the run never waits
+# Seconds the namer keeps Simplify's Feed: links sent in together share one download, and the window, which outlives
+# its runs, reads a fresh one for links sent in later.
+FEED_AGE = 600
 
 
 class Fetches:
@@ -39,14 +43,15 @@ class Fetches:
 
 
 def namer(client: workit.WorkIt, site=None) -> Callable[[str], dict]:
-    """names() for each link, with the student's WorkIt and a fetch-only site."""
+    """names() for each link, with the student's WorkIt, a fetch-only site and one Feed read for FEED_AGE."""
     site = site or Fetches()
-    return lambda link: names(link, client, site)
+    feed = SimplifyFeed(lambda: site.fetch(LIVE), max_age=FEED_AGE)
+    return lambda link: names(link, client, site, feed)
 
 
-def names(link: str, client: workit.WorkIt, site) -> dict:
+def names(link: str, client: workit.WorkIt, site, feed=None) -> dict:
     """The QUEUED_JOB of `link` (only what was found), WorkIt's first; {} when nothing names it."""
-    return from_workit(link, client) or from_job_system(link, site)
+    return from_workit(link, client) or from_job_system(link, site, feed)
 
 
 def from_workit(link: str, client: workit.WorkIt) -> dict:
@@ -60,12 +65,12 @@ def from_workit(link: str, client: workit.WorkIt) -> dict:
     return {key: job[key] for key in QUEUED_JOB if isinstance(job, dict) and job.get(key)}
 
 
-def from_job_system(link: str, site) -> dict:
+def from_job_system(link: str, site, feed=None) -> dict:
     """The company and role `link`'s job system names, and a careers page's own domain when Greenhouse's job is
     behind it; {} when none names them."""
     try:
-        posting, ended = request.resolve(link, site)
-        named = _behind(posting, site) if ended is None and not (posting.company and posting.title) else posting
+        posting, ended = request.resolve(link, site, feed)
+        named = _behind(posting, site, feed) if ended is None and not (posting.company and posting.title) else posting
     except Exception:
         return {}
     found = {"company": named.company, "title": named.title}
@@ -75,12 +80,12 @@ def from_job_system(link: str, site) -> dict:
     return {key: value for key, value in found.items() if value}
 
 
-def _behind(posting: Posting, site) -> Posting:
+def _behind(posting: Posting, site, feed=None) -> Posting:
     """`posting` named by the Greenhouse job its careers page names, with that job's link; as it is otherwise."""
     behind = greenhouse.board_behind(posting, site)
     if behind == posting:
         return posting
-    form = request.resolve(behind.url, site)[0]
+    form = request.resolve(behind.url, site, feed)[0]
     return replace(behind, company=form.company or posting.company, title=form.title or posting.title)
 
 

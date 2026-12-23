@@ -461,6 +461,16 @@ it (`backend/alembic/CLAUDE.md`).
   `applicant_locations` rows, built like `job_locations`. The rest of the
   answers are one `applicant_preferences` row, and the Jobs page applies them
   all as hard filters.
+- **Saved filters (KAN-1104, 2026-12-19):** that one set became several
+  named sets of the Jobs page's filters, up to five a student, kept in
+  `saved_filters` with `saved_filter_roles` and `saved_filter_places`
+  (`backend/app/models/CLAUDE.md`, "Saved filters"). Onboarding's answers
+  are the first, the default. A fresh visit to bare `/jobs` applies the
+  default; the filter row's Saved Filters menu picks another, saves the
+  row's picks as a new one, updates, renames or deletes one, and makes one
+  the default. Date Posted and Auto Apply Supported are never saved, and
+  picking a saved filter keeps them. The search box's query is not part of
+  a saved filter.
 
 ## Later (not this work)
 

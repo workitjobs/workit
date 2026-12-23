@@ -18,8 +18,8 @@ function upcoming({ value }: { value: string }) {
 }
 
 /**
- * The Role step's picker options (./role-step), for onboarding and
- * Settings' Job Preferences alike: what the Jobs page's filters offer, from
+ * The Role step's picker options (./role-step), for onboarding: what the
+ * Jobs page's filters offer, from
  * the same cached API calls. Either list comes back empty when the API is
  * down, and its picker then says nothing matches.
  */

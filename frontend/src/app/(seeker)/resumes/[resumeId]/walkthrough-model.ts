@@ -96,6 +96,8 @@ const SAMPLE_FIELDS: Omit<
   end_kind: "month",
   degree: null,
   field_of_study: null,
+  minors: [],
+  concentration: null,
   gpa: null,
   gpa_scale: null,
   coursework: [],

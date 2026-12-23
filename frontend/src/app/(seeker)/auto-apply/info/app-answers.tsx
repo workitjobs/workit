@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/toast";
 import { boxText, factLabel, parseValue, valueText, type FactValue } from "@/lib/app-answers";
 import { changeAppAnswers, getAppAnswers } from "@/lib/app-answers-actions";
 
-import { SectionAction } from "../../profile/section-action";
+import { SectionAction } from "../../section-action";
 import { INFO_CARD, InfoCardHead } from "./card-head";
 import { useUnsavedChanges } from "../../settings/unsaved-changes";
 
@@ -21,8 +21,8 @@ const OFFLINE = "Could not reach the server. Check your connection and try again
 const MAX_ANSWER = 20_000;
 
 const INTRO =
-  "What you answered in WorkIt Auto Apply's Needs You that no field on WorkIt holds. WorkIt " +
-  "fills each one into every later form that asks it, from WorkIt Auto Apply and from the " +
+  "What you answered in WorkIt for Mac's Needs You that no field on WorkIt holds. WorkIt " +
+  "fills each one into every later form that asks it, from WorkIt for Mac and from the " +
   "extension. An answer that fits a field is saved in that field instead, such as Application " +
   "Answers or your LinkedIn. Remove one, and the next form that asks it asks you again.";
 
@@ -30,7 +30,7 @@ const INTRO =
 type Row = { kind: "answered" | "fact"; id: string; label: string; value: FactValue };
 
 /**
- * Answers From WorkIt Auto Apply (W11): what the app's Needs You kept in
+ * Answers From WorkIt for Mac (W11): what the app's Needs You kept in
  * the student's Fill engine profile on WorkIt (`fill_profile`), read once
  * (GET /apply-app/answered) and changed one row at a time through the app's
  * own PATCH /apply-app/profile, the list changed in place. Only what fills
@@ -204,7 +204,7 @@ export function AppAnswers() {
       <InfoCardHead
         part="app-answers"
         id="app-answers-heading"
-        title="Answers From WorkIt Auto Apply"
+        title="Answers From WorkIt for Mac"
         description={INTRO}
       />
 

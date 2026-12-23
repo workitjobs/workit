@@ -4,6 +4,17 @@ Status: built 2026-10-25 (KAN-372). Amends ADR 0003 and ADR 0005 for one
 path, the upload that confirms a parse preview; every other upload,
 Import Again and Import Updated Resume work as before.
 
+Amended 2026-11-16 (KAN-895): the first half now holds on every upload
+screen. The Resumes page's Upload Resume and the resume picker's Upload
+Resume and Import Updated Resume read the file first and save the reading
+the student checked, in the same review (`components/resume-reading/`).
+The second half stays onboarding's alone: only its confirm sends
+`?replace=matching`, so every other screen keeps ADR 0005's one owner per
+entry, and Import Updated Resume still replaces its own upload's entries,
+now after saying so. Import Again still saves without a review: every way
+in reads an upload that owns nothing or an empty bank (`backend/CLAUDE.md`,
+Import Again). A duplicate is caught before the preview reads anything.
+
 Onboarding's resume step reads the file first and shows what it found
 (`POST /applicants/{id}/resumes/preview`, which saves nothing: no Storage
 file, no row, no bank write). The student confirms, and the same file goes

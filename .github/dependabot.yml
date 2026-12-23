@@ -1,0 +1,41 @@
+# Kept light on purpose: every Dependabot PR runs CI, and Actions minutes cost
+# money (.github/CLAUDE.md, "Dependabot"). Actions get one grouped version PR a
+# week at most. npm and uv get no version PRs (open-pull-requests-limit: 0) and
+# only security PRs, one per ecosystem and directory, grouped.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directories:
+      - /frontend
+      - /backend/cloudflare
+      - /autofiller_extension/store
+      - /autofiller_extension/test
+      - /apply-agent/window
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: uv
+    directories:
+      - /backend
+      - /apply-agent
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      uv-security:
+        applies-to: security-updates
+        patterns: ["*"]

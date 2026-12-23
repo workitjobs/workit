@@ -86,7 +86,7 @@ from apply.home import HOME
 from apply.model import Status, job_title
 from apply.tracker import FileTracker, Row
 
-TITLE = "WorkIt Auto Apply"
+TITLE = "WorkIt"  # WorkIt Auto Apply until 2026-12-21 (KAN-1126); its identifiers kept their old names
 # The student page, built from window/ by Vite (`npm run build`) into one file: CI checks it matches its source.
 STUDENT_PAGE = Path(__file__).with_name("student_page") / "index.html"
 # WorkIt's logo, the built app's icon (scripts/build_app.py's ICON): a checkout's window shows it in the Dock too.
@@ -208,7 +208,7 @@ FIRST_RUN_SCREEN = '<script>window.APPLY_SCREEN = "first-run";</script>'
 
 # What Remove All My Data leaves when it names submits WorkIt never got: nothing but that, since nothing else remembers
 # them. In Settings a click on another tab lost them.
-REMOVED = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
+REMOVED = """<!doctype html><meta charset="utf-8"><title>WorkIt</title>
 <meta name="color-scheme" content="light"><style>{style}
   main.removed { max-width: 34rem; margin: 18vh auto; display: flex; flex-direction: column; gap: 0.9rem; }
 </style>
@@ -378,7 +378,7 @@ class Bridge:
         except workit.WorkItError as error:
             # The code is spent at its first trade, right or not, so a new try needs a new sign-in. The student
             # reads plain words; the host and status ("api.workitjobs.ai: 500") go to the log (KAN-934).
-            print(f"WorkIt Auto Apply: the sign-in's trade failed: {error}", file=sys.stderr)
+            print(f"WorkIt: the sign-in's trade failed: {error}", file=sys.stderr)
             self._verifier = None
             return {"error": "WorkIt couldn't finish connecting. Press Connect in Browser to try again."}
         self._verifier = None
@@ -390,7 +390,7 @@ class Bridge:
     def take_link(self) -> dict:
         """The sign-in page's link, if the helper was handed it, traded as a pasted code is: {email} or {error};
         {} while there is none (the page asks again each second). The window then comes in front of the browser the
-        student pressed Open WorkIt Auto Apply in, signed in or saying why not."""
+        student pressed Open WorkIt for Mac in, signed in or saying why not."""
         if self._verifier is None:
             return {}
         link = self._link.take()
@@ -440,7 +440,7 @@ class Bridge:
         try:
             rows = self._applications("queued")
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't read your queue ({error}). Paste a link instead."}
+            return {"error": f"The app couldn't read your queue ({error}). Paste a link instead."}
         rows = [row for row in reversed(rows) if row.get("open")]
         queued = company_site.fill([_job(row["job"]) for row in rows])
         self._queued |= {job["url"]: {key: job[key] for key in QUEUED_JOB} for job in queued}
@@ -459,7 +459,7 @@ class Bridge:
                 "GET", f"/applicants/{self._client.applicant_id()}/applications?stage=queued&scored=true",
                 timeout=MATCHES_WAIT)  # scoring takes WorkIt a while, as for Find jobs
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't read your queue ({error}). Paste a link instead."}
+            return {"error": f"The app couldn't read your queue ({error}). Paste a link instead."}
         rows = list(reversed(rows))
         jobs = company_site.fill([_job(row["job"]) for row in rows])
         for job, row in zip(jobs, rows, strict=True):  # as queue() keeps them, for Start and Answer bank drafts
@@ -523,7 +523,7 @@ class Bridge:
         try:
             rows = self._applications("applied")
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't read what you applied to ({error})."}
+            return {"error": f"The app couldn't read what you applied to ({error})."}
         # A job WorkIt no longer lists keeps no logo source there: its board names the company's (KAN-871).
         return company_site.fill([self._named_again(_job(row["job"])) | {"applied_at": row.get("applied_at")}
                                   for row in rows])
@@ -667,8 +667,8 @@ class Bridge:
         return detail
 
     def saved_filters(self) -> dict:
-        """The student's saved preferences on WorkIt, which Find jobs opens with as the website's Jobs page does; or
-        {error}."""
+        """The student's default saved filter on WorkIt (KAN-1104), which Find jobs opens with as the website's Jobs
+        page does; or {error}."""
         try:
             return self._client.call("GET", f"/applicants/{self._client.applicant_id()}/preferences")
         except workit.WorkItError as error:
@@ -799,7 +799,7 @@ class Bridge:
         try:
             who = self._client.account()
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't read your account ({error})."}
+            return {"error": f"The app couldn't read your account ({error})."}
         return {"name": who.full_name, "email": who.email}
 
     def photo(self) -> str | None:
@@ -985,7 +985,7 @@ class Bridge:
         try:
             self._client.sign_out()
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't sign out ({error})."}
+            return {"error": f"The app couldn't sign out ({error})."}
         if self._window is not None:
             self._load(sign_in_page())
         return {}
@@ -1079,13 +1079,13 @@ class Bridge:
             return {"error": "Write what happened first."}
         row = self._application(str(application_id)) if application_id else None
         if application_id and row is None:
-            return {"error": "WorkIt Auto Apply has nothing of that application on this computer."}
+            return {"error": "The app has nothing of that application on this computer."}
         # A log goes masked with the student's profile, which is WorkIt's (W11): read only when one goes.
         profile = lambda: self._client.applicant_profile()["profile"]
         try:
             self._report = report.build(str(category), str(note), profile, row, bool(include), bool(contact_ok))
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't read your profile to hide your details in the log ({error}). "
+            return {"error": f"The app couldn't read your profile to hide your details in the log ({error}). "
                              "Try again in a minute."}
         except ValueError as error:  # a category the server doesn't take, or no profile file to mask the log with
             return {"error": f"The report can't go as it is: {error}."}
@@ -1451,7 +1451,7 @@ def late_replies(window) -> None:
 def close_words(held: int) -> str:
     """The question before the app quits with `held` forms open and waiting for the student: quitting closes them."""
     forms = "Your filled form" if held == 1 else f"Your {held} filled forms"
-    return f"Quit WorkIt Auto Apply? {forms} waiting for you will close. Nothing gets submitted."
+    return f"Quit WorkIt? {forms} waiting for you will close. Nothing gets submitted."
 
 
 def guard_close(window, bridge: Bridge) -> None:

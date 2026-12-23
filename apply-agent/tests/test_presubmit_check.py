@@ -67,6 +67,24 @@ def test_a_replan_leaves_an_answer_shown_in_a_wording_lisul_accepts():
     assert list(sent["fields"]) == ["q2"]  # the accepted wording is never replanned
 
 
+def test_a_replan_of_more_fields_than_one_call_takes_is_sent_in_batches():
+    # Philips's Workday step showed 21 fields otherwise; the kind takes 20 a call (seen live).
+    class Replanning:
+        def __init__(self):
+            self.prompts = []
+
+        def ask_kind(self, kind, data):
+            self.prompts.append(data)
+            return {"replanned": {key: {"answer": "No"} for key in data["fields"]}}
+
+    claude = Replanning()
+    questions = [Question(f"q{n}", f"Question {n}?", "select", True, ("Yes", "No")) for n in range(21)]
+    meant = {q.name: "Yes" for q in questions}
+
+    assert replan(claude, questions, meant, {q.name: "" for q in questions}) == {q.name: "No" for q in questions}
+    assert [len(sent["fields"]) for sent in claude.prompts] == [20, 1]
+
+
 class RecordingClaude:
     """Keeps the data each review sends (WorkIt's presubmit.review kind)."""
 

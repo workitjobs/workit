@@ -115,7 +115,7 @@ builds it.
 | D16 | **Legal uses free templates and tools now.** No review of the hiring systems' terms for now | No budget; the student presses Submit | W10 |
 | D17 | **Distribution: a notarized DMG on workitjobs.ai, with Sparkle updates** from Cloudflare R2. Not the Mac App Store | The App Store's sandbox blocks control of Chrome | W8 |
 | D18 | **Apple Silicon only, macOS 13 and later.** Intel Macs are future work (F8) | One build; macOS 26 is the last version for Intel Macs | W8 |
-| D19 | **Names:** "WorkIt Auto Apply", `ai.workitjobs.autoapply`, and "WorkIt Auto Apply Worker" for the extension | | W5, W6, W8 |
+| D19 | **Names:** "WorkIt" for the app (its bundle, window and menu bar), sold as "WorkIt for Mac", `ai.workitjobs.autoapply`, and "WorkIt Auto Apply Worker" for the extension. **Revised 2026-12-21** (KAN-1126, the user's call): the app was "WorkIt Auto Apply"; its window holds the website's own sections as well as Auto Apply, so it is WorkIt on the Mac. Its identifiers keep the old name (the data folder, the Keychain item, the `workit-auto-apply://` link, the `WorkItAutoApply` user agent token, the bundle id, the DMG's address `WorkIt-Auto-Apply.dmg`), since installed copies and the website depend on them; the extension keeps its name until its next store release. Older text in this doc still says WorkIt Auto Apply | | W5, W6, W8 |
 | D20 | **Apple enrollment: an individual now**, an organization later (F7) | An organization needs a registered company and a D-U-N-S number; Apple says the Team ID stays on conversion | W8 |
 | D21 | **Google Chrome is required.** First run checks for it and links to its download | Chrome for Testing can't turn on Allow User Scripts, and other browsers are untested | W5 |
 | D22 | **CDP Workers keep their debugging port on `127.0.0.1` in v1.** One Worker kind with no port is future work (F5) | Pipe mode adds automation switches; the bridge may later carry CDP Workers too | F5 |
@@ -511,8 +511,9 @@ against `https://api.workitjobs.ai`.
    in a test.
 3. **As a real app.** A developer runs the build script on a Mac (W8)
    and opens the result; testers will get releases through Sparkle's
-   beta channel (not built). Testers outside the team need the Apple enrollment first,
-   because macOS blocks an app signed by no one. Both this way and the
+   beta channel (not built). Testers outside the team can open a release:
+   releases are signed and notarized since 2026-12-22 (KAN-1045), and
+   macOS blocks only an app signed by no one. Both this way and the
    first fill with the signed-in account's data on WorkIt (W11), so the
    account needs its profile filled in on the website first.
 
@@ -542,7 +543,7 @@ on a developer's Mac.
 | W5 | The app shell | W3, W4 (and W1 for sign-in and usage) | Yes | Built: sign-in (#609); the window with no port, first run, a run, Report a problem in Settings and on each Application's card, and the Student build's Tracker in the data folder (KAN-858), and a Student run's pause at the Usage cap (KAN-837), and the built app's sign-in link (KAN-833) |
 | W6 | The Worker extension on the store (spike first) | None | Yes | The spike passed; the store package is built (#570, #578). Blocked: the guards' per-run tokens (`worker-extension-todo.md`, item 0), then the first upload |
 | W7 | The engine download and its protection | W1 (sign-in) | Yes | Built (KAN-836): the two routes, the publish script, the app's download, decryption and signature check in memory, no engine file anywhere, and the pin. Each merge that moves the engine pointer publishes it (`publish-engine.yml`); the first publish passed on 2026-11-17. Open: the WorkIt extension's public copy of the engine |
-| W8 | Compile, sign, notarize, update, publish | W3, W4, W5 | Yes | Step 1 built (KAN-833): `scripts/build_app.py` compiles an app that opens on the Mac that built it, and its DMG. Sparkle and publishing are built (KAN-941, steps 3 and 4), and so are signing and notarizing (KAN-950, step 2), which wait on the Apple enrollment and its keys. Left: those keys, the first publish, a beta channel. The download page is built (KAN-835): `/auto-apply/desktop`, Auto Apply's Desktop App tab (a rail row at `/auto-apply-desktop` until 2026-11-23), with Download for Mac on from KAN-950's merge (`DOWNLOAD_URL`) |
+| W8 | Compile, sign, notarize, update, publish | W3, W4, W5 | Yes | Step 1 built (KAN-833): `scripts/build_app.py` compiles an app that opens on the Mac that built it, and its DMG. Sparkle and publishing are built (KAN-941, steps 3 and 4), and so are signing and notarizing (KAN-950, step 2). The first notarized release, `202612220306`, went live on 2026-12-22 (KAN-1045), signed with the Developer ID of a team member's Individual Apple membership. Left: opening it on a Mac that never built the app (the Done when), a beta channel. The download page is built: `/download` on the marketing site, the one download page since KAN-1126 (2026-12-21) took away Auto Apply's Desktop App tab (`/auto-apply/desktop`, KAN-835, which linked the DMG from KAN-950's merge); its Download for Mac links the DMG since 2026-12-22 (`DESKTOP_DOWNLOAD_URL`) |
 | W9 | Company briefs in v1 | None | Yes | Not started. The Student build already does no research (#581) |
 | W10 | Legal | None | Yes | Text merged (#579; the WorkIt extension's license, #582). The license and complete notices are in W8's app, which shows both (Terms and Privacy, from sign-in and Settings): every hand entry's text is in `legal/licenses/` (KAN-833), so `build_app.py --release` passes. Left: a `/privacy` that is true of the app |
 | W11 | The student's data | None | Yes | The Answer bank on WorkIt (2026-11-18, redesigned 2026-11-20): steps 1 to 3 built (the backend: `answer_banks`, the whole-bank read with its version, PATCH with `job_id` and its `{version, kept_out}` reply, the one rule at each save with follow-ups and the content checks, `bank_version` on the usage reply), its migration applied (checked 2026-11-28: the shared database is at `c3f9a1d27b6e`, the head); `essays.write` version 2 (`needs_applicant`) built. Apply's step 4 built (2026-11-21): the bank read into memory, the sender and every write, the version checks, the old YAML file's upload in Developer commands, the Tracker's Answers tab removed, ADR 0007 (`apply-agent/docs/adr/`). Step 5 built (2026-11-24): `PATCH .../fill-answers` gone, `fill_answers` dropped (`c3f9a1d27b6e`). Also built 2026-11-24: the Answer Bank on the website and in the app's window, one design; the app's profile from WorkIt (`GET` and `PATCH /apply-app/profile`), so the app has no profile file and no Test Person. Built 2026-11-26: the Story bank and voice from WorkIt (an Essay fact's answer never saved), and a Developer checkout's `apply upload` (`POST /apply-app/profile/upload`, only what WorkIt lacks). The extension is unchanged. Left: the old route, once no Store extension calls it; company briefs are W9's |
@@ -831,7 +832,7 @@ its own instructions or a hostile schema.
   | Kind | Apply today | What the app sends |
   |---|---|---|
   | `essays.plan` | `essays._ask_plan` | the questions with their matched types, the posting, sources, form answers, typical answers, redo context |
-  | `essays.write` | `essays.answer` | the questions, the plans, short questions, the posting, sources, form answers, redraft and redo context |
+  | `essays.write` | `essays.answer` | the questions, the plans, short questions, the posting, sources, form answers and redo context (`redraft` only from app copies older than KAN-774: a giveaway now goes to the editor's pass) |
   | `writing.check` | `writing._check` | drafts, sources |
   | `writing.edit` | `writing._pass` | drafts, sources, flagged problems, the questions, their lengths |
   | `probe.typical` | `probe.typical` | the questions, the posting and its text, Company material |
@@ -1067,7 +1068,7 @@ It also proves that a `policies.yaml` changes nothing. A developer
 module is now imported only inside the function that uses it, in a
 branch the Student build never reaches. What the Student path needs from
 one moved out of it: Ask Claude's and the emailed code's page strings
-(`page_functions.py`), `OnePage`, `ClaudeError` and `job_key`. What each
+(`page_functions.py`), `OnePage`, `AIModelError` and `job_key`. What each
 part does in the Student build:
 
 | Part | Developer checkout | Student build (until the workstream named) |
@@ -1673,9 +1674,14 @@ itself (D17, D18, D20).
   Cloudflare R2; a beta channel for testers. The app checks at launch and
   installs at the next restart.
 - **Publish:** a download page on workitjobs.ai (WorkIt repo, `frontend/`)
-  that says "Apple Silicon Macs (M1 and later), macOS 13 or later". Built
-  (KAN-835): `/auto-apply/desktop`, Auto Apply's Desktop App tab
-  (`frontend/docs/screens.md`). `DOWNLOAD_URL` in its `page.tsx` links the newest DMG (KAN-950).
+  that says "Apple Silicon Macs (M1 and later), macOS 13 or later". Built:
+  `/download`, the one download page (KAN-922; KAN-1126 took away the
+  signed-in Desktop App tab, KAN-835, on 2026-12-21; `frontend/docs/screens.md`,
+  "WorkIt for Mac on the website"). Setting `DESKTOP_DOWNLOAD_URL` in
+  `frontend/src/lib/auto-apply-desktop.ts` to the newest DMG's address
+  (`https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg`, KAN-950) was
+  the launch: set on 2026-12-22 (KAN-1045), after the first notarized
+  build, `202612220306`.
 - **Build a release in one workflow** (D32):
   `.github/workflows/publish-app.yml`, by hand from `main`, on a
   GitHub-hosted Apple Silicon Mac: `scripts/build_app.py --release`, from
@@ -1689,7 +1695,7 @@ itself (D17, D18, D20).
 **Steps.**
 
 1. **Compile only. Built (KAN-833, 2026-11-21).** `python3
-   scripts/build_app.py` makes `build/out/WorkIt Auto Apply.app`, about
+   scripts/build_app.py` makes `build/out/WorkIt.app`, about
    227 MB, with the compiler's ad-hoc signature, so it opens only on the
    Mac that built it. It compiles in a venv of its own with uv's Python
    3.12, with Apple's tools only, with no docstrings, and refuses an app
@@ -1701,16 +1707,16 @@ itself (D17, D18, D20).
    the sign-in link itself (W5's last step), and ships the plain
    Workers' window capture helper, built by `swiftc` in the build, since a
    student's Mac has no `swiftc`. Step 1 is done.
-2. Sign with Developer ID and notarize. Built (KAN-950, 2026-11-27), never
-   run: every build signs each program with the hardened runtime and
+2. Sign with Developer ID and notarize. Built (KAN-950, 2026-11-27), first
+   run on 2026-12-22 (KAN-1045, release `202612220306`): every build signs each program with the hardened runtime and
    only its own entitlements (Node's JIT, the app's Apple events), a test
    build ad hoc; `publish-app.yml` signs with the Developer ID from a
    keychain it makes, `scripts/notarize_app.py` notarizes the DMG and
    staples its ticket, and a publish refuses a DMG with none
    (`apply-agent/CLAUDE.md`, "Building the app"). An ad-hoc build under
    the hardened runtime ran its window, Sparkle, the relay and Node.
-   Left: the Apple enrollment, its five keys in Infisical, and the first
-   notarized build opened on a Mac that never built the app.
+   Left: the first notarized build opened on a Mac that never built the
+   app.
 3. Sparkle: the framework in the bundle, the key, the feed on R2. Sparkle
    is in the build (KAN-941, 2026-11-24): the pinned 2.10.1, the feed at
    `https://downloads.workitjobs.ai/appcast.xml`, checks and installs with
@@ -1721,7 +1727,7 @@ itself (D17, D18, D20).
 4. The DMG, its upload, and `DOWNLOAD_URL`, after W0, W6 and W7; the link
    went in with step 2 (KAN-950), before W0 and W6, the user's call on
    2026-11-27. The DMG
-   is built (KAN-833, 2026-11-24): `build/out/WorkIt Auto Apply.dmg`, with the
+   is built (KAN-833, 2026-11-24): `build/out/WorkIt.dmg`, with the
    app and a link to Applications, with an arrow between them (KAN-950: the license and notices left it for
    the app, which shows both), and the app ejects it once it runs from Applications.
    Publishing is built (KAN-941, 2026-11-26): the workflow above, into
@@ -1865,18 +1871,21 @@ the app does not do all of it yet:
   in each file. `/privacy`'s Worker extension item (KAN-848) is the
   policy that the store listing links to.
 - **The repo's MIT license (found 2026-11-14).** The WorkIt repo's root
-  `LICENSE` is MIT, held by five team members, and covers everything in
-  it, Apply and the Worker extension too. Every version already pushed
-  stays MIT: anyone may copy it, and a new license can't take that back.
+  `LICENSE` was MIT, held by five team members, and covered everything in
+  it, Apply and the Worker extension too. **Since 2026-12-21 the root
+  `LICENSE` is proprietary** (KAN-1045), with the extensions' limits plus
+  one on recreating the code from reading it. Every version pushed before
+  then stays MIT: anyone may copy it, and a new license can't take that back.
   The five holders agreed (2026-11-14) to license the Worker extension's
   new versions under its own proprietary `LICENSE`, and the root
   `README.md` says so until Apply moves to its private repo (W0). **The
   team decided (2026-11-14) to make the WorkIt repo private and remove
   the open MIT code from public view.** That stops new copies. It does
   not take MIT back from a copy someone already has, so the EULA names
-  no MIT code at all. **Not done yet:** on 2026-11-14 `workitjobs/workit`
+  no MIT code at all. **Not done yet:** on 2026-12-21 `workitjobs/workit`
   was still public, and with it the prompts in
-  `backend/app/apply_prompts/` (D5).
+  `backend/app/apply_prompts/` (D5). While it is public, GitHub's terms
+  still let anyone view and fork it, whatever the `LICENSE` says.
 
 **Not now:** a review of the hiring systems' terms on automated
 applying.
@@ -2137,7 +2146,7 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
     - **Every answer WorkIt stores has a page** (decided and built
       2026-11-27). The Needs you answers in `fill_profile` (by question,
       and the facts the Fill engine read from them) show on Application
-      Info under the Answer Bank, as Answers From WorkIt Auto Apply, with
+      Info under the Answer Bank, as Answers From WorkIt for Mac, with
       Edit and Remove (`GET /apply-app/answered`, `PATCH
       /apply-app/profile` with `remove_answered` and `remove_facts`), and
       in the app's Answers page with the same Edit and Remove. The style

@@ -47,7 +47,7 @@ const BASE = "bg-panel";
 
 const TONE = {
   default: "rounded-card",
-  tile: "rounded-shell shadow-tile relative",
+  tile: "rounded-shell relative", // shadow-tile with no edge until KAN-1107
 } as const;
 
 const LINK =
@@ -132,7 +132,7 @@ export function Card({
       className={cn(
         BASE,
         TONE[tone],
-        tone === "default" && [elevated && "shadow-panel", edge(accent, selected)],
+        [tone === "default" && elevated && "shadow-panel", edge(accent, selected)],
         href && LINK,
         PADDING[padding],
         className,

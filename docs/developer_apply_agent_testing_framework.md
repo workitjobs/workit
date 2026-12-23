@@ -88,7 +88,7 @@ Three ways, from the fastest to the most real. Setup is in
 | Way | Command (from `apply-agent/`) | What it runs |
 |---|---|---|
 | The window from source | `uv run apply app` | The student window and first run from the checkout's code, as a Developer checkout (`build.STUDENT` False), with the Worker profiles and Records in `~/.config/apply`. No compile step. The everyday way |
-| The built app | `python3 scripts/build_app.py`, then open `build/out/WorkIt Auto Apply.app` | The compiled Student build, as a student gets it but signed ad hoc (`apply-agent/docs/app-build.md`) |
+| The built app | `python3 scripts/build_app.py`, then open `build/out/WorkIt.app` | The compiled Student build, as a student gets it but signed ad hoc (`apply-agent/docs/app-build.md`) |
 | A rehearsal from the terminal | `uv run apply rehearse <link>` | One form, filled and held, with the developer parts (Claude fill, research). For a Filler fix on the real form |
 
 In the window from source, these choose where the work goes:

@@ -27,6 +27,6 @@
   "workers_dev": false,
   "vars": {
     "API_URL": "https://api.workitjobs.ai",
-    "GOOGLE_CLIENT_ID": "1030955690819-dva3oj360k372qmk3g4kvpmo9ooslcks.apps.googleusercontent.com",
+    "GOOGLE_CLIENT_ID": "370154208027-807aujm94rqm5h4874i0avh49rtljkcr.apps.googleusercontent.com",
   },
 }

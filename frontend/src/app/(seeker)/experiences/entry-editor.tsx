@@ -1,12 +1,14 @@
 "use client";
 
 import { DotsSixVerticalIcon, PlusIcon, TrashIcon, XIcon } from "@phosphor-icons/react/ssr";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { GrowTextarea } from "@/components/grow-textarea";
+import { SearchPicker } from "@/components/filter-controls";
+import { pendingNames } from "@/components/pick-list";
 import { MonthField } from "@/components/month-field";
 import { Checkbox } from "@/components/shadcn/checkbox";
-import { TextAreaField } from "@/components/text-area-field";
+import { DialogBody } from "@/components/shadcn/dialog";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { SelectField } from "@/components/ui/select-field";
@@ -20,21 +22,28 @@ import { suggestFields, suggestSchools } from "@/lib/education-actions";
 import {
   graduationEnd,
   holdsTools,
+  offersOrganizationNote,
   savable,
   sectionOf,
   splitList,
   TOOL_COMMA,
   type EntryDraft,
 } from "./sections";
+import { useSkillCatalog } from "./skill-catalog";
 
 /**
  * The one entry editor (spec: one screen for forms, intake and import). It
  * edits a draft and hands the whole draft to `onSave`; the caller decides
  * whether that is a new entry or an edit, so intake and import can reuse it
  * with drafts that were never saved. Each section shows its own fields:
- * Education its degree, field of study, GPA and scale, coursework and honors;
- * Projects its tools (KAN-738, `holdsTools`) and a link; Certifications an
- * issuer; Awards one date in place of the start and end.
+ * Education its degree, field of study, minors and concentration (KAN-891),
+ * GPA and scale, coursework and honors;
+ * Projects its tools (KAN-738, `holdsTools`) and a link, with Put Link on
+ * Title (KAN-892: the resume prints the title as the link, no address after
+ * the bar); Certifications an issuer; Awards one date in place of the start
+ * and end. A company or club has an optional description under its name
+ * (KAN-893, `offersOrganizationNote`), which the resume prints after the
+ * name in brackets and a form never gets.
  *
  * Only the title is required, so a student can save an entry with a section
  * and a title and add the rest later. The API checks everything again.
@@ -53,8 +62,9 @@ import {
  * location follow. In Scout's panel the form was one column of up to
  * thirteen boxes, with the college and location ahead of the dates intake
  * was asking about. A month is picked from WorkIt's own grid
- * (components/month-field.tsx), coursework and tools are comma lists in a
- * box that grows, and a GPA has no spin arrows. The form stops at
+ * (components/month-field.tsx), coursework and tools are picked from a
+ * search list as pills (`ListPicker`, KAN-894), and a GPA has no spin
+ * arrows. The form stops at
  * `max-w-3xl` (768px), its buttons with it (KAN-576): on the bank page at
  * 1440 a School or Coursework box ran 1242px, and a school name filled 15%
  * of it.
@@ -96,6 +106,7 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
   foot,
   resumeMode = false,
   resumeSwitches,
+  courses = [],
   focusBullet,
 }: {
   initial: EntryDraft<S>;
@@ -149,6 +160,9 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
     coursework: boolean;
     onChange: (next: { gpa: boolean; coursework: boolean }) => void;
   };
+  /** A school's Coursework suggestions: the student's courses on their
+   *  other schools (`coursesOf`). There is no course catalog. */
+  courses?: readonly string[];
   /** The bullet box that takes the cursor as the form opens: the empty row
    *  a page's + opened (KAN-920). The form's dialog reads it
    *  (`data-initial-focus`); without it the School field took the cursor,
@@ -167,13 +181,46 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
    *  one: the empty first box must not take it from the form's first field
    *  as the form opens. */
   const [added, setAdded] = useState<number | null>(null);
+  const skills = useSkillCatalog(holdsTools(draft.section));
   const uid = useId();
   const section = sectionOf(draft.section);
-  const set = (changes: Partial<EntryDraft<S>>) => {
-    const next = { ...draft, ...changes };
-    setDraft(next);
-    onChange?.(next);
+  // What is typed in Coursework or Tools and not yet a pill. Save keeps it,
+  // as the comma box saved every word typed, and `onChange` reports it, so
+  // intake's card and the form's unsaved-changes question see it too
+  const typing = useRef({ coursework: "", tools: "", minors: "" });
+  const latest = useRef(draft);
+  // A list is touched only when something is typed in it: a draft from an
+  // older API may have no `tools` at all (`toolsLine`)
+  const withTyped = (d: EntryDraft<S>): EntryDraft<S> => {
+    const coursework = d.coursework ?? [];
+    const tools = d.tools ?? [];
+    const moreCourses = pendingNames(
+      typing.current.coursework,
+      coursework,
+      named(courses),
+      splitList,
+    );
+    const moreTools = pendingNames(typing.current.tools, tools, named(skills), splitTools);
+    const minors = d.minors ?? [];
+    const moreMinors = pendingNames(typing.current.minors, minors, named([]), splitList);
+    if (moreCourses.length === 0 && moreTools.length === 0 && moreMinors.length === 0) return d;
+    return {
+      ...d,
+      ...(moreCourses.length > 0 ? { coursework: [...coursework, ...moreCourses] } : {}),
+      ...(moreTools.length > 0 ? { tools: [...tools, ...moreTools] } : {}),
+      ...(moreMinors.length > 0 ? { minors: [...minors, ...moreMinors] } : {}),
+    };
   };
+  const set = (changes: Partial<EntryDraft<S>>) => {
+    const next = { ...latest.current, ...changes };
+    latest.current = next;
+    setDraft(next);
+    onChange?.(withTyped(next));
+  };
+  function typingIn(list: "coursework" | "tools" | "minors", text: string) {
+    typing.current[list] = text;
+    onChange?.(withTyped(latest.current));
+  }
   const field = (name: string) => `${uid}-${name}`;
   // The drag: the bullet dragged, and the gap it would land in
   const [dragged, setDragged] = useState<number | null>(null);
@@ -198,7 +245,7 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    onSave(savable(draft));
+    onSave(savable(withTyped(draft)));
   }
 
   const education = draft.section === "education";
@@ -238,6 +285,22 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
             placeholder="City, State"
             value={draft.location ?? ""}
             onChange={(e) => set({ location: text(e.target.value) })}
+          />
+        </div>
+      )}
+      {/* Under the organization: what the resume says about it in brackets
+          ("Series A Fintech Startup"), printed after its name (KAN-893). */}
+      {offersOrganizationNote(draft) && (
+        <div className="col-span-2 @lg/main:col-span-1 @lg/main:col-start-1">
+          <TextField
+            id={field("organization-note")}
+            label={
+              draft.section === "experience" ? "Company Description" : "Organization Description"
+            }
+            maxLength={200}
+            placeholder="Seed-stage robotics startup"
+            value={draft.organization_note ?? ""}
+            onChange={(e) => set({ organization_note: text(e.target.value) })}
           />
         </div>
       )}
@@ -366,6 +429,28 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
               }
               suggest={suggestFields}
             />
+            {/* Apart from the major (KAN-891), so a form's Discipline gets the
+                major alone. Picked as Coursework is (KAN-894): there is no
+                list of minors, so each is typed and added as a pill. */}
+            <ListPicker
+              label="Minors"
+              items="Minors"
+              placeholder="Add a minor, like Economics"
+              empty="Type a minor and press Enter to add it."
+              names={[]}
+              maxLength={200}
+              value={draft.minors ?? []}
+              onChange={(minors) => set({ minors })}
+              onTyping={(text) => typingIn("minors", text)}
+            />
+            <TextField
+              id={field("concentration")}
+              label="Concentration"
+              placeholder="Concentration in Finance"
+              maxLength={200}
+              value={draft.concentration ?? ""}
+              onChange={(e) => set({ concentration: text(e.target.value) })}
+            />
           </>
         )}
         {!education && place}
@@ -400,12 +485,16 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
             }
             {place}
             <div className="col-span-2">
-              <ListField
-                id={field("coursework")}
+              <ListPicker
                 label="Coursework"
-                placeholder="Data Structures, Operating Systems"
+                items="Courses"
+                placeholder="Add a course, like Data Structures"
+                empty="Type a course and press Enter to add it."
+                names={courses}
+                maxLength={200}
                 value={draft.coursework}
                 onChange={(coursework) => set({ coursework })}
+                onTyping={(text) => typingIn("coursework", text)}
               />
             </div>
             {resumeSwitches && (
@@ -433,7 +522,7 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
                           [key]: on === true,
                         });
                         // Marks the form changed, so leaving it asks first
-                        onChange?.(draft);
+                        onChange?.(withTyped(latest.current));
                       }}
                     />
                     {label}
@@ -455,18 +544,22 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
         )}
         {holdsTools(draft.section) && (
           <div className="col-span-2">
-            <ListField
-              id={field("tools")}
+            <ListPicker
               label="Tools"
-              placeholder="Next.js, TypeScript, FastAPI"
-              separator={TOOL_COMMA}
+              items="Tools"
+              placeholder="Search a tool, like TypeScript"
+              empty="Type a tool and press Enter to add it."
+              names={skills}
+              split={splitTools}
+              maxLength={60}
               value={draft.tools}
               onChange={(tools) => set({ tools })}
+              onTyping={(text) => typingIn("tools", text)}
             />
           </div>
         )}
         {draft.section === "projects" && (
-          <div className="col-span-2">
+          <div className="col-span-2 flex flex-col gap-2">
             <TextField
               id={field("link")}
               label="Link"
@@ -476,6 +569,22 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
               value={draft.link ?? ""}
               onChange={(e) => set({ link: text(e.target.value) })}
             />
+            {/* KAN-892: the resume prints the title as the link, with no
+                address after the bar. It needs a link, so it is disabled
+                until one is typed; clearing the link keeps the choice. */}
+            <label
+              className={cn(
+                "text-body text-ink flex items-center gap-2",
+                !draft.link && "text-ink-meta",
+              )}
+            >
+              <Checkbox
+                checked={draft.link_on_title ?? false}
+                disabled={!draft.link}
+                onCheckedChange={(on) => set({ link_on_title: on === true })}
+              />
+              Put Link on Title
+            </label>
           </div>
         )}
         {draft.section === "certifications" && (
@@ -692,7 +801,7 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
           type="button"
           // Where Delete's question gives the focus back (`ConfirmBar`)
           data-entry-delete
-          variant="section"
+          variant="ghost"
           className="mr-auto"
           onClick={onDelete}
           disabled={saving}
@@ -704,7 +813,11 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
         {cancelLabel}
       </Button>
       {duplicate && onSaveAsNew ? (
-        <Button type="button" disabled={saving} onClick={() => onSaveAsNew(savable(draft))}>
+        <Button
+          type="button"
+          disabled={saving}
+          onClick={() => onSaveAsNew(savable(withTyped(draft)))}
+        >
           {saving ? "Saving…" : "Save as New"}
         </Button>
       ) : (
@@ -727,55 +840,72 @@ export function EntryEditor<S extends EntrySection = EntrySection>({
   // fields lay out against (`@container/main`), since a dialog's portal sits
   // outside the page's: without it every pair of fields stacked.
   return (
-    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-      <div
-        data-slot="dialog-scroller"
-        className="@container/main min-h-0 flex-1 overflow-y-auto overscroll-none px-4 py-4 sm:px-6"
-      >
-        <div className="flex flex-col gap-3">{fields}</div>
-      </div>
-      <div className="border-border-subtle shrink-0 border-t px-4 py-3 sm:px-6">
-        {foot ?? buttons}
-      </div>
+    <form onSubmit={submit} className="flex min-h-0 flex-auto flex-col gap-5">
+      {/* data-panel-scroll: the area a search list measures to open down or
+          up (SearchPicker) */}
+      <DialogBody data-panel-scroll className="@container/main gap-3">
+        {fields}
+      </DialogBody>
+      <div className="shrink-0">{foot ?? buttons}</div>
     </form>
   );
 }
 
-/** A list typed separated by commas: course names, or a project's tools,
- *  whose `separator` keeps a comma inside parentheses, as the API reads a
- *  tools line typed on a resume. A box that grows with its text, as a
- *  bullet's does, so a long list wraps in view; a one-line field cut it off
- *  after two or three courses. A typed or pasted line break becomes a
- *  comma, since the list has no lines. */
-function ListField({
-  id,
+/** Names as a search list's options, each its own value. */
+const named = (names: readonly string[]) => names.map((name) => ({ value: name, label: name }));
+
+/** A tools line split as the API splits one typed on a resume: a comma
+ *  inside parentheses stays in its tool. */
+const splitTools = (text: string) => splitList(text, TOOL_COMMA);
+
+/** A list the student writes (KAN-894): a school's courses or a
+ *  project's tools, picked from a search list of `names` as pills in the
+ *  order picked, each with a × (`SearchPicker`'s `typed` mode, shared with
+ *  the Jobs filters). A name the list lacks is added as typed, from "Add
+ *  “…”" or Enter, and a pasted comma list becomes one pill per item, split
+ *  as the comma box was (`splitTools` keeps a comma inside parentheses, as
+ *  the API reads a tools line typed on a resume). A name typed and never
+ *  added is saved with the entry (`onTyping`, `pendingNames`). So the lists
+ *  saved are the ones that box saved: trimmed names in the student's
+ *  spelling and order, never checked against the list. It was a box typed
+ *  with commas until then. */
+function ListPicker({
   label,
+  items,
   placeholder,
-  separator,
+  empty,
+  names,
+  split = splitList,
+  maxLength,
   value,
   onChange,
+  onTyping,
 }: {
-  id: string;
   label: string;
+  /** The list's name for a screen reader, and its picks' ("Picked
+   *  Courses"). */
+  items: string;
   placeholder: string;
-  separator?: RegExp;
+  empty: string;
+  names: readonly string[];
+  /** How a typed line splits into names: at commas, unless given. */
+  split?: (text: string) => string[];
+  maxLength: number;
   value: string[];
   onChange: (value: string[]) => void;
+  /** The search as it changes: the form saves a name typed and not added. */
+  onTyping: (text: string) => void;
 }) {
-  const [typed, setTyped] = useState(value.join(", "));
   return (
-    <TextAreaField
-      id={id}
-      label={label}
-      rows={1}
-      grow
+    <SearchPicker
+      field={label}
+      label={items}
       placeholder={placeholder}
-      value={typed}
-      onChange={(e) => {
-        const next = e.target.value.replace(/\s*\n\s*/g, ", ");
-        setTyped(next);
-        onChange(splitList(next, separator));
-      }}
+      empty={empty}
+      options={named(names)}
+      values={value}
+      onChange={onChange}
+      typed={{ split, maxLength, onTyping }}
     />
   );
 }
