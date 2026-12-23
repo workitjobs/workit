@@ -91,6 +91,13 @@ def preflight() -> None:
         sys.exit("Build WorkIt Auto Apply for Windows on 64-bit Windows (x64).")
     if not shutil.which("uv"):
         sys.exit("Install uv first: https://docs.astral.sh/uv/")
+    try:  # first, not after the compile: Windows deletes no file a running program has open
+        shutil.rmtree(APP)
+    except FileNotFoundError:
+        pass  # no earlier build
+    except PermissionError:
+        sys.exit(f"Close the WorkIt Auto Apply that runs from {APP}: Windows deletes no file a program has open, so "
+                 "the last build can't be replaced.")
     if not vpk():
         sys.exit("Install the .NET SDK (winget install Microsoft.DotNet.SDK.8), then vpk: "
                  "dotnet tool install -g vpk --version <velopack's version in uv.lock>")
@@ -148,7 +155,6 @@ def compile_app(source: Path, developer: list[str], version: str, commit: str, r
     pin_depends()
     env["NUITKA_CACHE_DIR_DOWNLOADS"] = str(NUITKA_DOWNLOADS)
     dist = OUT / f"{ENTRY.stem}.dist"
-    shutil.rmtree(APP, ignore_errors=True)
     shutil.rmtree(dist, ignore_errors=True)
     data = [f"--include-data-dir={DATA / name}={name}" if (DATA / name).is_dir()
             else f"--include-data-files={DATA / name}={name}" for name in (*INPUTS, NOTICES)]
