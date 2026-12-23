@@ -34,9 +34,10 @@ why.
 
 `scripts/build_windows.py` ends with Velopack's `vpk pack`, which writes
 `build\out\releases\`: `WorkItAutoApply-win-Setup.exe` (the download),
-the app's `.nupkg` (what an update downloads; the next build in the same
-folder adds a delta package beside it) and `releases.win.json` (the feed
-that `updates.WINDOWS_FEED` names). It needs, once per computer:
+the app's `.nupkg` (what an update downloads; each build clears the
+folder first, so it holds this build's release only, as the publish's)
+and `releases.win.json` (the feed that `updates.WINDOWS_FEED` names). It
+needs, once per computer:
 
 ```
 winget install Microsoft.DotNet.SDK.8

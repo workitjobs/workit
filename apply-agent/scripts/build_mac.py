@@ -63,19 +63,13 @@ from build_common import (
     NAME,
     NOTICES,
     OUT,
-    PROBES,
     PYTHON,
     REPORT,
-    ROOT,
     build_number,
     check_app,
-    committed,
-    git,
-    make_venv,
+    prepare,
     run,
-    set_student,
     stage_inputs,
-    strip_comments,
     venv_python,
 )
 
@@ -150,7 +144,6 @@ CODESIGN_FIXES = {
 }
 
 
-
 def codesign(*args: object) -> None:
     """codesign --force with `args`, tried again when Apple's timestamp server misses an answer; a failure stops the
     build with codesign's own words and the fix, when CODESIGN_FIXES knows it."""
@@ -169,9 +162,6 @@ def codesign(*args: object) -> None:
     sys.exit(f"codesign failed: {error}" + (f"\n{fix}" if fix else ""))
 
 
-
-
-
 def preflight() -> None:
     if sys.platform != "darwin" or os.uname().machine != "arm64":
         sys.exit("Build WorkIt Auto Apply on an Apple Silicon Mac (D18).")
@@ -179,11 +169,6 @@ def preflight() -> None:
         sys.exit("Install Xcode's Command Line Tools first: xcode-select --install")
     if not shutil.which("uv"):
         sys.exit("Install uv first: https://docs.astral.sh/uv/")
-
-
-
-
-
 
 
 def fetch_sparkle() -> Path:
@@ -386,25 +371,7 @@ def main() -> None:
     number = build_number(args.build)
     preflight()
     identity = signer()
-    commit = git("rev-parse", "HEAD")
-    changed = bool(git("status", "--porcelain", "--untracked-files=all", "--", "."))
-    if args.release:
-        # Only the inputs come from the commit: this script runs from the working tree. An uncommitted change to it
-        # would decide what the release holds while WorkItCommit names a commit that can't build that app again.
-        if git("status", "--porcelain", "--", "scripts/build_mac.py", "scripts/build_common.py"):
-            sys.exit("Commit scripts/build_mac.py and scripts/build_common.py first: a release runs the committed build, and its commit is "
-                     "written into the app.")
-        source = committed(commit)
-        if changed:
-            print(f"Building the release from commit {commit[:12]}: this folder's uncommitted changes are not in it.")
-    else:
-        source, commit = ROOT, commit + ("+changes" if changed else "")
-    package = make_venv(source)
-    set_student(package)
-    probes = json.loads(venv_python(PROBES, package))
-    strip_comments(package, source)
-    developer = sorted(venv_python("import apply.build as b; print(*b.DEVELOPER)").split())
-    version = venv_python("import importlib.metadata as m; print(m.version('apply'))")
+    source, commit, probes, developer, version = prepare(args.release, Path(__file__).name)
     scheme = venv_python("from apply.sign_in_link import SCHEME; print(SCHEME)")
     capture = venv_python("from apply.plain.window_capture import BUNDLED_NAME; print(BUNDLED_NAME)")
     stage_inputs(source, strict=args.release)

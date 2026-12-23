@@ -1,10 +1,12 @@
 """The stages of WorkIt Auto Apply's build that are the same on every OS:
 the build's own venv from uv.lock, STUDENT = True in its copy of Apply,
 no JavaScript comments in its page code, the inputs the app reads beside its program, and the release's copy of the
-commit's own files. Each OS's build script imports them and keeps its own compile, signing and package:
-scripts/build_mac.py for the Mac. Standard library only, as each build script.
+commit's own files (`prepare` runs them in order), and the checks that refuse an app. Each OS's build script imports
+them and keeps its own compile, signing and package: scripts/build_mac.py for the Mac, scripts/build_windows.py for
+Windows. Standard library only, as each build script, and Python 3.9 too: macOS's own python3 runs build_mac.py.
 """
 
+import json
 import os
 import re
 import shutil
@@ -91,6 +93,33 @@ def build_number(given):
 
 def git(*args: str) -> str:
     return subprocess.run(["git", "-C", str(ROOT), *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
+
+
+def prepare(release: bool, script: str):
+    """The stages before each OS's compile, in order: the source (the checkout; for a release, the commit's own files,
+    refused while `script` or this file has uncommitted changes), the venv with STUDENT = True and its copy of Apply
+    stripped of page code comments, and what the build reads from it. Returns (source, commit, probes, developer,
+    version): the commit gets "+changes" on a test build of a changed working tree."""
+    commit = git("rev-parse", "HEAD")
+    changed = bool(git("status", "--porcelain", "--untracked-files=all", "--", "."))
+    if release:
+        # Only the inputs come from the commit: the build script runs from the working tree. An uncommitted change to
+        # it would decide what the release holds while the app names a commit that can't build that app again.
+        if git("status", "--porcelain", "--", f"scripts/{script}", "scripts/build_common.py"):
+            sys.exit(f"Commit scripts/{script} and scripts/build_common.py first: a release runs the committed build, "
+                     "and its commit is written into the app.")
+        source = committed(commit)
+        if changed:
+            print(f"Building the release from commit {commit[:12]}: this folder's uncommitted changes are not in it.")
+    else:
+        source, commit = ROOT, commit + ("+changes" if changed else "")
+    package = make_venv(source)
+    set_student(package)
+    probes = json.loads(venv_python(PROBES, package))
+    strip_comments(package, source)
+    developer = sorted(venv_python("import apply.build as b; print(*b.DEVELOPER)").split())
+    version = venv_python("import importlib.metadata as m; print(m.version('apply'))")
+    return source, commit, probes, developer, version
 
 
 def committed(commit: str) -> Path:

@@ -48,19 +48,13 @@ from build_common import (
     NAME,
     NOTICES,
     OUT,
-    PROBES,
     PYTHON,
     REPORT,
-    ROOT,
     build_number,
     check_app,
-    committed,
-    git,
-    make_venv,
+    prepare,
     run,
-    set_student,
     stage_inputs,
-    strip_comments,
     venv_python,
 )
 
@@ -69,15 +63,15 @@ PROGRAM = APP / f"{NAME}.exe"
 # What the build was made from, beside the program: Windows has no Info.plist (build_mac.COMMIT_KEY), so a report
 # names its code from here, and the publish refuses a test build by it.
 BUILD_INFO = "build-info.json"
-COMPANY = "WorkIt"
 # ICON (build_common) as an .ico, at the 10 sizes Windows draws (16 to 256 px), made once and committed: made at each
 # build, it needed Pillow in the build's venv, and pypdf imports Pillow when it is there, so Nuitka shipped it with no
 # notice (2026-12-16). Make it again after a change to ICON: docs/app-build.md, "The Windows icon".
 ICO = Path("assets", "app-icon.ico")
-# Velopack's name for the app, an identifier that keeps the old name (KAN-1126). Never "WorkIt Auto Apply": Velopack installs into %LocalAppData%\<PACK_ID> and its
-# uninstall deletes that folder whole, and %LocalAppData%\WorkIt Auto Apply is the data folder (home.APP_FOLDER).
+# Velopack's name for the app, an identifier that keeps the old name (KAN-1126). Never "WorkIt Auto Apply": Velopack
+# installs into %LocalAppData%\<PACK_ID> and its uninstall deletes that folder whole, and %LocalAppData%\WorkIt Auto
+# Apply is the data folder (home.APP_FOLDER).
 PACK_ID = "WorkItAutoApply"
-RELEASES = OUT / "releases"  # vpk's output, kept between builds: vpk makes a delta package from the last one
+RELEASES = OUT / "releases"  # vpk's output: this build's release only, as the publish's (no delta packages yet)
 # Dependency Walker 2.2, which Nuitka runs to read each DLL's imports, and would download with no check. Each build
 # gives Nuitka a download folder of its own holding this zip, checked against its sha256 (measured 2026-12-22, from
 # the copy Nuitka had fetched), and Nuitka unpacks depends.exe from it.
@@ -100,6 +94,7 @@ def preflight() -> None:
     except PermissionError:
         sys.exit(f"Close the WorkIt that runs from {APP}: Windows deletes no file a program has open, so "
                  "the last build can't be replaced.")
+    shutil.rmtree(RELEASES, ignore_errors=True)  # an older pack's .nupkg would join the feed and make a delta
     if not vpk():
         sys.exit("Install the .NET SDK (winget install Microsoft.DotNet.SDK.8), then vpk: "
                  "dotnet tool install -g vpk --version <velopack's version in uv.lock>")
@@ -121,7 +116,7 @@ def pack(version: str, velopack: str, build: str, icon: Path) -> str:
                  f"dotnet tool update -g vpk --version {velopack}")
     release = f"{version.split('+')[0]}-b{build}"
     run([vpk(), "pack", "--packId", PACK_ID, "--packVersion", release, "--packDir", APP, "--mainExe", PROGRAM.name,
-         "--runtime", "win-x64", "--packTitle", NAME, "--packAuthors", COMPANY, "--icon", icon, "--outputDir", RELEASES,
+         "--runtime", "win-x64", "--packTitle", NAME, "--packAuthors", NAME, "--icon", icon, "--outputDir", RELEASES,
          "--noPortable",  # Setup only: a portable copy has no hooks, so no sign-in link and no uninstall
          "--skip-updates"])  # no check for a newer vpk: the build runs the pinned one
     return release
@@ -175,7 +170,7 @@ def compile_app(source: Path, developer: list[str], version: str, commit: str, r
          # A window app: no console opens beside it, and Chrome's pipes still reach it as a Worker's host.
          "--windows-console-mode=disable", f"--windows-icon-from-ico={source / ICO}",
          # What Explorer shows in the program's Properties, Details.
-         f"--company-name={COMPANY}", f"--product-name={NAME}", f"--file-description={NAME}",
+         f"--company-name={NAME}", f"--product-name={NAME}", f"--file-description={NAME}",
          f"--file-version={numbers}", f"--product-version={numbers}",
          # The engine download names the app's version from Apply's metadata (W7): without it no build fits.
          "--include-distribution-metadata=apply", "--include-package-data=apply",
@@ -205,24 +200,7 @@ def main() -> None:
     args = parser.parse_args()
     build = build_number(args.build)
     preflight()
-    commit = git("rev-parse", "HEAD")
-    changed = bool(git("status", "--porcelain", "--untracked-files=all", "--", "."))
-    if args.release:
-        # Only the inputs come from the commit: this script runs from the working tree (build_mac.py's rule).
-        if git("status", "--porcelain", "--", "scripts/build_windows.py", "scripts/build_common.py"):
-            sys.exit("Commit scripts/build_windows.py and scripts/build_common.py first: a release runs the committed "
-                     "build, and its commit is written into the app.")
-        source = committed(commit)
-        if changed:
-            print(f"Building the release from commit {commit[:12]}: this folder's uncommitted changes are not in it.")
-    else:
-        source, commit = ROOT, commit + ("+changes" if changed else "")
-    package = make_venv(source)
-    set_student(package)
-    probes = json.loads(venv_python(PROBES, package))
-    strip_comments(package, source)
-    developer = sorted(venv_python("import apply.build as b; print(*b.DEVELOPER)").split())
-    version = venv_python("import importlib.metadata as m; print(m.version('apply'))")
+    source, commit, probes, developer, version = prepare(args.release, Path(__file__).name)
     velopack = venv_python("import importlib.metadata as m; print(m.version('velopack'))")
     stage_inputs(source, strict=args.release)
     compile_app(source, developer, version, commit, args.release, args.jobs)

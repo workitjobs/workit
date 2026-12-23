@@ -222,8 +222,6 @@ print(json.dumps([str(pathlib.Path(playwright.__file__).parent / "driver"),
                   str((found or [pathlib.Path(sys.base_prefix)])[0] / "LICENSE.txt"), platform.python_version()]))"""
 
 
-
-
 def _run(*command: str, cwd: Path = ROOT) -> str:
     return subprocess.run(command, cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8").stdout
 
@@ -246,7 +244,8 @@ def build() -> tuple[str, list[str]]:
                  Part("Python", "PSF-2.0, with the licenses of the code Python includes", "https://www.python.org/",
                       python_version, python_license.read_text(encoding="utf-8") if python_license.is_file() else ""),
                  *hand]
-        return render(parts, datetime.now(UTC).date()), missing + without_text(parts)
+        # A hand entry with no file says so in its text, and is named once, by its file.
+        return render(parts, datetime.now(UTC).date()), missing + without_text([p for p in parts if p not in hand])
 
 
 def main(argv: list[str] | None = None) -> int:
