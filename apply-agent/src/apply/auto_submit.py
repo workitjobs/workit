@@ -5,7 +5,8 @@ It is the `auto_submit` policy: off by default, and turned on by the student in 
 build too (KAN-1037, D2), where app.json keeps it. A form goes only when nothing about it needs a person:
 
 - it passed the Pre-submit check with no flags: no problem, no Missing fact, no legal hold, no answer left behind,
-  and no reason to hold it (a review flag, an overused answer, the Calibration run);
+  and no reason to hold it (a review flag, an overused answer, the Calibration run): no `Reason` of the form's
+  holds (apply.reasons), read by its kind, never its words. A box ticked from the facts is listed, never a hold;
 - Claude wrote no Essay for it, in a text box or as a file, unless `auto_submit_essays` is on (off, and no switch
   shows it): then an Essay that passed every check (no hold) goes too;
 - it names its company;
@@ -26,7 +27,6 @@ Anything else stays a Review card for the student to approve. The press itself i
 from datetime import date
 
 from apply import build
-from apply.fill_engine import ATTESTED
 from apply.model import Status, is_company
 
 WAIT_S = 600
@@ -77,7 +77,7 @@ def why_not(done, ready: str, profile, tracker, today: date) -> str:
         return NOT_READY
     if done.problems or done.missing or done.legal or done.left_behind:
         return FLAGGED
-    if any(not part.startswith(ATTESTED) for part in done.why.split("; ") if part):
+    if any(reason.holds for reason in done.reasons):
         return HELD  # a box the plan ticked from the facts is listed for the student, never a hold (KAN-1037, D3)
     if done.no_ai:
         return NO_AI

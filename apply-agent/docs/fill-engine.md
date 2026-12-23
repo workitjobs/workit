@@ -122,9 +122,12 @@ the rule in full; in short:
   and Apply lists it on Check before Submit as "Attested from sources:
   <fact> (<label>)" (`_Planned.attested_lines`, `fill_engine.attested_line`).
   **The line holds nothing** (KAN-1037, D3): a live run sends the form,
-  and Auto-submit counts down past it (`auto_submit.why_not` skips its
-  parts of the reason). Under KAN-761 each one held a live run. A "Yours
-  to tick" line (`_Planned.to_tick`) still holds the form and Auto-submit.
+  and Auto-submit counts down past it. Each line of a held form is a
+  `Reason` with a kind (`apply/reasons.py`, KAN-1082), and this one's kind
+  is `ATTESTED`, the only kind that holds nothing: `auto_submit.why_not`
+  reads the kinds, never the words. Under KAN-761 each one held a live
+  run. A "Yours to tick" line (`_Planned.to_tick`, kind `TO_TICK`) still
+  holds the form and Auto-submit.
   It replaced the `attest_from_sources` policy (KAN-761), which ticked
   none until a rule was listed.
 - **Ticked when Lisul allows every category it names**: the `tick`

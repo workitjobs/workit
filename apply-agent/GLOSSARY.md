@@ -52,6 +52,10 @@ _Avoid_: cache, saved answers, FAQ
 The state of a filled Application that waits for Lisul's approval before it is submitted. Every Target company Application, every Application with a High-stakes essay, every Application with an Essay that still fails its code gates after the editor's pass, every Application that fails its Pre-submit check, every Application in the Calibration run, and (with the `unreviewed_answers: hold` policy) every Application that takes an Answer bank draft no one has reviewed is held.
 _Avoid_: draft, pending, queue
 
+**Hold reason**:
+One reason that a filled Application waits, with its kind and its words. Apply decides on the kind, never on the words. A box that Apply ticked from the facts gets a Hold reason too, but that one does not hold the Application (KAN-1082).
+_Avoid_: hold line, why
+
 **Review card**:
 The Apply window's one card for a Hold: only what needs the student's eyes (flags, Essays, guessed answers, legal and eligibility answers), with every other answer folded under What we filled. Its actions are Approve and submit, Fix, and Let go.
 _Avoid_: quick review, approval screen, summary

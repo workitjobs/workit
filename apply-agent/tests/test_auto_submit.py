@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from apply import auto_submit, build, fill_engine
 from apply.model import Posting, Status
+from apply.reasons import Kind, Reason
 
 TODAY = date(2026, 11, 26)
 
@@ -32,6 +33,7 @@ class Done:
     why: str = ""
     no_ai: bool = False
     title: str = ""
+    reasons: tuple = ()
 
 
 @dataclass
@@ -64,7 +66,8 @@ def test_a_form_ai_never_checked_waits_for_the_student():
 
 
 def test_anything_that_needs_a_person_keeps_it_for_the_student():
-    """Fault: a flagged, essay, paused, target, code-asking, new-account or new-system form is sent unseen."""
+    """Fault: a flagged, essay, paused, target, code-asking, new-account or new-system form is sent unseen, or one
+    whose Record wasn't saved."""
     essay = SimpleNamespace(written=[SimpleNamespace(essay=object())])
     assert why(done(outcome="handoff")) == auto_submit.NOT_READY
     assert why(done(problems=("Pre-submit review: GPA",))) == auto_submit.FLAGGED
@@ -82,7 +85,12 @@ def test_anything_that_needs_a_person_keeps_it_for_the_student():
     assert why(done(), made) == auto_submit.ACCOUNT
     assert why(done(), Tracker(submitted=["lever"])) == auto_submit.NEW_SYSTEM.format("ashby")
     assert why(done(left_behind=(("GPA", "3.9"),))) == auto_submit.FLAGGED
-    assert why(done(why="calibration run: 3 of 10 held")) == auto_submit.HELD
+    assert why(done(reasons=(Reason(Kind.CALIBRATION, "Calibration run: Application 3 of 10"),))) == auto_submit.HELD
+    from apply.rehearsal import Rehearsed
+
+    unsaved = Rehearsed(done().posting, "ready")
+    unsaved.add(Reason(Kind.RECORD, "Record not saved: disk full"))
+    assert why(unsaved) == auto_submit.HELD
     assert why(done(saved=SimpleNamespace(essays="Why Notion? (cover letter file)"))) == auto_submit.ESSAY
     nameless = done()
     nameless.posting = replace(nameless.posting, company="")
@@ -97,7 +105,8 @@ def test_auto_submit_essays_lets_a_checked_essay_go_but_never_a_held_one():
     essay = SimpleNamespace(written=[SimpleNamespace(essay=object())])
     profile = Profile(auto_submit_essays=True)
     assert why(done(form=essay), profile=profile) == ""
-    assert why(done(form=essay, why="'Why Notion?' claims what no source backs: 40%"), profile=profile) == auto_submit.HELD
+    held = Reason(Kind.PLAN, "'Why Notion?' claims what no source backs: 40%")
+    assert why(done(form=essay, reasons=(held,)), profile=profile) == auto_submit.HELD
 
 
 def test_an_account_made_on_an_earlier_day_doesnt_hold_it():
@@ -154,10 +163,14 @@ def test_the_countdown_presses_once_and_a_hand_approval_ends_it(monkeypatch):
 
 def test_a_box_ticked_from_the_facts_is_listed_but_a_box_left_to_the_student_waits():
     """Fault (KAN-1037, D3): an "Attested from sources" line, listed for the student's check, stops the countdown; or a
-    "Yours to tick" line beside it, a box no one ticked, lets the form go."""
-    attested = fill_engine.attested_line("I am 18 or older", "you are 18 or older")
-    assert why(done(why=attested)) == ""
-    assert why(done(why=f"{fill_engine.to_tick('I agree to the arbitration agreement')}; {attested}")) == auto_submit.HELD
+    "Yours to tick" line beside it, a box no one ticked, lets the form go. Fault (KAN-1082): the words decide, not the
+    kind: a hold in an attested line's words lets the form go, or an attested line in other words stops it."""
+    attested = Reason(Kind.ATTESTED, fill_engine.attested_line("I am 18 or older", "you are 18 or older"))
+    yours = Reason(Kind.TO_TICK, fill_engine.to_tick("I agree to the arbitration agreement"))
+    assert why(done(reasons=(attested,))) == ""
+    assert why(done(reasons=(yours, attested))) == auto_submit.HELD
+    assert why(done(reasons=(Reason(Kind.TO_TICK, attested.text),))) == auto_submit.HELD
+    assert why(done(reasons=(Reason(Kind.ATTESTED, "Checked from your profile: you are 18 or older"),))) == ""
 
 
 def test_the_student_builds_countdown_starts_with_no_notification_module(monkeypatch):
