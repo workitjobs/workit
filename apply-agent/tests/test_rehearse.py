@@ -97,6 +97,7 @@ from apply.lever import LeverFiller
 from apply.model import Posting, Status
 from apply.notify import RecordingNotifier
 from apply.profile import ApplicantProfile
+from apply.reasons import Kind
 from apply.records import FolderRecords
 from apply.repair import RepairRequests
 from apply.tracker import InMemoryTracker
@@ -294,6 +295,10 @@ def test_holds_do_not_stop_a_rehearsal_and_claude_fill_never_clicks_submit(monke
     assert any(asked["kind"] == "essays.write" for asked in claude.kinds)
     assert f"High-stakes essay: '{ESSAY}'" in done.why
     assert "Calibration run: Application 1 of 10" in done.why
+    # Fault (KAN-1082): a hold the worker leaves out of the reasons, or gives the kind of a note, lets Auto-submit send it.
+    kinds = {r.text.split(":")[0]: r.kind for r in done.reasons}
+    assert (kinds["High-stakes essay"], kinds["Calibration run"]) == (Kind.PLAN, Kind.CALIBRATION)
+    assert "; ".join(r.text for r in done.reasons) == done.why
     assert done.missing == ("Date Available",)
     # Two drives, then 1,000 for each other call: the essay's probe, plan, draft, checks and editor's passes, and the review.
     assert done.tokens == 18_000 + 31_500 + 1_000 * (len(claude.calls) + len(claude.kinds) - 2)  # kinds spend too

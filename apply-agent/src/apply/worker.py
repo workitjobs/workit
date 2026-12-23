@@ -76,6 +76,7 @@ from apply.model import (
 from apply.presubmit import Found, backed_by_policies, replan, review
 from apply.presubmit import fix as ask_fix
 from apply.profile import ApplicantProfile
+from apply.reasons import Kind, Reason, joined
 from apply.records import SECRET, Filled
 
 SENT = HOME / "sent"
@@ -203,6 +204,8 @@ class Result:
     listed: tuple[dict, ...] = ()
     # (question, answer before, answer after) of each the Pre-submit review's fix changed, in the order it changed them
     fixed: tuple[tuple[str, str, str], ...] = ()
+    # a held form's reasons, each with its kind (apply.reasons): `reason` is their words. Auto-submit reads these.
+    reasons: tuple[Reason, ...] = ()
 
     def drafted_note(self) -> str:
         """The drafts, as the Tracker row and the Record list them."""
@@ -455,11 +458,14 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                             return stopped  # a bot block is never paused: Resume would only try again
                         # Resume: what Lisul put on the step it stopped on stays, as his answers.
                         planned.keep(getattr(filler, "resumed", lambda page: {})(page), getattr(filler, "paused", None))
-                questions, answers, holds = planned.questions, planned.answers, list(planned.holds)
+                questions, answers = planned.questions, planned.answers
                 behind = _left_behind(filler)
-                holds = ([f"Not filled: {e}" for e in planned.unfilled] + holds
-                         + [f"Not filled: {label} ({LEFT_BEHIND})" for label, _ in behind] + planned.to_tick
-                         + [f"Verify: {EXTRA_ENTRY}: {entry}" for entry in getattr(filler, "extra_entries", None) or ()])
+                holds = ([Reason(Kind.NOT_FILLED, f"Not filled: {e}") for e in planned.unfilled]
+                         + [Reason(Kind.PLAN, hold) for hold in planned.holds]
+                         + [Reason(Kind.NOT_FILLED, f"Not filled: {label} ({LEFT_BEHIND})") for label, _ in behind]
+                         + planned.to_tick
+                         + [Reason(Kind.VERIFY, f"Verify: {EXTRA_ENTRY}: {entry}")
+                            for entry in getattr(filler, "extra_entries", None) or ()])
                 if build.STUDENT:  # no Rescue: each field its Filler failed on is the student's, in Needs you (KAN-855)
                     behind += tuple(dict(planned.failed).items())  # once each, though a fill again failed it too
                 filled = Filled(questions, answers, readback, _screenshot(page), html=page_html(page))
@@ -486,13 +492,13 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                 problems += _unasked(filler, page, questions)
                 if planned.handoffs:  # filled but for what only Lisul may answer; no Claude call
                     checked = ["Pre-submit check failed. " + "; ".join(problems)] if problems else []
-                    return Result(Status.HANDOFF, "; ".join(planned.handoffs + checked + planned.to_tick + planned.attested_lines
-                                                            + [FILLED_BUT]), filled)
-                holds += planned.unreviewed()
+                    listed = [r.text for r in planned.to_tick + planned.attested_lines]
+                    return Result(Status.HANDOFF, "; ".join(planned.handoffs + checked + listed + [FILLED_BUT]), filled)
+                holds += [Reason(Kind.PLAN, hold) for hold in planned.unreviewed()]
                 on_verify(None)  # Verifying: the window shows it while the form is read back and checked
                 found = []
                 if problems:
-                    holds.insert(0, "Pre-submit check failed. " + "; ".join(problems))
+                    holds.insert(0, Reason(Kind.CHECK, "Pre-submit check failed. " + "; ".join(problems)))
                 else:
                     # Every answer is checked against his profile: a fact a rule answered from it (Sinhala,
                     # spoken: "Other" on Point72's list) is no fact "no source" holds.
@@ -529,27 +535,29 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                         if planned.fix(fixes, readback, found, trial=self_fixed < 1):
                             self_fixed += 1
                             continue
-                    holds += [f"Pre-submit review: {p}" for p in found]
+                    holds += [Reason(Kind.REVIEW, f"Pre-submit review: {p}") for p in found]
                 # For Repair requests: a field Claude filled for the Filler (apply.rescue) is its code's to fix.
                 rescued = tuple(getattr(filler, "rescued", ()))
                 verification = planned.verify(readback, found, rescued)
                 on_verify(verification)
                 if planned.approved is None:  # once Lisul approved it, he saw them: no flag holds it again
-                    holds += [verify.PREFIX + f.line() for f in verification.needs
+                    holds += [Reason(Kind.VERIFY, verify.PREFIX + f.line()) for f in verification.needs
                               if f.kind not in (verify.READBACK, verify.REVIEW)]  # those two hold it already
                 wrong = tuple(planned.unfilled + problems + found) + rescued
                 if rehearse:  # on its last page, never submitted; what the plan attested is listed after the holds
-                    holds += filter(None, [before_submit()])
-                    return Result(Status.HELD, "; ".join(holds + planned.attested_lines), filled, essay=planned.essay_cell, missing=planned.missing,
+                    if calibrating := before_submit():
+                        holds.append(Reason(Kind.CALIBRATION, calibrating))
+                    reasons = (*holds, *planned.attested_lines)
+                    return Result(Status.HELD, joined(reasons), filled, essay=planned.essay_cell, missing=planned.missing,
                                   choices=planned.choices, required=planned.required, where=planned.where, problems=wrong,
-                                  verification=verification, left_behind=behind)
+                                  verification=verification, left_behind=behind, reasons=reasons)
                 if holds:
-                    return Result(Status.HELD, "; ".join(holds), filled, essay=planned.essay_cell, problems=wrong,
-                                  verification=verification)
+                    return Result(Status.HELD, joined(holds), filled, essay=planned.essay_cell, problems=wrong,
+                                  verification=verification, reasons=tuple(holds))
                 hold = before_submit()
                 if hold:
                     return Result(Status.HELD, hold, filled, essay=planned.essay_cell, problems=rescued,
-                                  verification=verification)
+                                  verification=verification, reasons=(Reason(Kind.CALIBRATION, hold),))
                 try:
                     # A captcha after the click: Lisul does it, and the confirmation is waited for again.
                     with captcha.at_submit(lambda page: on_captcha(captcha.AT_SUBMIT, page,
@@ -768,16 +776,16 @@ class _Planned:
         self._keep_files()
 
     @property
-    def to_tick(self) -> list[str]:
+    def to_tick(self) -> list[Reason]:
         """The Check before Submit lines for the attestations Lisul has not ticked on a paused step ("Yours to tick: ..."):
         each holds the form, and Auto-submit too."""
-        return [to_tick(wording) for name, wording in self.attestations.items() if name not in self.lisuls]
+        return [Reason(Kind.TO_TICK, to_tick(wording)) for name, wording in self.attestations.items() if name not in self.lisuls]
 
     @property
-    def attested_lines(self) -> list[str]:
+    def attested_lines(self) -> list[Reason]:
         """The Check before Submit lines for each box the plan ticked from his facts ("Attested from sources: ..."):
-        listed for his check, never a hold (KAN-1037, D3), so Auto-submit goes on past them."""
-        return [attested_line(q.label, self.attested[q.name]) for q in self.questions
+        listed for his check, never a hold (KAN-1037, D3), so Auto-submit goes on past them: their kind is ATTESTED."""
+        return [Reason(Kind.ATTESTED, attested_line(q.label, self.attested[q.name])) for q in self.questions
                 if q.name in self.attested and q.name in self._answers and q.name not in self.lisuls]
 
     def keep(self, values: dict, paused: dict | None = None) -> None:

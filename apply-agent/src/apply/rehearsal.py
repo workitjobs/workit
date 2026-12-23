@@ -96,6 +96,7 @@ from apply.orchestrator import (
 )
 from apply.plain.bridge import WorkerGone
 from apply.profile import ApplicantProfile
+from apply.reasons import Kind, Reason
 from apply.records import SECRET, Filled, Record
 from apply.request import resolve
 from apply.submit_guard import (
@@ -271,6 +272,14 @@ class Rehearsed:
     left_behind: tuple[tuple[str, object], ...] = ()
     no_ai: bool = False  # AI was refused at the usage limit: it wrote or checked none of this form, or only some
     overridden: str = ""  # the student's reason to send it past the Pre-submit review's holds (Send anyway)
+    # why a ready form waits, each with its kind (apply.reasons): Auto-submit reads these, never `why`'s words
+    reasons: tuple[Reason, ...] = ()
+
+    def add(self, reason: Reason) -> None:
+        """`reason` joins the form's reasons and its words together, so what Auto-submit reads and what the window
+        shows never part."""
+        self.reasons += (reason,)
+        self.why = "; ".join(filter(None, [self.why, reason.text]))
 
     def holding(self) -> str:
         """What holds Submit on the held page now: each legal problem Lisul hasn't dismissed; "" for none."""
@@ -1343,7 +1352,7 @@ def _save_record(rehearsed: Rehearsed, result: Result, filled: Filled, adapters:
         for summary in shown:
             summary.record, summary.saved = rehearsed.record, saved
     except Exception as error:
-        rehearsed.why = "; ".join(filter(None, [rehearsed.why, f"Record not saved: {error}"]))
+        rehearsed.add(Reason(Kind.RECORD, f"Record not saved: {error}"))
 
 
 def _step_named(page) -> str:
@@ -1522,7 +1531,7 @@ def _record_again(done: Rehearsed, question: str, answer: "str | Path", adapters
     try:
         done.record, done.saved = adapters.records.save(saved), saved
     except Exception as error:
-        done.why = "; ".join(filter(None, [done.why, f"Record not saved again: {error}"]))
+        done.add(Reason(Kind.RECORD, f"Record not saved again: {error}"))
 
 
 class _Redo:
@@ -1702,7 +1711,7 @@ def _record_asked(done: Rehearsed, changed: list[dict], adapters: Adapters) -> N
     try:
         done.record, done.saved = adapters.records.save(saved), saved
     except Exception as error:
-        done.why = "; ".join(filter(None, [done.why, f"Record not saved again: {error}"]))
+        done.add(Reason(Kind.RECORD, f"Record not saved again: {error}"))
 
 
 def _submitted_reason(done: Rehearsed) -> str:
@@ -1831,7 +1840,7 @@ def _summary(posting: Posting, result: Result, site: "_Kept", tokens: int, secon
         problems=tuple(map(str, result.problems)), questions=tuple(filled.questions) if filled else (),
         where=dict(result.where),
         legal=tuple((f.field, f.why) for f in result.verification.holds_submit) if result.verification else (),
-        left_behind=tuple(result.left_behind), no_ai=result.no_ai,
+        left_behind=tuple(result.left_behind), no_ai=result.no_ai, reasons=result.reasons,
     )
 
 
