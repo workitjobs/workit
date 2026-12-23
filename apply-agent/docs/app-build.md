@@ -71,6 +71,14 @@ and the Apps list's entry (WorkIt Auto Apply, 0.1.0, WorkIt). The
 uninstall took 2 s and removed all of them and the host key, and the data
 folder kept only those two files.
 
+**WorkIt's copy of Dependency Walker**, once (the user's step, with an R2
+token that writes the bucket): every Windows build checks a zip against
+`DEPENDS_SHA256` and tries `tools/depends22_x64.zip` on R2 before
+dependencywalker.com, which is old and could go away. Upload the zip a
+build downloaded (`build\depends22_x64.zip`, or the site's own) to
+`s3://auto-apply-desktop/tools/depends22_x64.zip`. Until then the build
+uses the site; a wrong copy fails the sha256 check and is never used.
+
 ### The Windows icon
 
 The Windows build takes `assets/app-icon.ico`, the same picture as

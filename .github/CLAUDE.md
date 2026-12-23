@@ -1038,10 +1038,23 @@ give each step's mechanism; these are its rules.
   whose `releases.win.json` names another file, size or sha256 than the
   `.nupkg` it uploads: every app checks those, so each update would fail.
   A live feed that can't be read: only a 404 counts as none live (the
-  first publish), so an R2 outage never skips the version check. The
-  check of `main`'s newest runs in `prepare` and again in `publish`,
-  since "Re-run failed jobs" runs no `prepare`. To undo a bad build, revert
-  it on `main` and publish again.
+  first publish), so an R2 outage never skips the version check.
+  `prepare` refuses a commit that isn't `main`'s newest; `publish` again
+  refuses one that isn't on `main` (GitHub's compare: ahead or
+  identical), since "Re-run failed jobs" runs no `prepare`. Not "newest"
+  there: a merge during the build would refuse every run on a busy day,
+  and a newer published build is refused by its number anyway. To undo a
+  bad build, revert it on `main` and publish again, **never lowering
+  `pyproject.toml`'s version**: Velopack installs only a higher one, so a
+  revert of a version raise publishes a build every Windows app ignores,
+  and the Mac's with it (both or neither). Fix forward instead.
+- **Every action is pinned to a commit** (2026-12-23), with its release
+  in a comment: the `publish` job holds the R2 keys, and a moved tag
+  would run another's code there. Move a pin on purpose, in a PR.
+- **Cloudflare, in front of R2, refuses Python's `Python-urllib` agent**
+  (403 on every file, found 2026-12-23); curl, Sparkle and Velopack's
+  `ureq` pass. Code that fetches from `downloads.workitjobs.ai` with
+  `urllib` sends a `User-Agent` of its own.
 - **The feeds go last.** Each build's own file (the DMG, the Windows
   `.nupkg`), then the website's links (`WorkIt-Auto-Apply.dmg`,
   `windows/WorkIt-Auto-Apply-Setup.exe`), then `appcast.xml` and

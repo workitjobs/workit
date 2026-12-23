@@ -762,7 +762,10 @@ icon is the committed `assets/app-icon.ico`, never made at build time
 went into the app through pypdf's optional import, with no notice.
 Nuitka compiles with Dependency Walker from a zip the build pins by its
 sha256 (`DEPENDS_SHA256`), and may download nothing else: it fetched
-one with no check before.
+one with no check before. The build tries WorkIt's copy on R2
+(`https://downloads.workitjobs.ai/tools/depends22_x64.zip`) before the
+old site, so an outage there doesn't stop a release (and the Mac's with
+it); put that copy there once (`docs/app-build.md`).
 On a 16 GB laptop, pass `--jobs 6`: Nuitka runs one C compile per CPU by
 default, and 24 at once used up the memory, so the compile was stopped.
 **A built app is not the Mac app** (found 2026-12-17): code that takes a

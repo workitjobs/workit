@@ -81,7 +81,9 @@ RELEASES = OUT / "releases"  # vpk's output, kept between builds: vpk makes a de
 # Dependency Walker 2.2, which Nuitka runs to read each DLL's imports, and would download with no check. Each build
 # gives Nuitka a download folder of its own holding this zip, checked against its sha256 (measured 2026-12-22, from
 # the copy Nuitka had fetched), and Nuitka unpacks depends.exe from it.
-DEPENDS_URL = "https://dependencywalker.com/depends22_x64.zip"
+# Tried in order: WorkIt's own copy on R2 first, put there by hand once (docs/app-build.md), since every publish's
+# Windows build fetches it and an outage of the old site would stop the Mac's release too; then the site itself.
+DEPENDS_URLS = ("https://downloads.workitjobs.ai/tools/depends22_x64.zip", "https://dependencywalker.com/depends22_x64.zip")
 DEPENDS_SHA256 = "35db68a613874a2e8c1422eb0ea7861f825fc71717d46dabf1f249ce9634b4f1"
 NUITKA_DOWNLOADS = BUILD / "nuitka-downloads"  # Nuitka's download folder (NUITKA_CACHE_DIR_DOWNLOADS)
 
@@ -127,13 +129,23 @@ def pack(version: str, velopack: str, build: str, icon: Path) -> str:
 
 def pin_depends() -> None:
     """Put the pinned Dependency Walker zip in a new NUITKA_DOWNLOADS, where Nuitka looks before it downloads."""
-    archive = BUILD / Path(DEPENDS_URL).name  # downloaded once
+    archive = BUILD / Path(DEPENDS_URLS[-1]).name  # downloaded once
+    for url in DEPENDS_URLS:
+        if archive.is_file():
+            break
+        print(f"+ download {url}", flush=True)
+        try:  # a name of its own: Cloudflare, in front of R2, refuses Python's own ("Python-urllib") with a 403
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "WorkIt-build"}),
+                                        timeout=60) as answer:
+                archive.write_bytes(answer.read())
+        except OSError as error:  # urllib's errors are OSErrors: a 404 before the copy is on R2, an outage
+            print(f"  {error}: trying the next copy", flush=True)
+            continue
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != DEPENDS_SHA256:
+            archive.unlink()
+            print(f"  {url} doesn't match DEPENDS_SHA256, so it isn't used", flush=True)
     if not archive.is_file():
-        print(f"+ download {DEPENDS_URL}", flush=True)
-        urllib.request.urlretrieve(DEPENDS_URL, archive)
-    if hashlib.sha256(archive.read_bytes()).hexdigest() != DEPENDS_SHA256:
-        archive.unlink()
-        sys.exit(f"{DEPENDS_URL} doesn't match DEPENDS_SHA256, so it isn't used.")
+        sys.exit(f"No copy of Dependency Walker matching DEPENDS_SHA256 could be downloaded ({', '.join(DEPENDS_URLS)}).")
     shutil.rmtree(NUITKA_DOWNLOADS, ignore_errors=True)  # no depends.exe unpacked from another zip
     folder = NUITKA_DOWNLOADS / "depends" / "x86_64"  # Nuitka's place for it (nuitka.utils.Download)
     folder.mkdir(parents=True)
