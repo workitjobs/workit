@@ -103,9 +103,10 @@ def committed(commit: str) -> Path:
     top = git("rev-parse", "--show-toplevel")
     archive = subprocess.run(["git", "-C", top, "archive", "--format=tar", f"{commit}:{prefix}"], check=True,
                              capture_output=True).stdout
-    # Python's own tar, the same on every OS. "data" refuses a path outside SOURCE; no symlink is tracked here.
+    # Python's own tar, the same on every OS. "data" refuses a path outside SOURCE; no symlink is tracked here. Only
+    # where Python has it (3.9.17, 3.12): macOS's own python3 is 3.9.6, and the argument stopped its release builds.
     with tarfile.open(fileobj=BytesIO(archive)) as tar:
-        tar.extractall(SOURCE, filter="data")
+        tar.extractall(SOURCE, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
     return SOURCE
 
 
