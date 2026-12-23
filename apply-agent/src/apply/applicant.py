@@ -38,7 +38,8 @@ def pronouns_note(profile: ApplicantProfile) -> str:
     a they/them applicant "he"."""
     pronouns = str(profile.get("identity.pronouns") or "they/them/theirs").strip()
     return (f"\n\n{NAME}'s pronouns are {pronouns}. Wherever you write about {NAME} in the third person "
-            "(a plan, a note, a reason), use these pronouns only.")
+            "(a plan, a note, a reason), use these pronouns only. Never write an answer for the form in the third person: "
+            f"{NAME} writes it, as \"I\".")
 
 
 class as_applicant:

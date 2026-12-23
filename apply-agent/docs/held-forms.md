@@ -21,7 +21,8 @@ reads: it does not click, type or submit.
   year that is not the profile's or a span of months that does not hold
   its month (never a high school's graduation: `verify.OTHER_SCHOOL`), a start date in the past, pay out of the
   posting's range (else off `compensation.fallback_hourly`), and in each
-  essay a wrong pronoun or name for the applicant and another company's
+  essay a wrong pronoun or name for the applicant, an answer written
+  about them (it names them and never says "I", KAN-1072), and another company's
   name (`verify.COMPANIES` and the policies' companies, less any that the
   sources or the posting name). A field that the engine's plan left blank
   because the profile has none of it (no minor: `education.minors: []`)

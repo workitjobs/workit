@@ -169,6 +169,34 @@ def test_a_wrong_pronoun_for_the_applicant_is_flagged(person, tmp_path):
     assert flag.kind == verify.PRONOUN and "'he'" in flag.why and "they/them" in flag.why
 
 
+def test_an_answer_written_about_the_applicant_in_the_third_person_is_flagged(person, tmp_path):
+    # KAN-1072: an answer told about the applicant, with their own pronouns, read as a stranger's note.
+    essay = "Test Person built the schedule checker at Hitachi Rail. They want to build Arc's boat software next."
+
+    [flag] = verified(person, tmp_path, why=essay).flags
+
+    assert flag.kind == verify.PRONOUN and "third person" in flag.why
+
+
+def test_the_i_of_i_o_is_not_the_applicant_saying_i(person, tmp_path):
+    essay = "Test Person wrote the I/O layer of the schedule checker at Hitachi Rail for its train dispatchers."
+
+    [flag] = verified(person, tmp_path, why=essay).flags
+
+    assert "third person" in flag.why
+
+
+def test_a_name_or_an_address_in_a_text_area_is_not_called_third_person(person, tmp_path):
+    # A text area that holds a bare fact names the applicant with no "I", and is no sentence about them.
+    assert verified(person, tmp_path, why="Test Person\n12 Main St\nSpringfield, IL 62701").verified
+
+
+def test_a_first_person_answer_that_names_the_applicant_is_not_flagged(person, tmp_path):
+    essay = CLEAN_ESSAY + " My friends call me Test Person.\n\nSincerely,\nTest Person"
+
+    assert verified(person, tmp_path, why=essay).verified
+
+
 def test_a_wrong_name_in_a_cover_letter_is_flagged(person, tmp_path):
     essay = CLEAN_ESSAY + "\n\nSincerely,\nJordan Lee"
 
