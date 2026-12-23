@@ -1392,7 +1392,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
 
 def _can_uninstall() -> bool:
     """Settings' Uninstall: only in the Windows app its Setup installed, which has Velopack's Update.exe."""
-    if not updates.WINDOWS_APP:
+    if not build.WINDOWS_APP:
         return False
     from apply import windows_setup
 

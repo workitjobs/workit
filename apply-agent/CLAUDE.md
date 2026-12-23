@@ -770,10 +770,12 @@ On a 16 GB laptop, pass `--jobs 6`: Nuitka runs one C compile per CPU by
 default, and 24 at once used up the memory, so the compile was stopped.
 **A built app is not the Mac app** (found 2026-12-17): code that takes a
 Mac-only path in the built app (PyObjC, Sparkle, Apple events) checks
-`MAC_APP` (`"__compiled__" in globals() and sys.platform == "darwin"`),
-never `"__compiled__"` alone. With `__compiled__` alone, `sign_in_link`
-and `updates` loaded PyObjC in the Windows app, which stopped at its
-start; no run from source shows it, since there the flag is False.
+`build.MAC_APP`, and a Windows-only one `build.WINDOWS_APP`, read when
+the code runs, never `"__compiled__"` alone. With `__compiled__` alone,
+`sign_in_link` and `updates` loaded PyObjC in the Windows app, which
+stopped at its start; no run from source shows it, since there the flag
+is False. The two flags live in `apply.build` only (2026-12-23): copies
+in two modules let a test set one while the other stayed as it was.
 **Every tool the build runs has a pinned version** (found 2026-12-16):
 `third_party_notices.py` ran `uvx pip-licenses` unpinned, and 6.0.2
 failed the first Windows build with `KeyError: 'license_text'` (the Mac's

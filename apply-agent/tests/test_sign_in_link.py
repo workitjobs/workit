@@ -57,7 +57,7 @@ def test_the_built_app_takes_the_link_macos_hands_it_once_with_no_helper(inbox, 
     """Fault: the built app makes the checkout's helper (osacompile, a second bundle claiming the scheme), or takes
     a link macOS handed it twice, or keeps one from an earlier sign-in. Its own Info.plist claims the scheme
     (scripts/build_mac.py), and the Apple event's link stays in memory (W8)."""
-    monkeypatch.setattr(sign_in_link, "MAC_APP", True)
+    monkeypatch.setattr(sign_in_link.build, "MAC_APP", True)
     monkeypatch.setattr(sign_in_link.subprocess, "run", lambda *a, **k: pytest.fail("made a helper"))
     assert sign_in_link.ready() is True
     sign_in_link.hand("workit-auto-apply://signed-in?code=old")
@@ -72,7 +72,7 @@ def test_an_open_url_event_with_no_link_keeps_nothing_and_raises_nothing(monkeyp
     """Fault: any program may send the built app an open-URL Apple event with no link; reading it raised inside
     Cocoa's call, which can abort the app (app_window.closing). Mac only: it builds a real event (PyObjC)."""
     foundation = pytest.importorskip("Foundation")
-    monkeypatch.setattr(sign_in_link, "MAC_APP", True)
+    monkeypatch.setattr(sign_in_link.build, "MAC_APP", True)
     sign_in_link._handle_links()
 
     def event(link=None):
@@ -103,8 +103,8 @@ def test_the_windows_app_takes_the_link_only_when_its_installer_claimed_it(monke
     """Fault: a test build Velopack never installed waits for a link Windows can't send it, with nothing to paste."""
     from apply import windows_setup
 
-    monkeypatch.setattr(sign_in_link, "MAC_APP", False)
-    monkeypatch.setattr(sign_in_link, "WINDOWS_APP", True)
+    monkeypatch.setattr(sign_in_link.build, "MAC_APP", False)
+    monkeypatch.setattr(sign_in_link.build, "WINDOWS_APP", True)
     for claimed in (True, False):
         monkeypatch.setattr(windows_setup, "claimed", lambda claimed=claimed: claimed)
         assert sign_in_link.ready() is claimed

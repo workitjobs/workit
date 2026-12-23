@@ -20,17 +20,16 @@ downloaded: deleting it there needs the student's leave for the Downloads folder
 
 import plistlib
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
 
 import psutil
 
-# The built Mac app, the one with Sparkle (PyObjC, which Windows lacks). The built Windows app updates through
-# Velopack (docs/windows_desktop.md, P10).
-MAC_APP = "__compiled__" in globals() and sys.platform == "darwin"
-WINDOWS_APP = "__compiled__" in globals() and sys.platform == "win32"
+from apply import build
+
+# build.MAC_APP updates with Sparkle (PyObjC, which Windows lacks); build.WINDOWS_APP through Velopack
+# (docs/windows_desktop.md, P10).
 # Velopack's feed (releases.win.json) and packages, in a folder apart from the Mac's DMGs and appcast.xml.
 WINDOWS_FEED = "https://downloads.workitjobs.ai/windows"
 DAY = 24 * 60 * 60  # seconds between checks, as Sparkle's
@@ -41,10 +40,10 @@ _pending = None  # (Velopack's UpdateManager, the update it downloaded), install
 def start() -> None:
     """Start the built app's updater: Velopack's on Windows, in a thread of its own; Sparkle's on the Mac, once the
     run loop runs, since Sparkle asks for the main thread."""
-    if WINDOWS_APP:
+    if build.WINDOWS_APP:
         threading.Thread(target=check_windows, daemon=True, name="updates").start()
         return
-    if not MAC_APP:
+    if not build.MAC_APP:
         return
     from PyObjCTools import AppHelper
 
@@ -101,7 +100,7 @@ def install_pending() -> None:
 
 def eject_installer() -> None:
     """In the built app on a Mac, eject its installer's disk image in a thread of its own: `hdiutil` takes a moment."""
-    if not MAC_APP:
+    if not build.MAC_APP:
         return
     app = Path(psutil.Process().exe()).parents[2]  # .app/Contents/MacOS/<program>; never sys.executable in Nuitka
     threading.Thread(target=_eject, args=(app,), daemon=True, name="eject-installer").start()

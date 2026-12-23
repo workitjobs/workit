@@ -901,7 +901,7 @@ def test_uninstall_is_the_installed_windows_apps_only_deletes_the_passwords_only
     uninstall failed) offers Uninstall, or one starts during a run; the tick box left off deletes the passwords, or
     ticked keeps them; or the uninstall goes on past the submits WorkIt never got, which the student then never
     reads: they get the window to themselves, as after Remove All My Data."""
-    from apply import updates, windows_setup
+    from apply import windows_setup
 
     asked, removed, said, installed = [], [], ["Removed."], [False]
     monkeypatch.setattr(windows_setup, "request_uninstall", lambda: asked.append(True))
@@ -911,7 +911,7 @@ def test_uninstall_is_the_installed_windows_apps_only_deletes_the_passwords_only
     bridge = Bridge(board, WorkIt(workit.LIVE), remove=lambda forget: removed.append(True) or said[0])
     bridge._window = window
     assert "error" in bridge.uninstall(True) and asked == removed == [] and not bridge.settings_state()["uninstall"]
-    monkeypatch.setattr(updates, "WINDOWS_APP", True)
+    monkeypatch.setattr(build, "WINDOWS_APP", True)
     assert "error" in bridge.uninstall(True) and asked == removed == [] and not bridge.settings_state()["uninstall"]
     installed[0] = True
     assert bridge.settings_state()["uninstall"]

@@ -10,7 +10,16 @@ A module in DEVELOPER is never imported at the top of a module on the Student pa
 the Student build never reaches (`tests/test_student_build.py`).
 """
 
+import sys
+
 STUDENT = False
+
+# The built app, on one OS (KAN-859): code that takes one OS's path in a built app (PyObjC, Sparkle, Velopack, the
+# registry) checks these, never "__compiled__" alone, which the Windows app has too: with it, the Windows app loaded
+# PyObjC and stopped at its start (2026-12-17). Nuitka sets __compiled__ in each module it compiles. Read as
+# `build.MAC_APP` when the code runs, so a test can set them.
+MAC_APP = "__compiled__" in globals() and sys.platform == "darwin"
+WINDOWS_APP = "__compiled__" in globals() and sys.platform == "win32"
 
 # Left out of the Student build. Each one is a developer part: `claude -p` and every path that drives a page with
 # it, Repairs, reading Gmail, the phone push and the Mac's notifications, the Daily sweep, the Dock keeper, the
