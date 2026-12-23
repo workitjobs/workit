@@ -1819,7 +1819,9 @@ def _record_reason(rehearsed: Rehearsed) -> str:
     """What the Record says of a rehearsal: not submitted, and how its Pre-submit check went."""
     if rehearsed.outcome != READY:
         return f"Rehearsal, not submitted: {rehearsed.outcome}: {rehearsed.why}"
-    reason = "Rehearsal, not submitted. Pre-submit check: " + ("failed." if "Pre-submit" in rehearsed.why else "passed.")
+    # By the reasons' kinds (KAN-1082): a hold whose words name "Pre-submit" (a question's label) is not the check's.
+    failed = any(r.kind in (Kind.CHECK, Kind.REVIEW) for r in rehearsed.reasons)
+    reason = "Rehearsal, not submitted. Pre-submit check: " + ("failed." if failed else "passed.")
     if rehearsed.missing:
         reason += f" Missing facts left blank: {'; '.join(rehearsed.missing)}."
     if rehearsed.why:

@@ -8,6 +8,8 @@ from apply import fill_engine
 from apply.fill_engine import readback_problems
 from apply.model import Posting, Question
 from apply.presubmit import fix, replan, review
+from apply.reasons import Kind, Reason
+from apply.rehearsal import READY, Rehearsed, _record_reason
 
 INTERESTS = Question("cards[a][field0]", "Areas of interest", "multi_select",
                      options=("Embedded Development", "Full-Stack Development", "Machine Learning"))
@@ -292,3 +294,15 @@ def test_a_problem_about_another_question_that_starts_the_same_is_kept(tmp_path)
                               _policies(tmp_path, fallback_hourly=30))
 
     assert list(kept) == [other]
+
+
+def test_the_records_line_says_the_check_failed_only_for_the_checks_own_reasons():
+    """Fault (KAN-1082): the Record's line reads the words: a hold that names "Pre-submit" (a question's label) says
+    the check failed on a form that passed it, and a problem the review found, in other words, says it passed."""
+    def line(reason: Reason) -> str:
+        done = Rehearsed(Posting("1", "Arc", "Intern", "https://jobs.example.com/1"), READY)
+        done.add(reason)
+        return _record_reason(done)
+
+    assert "Pre-submit check: passed." in line(Reason(Kind.PLAN, "'Pre-submit questionnaire' needs your input"))
+    assert "Pre-submit check: failed." in line(Reason(Kind.REVIEW, "Phone: the number is in the Email field"))
