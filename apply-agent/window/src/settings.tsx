@@ -387,8 +387,46 @@ function Opens({ label, note, children }: { label: string; note: string; childre
   );
 }
 
-// Sign Out, Remove All My Data (D25), and in the Windows app Uninstall (windows_desktop.md P10): one press only asks,
+// A red action's confirmation, under its row: what goes, anything more it asks (`children`), the action, and Cancel,
+// which has the focus, so Enter never confirms by accident. Both of Account's removals close the app when done.
+function Confirm({ id, title, items, label, busyLabel, busy, onConfirm, onCancel, children }: {
+  id: string;
+  title: string;
+  items: string[];
+  label: string;
+  busyLabel: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div role="alertdialog" aria-labelledby={id} className="mt-3 rounded-card bg-danger-tint p-4">
+      <p id={id} className="font-semibold">
+        {title}
+      </p>
+      <ul className="mt-1.5 grid list-disc gap-0.5 pl-5 text-ink-muted">
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+      {children}
+      <p className="mt-1.5">You can't undo this. The app closes when it's done.</p>
+      <div className="mt-3 flex gap-2">
+        <Button tone="danger" size="sm" disabled={busy} onClick={onConfirm}>
+          {busy ? busyLabel : label}
+        </Button>
+        <Button autoFocus size="sm" disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // saying what goes. Its line stays, since it can name submits that never reached WorkIt (first_run.UNSENT).
+// Sign Out, Remove All My Data (D25), and in the Windows app Uninstall (windows_desktop.md P10): one press only asks,
+
 function Account({ app, uninstall }: { app: App; uninstall: boolean }) {
   const [asking, setAsking] = useState<"remove" | "uninstall" | null>(null);
   const [passwords, setPasswords] = useState(false);
@@ -416,26 +454,21 @@ function Account({ app, uninstall }: { app: App; uninstall: boolean }) {
         note="Deletes what the app keeps on this computer. Your WorkIt account, and what it holds, stays."
         under={
           asking === "remove" && (
-            <div role="alertdialog" aria-labelledby="remove-title" className="mt-3 rounded-card bg-danger-tint p-4">
-              <p id="remove-title" className="font-semibold">
-                Remove all of the app's data from this computer? This deletes:
-              </p>
-              <ul className="mt-1.5 grid list-disc gap-0.5 pl-5 text-ink-muted">
-                <li>The Chrome windows it fills forms in, with every job site you signed in to there</li>
-                <li>The job-site accounts' passwords it made for you, and their key in your Keychain</li>
-                <li>Its WorkIt sign-in: you sign in again the next time you open it</li>
-                <li>Any form still open, with what was filled in it</li>
-              </ul>
-              <p className="mt-1.5">You can't undo this. The app closes when it's done.</p>
-              <div className="mt-3 flex gap-2">
-                <Button tone="danger" size="sm" disabled={busy} onClick={() => act(() => app.remove_data?.())}>
-                  {busy ? "Removing…" : "Remove Everything"}
-                </Button>
-                <Button autoFocus size="sm" disabled={busy} onClick={() => setAsking(null)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
+            <Confirm
+              id="remove-title"
+              title="Remove all of the app's data from this computer? This deletes:"
+              items={[
+                "The Chrome windows it fills forms in, with every job site you signed in to there",
+                "The job-site accounts' passwords it made for you, and their key in your Keychain",
+                "Its WorkIt sign-in: you sign in again the next time you open it",
+                "Any form still open, with what was filled in it",
+              ]}
+              label="Remove Everything"
+              busyLabel="Removing…"
+              busy={busy}
+              onConfirm={() => act(() => app.remove_data?.())}
+              onCancel={() => setAsking(null)}
+            />
           )
         }
       >
@@ -451,15 +484,20 @@ function Account({ app, uninstall }: { app: App; uninstall: boolean }) {
           note="Removes the app from this computer. Your WorkIt account, and what it holds, stays."
           under={
             asking === "uninstall" && (
-              <div role="alertdialog" aria-labelledby="uninstall-title" className="mt-3 rounded-card bg-danger-tint p-4">
-                <p id="uninstall-title" className="font-semibold">
-                  Uninstall the app from this computer? This deletes:
-                </p>
-                <ul className="mt-1.5 grid list-disc gap-0.5 pl-5 text-ink-muted">
-                  <li>The Chrome windows it fills forms in, with every job site you signed in to there</li>
-                  <li>Any form still open, with what was filled in it</li>
-                  {passwords && <li>The job-site accounts' passwords it made for you, and its WorkIt sign-in</li>}
-                </ul>
+              <Confirm
+                id="uninstall-title"
+                title="Uninstall the app from this computer? This deletes:"
+                items={[
+                  "The Chrome windows it fills forms in, with every job site you signed in to there",
+                  "Any form still open, with what was filled in it",
+                  ...(passwords ? ["The job-site accounts' passwords it made for you, and its WorkIt sign-in"] : []),
+                ]}
+                label="Uninstall"
+                busyLabel="Uninstalling…"
+                busy={busy}
+                onConfirm={() => act(() => app.uninstall?.(passwords))}
+                onCancel={() => setAsking(null)}
+              >
                 <label className="mt-3 flex items-start gap-2">
                   <input type="checkbox" checked={passwords} disabled={busy} onChange={(e) => setPasswords(e.target.checked)} className="mt-0.5 size-4.5 accent-brand" />
                   <span>
@@ -469,16 +507,7 @@ function Account({ app, uninstall }: { app: App; uninstall: boolean }) {
                     </span>
                   </span>
                 </label>
-                <p className="mt-1.5">You can't undo this. The app closes when it's done.</p>
-                <div className="mt-3 flex gap-2">
-                  <Button tone="danger" size="sm" disabled={busy} onClick={() => act(() => app.uninstall?.(passwords))}>
-                    {busy ? "Uninstalling…" : "Uninstall"}
-                  </Button>
-                  <Button autoFocus size="sm" disabled={busy} onClick={() => setAsking(null)}>
-                    Cancel
-                  </Button>
-                </div>
-              </div>
+              </Confirm>
             )
           }
         >

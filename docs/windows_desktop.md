@@ -391,9 +391,12 @@ an installer, updates, pywebview on WebView2, and a signature.
   show no window, must end within 30 s, and can't stop the uninstall. So:
   - **In the app,** Settings has Uninstall WorkIt Auto Apply beside
     Remove All My Data: a warning and a tick box, "Also delete my saved
-    job-site passwords". It sends the waiting writes, removes the data
-    (with `secrets.bin` and its key only when ticked), then starts
-    Velopack's uninstall and quits.
+    job-site passwords". Ticked, it runs Remove All My Data first, which
+    sends the waiting writes and deletes `secrets.bin` and its key;
+    unticked, the hook keeps both and the queue of waiting writes, which a
+    reinstall sends. Then it quits, and Velopack's uninstall starts once
+    the window and its Workers have closed (built 2026-12-22, revised
+    2026-12-23).
   - **From Windows' Settings** (the hook, no window): it deletes the data
     folder except `secrets.bin`, the keychain item that opens it, and the
     queue of writes waiting for WorkIt. A WorkIt server never holds the
