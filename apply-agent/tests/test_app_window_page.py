@@ -326,7 +326,9 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
 def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
     """Fault: Settings loads a page of its own over the window, with its own Back; a control there shows a value other
     than the one kept, or saves another; Write optional cover letters keeps a change WorkIt refused, or takes a second
-    change while one saves (two saves at once can reach WorkIt in either order); or one press of Remove removes."""
+    change while one saves (two saves at once can reach WorkIt in either order); Auto-submit turns on with no warning,
+    its warning or info icon names another wait than the one chosen, or its Cancel turns it on; or one press of Remove
+    removes."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -393,9 +395,24 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.wait_for_selector("text=Full disk.", timeout=5000)
         assert page.input_value("#workers") == "4" and not page.is_checked("#best")
         page.check("#best")
-        # Auto-submit is the student's own switch, off until they turn it on (D2); what no switch changes is said.
-        assert not page.is_checked("#auto-submit")
-        page.check("#auto-submit")
+        # Auto-submit is the student's own switch, off until they turn it on (D2). Its info icon and its question
+        # give the wait chosen; Cancel turns nothing on, and only Turn On saves. What no switch changes is said.
+        toggle = page.get_by_role("switch", name="Auto-submit")
+        assert toggle.get_attribute("aria-checked") == "false" and page.input_value("#auto-submit-wait") == "10"
+        page.select_option("#auto-submit-wait", "30")
+        warning = "This will submit applications for you automatically once a form is completed, after 30 minutes. " \
+                  "Make sure to review everything."
+        page.get_by_label("About Auto-submit").hover()
+        page.get_by_text(warning).wait_for(timeout=5000)  # the info icon's (no dialog is open yet)
+        toggle.click()
+        question = page.get_by_role("dialog", name="Turn On Auto-submit?")
+        assert question.get_by_text(warning).is_visible()
+        question.get_by_role("button", name="Cancel").click()
+        question.wait_for(state="detached", timeout=5000)
+        assert toggle.get_attribute("aria-checked") == "false"
+        toggle.click()
+        question.get_by_role("button", name="Turn On").click()
+        page.wait_for_function("document.querySelector('[role=switch]').ariaChecked === 'true'", timeout=5000)
         assert page.is_visible("text=you have no non-compete") and page.is_visible("text=confidentiality agreement")
         assert page.is_visible("text=Claude signs in with your setup token in Keychain.")
         assert page.is_visible("text=Opus paused: near the 5-hour limit.")
@@ -427,12 +444,14 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.click("nav >> text=Tracker")
         page.wait_for_selector("h1:text-is('Settings')", state="detached", timeout=5000)
         browser.close()
-    changes = [c for c in calls if c[0] in ("set_workers", "set_tick", "set_auto_submit", "set_cover_letters",
+    changes = [c for c in calls if c[0] in ("set_workers", "set_tick", "set_auto_submit", "set_auto_submit_wait",
+                                            "set_cover_letters",
                                             "set_best_model", "open_legal", "remove_data", "sign_out", "review_report",
                                             "send_report")]
     assert changes == [["set_workers", 4], ["set_tick", "privacy", False], ["set_cover_letters", False],
                        ["set_best_model", False],
-                       ["set_best_model", True], ["set_auto_submit", True], ["set_best_model", False],
+                       ["set_best_model", True], ["set_auto_submit_wait", 30], ["set_auto_submit", True],
+                       ["set_best_model", False],
                        ["open_legal", "notices"], ["sign_out"],
                        ["review_report", "app", "The window froze.", False, "", True],
                        ["review_report", "app", "The window froze twice.", False, "", True], ["send_report", ""]]

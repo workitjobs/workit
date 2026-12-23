@@ -94,7 +94,7 @@ export type JobSiteAccount = { company: string; site: string; login: string; cre
 export type JobSiteAccounts = { accounts: JobSiteAccount[]; chosen: boolean; rule: string; email?: string | null };
 // Settings (app_window.Bridge.settings_state): the Worker count (0 is Automatic, which is `automatic` here), each tick
 // setting (`tick`, by category name) with its words (`categories`), what no switch changes (`facts`, `never`), what a
-// switch that is off does (`off`), and Auto-submit's switch.
+// switch that is off does (`off`), Auto-submit's switch, and its wait in minutes (`auto_submit_wait`, one of `waits`).
 export type TickCategory = { name: string; label: string; example: string };
 export type SettingsState = {
   workers: number;
@@ -105,6 +105,8 @@ export type SettingsState = {
   never: string;
   off: string;
   auto_submit: boolean;
+  auto_submit_wait: number;
+  waits: number[];
   claude?: { best: boolean; login: string; dropped?: string | null }; // `apply app --max-plan` only
 };
 // The Privacy Notice (HTML), the license's text, and whether this copy holds the third-party notices.
@@ -163,6 +165,7 @@ export type App = Partial<{
   set_workers(count: number): Promise<unknown>; // 0: Automatic
   set_tick(name: string, on: boolean): Promise<unknown>;
   set_auto_submit(on: boolean): Promise<unknown>;
+  set_auto_submit_wait(minutes: number): Promise<unknown>;
   set_best_model(on: boolean): Promise<unknown>;
   // Write optional cover letters (KAN-1075): kept on WorkIt, not with the rest, so the website's Settings shows the same.
   cover_letters(): Promise<{ on: boolean }>;
@@ -254,7 +257,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_tick", "set_auto_submit", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_tick", "set_auto_submit", "set_auto_submit_wait", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

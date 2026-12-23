@@ -1,12 +1,15 @@
 // Settings: a page of the window like its others, drawn from app_window.Bridge.settings_state. Each change saves as it
 // is made, and the next Start uses it. Terms and Privacy open in place too; the website's own pages open in the
 // student's browser (Bridge.open_legal).
-import { ArrowSquareOutIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, InfoIcon, WarningIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../../frontend/src/shared-ui/dialog.tsx";
+import { Switch as Toggle } from "../../../frontend/src/shared-ui/switch.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../frontend/src/shared-ui/tooltip.tsx";
 import type { App, Legal, SettingsState } from "./bridge.ts";
 import { canReport, ReportForm } from "./report.tsx";
-import { Button, Select } from "./ui.tsx";
+import { Button, GLYPH, Select, cx } from "./ui.tsx";
 
 const LINK = "-mr-3 inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-control px-3 text-label font-semibold text-brand-ink hover:bg-brand-tint";
 
@@ -54,9 +57,7 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
                 ))}
               </Select>
             </Row>
-            <Row label="Auto-submit" id="auto-submit" note="Presses Submit 10 minutes after a form is ready, unless you press Cancel. Only when nothing is left for you to check or tick.">
-              <Switch id="auto-submit" on={state.auto_submit} set={(on) => change({ auto_submit: on }, () => app.set_auto_submit?.(on))} />
-            </Row>
+            <AutoSubmit app={app} state={state} change={change} />
             <CoverLetters app={app} fail={fail} />
           </Section>
           <Ticks app={app} state={state} change={change} />
@@ -134,6 +135,74 @@ function CoverLetters({ app, fail }: { app: App; fail: (message: string) => void
   );
 }
 
+// What Auto-submit does, in the words its info icon and its question both say (the user's, 2026-12-22).
+export const autoSubmitWarning = (minutes: number) =>
+  `This will submit applications for you automatically once a form is completed, after ${minutes} minutes. Make sure to review everything.`;
+
+// Auto-submit (ADR 0006, apply.auto_submit): the website's switch, an info icon with its warning, and the wait it
+// counts down (apply.tick_settings.WAITS). Turning it on asks first, with the same warning, and saves only on Turn On;
+// turning it off saves at once.
+function AutoSubmit({ app, state, change }: { app: App; state: SettingsState; change: Kept["change"] }) {
+  const [asking, setAsking] = useState(false);
+  const warning = autoSubmitWarning(state.auto_submit_wait);
+  const set = (on: boolean) => change({ auto_submit: on }, () => app.set_auto_submit?.(on));
+  const wait = (minutes: number) => change({ auto_submit_wait: minutes }, () => app.set_auto_submit_wait?.(minutes));
+  return (
+    <>
+      <Row
+        label="Auto-submit"
+        id="auto-submit"
+        info={<Info label="About Auto-submit">{warning}</Info>}
+        note="Only a form with nothing left for you to check or tick. Cancel on its card stops it during the wait."
+      >
+        <Toggle id="auto-submit" checked={state.auto_submit} onCheckedChange={(on) => (on ? setAsking(true) : set(false))} />
+      </Row>
+      <Row label="Wait before submitting" id="auto-submit-wait" note="How long a completed form waits for your review, or your Cancel.">
+        <Select id="auto-submit-wait" value={state.auto_submit_wait} onChange={(e) => wait(Number(e.target.value))}>
+          {state.waits.map((n) => (
+            <option key={n} value={n}>
+              {n} minutes
+            </option>
+          ))}
+        </Select>
+      </Row>
+      <Dialog open={asking} onOpenChange={(open) => !open && setAsking(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <WarningIcon weight="fill" aria-hidden className="size-5 shrink-0 text-warning-deep" />
+              Turn On Auto-submit?
+            </DialogTitle>
+            <DialogDescription>{warning}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button size="sm" onClick={() => setAsking(false)}>
+              Cancel
+            </Button>
+            <Button tone="primary" size="sm" onClick={() => (setAsking(false), set(true))}>
+              Turn On
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+// An info icon beside a setting's name, with its words on hover or focus (sign-up.tsx's).
+function Info({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger delay={150} aria-label={label} className={cx(GLYPH, "size-7")}>
+        <InfoIcon className="size-4" />
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6} className="max-w-64 text-left text-label leading-snug">
+        {children}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 // A card of rows under its name.
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -144,9 +213,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-// A setting: its name and a line on it, its control (`id`, the control its name labels) at the end, and what it opens
-// under it.
-function Row({ label, id, note, children, under }: { label: string; id?: string; note?: string; children: ReactNode; under?: ReactNode }) {
+// A setting: its name (and an `info` icon beside it) and a line on it, its control (`id`, the control its name labels)
+// at the end, and what it opens under it.
+function Row({ label, id, info, note, children, under }: { label: string; id?: string; info?: ReactNode; note?: string; children: ReactNode; under?: ReactNode }) {
   return (
     <div className="px-4 py-3">
       <div className="relative flex items-center gap-4">
@@ -159,6 +228,7 @@ function Row({ label, id, note, children, under }: { label: string; id?: string;
             ) : (
               <h3 className="font-semibold">{label}</h3>
             )}
+            {info}
           </div>
           {note && <p className="text-detail text-ink-meta">{note}</p>}
         </div>

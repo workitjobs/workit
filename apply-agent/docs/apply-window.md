@@ -415,7 +415,14 @@ docstring first.
   (`apply/tick_settings.py`, KAN-1037): "What Auto Apply ticks for you",
   one switch for each kind of box, each with an example of its wording,
   then what no switch changes (`tick_settings.FACTS`, `NEVER`), and the
-  Auto-submit switch and its wait under Applying. Each is its default until the student
+  Auto-submit switch and its wait under Applying. Auto-submit's switch is
+  the website's (`frontend/src/shared-ui/switch.tsx`), with an info icon
+  beside its name: the icon gives the warning ("This will submit
+  applications for you automatically once a form is completed, after N
+  minutes. Make sure to review everything.", the user's words,
+  2026-12-22), and turning the switch on asks first in a dialog with the
+  same words; only Turn On saves it, and turning it off saves at once.
+  Each is its default until the student
   changes it, and a change saves one switch, so the others keep following
   the defaults (`tick_settings.resolve`). No first-run step asks them. In
   a Developer checkout a change is written to policies.yaml too (round
