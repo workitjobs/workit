@@ -23,6 +23,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 from apply.home import HOME, in_temp
 
@@ -39,6 +40,7 @@ _handed: str | None = None  # the built app's link, from `hand` till `take`
 _listener = None  # the built app's event handler, kept: the event manager holds no reference to it
 HELPER = HOME / "WorkIt Auto Apply Sign-In.app"
 INBOX = HOME / "sign-in-link"
+REPLACE_TRIES, REPLACE_PAUSE = 20, 0.05  # deliver's tries while Windows holds INBOX open: about 1 s in all
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/"
               "lsregister")
 # The applet: one handler, for the link macOS hands it. umask 077: the link's code is the student's.
@@ -88,7 +90,16 @@ def deliver(link: str) -> None:
     HOME.mkdir(parents=True, exist_ok=True)
     part = INBOX.with_name(f"{INBOX.name}.{os.getpid()}.part")
     part.write_text(link, encoding="utf-8")
-    os.replace(part, INBOX)
+    for _ in range(REPLACE_TRIES - 1):
+        try:
+            os.replace(part, INBOX)
+            return
+        except PermissionError:  # Windows replaces no file another program has open: the window, taking the last one
+            time.sleep(REPLACE_PAUSE)
+    try:
+        os.replace(part, INBOX)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def clear() -> None:
@@ -111,11 +122,15 @@ def take() -> str | None:
         with _lock:
             link, _handed = _handed, None
     else:
+        # Moved aside first, then read: a link delivered while this reads lands in a new INBOX, never deleted unread.
+        taken = INBOX.with_name(f"{INBOX.name}.{os.getpid()}.taken")
         try:
-            link = INBOX.read_text(encoding="utf-8").strip()
+            os.replace(INBOX, taken)
+            link = taken.read_text(encoding="utf-8").strip()
         except OSError:
             return None
-        INBOX.unlink(missing_ok=True)
+        finally:
+            taken.unlink(missing_ok=True)
     return link if link and link.startswith(f"{SCHEME}://") else None
 
 

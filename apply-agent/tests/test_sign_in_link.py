@@ -108,3 +108,23 @@ def test_the_windows_app_takes_the_link_only_when_its_installer_claimed_it(monke
     for claimed in (True, False):
         monkeypatch.setattr(windows_setup, "claimed", lambda claimed=claimed: claimed)
         assert sign_in_link.ready() is claimed
+
+
+def test_a_link_delivered_while_the_window_holds_the_inbox_open_still_arrives(inbox, monkeypatch):
+    """Fault: Windows replaces no file another program has open, so a link delivered while the window read the last
+    one raised PermissionError and was lost, its part file left behind."""
+    monkeypatch.setattr(sign_in_link, "HOME", inbox.parent)
+    monkeypatch.setattr(sign_in_link, "REPLACE_PAUSE", 0)
+    real, refused = sign_in_link.os.replace, [2]
+
+    def replace(source, target):
+        if refused[0]:
+            refused[0] -= 1
+            raise PermissionError("in use")
+        real(source, target)
+
+    monkeypatch.setattr(sign_in_link.os, "replace", replace)
+    sign_in_link.deliver("workit-auto-apply://signed-in?code=abc")
+    monkeypatch.setattr(sign_in_link.os, "replace", real)
+    assert sign_in_link.take() == "workit-auto-apply://signed-in?code=abc"
+    assert list(inbox.parent.iterdir()) == []
