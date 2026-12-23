@@ -37,7 +37,8 @@ LICENSES = ROOT / "legal" / "licenses"
 RULE = "=" * 78
 THIN = "-" * 78
 # Pinned: uvx fetched the newest, and 6.0.2 (2026-12-12) crashed on --with-license-file with KeyError 'license_text',
-# which failed every app build. Move it only after a build passes on the new version.
+# which failed every app build (the first Windows build too, 2026-12-16). Move it only after a build passes on the
+# new version, on the Mac and on Windows.
 PIP_LICENSES = "pip-licenses==5.5.0"
 
 
@@ -219,9 +220,6 @@ print(json.dumps([str(pathlib.Path(playwright.__file__).parent / "driver"),
                   str((found or [pathlib.Path(sys.base_prefix)])[0] / "LICENSE.txt"), platform.python_version()]))"""
 
 
-# One version, as the build pins Nuitka and Sparkle: uvx took the newest, and 6.0.2 (2026-12) failed the first Windows
-# build with KeyError: 'license_text', while 5.5.1 wrote the same notices as before (KAN-859, 2026-12-16).
-PIP_LICENSES = "pip-licenses==5.5.1"
 
 
 def _run(*command: str, cwd: Path = ROOT) -> str:
