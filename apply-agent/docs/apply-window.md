@@ -1495,8 +1495,8 @@ for a student, not from `dashboard_page.py`.
   (`changes`).
 - **The Check card** (`toCheck`) lists every flag verifying says needs
   the student, each with its question, in WorkIt's words (`flagged`).
-  With no flags it lists each part of the form's reason in the same
-  words, never "Something went wrong" for a reason that names the
+  With no flags it lists each part of the form's reasons of a kind it
+  checks (`dashboard.to_check`) in the same words, never "Something went wrong" for a reason that names the
   Pre-submit review; with no part left, "One answer doesn't match your
   WorkIt profile." Then "Fix it in the form, then press Submit there." Like every card, it has no
   Submit of its own: Apply never submits.

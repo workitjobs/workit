@@ -27,6 +27,7 @@ from apply.model import (
     one_line,
 )
 from apply.profile import ApplicantProfile
+from apply.reasons import Kind
 from apply.records import SECRET
 
 # The kinds of flag. Each holds a live run (goes to Needs you), except a guess and a blank the engine's plan meant
@@ -272,6 +273,8 @@ def without_dismissed(item: dict) -> dict:
         item["verification"] = Verification(tuple(Flag(**f) for f in flags), int(verification.get("checked") or 0)).as_json()
     lines = {PREFIX + Flag(field, why, "").line() for field, why in gone}
     item["why"] = "; ".join(part for part in str(item.get("why") or "").split("; ") if part not in lines)
+    if reasons := item.get("reasons"):  # its reasons too: the tile reads their kinds while its words are them joined
+        item["reasons"] = [r for r in reasons if not (r["kind"] == Kind.VERIFY and r["text"] in lines)]
     return item
 
 

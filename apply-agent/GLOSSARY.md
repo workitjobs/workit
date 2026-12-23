@@ -53,7 +53,7 @@ The state of a filled Application that waits for Lisul's approval before it is s
 _Avoid_: draft, pending, queue
 
 **Hold reason**:
-One reason that a filled Application waits, with its kind and its words. Apply decides on the kind, never on the words. A box that Apply ticked from the facts gets a Hold reason too, but that one does not hold the Application (KAN-1082).
+One reason that a filled Application waits, with its kind and its words. Apply decides on the kind, never on the words. A box that Apply ticked from the facts gets a Hold reason too, but that one does not hold the Application (KAN-1082). Words saved without their kinds, such as a Tracker row's, are read by how they begin.
 _Avoid_: hold line, why
 
 **Review card**:

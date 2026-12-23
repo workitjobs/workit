@@ -96,7 +96,7 @@ from apply.orchestrator import (
 )
 from apply.plain.bridge import WorkerGone
 from apply.profile import ApplicantProfile
-from apply.reasons import Kind, Reason
+from apply.reasons import Kind, Reason, as_json
 from apply.records import SECRET, Filled, Record
 from apply.request import resolve
 from apply.submit_guard import (
@@ -1208,7 +1208,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
             _save_record(summary, stopped, stopped.filled or Filled((), {}, {}, site.screenshot(), html=site.html()),
                          adapters, shown)
             trace.event("pause", reason=stopped.reason)
-            board.update(n, status=summary.outcome, line=summary.line(), why=one_line(summary.why),
+            board.update(n, status=summary.outcome, line=summary.line(), why=one_line(summary.why), reasons=as_json(summary.reasons),
                          filled=summary.filled, asked=summary.asked, missing=list(summary.missing), resume={"ok": True},
                          only_here=here_only(summary.missing),
                          history=list(history))
@@ -1307,7 +1307,8 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
         shot = site.screenshot()
         filled = Filled((), {}, {}, shot, html=site.html()) if shot or paused is None else paused
     _save_record(rehearsed, result, filled, adapters, shown)
-    board.update(n, status=rehearsed.outcome, line=rehearsed.line(), why=one_line(rehearsed.why), no_ai=rehearsed.no_ai,
+    board.update(n, status=rehearsed.outcome, line=rehearsed.line(), why=one_line(rehearsed.why), reasons=as_json(rehearsed.reasons),
+                 no_ai=rehearsed.no_ai,
                  only_here=here_only(rehearsed.missing),
                  filled=rehearsed.filled, asked=rehearsed.asked, missing=list(rehearsed.missing),
                  drafted=[f"{q} → {a}" for q, a in result.drafted], choices=result.choices, required=result.required,
@@ -1384,7 +1385,7 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
         done.missing = tuple(q for q in done.missing if q != question)
         out(f"{name} | left '{one_line(question)}' blank: you skipped it")
         adapters.board.update(n, status=done.outcome, filled=done.filled, missing=list(done.missing),
-                              line=done.line(), why=one_line(done.why))
+                              line=done.line(), why=one_line(done.why), reasons=as_json(done.reasons))
         try:
             renote(page, done.warning(), done.wrong(), done.holding())
         except Exception:
@@ -1428,7 +1429,7 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
         out(f"{name} | couldn't fill '{one_line(question)}' in place ({one_line(why)}): {fix}, or press Fill again")
         # Its status again, so the window's item for it (kept when the form ended) stays as it is.
         adapters.board.update(n, status=done.outcome, filled=done.filled, missing=list(done.missing), files=done.files,
-                              line=done.line(), why=one_line(done.why))
+                              line=done.line(), why=one_line(done.why), reasons=as_json(done.reasons))
 
 
 def _engine_fill(page, done: Rehearsed, question: str, answer: "str | Path", own: str = "") -> bool:
@@ -1489,7 +1490,7 @@ def _filled_in(page, field: str, asked: list[str], answer: "str | Path", adapter
     done.filled += 1
     _record_again(done, field, answer, adapters)
     adapters.board.update(n, status=done.outcome, filled=done.filled, missing=list(done.missing), files=done.files,
-                          line=done.line(), why=one_line(done.why))
+                          line=done.line(), why=one_line(done.why), reasons=as_json(done.reasons))
     try:
         renote(page, done.warning(), done.wrong(), done.holding())
     except Exception:
@@ -1591,7 +1592,7 @@ class _Redo:
             regenerate.done(page, name, "", f"Not regenerated: {redone.why}", False)
             self._out(f"{company} | couldn't regenerate '{label}': {one_line(redone.why)}")
         adapters.board.update(n, status=done.outcome, written=done.form.shown(), history=list(done.history),
-                              line=done.line(), why=one_line(done.why))
+                              line=done.line(), why=one_line(done.why), reasons=as_json(done.reasons))
 
 
 class _Ask:

@@ -129,8 +129,15 @@ the rule in full; in short:
   its reasons joined: a hold made without its `Reason` holds, never goes
   unseen. The Record's "Pre-submit check: failed." reads the kinds too
   (`CHECK` or `REVIEW`, `rehearsal._record_reason`): a hold whose words
-  named "Pre-submit" said the check failed. Under KAN-761 each one held a
-  live run. A "Yours to tick" line (`_Planned.to_tick`, kind `TO_TICK`) still
+  named "Pre-submit" said the check failed. So does the tile's Check
+  card (`dashboard.to_check`, the kinds in `CHECKS`): each rehearsal and
+  live run writes the reasons into the tile's caption with its words
+  (`reasons.as_json`), and the card reads the kinds while the words are
+  the reasons joined. Read by the words, it left off a failed check's
+  second problem, after its own "; ". Words kept without their kinds (a
+  Tracker row, a handoff, words written after the reasons: the board
+  keeps a caption's keys until the next form) are read by how they begin
+  (`TO_CHECK`), as before. Under KAN-761 each one held a live run. A "Yours to tick" line (`_Planned.to_tick`, kind `TO_TICK`) still
   holds the form and Auto-submit.
   It replaced the `attest_from_sources` policy (KAN-761), which ticked
   none until a rule was listed.
@@ -145,7 +152,7 @@ the rule in full; in short:
   required, else blank. Apply keeps it out of every answer
   (`_Planned.answers`), the review's fixes, Claude fill and the essays, and
   the form holds with a "Yours to tick: <wording>" line on its Check before
-  Submit list (`dashboard` `TO_CHECK`). The pattern is the engine's
+  Submit list (its kind `TO_TICK`, `dashboard.CHECKS`). The pattern is the engine's
   (`asksAttestation`): keep no copy in Apply. Every Filler passes it the
   Posting's company (`fill_engine.attestations(questions, company)`), which
   the engine reads as "the company", as the plan does: without it, Visa's

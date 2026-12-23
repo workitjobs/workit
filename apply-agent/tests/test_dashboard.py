@@ -32,6 +32,7 @@ from apply.dashboard import (
     verdict,
 )
 from apply.plain import seed_setup
+from apply.reasons import Kind, Reason, as_json
 
 JPEG = b"\xff\xd8\xff\xe0 a frame"
 
@@ -204,6 +205,20 @@ CALIBRATION = "Calibration run: Application 4 of 10, held so you can judge Claud
 ])
 def test_each_tile_says_at_a_glance_how_its_application_went(caption, tone, label):
     assert (verdict(caption)["tone"], verdict(caption)["label"]) == (tone, label)
+
+
+def test_a_check_card_reads_its_reasons_kinds_while_the_tiles_words_are_them_joined():
+    """Fault (KAN-1082): the card reads the words: a failed Pre-submit check's second problem, after its own "; ", is
+    left off, since only its first part begins "Pre-submit"; and a box ticked from the facts, listed in other words,
+    is no check. Fault: reasons kept from a form's held caption under its handoff's words put a Check card on it."""
+    failed = "Pre-submit check failed. Email: meant 'a', page shows 'b'; Phone: meant '1', page shows '2'"
+    held = {"status": rehearsal.READY, "why": failed, "reasons": as_json([Reason(Kind.CHECK, failed)])}
+    assert verdict(held)["why"] == "Email: meant 'a', page shows 'b'; Phone: meant '1', page shows '2'"
+    attested = "Checked from your profile: you are 18 or older"
+    listed = {"status": rehearsal.READY, "why": attested, "reasons": as_json([Reason(Kind.ATTESTED, attested)])}
+    assert verdict(listed)["label"] == dashboard.ATTESTED_CHECK
+    handoff = held | {"status": "handoff", "why": "Claude fill can't finish this form: a captcha"}
+    assert verdict(handoff)["label"] == "Finish this one yourself"
 
 
 def test_a_failure_says_what_happened_in_plain_words_with_the_raw_error_kept_for_details():

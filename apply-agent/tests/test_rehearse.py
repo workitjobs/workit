@@ -97,7 +97,7 @@ from apply.lever import LeverFiller
 from apply.model import Posting, Status
 from apply.notify import RecordingNotifier
 from apply.profile import ApplicantProfile
-from apply.reasons import Kind
+from apply.reasons import Kind, as_json
 from apply.records import FolderRecords
 from apply.repair import RepairRequests
 from apply.tracker import InMemoryTracker
@@ -286,9 +286,10 @@ def test_holds_do_not_stop_a_rehearsal_and_claude_fill_never_clicks_submit(monke
     (tmp_path / "policies.yaml").write_text("calibration_run: 10\n")  # a run would hold its first 10
     claude = FakeClaude(driver=BambooDriver(), essays={"Tell us why": WHY_LUNAR},
                         drive_tokens=[18_000, 31_500], ask_tokens=1_000)
+    board = RecordingBoard()
 
     with FakeBambooServer(LUNAR_FORM) as server:
-        [done] = rehearse([LUNAR_URL], server, profile, claude)
+        [done] = rehearse([LUNAR_URL], server, profile, claude, board=board)
 
     assert (done.posting.job_system, done.outcome) == ("other", "ready to submit")
     # Its High-stakes essay was written and filled anyway; a run would hold it for that, and for the Calibration run.
@@ -299,6 +300,8 @@ def test_holds_do_not_stop_a_rehearsal_and_claude_fill_never_clicks_submit(monke
     kinds = {r.text.split(":")[0]: r.kind for r in done.reasons}
     assert (kinds["High-stakes essay"], kinds["Calibration run"]) == (Kind.PLAN, Kind.CALIBRATION)
     assert "; ".join(r.text for r in done.reasons) == done.why
+    # Fault (KAN-1082): the held form's tile gets its words and not its reasons, and its Check card reads the words.
+    assert board.captions[0]["reasons"] == as_json(done.reasons)
     assert done.missing == ("Date Available",)
     # Two drives, then 1,000 for each other call: the essay's probe, plan, draft, checks and editor's passes, and the review.
     assert done.tokens == 18_000 + 31_500 + 1_000 * (len(claude.calls) + len(claude.kinds) - 2)  # kinds spend too
