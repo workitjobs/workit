@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from apply import auto_submit, build, fill_engine
 from apply.model import Posting, Status
-from apply.reasons import Kind, Reason
+from apply.reasons import Kind, Reason, joined
 
 TODAY = date(2026, 11, 26)
 
@@ -49,6 +49,7 @@ class Tracker:
 
 
 def done(**kw) -> Done:
+    kw.setdefault("why", joined(kw.get("reasons", ())))  # a held Result's words are its reasons joined (worker._apply)
     return Done(Posting(id="1", company="Notion", title="SWE", url="https://jobs.ashbyhq.com/notion/1"), **kw)
 
 
@@ -171,6 +172,9 @@ def test_a_box_ticked_from_the_facts_is_listed_but_a_box_left_to_the_student_wai
     assert why(done(reasons=(yours, attested))) == auto_submit.HELD
     assert why(done(reasons=(Reason(Kind.TO_TICK, attested.text),))) == auto_submit.HELD
     assert why(done(reasons=(Reason(Kind.ATTESTED, "Checked from your profile: you are 18 or older"),))) == ""
+    # Fault (KAN-1082): words with no Reason of their own (a hold made without one) let the form go.
+    assert why(done(why="Pre-submit review: GPA is wrong")) == auto_submit.HELD
+    assert why(done(reasons=(attested,), why=f"{attested.text}; Pre-submit review: GPA is wrong")) == auto_submit.HELD
 
 
 def test_the_student_builds_countdown_starts_with_no_notification_module(monkeypatch):

@@ -125,8 +125,9 @@ the rule in full; in short:
   and Auto-submit counts down past it. Each line of a held form is a
   `Reason` with a kind (`apply/reasons.py`, KAN-1082), and this one's kind
   is `ATTESTED`, the only kind that holds nothing: `auto_submit.why_not`
-  reads the kinds, never the words. Under KAN-761 each one held a live
-  run. A "Yours to tick" line (`_Planned.to_tick`, kind `TO_TICK`) still
+  reads the kinds, never the words, and holds a form whose words are not
+  its reasons joined: a hold made without its `Reason` holds, never goes
+  unseen. Under KAN-761 each one held a live run. A "Yours to tick" line (`_Planned.to_tick`, kind `TO_TICK`) still
   holds the form and Auto-submit.
   It replaced the `attest_from_sources` policy (KAN-761), which ticked
   none until a rule was listed.

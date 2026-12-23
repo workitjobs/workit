@@ -6,7 +6,8 @@ build too (KAN-1037, D2), where app.json keeps it. A form goes only when nothing
 
 - it passed the Pre-submit check with no flags: no problem, no Missing fact, no legal hold, no answer left behind,
   and no reason to hold it (a review flag, an overused answer, the Calibration run): no `Reason` of the form's
-  holds (apply.reasons), read by its kind, never its words. A box ticked from the facts is listed, never a hold;
+  holds (apply.reasons), read by its kind, never its words, and the words are its reasons joined (words with no
+  Reason hold it). A box ticked from the facts is listed, never a hold;
 - Claude wrote no Essay for it, in a text box or as a file, unless `auto_submit_essays` is on (off, and no switch
   shows it): then an Essay that passed every check (no hold) goes too;
 - it names its company;
@@ -28,6 +29,7 @@ from datetime import date
 
 from apply import build
 from apply.model import Status, is_company
+from apply.reasons import joined
 
 WAIT_S = 600
 TITLE = "WorkIt Auto Apply"
@@ -77,8 +79,10 @@ def why_not(done, ready: str, profile, tracker, today: date) -> str:
         return NOT_READY
     if done.problems or done.missing or done.legal or done.left_behind:
         return FLAGGED
-    if any(reason.holds for reason in done.reasons):
-        return HELD  # a box the plan ticked from the facts is listed for the student, never a hold (KAN-1037, D3)
+    # A box the plan ticked from the facts is listed for the student, never a hold (KAN-1037, D3). Words no Reason
+    # carries (a hold made without its Reason, words written outside Rehearsed.add) hold the form: the gate fails closed.
+    if done.why != joined(done.reasons) or any(reason.holds for reason in done.reasons):
+        return HELD
     if done.no_ai:
         return NO_AI
     essay = done.saved and done.saved.essays or done.form and any(w.essay is not None for w in done.form.written)
