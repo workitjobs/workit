@@ -51,12 +51,16 @@ number of 12 digits (`0.1.202612211530`) is refused, since NuGet's parts
 are 32-bit. Windows' Apps list shows only `0.1.0`. There is no portable
 zip (`--noPortable`): it runs with no hooks.
 
-**Test an install** with a scratch data folder: the uninstall hook deletes
-the real one (all but `secrets.bin` and `workit-queue.json`) and the
-Workers' host key. In PowerShell, from `apply-agent\`:
+**Test an install** on a Windows account whose app data you can lose, or
+move `%LocalAppData%\WorkIt Auto Apply` aside first and back after: the
+uninstall hook clears that folder (all but `secrets.bin`, any
+`secrets-unreadable-*.bin` and `workit-queue.json`) whatever `APPLY_HOME`
+says, and deletes the Workers' host key. `APPLY_HOME` still moves the
+app's own data while it runs; only the hook ignores it (2026-12-23: a
+developer's `APPLY_HOME` set for their whole account would have gone with
+the uninstall). In PowerShell, from `apply-agent\`:
 
 ```
-$env:APPLY_HOME = "<a scratch folder>"
 & build\out\releases\WorkItAutoApply-win-Setup.exe
 & "$env:LOCALAPPDATA\WorkItAutoApply\Update.exe" --uninstall --silent
 ```

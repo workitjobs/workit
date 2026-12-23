@@ -456,6 +456,25 @@ an installer, updates, pywebview on WebView2, and a signature.
    (the Workers' relays), so the app stops none itself. A failed check
    waits a day; a build Setup didn't install has no updater. Not tested
    end to end until step 3 makes a feed.
+   **Found in review (2026-12-23): the install was asked for at the
+   download, and closed the open window a minute later.** Velopack
+   1.2.161's `wait_exit_then_apply_updates` waits only 60 s for the app
+   to exit, then stops every program in its folder (`operation_wait`,
+   then `force_stop_package`), and with no restart. The test's fake
+   did what we assumed Velopack does, so it passed. Now the download
+   only keeps the update, and `windows_setup.on_quit` asks for the
+   install once the window and its Workers have closed (`app_entry.py`,
+   after `app()`), as the app exits. The same review found: **one
+   window at a time** (`windows_setup.only_copy`, a named mutex taken
+   before Velopack runs): Windows starts a second copy from a shortcut,
+   whose start swept the open forms' files, and Velopack's start could
+   install a waiting update under the first window; **Settings'
+   Uninstall only where Update.exe is** (`can_uninstall`), since a build
+   run from `build\` removed the data and then failed; the uninstall
+   starts after the normal shutdown (`request_uninstall`, `on_quit`);
+   the hook clears `APP_FOLDER`, never `APPLY_HOME`, and keeps a
+   `secrets-unreadable-*.bin`; and a ticked Uninstall that names
+   submits WorkIt never got shows only them, as Remove All My Data does.
    Open for the release (step 5), closed in step 5a: velopack's wheel
    ships no license text (only an SBOM of its Rust crates), and the
    notices made on Windows listed Sparkle, which only the Mac's app

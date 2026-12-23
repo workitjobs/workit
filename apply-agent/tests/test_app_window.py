@@ -895,26 +895,35 @@ def test_remove_all_my_data_only_in_the_student_build_and_never_during_a_run(boa
     assert not home.exists() and forgot == [True]
 
 
-def test_uninstall_is_the_windows_apps_only_deletes_the_passwords_only_when_ticked_and_stops_on_unsent_submits(
+def test_uninstall_is_the_installed_windows_apps_only_deletes_the_passwords_only_when_ticked_and_stops_on_unsent(
         board, monkeypatch):
-    """Fault: a Mac or a checkout starts Velopack's uninstaller, or one does during a run; the tick box left off
-    deletes the passwords, or ticked keeps them; or the uninstall goes on past the submits WorkIt never got, which the
-    student then never reads."""
+    """Fault: a Mac, a checkout or a Windows build its Setup never installed (no Update.exe: the data went, then the
+    uninstall failed) offers Uninstall, or one starts during a run; the tick box left off deletes the passwords, or
+    ticked keeps them; or the uninstall goes on past the submits WorkIt never got, which the student then never
+    reads: they get the window to themselves, as after Remove All My Data."""
     from apply import updates, windows_setup
 
-    started, removed, said = [], [], ["Removed."]
-    monkeypatch.setattr(windows_setup, "uninstall", lambda: started.append(True))
+    asked, removed, said, installed = [], [], ["Removed."], [False]
+    monkeypatch.setattr(windows_setup, "request_uninstall", lambda: asked.append(True))
+    monkeypatch.setattr(windows_setup, "can_uninstall", lambda: installed[0])
+    window = Window()
+    window.destroy = lambda: None
     bridge = Bridge(board, WorkIt(workit.LIVE), remove=lambda forget: removed.append(True) or said[0])
-    assert "error" in bridge.uninstall(True) and started == removed == []
+    bridge._window = window
+    assert "error" in bridge.uninstall(True) and asked == removed == [] and not bridge.settings_state()["uninstall"]
     monkeypatch.setattr(updates, "WINDOWS_APP", True)
+    assert "error" in bridge.uninstall(True) and asked == removed == [] and not bridge.settings_state()["uninstall"]
+    installed[0] = True
+    assert bridge.settings_state()["uninstall"]
     bridge._running.set()
-    assert "error" in bridge.uninstall(False) and started == []
+    assert "error" in bridge.uninstall(False) and asked == []
     bridge._running.clear()
-    assert bridge.uninstall(False)["said"].startswith("Uninstalling") and (started, removed) == ([True], [])
-    said[0] = f"Removed. {first_run.UNSENT}: Acme, Intern."
-    assert bridge.uninstall(True) == {"said": said[0]} and (started, removed) == ([True], [True])
+    assert bridge.uninstall(False)["said"].startswith("Uninstalling") and (asked, removed) == ([True], [])
+    said[0] = f"Removed. {first_run.UNSENT}: <Acme>, Intern."
+    assert bridge.uninstall(True) == {"said": said[0]} and (asked, removed) == ([True], [True])
+    assert "&lt;Acme&gt;, Intern." in window.loaded[-1]
     said[0] = "Removed."
-    assert bridge.uninstall(True)["said"].startswith("Uninstalling") and (started, removed) == ([True] * 2, [True] * 2)
+    assert bridge.uninstall(True)["said"].startswith("Uninstalling") and (asked, removed) == ([True] * 2, [True] * 2)
 
 
 def test_the_submits_workit_never_got_are_all_the_window_shows_once_the_data_is_gone(board):

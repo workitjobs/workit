@@ -51,9 +51,12 @@ def test_the_app_ejects_its_installer_and_never_a_disk_it_runs_from_another_apps
     assert detached == []
 
 
-def test_the_windows_updater_retries_a_failed_check_daily_and_installs_a_found_update_only_on_quit():
-    # The faults: one failed check (offline) stopping the updater for the session; an update that installs at once,
-    # with a window or a restart, in place of when the student quits; checks that go on after one is scheduled.
+def test_the_windows_updater_retries_daily_downloads_in_the_background_and_installs_only_as_the_app_quits(
+        monkeypatch):
+    # The faults: one failed check (offline) stopping the updater for the session; the install asked for at the
+    # download, where Velopack's Update.exe waits only 60 s for the app and then stops it, so the window closed a
+    # minute after each download; an install with a window or a restart; checks that go on after a download; an
+    # install at quit with nothing downloaded.
     class Manager:
         def __init__(self):
             self.answers, self.calls = [OSError("offline"), None, "1.0.1"], []
@@ -70,8 +73,11 @@ def test_the_windows_updater_retries_a_failed_check_daily_and_installs_a_found_u
         def wait_exit_then_apply_updates(self, update, silent, restart):
             self.calls.append(("on quit", update, silent, restart))
 
+    monkeypatch.setattr(updates, "_pending", None)
+    updates.install_pending()  # nothing downloaded yet: nothing to install
     manager, waits = Manager(), []
     updates.check_windows(manager, wait=waits.append)
-    assert waits == [updates.DAY, updates.DAY]
+    assert waits == [updates.DAY, updates.DAY] and manager.answers == []
+    assert manager.calls == [("download", "1.0.1")]
+    updates.install_pending()
     assert manager.calls == [("download", "1.0.1"), ("on quit", "1.0.1", True, False)]
-    assert manager.answers == []

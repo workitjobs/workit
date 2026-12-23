@@ -7,8 +7,11 @@ scripts/build_mac.py puts Sparkle.framework in the app and its settings in Info.
 A checkout, or an app built before there was a key, has neither, and nothing starts.
 
 On Windows, `start` runs Velopack's UpdateManager in a thread (`check_windows`), on WINDOWS_FEED, with the same
-behaviour: a check at launch and each day, a download in the background, and the install when the student quits.
-A checkout, or a build Velopack's Setup didn't install, has no updater.
+behaviour: a check at launch and each day, a download in the background, and the install when the student quits
+(`install_pending`, from windows_setup.on_quit once the window and its Workers have closed). Never at the download:
+Velopack's Update.exe waits only 60 s for the app to exit, then stops every program in the app's folder, the open
+window too (1.2.161's operation_wait, then force_stop_package), so asked at the download it closed the window a
+minute later. A checkout, or a build Velopack's Setup didn't install, has no updater.
 
 `eject_installer` ejects the disk image the student installed the app from, once they have dragged the app to
 Applications and opened it there: the disk otherwise stays in Finder's sidebar. The .dmg file stays where it was
@@ -32,6 +35,7 @@ WINDOWS_APP = "__compiled__" in globals() and sys.platform == "win32"
 WINDOWS_FEED = "https://downloads.workitjobs.ai/windows"
 DAY = 24 * 60 * 60  # seconds between checks, as Sparkle's
 _updater = None  # Sparkle's controller, kept: it stops checking once nothing holds it
+_pending = None  # (Velopack's UpdateManager, the update it downloaded), installed as the app quits
 
 
 def start() -> None:
@@ -65,10 +69,9 @@ def _start() -> None:
 
 
 def check_windows(manager=None, wait=time.sleep) -> None:
-    """Check Velopack's feed now and each day; download a newer build in the background, then have Velopack's
-    Update.exe install it once the app quits, with no window and no restart (as Sparkle's SUAutomaticallyUpdate).
-    Update.exe ends our other programs in the app's folder first (the Workers' relays): Windows replaces no exe
-    that runs. One update a session: the next start checks again."""
+    """Check Velopack's feed now and each day, and download a newer build in the background for `install_pending`.
+    One update a session: the next start checks again."""
+    global _pending
     if manager is None:
         import velopack
 
@@ -80,11 +83,20 @@ def check_windows(manager=None, wait=time.sleep) -> None:
         try:
             if update := manager.check_for_updates():
                 manager.download_updates(update)
-                manager.wait_exit_then_apply_updates(update, silent=True, restart=False)
+                _pending = (manager, update)
                 return
         except Exception:  # offline, or the feed is down: no harm, the next day's check tries again
             pass
         wait(DAY)
+
+
+def install_pending() -> None:
+    """As the app quits, after the window and its Workers have closed: Velopack's Update.exe installs the downloaded
+    update once this program exits, with no window and no restart (as Sparkle's SUAutomaticallyUpdate). It stops
+    the programs still running from the app's folder (the Workers' relays) first: Windows replaces no exe that runs."""
+    if _pending:
+        manager, update = _pending
+        manager.wait_exit_then_apply_updates(update, silent=True, restart=False)
 
 
 def eject_installer() -> None:

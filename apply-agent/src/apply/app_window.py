@@ -818,7 +818,7 @@ class Bridge:
         submits = safety.SUBMITS if build.STUDENT else (*safety.SUBMITS[:-1], safety.AUTO_SUBMITS)  # a checkout's only
         state = {"workers": first_run.chosen_workers() or 0, "automatic": first_run.automatic_workers(),
                  "safety": first_run.safety_level(), "levels": safety.NAMES, "summaries": safety.SUMMARIES,
-                 "always": list(safety.ALWAYS), "uninstall": updates.WINDOWS_APP,
+                 "always": list(safety.ALWAYS), "uninstall": _can_uninstall(),
                  "differences": [list(row) for row in (*safety.DIFFERENCES, submits)]}
         from apply import student
 
@@ -1053,13 +1053,17 @@ class Bridge:
         if self._running.is_set():
             return {"error": "A run is going: close its forms first."}
         said = self._remove(self._forget)
-        if not said.startswith("Removed") or self._window is None:
-            return {"said": said}
-        if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
-            self._load(REMOVED.replace("{said}", html.escape(said)))
-        else:
+        if said.startswith("Removed") and self._window is not None and not self._show_unsent(said):
             threading.Timer(2.0, self._window.destroy).start()
         return {"said": said}
+
+    def _show_unsent(self, said: str) -> bool:
+        """After a removal that names submits WorkIt never got: only that, till the student has read it and quits
+        (REMOVED). In Settings, one click on another tab lost them, with the data folder that held them gone."""
+        if first_run.UNSENT not in said or self._window is None:
+            return False
+        self._load(REMOVED.replace("{said}", html.escape(said)))
+        return True
 
     def _forget(self) -> None:
         try:
@@ -1071,18 +1075,21 @@ class Bridge:
         """Settings' Uninstall, in the Windows app Velopack installed (P10 step 4): with the tick box (`passwords`),
         Remove All My Data first, which also deletes the secrets file and its key; then Velopack's uninstall, whose
         hook deletes the rest of the data folder but for those two and the waiting writes, and the window closes.
-        A removal that names submits WorkIt never got stops before the uninstall, so the student can read them."""
-        if not updates.WINDOWS_APP:
-            return {"error": "Only the Windows app uninstalls from Settings."}
+        A removal that names submits WorkIt never got stops before the uninstall, and shows only them (REMOVED), so
+        the student can read them. The uninstall itself starts once the window and its Workers have closed
+        (windows_setup.on_quit). Without the tick box the waiting writes stay in the data folder for a reinstall."""
+        if not _can_uninstall():
+            return {"error": "Only the Windows app installed by its Setup uninstalls from Settings."}
         if self._running.is_set():
             return {"error": "A run is going: close its forms first."}
         if passwords:
             said = self._remove(self._forget)
             if not said.startswith("Removed") or first_run.UNSENT in said:
+                self._show_unsent(said)
                 return {"said": said}
         from apply import windows_setup
 
-        windows_setup.uninstall()
+        windows_setup.request_uninstall()
         if self._window is not None:
             threading.Timer(1.0, self._window.destroy).start()
         return {"said": "Uninstalling. The app closes now; your WorkIt account stays."}
@@ -1381,6 +1388,15 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
         webview.start()  # no http_server: the page is a string, so pywebview opens no port either
     finally:
         PID_NOTE.unlink(missing_ok=True)
+
+
+def _can_uninstall() -> bool:
+    """Settings' Uninstall: only in the Windows app its Setup installed, which has Velopack's Update.exe."""
+    if not updates.WINDOWS_APP:
+        return False
+    from apply import windows_setup
+
+    return windows_setup.can_uninstall()
 
 
 def site_view_for(window, system: str = sys.platform):
