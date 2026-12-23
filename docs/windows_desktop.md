@@ -478,6 +478,14 @@ an installer, updates, pywebview on WebView2, and a signature.
    the hook clears `APP_FOLDER`, never `APPLY_HOME`, and keeps a
    `secrets-unreadable-*.bin`; and a ticked Uninstall that names
    submits WorkIt never got shows only them, as Remove All My Data does.
+   **The feed is signed** (2026-12-23, review finding): Velopack trusts
+   the feed beside a package, and both are on R2, so R2 access alone
+   could have put code on every Windows student's computer; the Mac's
+   Sparkle checks its own EdDSA key. The publish signs the feed
+   (`WINDOWS_FEED_SIGNING_KEY`), and the app downloads only what it
+   names (`updates.signed`, `WINDOWS_FEED_KEY`). Until the key's public
+   half is in the app, no Windows app trusts any feed and the publish
+   refuses: the user makes the key (`docs/secrets.md`).
    Open for the release (step 5), closed in step 5a: velopack's wheel
    ships no license text (only an SBOM of its Rust crates), and the
    notices made on Windows listed Sparkle, which only the Mac's app

@@ -18,6 +18,7 @@ Applications and opened it there: the disk otherwise stays in Finder's sidebar. 
 downloaded: deleting it there needs the student's leave for the Downloads folder (the user's call, 2026-11-27).
 """
 
+import json
 import plistlib
 import subprocess
 import threading
@@ -32,6 +33,14 @@ from apply import build
 # (docs/windows_desktop.md, P10).
 # Velopack's feed (releases.win.json) and packages, in a folder apart from the Mac's DMGs and appcast.xml.
 WINDOWS_FEED = "https://downloads.workitjobs.ai/windows"
+# The public half (base64) of the Windows feed's Ed25519 key; its private half is WINDOWS_FEED_SIGNING_KEY, a secret
+# of publish-app.yml's environment only. Velopack checks a package only against the feed beside it, which R2 serves
+# too, so without this whoever could write the bucket could put code on every Windows student's computer (the Mac's
+# Sparkle checks its own EdDSA key). Empty: no feed is trusted, the app downloads nothing, and the publish refuses to
+# publish, since it checks its signature against this key. Never change it once a release holds it: every installed
+# app keeps it, and refuses a feed signed by another.
+WINDOWS_FEED_KEY = ""
+AGENT = "WorkIt"  # the downloads' User-Agent: Cloudflare, in front of R2, refuses Python's own (Python-urllib)
 DAY = 24 * 60 * 60  # seconds between checks, as Sparkle's
 _updater = None  # Sparkle's controller, kept: it stops checking once nothing holds it
 _pending = None  # (Velopack's UpdateManager, the update it downloaded), installed as the app quits
@@ -80,13 +89,45 @@ def check_windows(manager=None, wait=time.sleep) -> None:
             return
     while True:
         try:
-            if update := manager.check_for_updates():
+            if (update := manager.check_for_updates()) and signed(update):
                 manager.download_updates(update)
                 _pending = (manager, update)
                 return
         except Exception:  # offline, or the feed is down: no harm, the next day's check tries again
             pass
         wait(DAY)
+
+
+def signed(update, fetch=None, key: str | None = None) -> bool:
+    """Whether the update Velopack picked is the one the signed feed names: releases.win.json's own bytes carry the
+    publish's Ed25519 signature (releases.win.json.sig, against WINDOWS_FEED_KEY), and its full release of that
+    version has the SHA256 that Velopack then checks the download against. Any doubt (no key, no signature, another
+    file, a fetch that failed) is no."""
+    import base64
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    key = WINDOWS_FEED_KEY if key is None else key
+    if not key:
+        return False
+    fetch = fetch or _fetch
+    try:
+        feed = fetch(f"{WINDOWS_FEED}/releases.win.json")
+        Ed25519PublicKey.from_public_bytes(base64.b64decode(key)).verify(
+            base64.b64decode(fetch(f"{WINDOWS_FEED}/releases.win.json.sig")), feed)
+        target = update.TargetFullRelease
+        return any(asset.get("Type") == "Full" and asset.get("Version") == target.Version
+                   and str(asset.get("SHA256", "")).upper() == target.SHA256.upper()
+                   for asset in json.loads(feed)["Assets"])
+    except Exception:  # InvalidSignature, a fetch that failed, a feed of another shape: no update this time
+        return False
+
+
+def _fetch(url: str) -> bytes:
+    import urllib.request
+
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=60) as answer:
+        return answer.read()
 
 
 def install_pending() -> None:

@@ -287,6 +287,46 @@ jobs:
           PY
           echo "Live Mac build: ${LIVE:-none}. This build: $BUILD."
 
+      # The app's public half of the feed's key, from this commit: the signature below must verify against it.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: app-source
+          sparse-checkout: apply-agent/src/apply/updates.py
+          sparse-checkout-cone-mode: false
+
+      # Every Windows app downloads only an update this signature vouches for (updates.signed): R2 access alone can't
+      # put code on students' computers. Checked here against the app's own key, so a key the app doesn't hold, or an
+      # app with no key, never publishes: every installed app would refuse each later feed.
+      - name: Sign the Windows feed
+        env:
+          WINDOWS_FEED_SIGNING_KEY: ${{ secrets.WINDOWS_FEED_SIGNING_KEY }}
+        run: |
+          PUBLIC=$(sed -n 's/^WINDOWS_FEED_KEY = "\([^"]*\)"$/\1/p' app-source/apply-agent/src/apply/updates.py)
+          if [ -z "$PUBLIC" ]; then
+            echo "::error::WINDOWS_FEED_KEY is empty in apply-agent/src/apply/updates.py: put the feed key's public half there (docs/secrets.md, the Windows feed key)."
+            exit 1
+          fi
+          if [ -z "$WINDOWS_FEED_SIGNING_KEY" ]; then
+            echo "::error::WINDOWS_FEED_SIGNING_KEY is not set in the auto-apply-desktop environment (docs/secrets.md, workit-prod/auto-apply-desktop)."
+            exit 1
+          fi
+          KEY="$RUNNER_TEMP/feed-key.pem"
+          ( umask 077; printf '%s\n' "$WINDOWS_FEED_SIGNING_KEY" > "$KEY" )
+          STATUS=0
+          openssl pkeyutl -sign -inkey "$KEY" -rawin -in windows/releases.win.json -out "$RUNNER_TEMP/feed.sig" 2> /dev/null || STATUS=$?
+          rm -f "$KEY"
+          if [ "$STATUS" -ne 0 ]; then
+            echo "::error::WINDOWS_FEED_SIGNING_KEY isn't an Ed25519 private key in PEM: it must be the whole file publish_engine make-key wrote (docs/secrets.md)."
+            exit 1
+          fi
+          python3 -c "import base64, sys; sys.stdout.buffer.write(bytes.fromhex('302a300506032b6570032100') + base64.b64decode(sys.argv[1]))" "$PUBLIC" > "$RUNNER_TEMP/feed-public.der"
+          if ! openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/feed-public.der" -keyform DER -rawin \
+              -in windows/releases.win.json -sigfile "$RUNNER_TEMP/feed.sig" > /dev/null; then
+            echo "::error::WINDOWS_FEED_SIGNING_KEY is not the key whose public half the app holds (WINDOWS_FEED_KEY): every app would refuse this feed."
+            exit 1
+          fi
+          base64 -w0 "$RUNNER_TEMP/feed.sig" > windows/releases.win.json.sig
+
       - name: Upload to R2, the feeds last
         # Retries for a dropped connection, within this bound: a hung upload never holds the job for its whole half hour.
         timeout-minutes: 15
@@ -334,6 +374,9 @@ jobs:
             --content-disposition 'attachment; filename="WorkIt Setup.exe"'
           # 3. The feeds, last, one after the other: an app reads its feed at any moment.
           put mac/appcast.xml "s3://$BUCKET/appcast.xml" --content-type application/xml --cache-control no-cache
+          # The signature just before its feed: an app reading between the two finds them apart and waits a day.
+          put windows/releases.win.json.sig "s3://$BUCKET/windows/releases.win.json.sig" --content-type text/plain \
+            --cache-control no-cache
           put windows/releases.win.json "s3://$BUCKET/windows/releases.win.json" --content-type application/json \
             --cache-control no-cache
 
@@ -341,7 +384,8 @@ jobs:
         run: |
           get() { curl -fsS --retry 5 --retry-all-errors --retry-delay 5 --max-time 60 "$@"; }
           size() { get -I "$SITE/$1" | grep -i '^content-length:' | tr -dc '0-9'; }
-          for FEED in appcast.xml:mac/appcast.xml windows/releases.win.json:windows/releases.win.json; do
+          for FEED in appcast.xml:mac/appcast.xml windows/releases.win.json:windows/releases.win.json \
+                      windows/releases.win.json.sig:windows/releases.win.json.sig; do
             get "$SITE/${FEED%%:*}" | cmp -s - "${FEED#*:}" \
               || { echo "::error::$SITE/${FEED%%:*} isn't the feed this run wrote: is the bucket's custom domain connected?"; exit 1; }
           done

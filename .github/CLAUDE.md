@@ -1078,8 +1078,18 @@ give each step's mechanism; these are its rules.
   from Infisical's `workit-prod/auto-apply-desktop`
   (`../docs/secrets.md`): the five `APPLE_*` keys (the Developer ID
   certificate and its password, the notarization key, its ID and issuer),
-  `SPARKLE_PRIVATE_KEY`, and the three `R2_AUTO_APPLY_DESKTOP_*` keys of a
-  token that writes only this bucket.
+  `SPARKLE_PRIVATE_KEY`, `WINDOWS_FEED_SIGNING_KEY`, and the three
+  `R2_AUTO_APPLY_DESKTOP_*` keys of a token that writes only this bucket.
+- **The Windows feed is signed** (2026-12-23): `publish` signs
+  `windows/releases.win.json`'s bytes with `WINDOWS_FEED_SIGNING_KEY`
+  (Ed25519, `openssl pkeyutl`), checks the signature against the app's own
+  `WINDOWS_FEED_KEY` (a sparse checkout of `updates.py`) and refuses on
+  any doubt: no public half in the app, no secret, a key that isn't the
+  app's. It uploads `releases.win.json.sig` just before its feed. Every
+  Windows app downloads only an update whose version and SHA256 the
+  signed feed names (`updates.signed`): Velopack checks a package only
+  against the feed beside it on R2, so without this whoever could write
+  the bucket could put code on every Windows student's computer.
   Whoever can change a workflow on `main` can read them, so a workflow
   change gets the same review as code.
 - **Not run yet in this shape** (2026-12-22): a workflow runs only from

@@ -74,6 +74,7 @@ def test_the_windows_updater_retries_daily_downloads_in_the_background_and_insta
             self.calls.append(("on quit", update, silent, restart))
 
     monkeypatch.setattr(updates, "_pending", None)
+    monkeypatch.setattr(updates, "signed", lambda update: update == "1.0.1")
     updates.install_pending()  # nothing downloaded yet: nothing to install
     manager, waits = Manager(), []
     updates.check_windows(manager, wait=waits.append)
@@ -81,3 +82,30 @@ def test_the_windows_updater_retries_daily_downloads_in_the_background_and_insta
     assert manager.calls == [("download", "1.0.1")]
     updates.install_pending()
     assert manager.calls == [("download", "1.0.1"), ("on quit", "1.0.1", True, False)]
+
+
+def test_only_an_update_the_signed_feed_names_is_downloaded():
+    # The faults: a feed nobody signed, one changed after it was signed, or a package other than the one it names
+    # downloaded and installed (whoever could write R2 could put code on every Windows student's computer); an app
+    # with no key in it trusting any feed.
+    import base64
+    import json
+    from types import SimpleNamespace
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    private = Ed25519PrivateKey.generate()
+    key = base64.b64encode(private.public_key().public_bytes_raw()).decode()
+    feed = json.dumps({"Assets": [{"Type": "Full", "Version": "0.1.0-b202612230300", "SHA256": "AB12"}]}).encode()
+    served = {"releases.win.json": feed, "releases.win.json.sig": base64.b64encode(private.sign(feed))}
+
+    def fetch(url):
+        return served[url.rsplit("/", 1)[1]]
+
+    update = SimpleNamespace(TargetFullRelease=SimpleNamespace(Version="0.1.0-b202612230300", SHA256="ab12"))
+    assert updates.signed(update, fetch, key)
+    assert not updates.signed(update, fetch, "")
+    other = SimpleNamespace(TargetFullRelease=SimpleNamespace(Version="0.1.0-b202612230300", SHA256="CD34"))
+    assert not updates.signed(other, fetch, key)
+    served["releases.win.json"] = feed.replace(b"AB12", b"CD34")
+    assert not updates.signed(other, fetch, key)
