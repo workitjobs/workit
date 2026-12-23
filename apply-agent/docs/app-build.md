@@ -173,11 +173,13 @@ source instead, with `STUDENT = False` and the data folder `~/.config/apply`.
 
 ## Publish a release
 
-A GitHub-hosted Mac builds, signs and publishes every release (D32), and
-every installed app installs it, with no question.
+A GitHub-hosted Mac and a GitHub-hosted Windows computer build every
+release (D32), one run publishes both or neither, and every installed app
+installs it, with no question.
 
 1. Test `main`: pull it, `python3 scripts/build_mac.py`, launch the app and
-   run it (above). The workflow builds the same commit, with the same
+   run it (above); on Windows, `python scripts/build_windows.py --release`
+   and install its Setup ("The Windows installer"). The workflow builds the same commit, with the same
    hardened runtime. Two things differ: the signer, and library
    validation, which a test build turns off (`../CLAUDE.md`, "Every
    program in the app runs with the hardened runtime").

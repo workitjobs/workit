@@ -970,7 +970,8 @@ notices strict (above).
   message, because `sign_update`'s error repeats
   the key it was given. The key reaches `sign_update` on stdin only, and
   the script removes it from its own environment first.
-- **`CFBundleVersion` is the build's UTC time** (`YYYYMMDDHHMM`), so it only
+- **`CFBundleVersion` is the build's UTC time** (`YYYYMMDDHHMM`, `--build`, or
+  the clock: `build_common.build_number`), so it only
   grows: Sparkle offers an update only when the feed's number is higher
   than the app's, and `pyproject.toml`'s version, the one the student sees
   (`CFBundleShortVersionString`), stays the same over many builds. Not a

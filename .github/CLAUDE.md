@@ -989,18 +989,37 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   4. `gh workflow run publish-engine.yml --ref main`, then check its log for
      "Published".
 
-## Publish WorkIt Auto Apply (`workflows/publish-app.yml`, KAN-941, KAN-950)
+## Publish WorkIt Auto Apply (`workflows/publish-app.yml`, KAN-941, KAN-950, KAN-859)
 
 Builds a release of the Mac app from `main` on a GitHub-hosted Apple
 Silicon Mac, signs it with WorkIt's Developer ID, has Apple notarize it,
-signs it for Sparkle, and puts it in the R2 bucket `auto-apply-desktop`
-behind https://downloads.workitjobs.ai (W8 steps 2 and 4 of
-`../docs/desktop_application_auto_apply.md`). Every installed app reads the
-feed there, `appcast.xml`, and updates itself; the website's Download for
-Mac links `WorkIt-Auto-Apply.dmg`. How a person publishes:
+signs it for Sparkle, builds the Windows app on a GitHub-hosted Windows
+computer and packs it with Velopack, and puts both in the R2 bucket
+`auto-apply-desktop` behind https://downloads.workitjobs.ai (W8 steps 2
+and 4 of `../docs/desktop_application_auto_apply.md`, P10 step 5 of
+`../docs/windows_desktop.md`). Every installed app reads its feed there,
+`appcast.xml` or `windows/releases.win.json`, and updates itself; the
+website's downloads link `WorkIt-Auto-Apply.dmg` and
+`windows/WorkIt-Auto-Apply-Setup.exe`. How a person publishes:
 `apply-agent/docs/app-build.md`, Publish a release. The workflow's comments
 give each step's mechanism; these are its rules.
 
+- **Both or neither** (KAN-859, 2026-12-22): four jobs. `prepare` makes
+  the run's one build number and refuses a commit that isn't `main`'s
+  newest; `build-mac` and `build-windows` build side by side from it and
+  upload nothing, only the files for `publish` (artifacts kept a day);
+  `publish`, on Ubuntu with the R2 keys only, starts once both pass, runs
+  every check for both, then uploads. So one run never gives Mac and
+  Windows students different commits, and one release has one number
+  (Mac build `202612221530` is Windows `0.1.0-b202612221530`). There is
+  no way to publish one OS alone, on purpose: fix or revert what broke
+  the other, then publish both. The two feeds go up seconds apart, so a
+  feed upload that fails all its tries leaves them apart until a new run.
+- **Windows releases are full packages, unsigned** (for now): no deltas,
+  each update about 70 MB, while releases come once or twice a month (add
+  `vpk download` before the pack when they come weekly). Signing comes
+  as `vpk pack`'s own options and one secret of the environment, which
+  `build-windows` already runs in.
 - **A release is built and signed here only** (D32): the Developer ID
   certificate, the notarization key and the update key live in the
   environment, and the build is a clean checkout of `main`. The
@@ -1009,16 +1028,25 @@ give each step's mechanism; these are its rules.
 - **Every installed app installs what it publishes,** at its next check
   (at launch and each day), when the student quits, with no question.
   Test `main`'s app on a Mac first.
-- **Three refusals guard every app.** A commit that isn't `main`'s newest:
+- **The refusals that guard every app.** A commit that isn't `main`'s newest:
   a re-run of an old run would publish old code under a new build number.
   A DMG with no notarization ticket (`publish_app.py`): macOS would block
   it on every student's Mac. A build number that isn't higher than the
-  live feed's: every app would ignore it while the run passed (numbering:
-  `apply-agent/CLAUDE.md`, `CFBundleVersion`). To undo a bad build, revert
+  live feed's, on either OS: every app would ignore it while the run
+  passed (numbering: `apply-agent/CLAUDE.md`, `CFBundleVersion`). A
+  Windows build whose `build-info.json` isn't this commit's release, or
+  whose `releases.win.json` names another file, size or sha256 than the
+  `.nupkg` it uploads: every app checks those, so each update would fail.
+  A live feed that can't be read: only a 404 counts as none live (the
+  first publish), so an R2 outage never skips the version check. The
+  check of `main`'s newest runs in `prepare` and again in `publish`,
+  since "Re-run failed jobs" runs no `prepare`. To undo a bad build, revert
   it on `main` and publish again.
-- **The feed goes last.** The build's own DMG, then the website's
-  `WorkIt-Auto-Apply.dmg`, then `appcast.xml`, so the feed only ever names
-  a DMG that is there. An R2 upload replaces a file whole or not at all,
+- **The feeds go last.** Each build's own file (the DMG, the Windows
+  `.nupkg`), then the website's links (`WorkIt-Auto-Apply.dmg`,
+  `windows/WorkIt-Auto-Apply-Setup.exe`), then `appcast.xml` and
+  `windows/releases.win.json`, so a feed only ever names a file that is
+  there. An R2 upload replaces a file whole or not at all,
   so the workflow retries a dropped upload freely.
 - **A declined key stops the run at once, with its fix; a missed answer
   is tried again.** Each step names the secret and what to do: a
@@ -1041,7 +1069,13 @@ give each step's mechanism; these are its rules.
   token that writes only this bucket.
   Whoever can change a workflow on `main` can read them, so a workflow
   change gets the same review as code.
-- **Time and cost.** `macos-15` has 3 M1 cores and 7 GB. The first run
+- **Not run yet in this shape** (2026-12-22): a workflow runs only from
+  `main`, so the four jobs first run after the merge. Checked before:
+  actionlint, the Windows release build on a laptop, and the publish
+  job's checks on its files. The first two runs after the merge are the
+  Windows update test (P10 step 5).
+- **Time and cost.** `windows-2025` builds the Windows app, not measured
+  yet (a 16 GB laptop: about 7 minutes). `macos-15` has 3 M1 cores and 7 GB. The first run
   (2026-11-27, before step 2) took 10 minutes 16 seconds: 9 minutes 58
   seconds to build, then seconds to sign for Sparkle and to upload.
   The first notarized run (2026-12-22) took 32 minutes 41 seconds: 10

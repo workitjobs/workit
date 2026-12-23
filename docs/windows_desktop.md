@@ -506,6 +506,14 @@ an installer, updates, pywebview on WebView2, and a signature.
    too, so its notices gain its text. Not checked: the Mac's notices
    under the new strict rule, which a Mac's next release build checks
    (a part with no text there stops it, with its name).
+   **5b, the workflow (2026-12-22):** `publish-app.yml` builds both
+   OS's from one commit and one build number, and publishes both or
+   neither (`../.github/CLAUDE.md`, Publish WorkIt Auto Apply): full
+   packages, no deltas, unsigned, to `windows/` on R2 (the `.nupkg`,
+   `WorkIt-Auto-Apply-Setup.exe`, `releases.win.json`). Not run yet: a
+   workflow runs only from `main`. The first two runs after the merge
+   are the update test: install from the first, and the second updates
+   it when the app quits.
 6. The download page: a Windows link beside the Mac's.
 
 **To find out early:**

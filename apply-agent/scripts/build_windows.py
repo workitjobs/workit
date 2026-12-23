@@ -37,7 +37,6 @@ import shutil
 import subprocess
 import sys
 import urllib.request
-from datetime import datetime, timezone
 from pathlib import Path
 
 from build_common import (
@@ -53,6 +52,7 @@ from build_common import (
     PYTHON,
     REPORT,
     ROOT,
+    build_number,
     check_app,
     committed,
     git,
@@ -191,9 +191,7 @@ def main() -> None:
                         help="a build for students: from the commit's files, with complete notices")
     parser.add_argument("--build", help="the build number, YYYYMMDDHHMM in UTC (default: now)")
     args = parser.parse_args()
-    build = args.build or datetime.now(timezone.utc).strftime("%Y%m%d%H%M")  # noqa: UP017 (as build_mac's)
-    if not re.fullmatch(r"\d{12}", build):
-        sys.exit(f"--build is the UTC time as YYYYMMDDHHMM, 12 digits: {build!r} isn't.")
+    build = build_number(args.build)
     preflight()
     commit = git("rev-parse", "HEAD")
     changed = bool(git("status", "--porcelain", "--untracked-files=all", "--", "."))

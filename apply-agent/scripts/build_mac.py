@@ -1,7 +1,7 @@
 """Build WorkIt Auto Apply, the Student build of Apply, as a Mac app (KAN-833, W8 of
 ../docs/desktop_application_auto_apply.md).
 
-    python3 scripts/build_mac.py            (from apply-agent/, on an Apple Silicon Mac)
+    python3 scripts/build_mac.py [--release] [--build YYYYMMDDHHMM]   (from apply-agent/, on an Apple Silicon Mac)
 
 It needs Xcode's Command Line Tools (xcode-select --install), uv, and the network. Any python3 runs it, macOS's
 own 3.9 too: it uses the standard library only, and builds with a Python of its own. It writes
@@ -49,7 +49,6 @@ import shutil
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
 from pathlib import Path
 
 # The stages every OS's build shares. ROOT, OUT and venv_python are also read through this module by
@@ -68,6 +67,7 @@ from build_common import (
     PYTHON,
     REPORT,
     ROOT,
+    build_number,
     check_app,
     committed,
     git,
@@ -222,7 +222,7 @@ def make_icon(source: Path) -> Path:
 
 
 def compile_app(source: Path, developer: list[str], version: str, scheme: str, capture: str, release: bool,
-                commit: str) -> None:
+                commit: str, number: str) -> None:
     def xcrun(*args: str) -> str:
         return subprocess.run(["/usr/bin/xcrun", *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
 
@@ -257,7 +257,7 @@ def compile_app(source: Path, developer: list[str], version: str, scheme: str, c
     # The build number, which only grows: Sparkle offers an update only when the feed's is higher than the app's, and
     # pyproject's version (CFBundleShortVersionString, the one the student sees) stays the same over many builds. The
     # build time, not a commit count: a count drops when W0 moves Apply to its own repo, and differs between branches.
-    plist["CFBundleVersion"] = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")  # noqa: UP017 (UTC is 3.11's: macOS has 3.9)
+    plist["CFBundleVersion"] = number  # build_common.build_number: --build, or the time now
     # WorkIt's sign-in page sends the student back with a workit-auto-apply:// link: macOS opens this app for it
     # and hands it the link (apply.sign_in_link.listen).
     plist["CFBundleURLTypes"] = [{"CFBundleURLName": f"{BUNDLE_ID}.sign-in", "CFBundleURLSchemes": [scheme]}]
@@ -381,7 +381,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--release", action="store_true",
                         help="a build for students: complete notices (third_party_notices --strict), no ccache")
+    parser.add_argument("--build", help="the build number, YYYYMMDDHHMM in UTC (default: now)")
     args = parser.parse_args()
+    number = build_number(args.build)
     preflight()
     identity = signer()
     commit = git("rev-parse", "HEAD")
@@ -406,7 +408,7 @@ def main() -> None:
     scheme = venv_python("from apply.sign_in_link import SCHEME; print(SCHEME)")
     capture = venv_python("from apply.plain.window_capture import BUNDLED_NAME; print(BUNDLED_NAME)")
     stage_inputs(source, strict=args.release)
-    compile_app(source, developer, version, scheme, capture, release=args.release, commit=commit)
+    compile_app(source, developer, version, scheme, capture, release=args.release, commit=commit, number=number)
     sign_app(APP, identity)
     check(developer, capture, probes)
     make_dmg(source, identity)

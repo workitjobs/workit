@@ -6,11 +6,13 @@ scripts/build_mac.py for the Mac. Standard library only, as each build script.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tarfile
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 
@@ -75,6 +77,16 @@ def venv_python(code: str, *args: object) -> str:
     """What `code` prints, run on the build's own Python with `args`."""
     return subprocess.run([PYTHON, "-I", "-c", code, *map(str, args)], check=True, capture_output=True,
                           text=True, encoding="utf-8").stdout.strip()
+
+
+def build_number(given):
+    """The build number: --build (YYYYMMDDHHMM, UTC), or the UTC time now. It only grows, so an update is offered
+    only for a newer build (Sparkle's CFBundleVersion, Velopack's version). ../.github/workflows/publish-app.yml gives
+    the Mac's build and the Windows one the same, so one release has one number on both."""
+    number = given or datetime.now(timezone.utc).strftime("%Y%m%d%H%M")  # noqa: UP017 (UTC is 3.11's: macOS has 3.9)
+    if not re.fullmatch(r"\d{12}", number):
+        sys.exit(f"--build is the UTC time as YYYYMMDDHHMM, 12 digits: {number!r} isn't.")
+    return number
 
 
 def git(*args: str) -> str:
