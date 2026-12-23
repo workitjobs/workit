@@ -65,7 +65,7 @@ The student's approval of a Hold in the Apply window, after which Apply itself s
 _Avoid_: one-click apply, confirm, send
 
 **Auto-submit**:
-Apply submitting a filled Application with no approval, after a countdown the student can cancel. Only an Application that passed the Pre-submit check with no flags, no Essay and no reason to Hold is eligible. It is a switch in the window's Settings, off until the student turns it on, in the Student build too (KAN-1037).
+Apply submitting a filled Application with no approval, after a countdown the student can cancel. Only an Application that passed the Pre-submit check with no flags, no Essay and no reason to Hold is eligible. It is a switch in the window's Settings, off until the student turns it on, in the Student build too (KAN-1037). The student picks the countdown's length there too: 5, 10, 15, 30 or 60 minutes.
 _Avoid_: autopilot, full auto, blind submit
 
 **Best model**:

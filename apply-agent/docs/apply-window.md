@@ -415,7 +415,7 @@ docstring first.
   (`apply/tick_settings.py`, KAN-1037): "What Auto Apply ticks for you",
   one switch for each kind of box, each with an example of its wording,
   then what no switch changes (`tick_settings.FACTS`, `NEVER`), and the
-  Auto-submit switch under Applying. Each is its default until the student
+  Auto-submit switch and its wait under Applying. Each is its default until the student
   changes it, and a change saves one switch, so the others keep following
   the defaults (`tick_settings.resolve`). No first-run step asks them. In
   a Developer checkout a change is written to policies.yaml too (round
@@ -1693,8 +1693,12 @@ for a student, not from `dashboard_page.py`.
 - **Auto-submit** (ADR 0006, `apply.auto_submit`). With the Auto-submit
   switch on in Settings (off by default, in the Student build too since
   KAN-1037; a Developer checkout can set `auto_submit: true` in its
-  policies.yaml), a held form that needs nobody counts down ten
-  minutes and then is pressed as Approve and submit presses it. Its Review
+  policies.yaml), a held form that needs nobody counts down the wait
+  the student picked in Settings (`auto_submit_wait`: 5, 10, 15, 30 or
+  60 minutes, `tick_settings.WAITS`; 10 until they pick one) and then is
+  pressed as Approve and submit presses it. Settings keeps the wait as it
+  keeps the switch, and refuses one it doesn't offer, so a hand-edited
+  app.json can't make the wait shorter. Its Review
   card shows "We'll submit this in 9:42 unless you cancel." with Cancel
   (`POST /auto-cancel`) and Submit now, and a notification says it is
   coming ("Open Auto Apply to cancel": macOS notifications from osascript

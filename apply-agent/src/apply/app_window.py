@@ -812,12 +812,14 @@ class Bridge:
 
     def settings_state(self) -> dict:
         """What the student page's Settings shows: the Worker count, each tick setting (`tick`, a category on or off,
-        and `categories`, its words), what no switch changes (`facts`, `never`), and Auto-submit's switch. With
+        and `categories`, its words), what no switch changes (`facts`, `never`), Auto-submit's switch, and its wait in
+        minutes (`auto_submit_wait`, one of `waits`). With
         `apply app --max-plan` in a Developer checkout, `claude` too: the Best model's switch, which login `claude -p`
         uses, and why the Best model last paused."""
         chosen = first_run.tick_choices()
         state = {"workers": first_run.chosen_workers() or 0, "automatic": first_run.automatic_workers(),
                  "tick": chosen["tick"], "auto_submit": chosen["auto_submit"],
+                 "auto_submit_wait": chosen["auto_submit_wait"], "waits": list(tick_settings.WAITS),
                  "categories": [{"name": name, "label": label, "example": example}
                                 for name, label, example in tick_settings.CATEGORIES],
                  "facts": tick_settings.FACTS, "never": tick_settings.NEVER, "off": tick_settings.OFF}
@@ -846,6 +848,12 @@ class Bridge:
         try:
             return {"auto_submit": first_run.set_auto_submit(on)}
         except ValueError as error:
+            return {"error": str(error)}
+
+    def set_auto_submit_wait(self, minutes: int) -> dict:
+        try:
+            return {"auto_submit_wait": first_run.set_auto_submit_wait(int(minutes))}
+        except (TypeError, ValueError) as error:
             return {"error": str(error)}
 
     def cover_letters(self) -> dict:

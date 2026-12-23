@@ -1250,7 +1250,7 @@ def test_settings_shows_the_claude_switch_only_to_a_max_plan_developer_window(mo
 
 def test_settings_shows_and_changes_each_tick_setting_and_auto_submit(monkeypatch):
     """Fault: Settings showing another switch than the one read, a category no policy knows kept, a switch with no
-    words, or Auto-submit's switch missing from the Student build (D2)."""
+    words, or Auto-submit's switch or its wait missing from the Student build (D2)."""
     from apply import profile
 
     with Dashboard(1, OneFrame(), serve=False) as board:
@@ -1266,6 +1266,10 @@ def test_settings_shows_and_changes_each_tick_setting_and_auto_submit(monkeypatc
         monkeypatch.setattr(build, "STUDENT", True)
         assert bridge.settings_state()["auto_submit"] is False  # app.json's, which keeps none yet
         assert bridge.set_auto_submit(True) == {"auto_submit": True} and bridge.settings_state()["auto_submit"] is True
+        # Auto-submit's wait: one Settings offers is kept, and another refused with words the page can show.
+        assert bridge.settings_state()["waits"] == [5, 10, 15, 30, 60] and bridge.settings_state()["auto_submit_wait"] == 10
+        assert bridge.set_auto_submit_wait(30) == {"auto_submit_wait": 30} and bridge.settings_state()["auto_submit_wait"] == 30
+        assert "not 7" in bridge.set_auto_submit_wait(7)["error"]
 
 
 def test_settings_offers_automatic_workers_until_the_student_picks_a_count(tmp_path, monkeypatch):

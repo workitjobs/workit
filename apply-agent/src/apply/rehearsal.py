@@ -1947,9 +1947,10 @@ class _Auto:
         if why:
             self._board.update(n, auto_said=f"Waiting for you: {why}.")
             return
-        self._at = time.monotonic() + auto_submit.WAIT_S
-        self._board.update(n, auto_at=time.time() + auto_submit.WAIT_S, auto_said="")
-        notice = auto_submit.NOTICE.format(done.posting.company, auto_submit.WAIT_S // 60)
+        wait = auto_submit.wait_s(profile)  # Settings' choice (apply.tick_settings.WAITS)
+        self._at = time.monotonic() + wait
+        self._board.update(n, auto_at=time.time() + wait, auto_said="")
+        notice = auto_submit.NOTICE.format(done.posting.company, wait // 60)
         for notifier in filter(None, [adapters.notifier, adapters.phone if profile.policy("phone_push") is True else None,
                                       auto_submit.desktop(adapters.notifier)]):
             try:

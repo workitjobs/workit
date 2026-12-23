@@ -1,5 +1,5 @@
-"""Auto-submit (ADR 0006): a held form Apply submits by itself, ten minutes after it is ready, unless the student
-presses Cancel first.
+"""Auto-submit (ADR 0006): a held form Apply submits by itself once it is ready, after the wait the student chose in
+Settings (`auto_submit_wait`, 10 minutes unless they picked another), unless they press Cancel first.
 
 It is the `auto_submit` policy: off by default, and turned on by the student in the window's Settings, in the Student
 build too (KAN-1037, D2), where app.json keeps it. A form goes only when nothing about it needs a person:
@@ -31,7 +31,6 @@ from apply import build
 from apply.model import Status, is_company
 from apply.reasons import joined
 
-WAIT_S = 600
 TITLE = "WorkIt Auto Apply"
 NOTICE = "Submitting {} in {} minutes. Open Auto Apply to cancel."
 CANCELLED = "Auto-submit cancelled: it's yours to approve."
@@ -63,6 +62,13 @@ def desktop(notifier):
     from apply.notify import MacNotifier
 
     return None if sys.platform != "darwin" or isinstance(notifier, MacNotifier) else MacNotifier()
+
+
+def wait_s(profile) -> int:
+    """How long a form that can go waits for the student's look or Cancel, in seconds: the `auto_submit_wait` policy,
+    Settings' choice in minutes (tick_settings.WAITS)."""
+    minutes = profile.policy("auto_submit_wait")
+    return 60 * (minutes if type(minutes) is int and minutes > 0 else 10)
 
 
 def on(profile) -> bool:

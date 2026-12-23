@@ -90,17 +90,22 @@ def test_a_change_that_cant_be_written_leaves_the_tick_settings_as_they_were(tmp
 
 
 # Fault: Settings' switches kept where they aren't read, one switch's change losing another's, or a switch read
-# before one is chosen as another than its default.
+# before one is chosen as another than its default. Auto-submit's wait the same, and one Settings never offers kept.
 def test_the_tick_settings_keep_their_defaults_until_settings_changes_them_where_they_are_read(tmp_path, monkeypatch):
     state = tmp_path / "app.json"
-    assert first_run.tick_choices(state) == {"tick": profile.load_policies()["tick"], "auto_submit": False}
+    assert first_run.tick_choices(state) == {"tick": profile.load_policies()["tick"], "auto_submit": False,
+                                             "auto_submit_wait": 10}
     profile.OVERRIDE.write_text("# mine\nlive_runs: true\n")
     assert first_run.set_tick("marketing", True, state)["marketing"] is True
     assert first_run.set_tick("checks", True, state)["marketing"] is True
     assert first_run.set_auto_submit(True, state) is True
+    assert first_run.set_auto_submit_wait(30, state) == 30
     assert profile.OVERRIDE.read_text().startswith("# mine\nlive_runs: true\n")  # comments kept
     rules = profile.load_policies()
     assert (rules["tick"]["marketing"], rules["tick"]["checks"], rules["auto_submit"]) == (True, True, True)
+    assert rules["auto_submit_wait"] == 30
+    with pytest.raises(ValueError):
+        first_run.set_auto_submit_wait(7, state)
     assert not state.exists()  # a Developer checkout's are its policies.yaml's
     with pytest.raises(ValueError):
         first_run.set_tick("everything", True, state)
@@ -111,9 +116,11 @@ def test_the_tick_settings_keep_their_defaults_until_settings_changes_them_where
     assert profile.OVERRIDE.read_text() == "- not a mapping\n"
     profile.OVERRIDE.write_text(mine)
     monkeypatch.setattr(build, "STUDENT", True)  # the Student build reads no policies.yaml: kept in app.json
-    assert first_run.tick_choices(state) == {"tick": profile.load_policies()["tick"], "auto_submit": False}
+    assert first_run.tick_choices(state) == {"tick": profile.load_policies()["tick"], "auto_submit": False,
+                                             "auto_submit_wait": 10}
     first_run.set_tick("texts", False, state)
     assert first_run.tick_choices(state)["tick"]["texts"] is False and "texts" not in profile.OVERRIDE.read_text()
+    assert first_run.set_auto_submit_wait(15, state) == 15  # read back from app.json, the Student build's
 
 
 def test_two_quick_switch_changes_in_a_checkout_both_stay(tmp_path, monkeypatch):

@@ -2966,7 +2966,7 @@ def test_auto_submit_presses_a_clean_held_forms_submit_once_its_wait_is_over(mon
     monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
     monkeypatch.setattr(auto_submit, "on", lambda profile: True)
     monkeypatch.setattr(auto_submit, "why_not", lambda *args: "")
-    monkeypatch.setattr(auto_submit, "WAIT_S", 1)
+    monkeypatch.setattr(auto_submit, "wait_s", lambda profile: 1)
     monkeypatch.setattr(auto_submit, "desktop", lambda notifier: None)  # no real notification from a test
     board, notifier = RecordingBoard(), RecordingNotifier()
     watchdog = threading.Timer(120, _thread.interrupt_main)
@@ -2990,7 +2990,7 @@ def test_cancel_stops_auto_submit_and_the_form_waits_for_the_student(monkeypatch
     monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
     monkeypatch.setattr(auto_submit, "on", lambda profile: True)
     monkeypatch.setattr(auto_submit, "why_not", lambda *args: "")
-    monkeypatch.setattr(auto_submit, "WAIT_S", 1)
+    monkeypatch.setattr(auto_submit, "wait_s", lambda profile: 1)
     monkeypatch.setattr(auto_submit, "desktop", lambda notifier: None)  # no real notification from a test
     seen = []
 

@@ -53,15 +53,15 @@ def test_a_careful_level_from_before_is_every_switch_off(mine, monkeypatch, stud
 
 
 # Fault: the Student build reading a policies.yaml, or ignoring the switches the window keeps in app.json (D2: its
-# Auto-submit too).
+# Auto-submit too), or taking a wait for Auto-submit that Settings never offers (a hand-edited app.json).
 def test_the_student_build_keeps_its_choices_in_app_json(mine, monkeypatch, tmp_path):
     policies, state = mine
     monkeypatch.setattr(build, "STUDENT", True)
     policies.write_text("tick: {privacy: false}\nauto_submit: true\n")
     assert profile.load_policies()["tick"]["privacy"] is True and profile.load_policies()["auto_submit"] is False
-    state.write_text(json.dumps({"tick": {"checks": True}, "auto_submit": True}))
+    state.write_text(json.dumps({"tick": {"checks": True}, "auto_submit": True, "auto_submit_wait": 1}))
     rules = profile.load_policies()
-    assert rules["tick"] == DEFAULTS | {"checks": True}
+    assert rules["tick"] == DEFAULTS | {"checks": True} and rules["auto_submit_wait"] == 10
     applicant = tmp_path / "applicant-profile.yaml"
     applicant.write_text("identity: {}\n")
     assert auto_submit.on(profile.ApplicantProfile.load(applicant)) is True

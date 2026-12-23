@@ -134,9 +134,28 @@ def countdown(monkeypatch, board):
     from apply.notify import RecordingNotifier
 
     monkeypatch.setattr(auto_submit, "desktop", lambda notifier: None)
-    monkeypatch.setattr(auto_submit, "WAIT_S", 0)
+    monkeypatch.setattr(auto_submit, "wait_s", lambda profile: 0)
     run = SimpleNamespace(board=board, clock=FakeClock(datetime(2026, 11, 26, 9)), notifier=RecordingNotifier(), phone=None)
     return rehearsal._Auto(done(outcome=rehearsal.READY), run, Profile(phone_push=False), 0, Tracker())
+
+
+def test_the_countdown_waits_the_minutes_settings_chose(monkeypatch):
+    """Fault: Auto-submit waits ten minutes whatever Settings chose, or its notice names another wait than it keeps."""
+    import time
+    from datetime import datetime
+
+    from fakes import FakeClock, RecordingBoard
+
+    from apply import rehearsal
+    from apply.notify import RecordingNotifier
+
+    monkeypatch.setattr(auto_submit, "desktop", lambda notifier: None)
+    board, notifier = RecordingBoard(), RecordingNotifier()
+    run = SimpleNamespace(board=board, clock=FakeClock(datetime(2026, 11, 26, 9)), notifier=notifier, phone=None)
+    began = time.time()
+    rehearsal._Auto(done(outcome=rehearsal.READY), run, Profile(phone_push=False, auto_submit_wait=30), 0, Tracker())
+    assert 30 * 60 <= board.captions[0]["auto_at"] - began < 30 * 60 + 5
+    assert "in 30 minutes" in notifier.sent[0][1]
 
 
 def test_an_answer_apply_changes_on_the_page_ends_the_countdown(monkeypatch):
@@ -189,7 +208,7 @@ def test_the_student_builds_countdown_starts_with_no_notification_module(monkeyp
 
     monkeypatch.setattr(build, "STUDENT", True)
     monkeypatch.setitem(sys.modules, "apply.notify", None)  # an import of it raises, as in the app
-    monkeypatch.setattr(auto_submit, "WAIT_S", 0)
+    monkeypatch.setattr(auto_submit, "wait_s", lambda profile: 0)
     board = RecordingBoard()
     run = SimpleNamespace(board=board, clock=FakeClock(datetime(2026, 11, 26, 9)), notifier=None, phone=None)
     auto = rehearsal._Auto(done(outcome=rehearsal.READY), run, Profile(phone_push=False), 0, Tracker())

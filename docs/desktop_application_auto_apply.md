@@ -57,8 +57,8 @@ The app fills the forms. The student:
 
 **Apply presses Submit only on a form the student approved** (ADR 0006,
 2026-11-26; until then it never did), **or, once the student turns on
-Auto-submit in Settings, on a form that needs nobody, after ten minutes
-they can cancel** (KAN-1037, 2026-12-15: a switch any student can turn
+Auto-submit in Settings, on a form that needs nobody, after the wait
+they pick there (10 minutes until they pick another), which they can cancel** (KAN-1037, 2026-12-15: a switch any student can turn
 on, off by default; until then the Student build never auto-submitted).
 `live_runs` is fixed off in the Student build, and nothing in it can turn
 it on. W12 removes
