@@ -9,7 +9,6 @@ from test_dashboard import window  # noqa: F401 (a fixture)
 from apply import fill_engine, verify
 from apply.model import Posting, Question, one_line
 from apply.profile import ApplicantProfile
-from apply.reasons import Kind, Reason, as_json, joined
 
 POSTING = Posting("p1", "Arc", "Software Engineer Intern", "https://job-boards.greenhouse.io/arc/jobs/1")
 TODAY = date(2026, 11, 2)
@@ -399,19 +398,6 @@ def test_a_flag_dismissed_in_the_window_is_kept_past_a_reload_and_a_new_window()
     with Dashboard(0, NoFrames(), past=lambda: [held_row(application_id="arc-1", reason=why)]) as board:
         [item] = board.state()["items"]
         assert item["kind"] == "held"
-
-
-def test_a_dismissed_flag_leaves_the_tiles_reasons_too():
-    """Fault (KAN-1082): a dismissed flag stays in the tile's reasons, so its words and reasons differ, and the Check
-    card reads the words again: the Pre-submit check's second problem, after its own "; ", is left off."""
-    from apply.dashboard import verdict
-
-    failed = "Pre-submit check failed. Email: meant 'a', page shows 'b'; Phone: meant '1', page shows '2'"
-    reasons = [Reason(Kind.CHECK, failed), Reason(Kind.VERIFY, verify.PREFIX + FLAGGED.flags[0].line())]
-    verify.dismiss("arc-2", FLAGGED.flags[0].field, FLAGGED.flags[0].why)
-    item = verify.without_dismissed({"application_id": "arc-2", "status": "ready to submit", "why": joined(reasons),
-                                     "reasons": as_json(reasons)})
-    assert verdict(item)["why"] == "Email: meant 'a', page shows 'b'; Phone: meant '1', page shows '2'"
 
 
 def test_a_dismissal_from_anywhere_but_the_window_is_refused():

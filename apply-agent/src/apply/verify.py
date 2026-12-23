@@ -272,9 +272,12 @@ def without_dismissed(item: dict) -> dict:
                  for f in verification.get("flags") or []]
         item["verification"] = Verification(tuple(Flag(**f) for f in flags), int(verification.get("checked") or 0)).as_json()
     lines = {PREFIX + Flag(field, why, "").line() for field, why in gone}
-    item["why"] = "; ".join(part for part in str(item.get("why") or "").split("; ") if part not in lines)
-    if reasons := item.get("reasons"):  # its reasons too: the tile reads their kinds while its words are them joined
+    why, reasons = str(item.get("why") or ""), item.get("reasons") or []
+    if reasons and "; ".join(r["text"] for r in reasons) == why:  # by its reasons (KAN-1082): a flag's own "; " stays
         item["reasons"] = [r for r in reasons if not (r["kind"] == Kind.VERIFY and r["text"] in lines)]
+        item["why"] = "; ".join(r["text"] for r in item["reasons"])
+    else:  # words kept without their reasons (a Tracker row's): a flag with "; " in its own words stays in them
+        item["why"] = "; ".join(part for part in why.split("; ") if part not in lines)
     return item
 
 

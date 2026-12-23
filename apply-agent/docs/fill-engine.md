@@ -137,7 +137,11 @@ the rule in full; in short:
   second problem, after its own "; ". Words kept without their kinds (a
   Tracker row, a handoff, words written after the reasons: the board
   keeps a caption's keys until the next form) are read by how they begin
-  (`TO_CHECK`), as before. Under KAN-761 each one held a live run. A "Yours to tick" line (`_Planned.to_tick`, kind `TO_TICK`) still
+  (`TO_CHECK`), as before. A flag dismissed in the window leaves the
+  reasons and the words alike (`verify.without_dismissed`): cut on "; ",
+  the words kept a graduation date's flag, which has "; " in its own
+  words, on the card after it was dismissed. Under KAN-761 each one held
+  a live run. A "Yours to tick" line (`_Planned.to_tick`, kind `TO_TICK`) still
   holds the form and Auto-submit.
   It replaced the `attest_from_sources` policy (KAN-761), which ticked
   none until a rule was listed.
