@@ -153,7 +153,7 @@ function AutoSubmit({ app, state, change }: { app: App; state: SettingsState; ch
         label="Auto-submit"
         id="auto-submit"
         info={<Info label="About Auto-submit">{warning}</Info>}
-        note="Only a form with nothing left for you to check or tick. Cancel on its card stops it during the wait."
+        note="Only a form with nothing left for you to check or tick. Turning it off, or Cancel on a form's card, stops its countdown at once."
       >
         <Toggle id="auto-submit" checked={state.auto_submit} onCheckedChange={(on) => (on ? setAsking(true) : set(false))} />
       </Row>

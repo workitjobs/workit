@@ -1201,6 +1201,15 @@ class Dashboard:
             self._cancelling.add(k)
         return "Cancelled. It waits for you to approve it."
 
+    def cancel_every_auto(self) -> None:
+        """Auto-submit turned off in Settings (app_window.Bridge.set_auto_submit): every countdown ends at once, as its
+        Cancel ends it, so no card counts down to a press that won't come."""
+        with self._lock:
+            for k in range(self._workers):
+                if self._captions[k].get("auto_at"):
+                    self._captions[k]["auto_at"] = None
+                    self._cancelling.add(k)
+
     def letting_go(self, worker: int) -> bool:
         """Whether the student is letting tile `worker`'s form go: let_go_asked, without taking the press."""
         with self._lock:

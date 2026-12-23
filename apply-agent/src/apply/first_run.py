@@ -130,7 +130,7 @@ def tick_choices(state: Path | None = None) -> dict:
     defaults = yaml.safe_load(profile.POLICIES.read_text(encoding="utf-8")) or {}
     chosen = tick_settings.resolve(defaults, {} if build.STUDENT else _own_policies(), state or STATE)
     return {"tick": chosen[tick_settings.TICK], "auto_submit": chosen.get(tick_settings.AUTO_SUBMIT) is True,
-            "auto_submit_wait": chosen[tick_settings.AUTO_SUBMIT_WAIT]}
+            "auto_submit_wait": tick_settings.minutes(chosen.get(tick_settings.AUTO_SUBMIT_WAIT))}
 
 
 def set_tick(name: str, on: bool, state: Path | None = None) -> dict:

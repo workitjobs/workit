@@ -25,9 +25,10 @@ Anything else stays a Review card for the student to approve. The press itself i
 (apply.send_button), with its confirmation and its Handoff when none comes.
 """
 
+import sys
 from datetime import date
 
-from apply import build
+from apply import build, profile, tick_settings
 from apply.model import Status, is_company
 from apply.reasons import joined
 
@@ -35,6 +36,7 @@ TITLE = "WorkIt Auto Apply"
 NOTICE = "Submitting {} in {} minutes. Open Auto Apply to cancel."
 CANCELLED = "Auto-submit cancelled: it's yours to approve."
 CHANGED_SAID = "Auto-submit stopped: an answer changed after the check, so it's yours to approve."
+TURNED_OFF = "Auto-submit stopped: you turned it off in Settings, so it's yours to approve."
 # Job systems that can email a code once Submit is pressed (apply.email_code): never auto-submitted.
 CODES = frozenset({"greenhouse"})
 
@@ -64,16 +66,31 @@ def desktop(notifier):
     return None if sys.platform != "darwin" or isinstance(notifier, MacNotifier) else MacNotifier()
 
 
-def wait_s(profile) -> int:
-    """How long a form that can go waits for the student's look or Cancel, in seconds: the `auto_submit_wait` policy,
-    Settings' choice in minutes (tick_settings.WAITS)."""
-    minutes = profile.policy("auto_submit_wait")
-    return 60 * (minutes if type(minutes) is int and minutes > 0 else 10)
+def chosen() -> dict:
+    """Auto-submit's switch and wait as Settings keeps them now, read where policies are read (apply.profile.
+    load_policies: app.json in the Student build, policies.yaml in a Developer checkout), not the copy the run's Start
+    read: a student who turns it off during a run, or picks another wait, is heard by the next countdown, and the
+    switch again just before the press (KAN-1082). One that can't be read is off."""
+    try:
+        rules = profile.load_policies()
+    except Exception as failed:  # a broken app.json or policies.yaml: never a press the student can't stop
+        print(f"Couldn't read Auto-submit's setting ({type(failed).__name__}), so it's off.", file=sys.stderr)
+        rules = {}
+    return {"auto_submit": rules.get(tick_settings.AUTO_SUBMIT) is True,
+            "auto_submit_wait": tick_settings.minutes(rules.get(tick_settings.AUTO_SUBMIT_WAIT))}
+
+
+def wait_s() -> int:
+    """How long a form that can go waits for the student's look or Cancel, in seconds: the wait Settings keeps now
+    (`chosen`), in minutes."""
+    return 60 * chosen()["auto_submit_wait"]
 
 
 def on(profile) -> bool:
-    """Whether Auto Apply auto-submits at all: the policy, set to true on purpose."""
-    return profile.policy("auto_submit") is True
+    """Whether Auto Apply auto-submits now: the policy the run started with, set to true on purpose, and the switch as
+    Settings keeps it now (`chosen`). Both, so neither a switch turned off during the run nor a run started without
+    one presses."""
+    return profile.policy("auto_submit") is True and chosen()["auto_submit"] is True
 
 
 def why_not(done, ready: str, profile, tracker, today: date) -> str:

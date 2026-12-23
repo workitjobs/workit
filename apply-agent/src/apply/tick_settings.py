@@ -27,6 +27,13 @@ from apply.home import HOME
 STATE = HOME / "app.json"
 TICK, AUTO_SUBMIT, AUTO_SUBMIT_WAIT = "tick", "auto_submit", "auto_submit_wait"
 WAITS = (5, 10, 15, 30, 60)  # the minutes Settings offers for Auto-submit's wait (apply.auto_submit.wait_s)
+DEFAULT_WAIT = 10  # policies.default.yaml's
+
+
+def minutes(wait) -> int:
+    """Auto-submit's wait as it is used, in minutes: a whole number above 0, else the default. A developer's
+    policies.yaml can name any such number; Settings offers only WAITS."""
+    return wait if type(wait) is int and wait > 0 else DEFAULT_WAIT
 # The retired Safety level's key and its Careful level, which an app before 0.2.0 kept in app.json and a Developer
 # checkout in policies.yaml: Careful ticked only what the facts back, so it is every switch off (`resolve`).
 LEVEL, CAREFUL = "safety_level", "careful"

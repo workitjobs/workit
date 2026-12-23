@@ -819,7 +819,9 @@ class Bridge:
         chosen = first_run.tick_choices()
         state = {"workers": first_run.chosen_workers() or 0, "automatic": first_run.automatic_workers(),
                  "tick": chosen["tick"], "auto_submit": chosen["auto_submit"],
-                 "auto_submit_wait": chosen["auto_submit_wait"], "waits": list(tick_settings.WAITS),
+                 # A developer's own wait (policies.yaml) is listed too, so the list shows it.
+                 "auto_submit_wait": chosen["auto_submit_wait"],
+                 "waits": sorted({*tick_settings.WAITS, chosen["auto_submit_wait"]}),
                  "categories": [{"name": name, "label": label, "example": example}
                                 for name, label, example in tick_settings.CATEGORIES],
                  "facts": tick_settings.FACTS, "never": tick_settings.NEVER, "off": tick_settings.OFF}
@@ -845,10 +847,15 @@ class Bridge:
             return {"error": str(error)}
 
     def set_auto_submit(self, on: bool) -> dict:
+        """Auto-submit on or off. Off ends every countdown at once (Dashboard.cancel_every_auto); a run going reads the
+        switch again before each press too (rehearsal._Auto)."""
         try:
-            return {"auto_submit": first_run.set_auto_submit(on)}
+            kept = first_run.set_auto_submit(on)
         except ValueError as error:
             return {"error": str(error)}
+        if not kept:
+            self._dashboard.cancel_every_auto()
+        return {"auto_submit": kept}
 
     def set_auto_submit_wait(self, minutes: int) -> dict:
         try:

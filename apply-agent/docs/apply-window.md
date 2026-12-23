@@ -1722,6 +1722,17 @@ for a student, not from `dashboard_page.py`.
   (from the window, Ask Claude or a regenerate) ends the countdown, and a
   Cancel that lands as the wait runs out either stops the press or is
   refused, never both (`Dashboard.auto_go`).
+  **The switch and the wait are read as Settings keeps them now, not as
+  the Start read them** (`auto_submit.chosen`, KAN-1082 review, from
+  where policies are read: app.json, or a Developer checkout's
+  policies.yaml): each countdown reads both as it starts, and the switch
+  again just before the press. Turning the switch off ends every
+  countdown on screen at once (`Dashboard.cancel_every_auto`), and the
+  read before the press catches one that started as it was turned off.
+  Before, a student who turned it off during a run saw it off while Apply
+  still pressed Submit. A switch or wait that can't be read is off. A
+  developer's own wait in policies.yaml (any whole minutes above 0) is
+  used and shown in Settings' list too; one that isn't is 10.
 - **Review card, Approve and submit** (ADR 0006). A form ready to submit
   is a Review card: what was checked, what the Pre-submit review changed,
   the answers worth a look (Essays, work authorization, demographics,

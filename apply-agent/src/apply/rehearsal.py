@@ -1937,17 +1937,17 @@ def _close_pop_ups(page) -> None:
 class _Auto:
     """Auto-submit's countdown for one held form (apply.auto_submit): set when the form is held, if it can go by
     itself; Cancel in the window (`POST /auto-cancel`) ends it, and so does the student's own approval. `due(asked)`
-    is true when the student approved it (`asked`), or once, when the wait is over."""
+    is true when the student approved it (`asked`), or once, when the wait is over and the switch is still on."""
 
     def __init__(self, done: Rehearsed, adapters: Adapters, profile: ApplicantProfile, n: int, tracker: Tracker):
-        self._board, self._n, self._at = adapters.board, n, 0.0
+        self._board, self._n, self._at, self._profile = adapters.board, n, 0.0, profile
         if not auto_submit.on(profile) or done.outcome != READY:
             return
         why = auto_submit.why_not(done, READY, profile, tracker, adapters.clock.now().date())
         if why:
             self._board.update(n, auto_said=f"Waiting for you: {why}.")
             return
-        wait = auto_submit.wait_s(profile)  # Settings' choice (apply.tick_settings.WAITS)
+        wait = auto_submit.wait_s()  # Settings' choice now, not the Start's
         self._at = time.monotonic() + wait
         self._board.update(n, auto_at=time.time() + wait, auto_said="")
         notice = auto_submit.NOTICE.format(done.posting.company, wait // 60)
@@ -1977,6 +1977,9 @@ class _Auto:
         if time.monotonic() < self._at:
             return False
         self._at = 0.0
+        if not auto_submit.on(self._profile):  # turned off in Settings during the wait (KAN-1082)
+            self._board.update(self._n, auto_at=None, auto_said=auto_submit.TURNED_OFF)
+            return False
         # The dashboard claims it under its lock, so a Cancel that lands now either stops it or is refused.
         if not getattr(self._board, "auto_go", lambda k: True)(self._n):
             self._board.update(self._n, auto_said=auto_submit.CANCELLED)
