@@ -4,7 +4,7 @@ import { GLYPH_TILE } from "@/components/ui/option-row";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { cn } from "@/lib/cn";
 
-import { SECTION_CARD } from "../../profile/field-styles";
+import { SECTION_CARD } from "../../field-styles";
 import { INFO_SECTIONS, type InfoSectionKey } from "./sections";
 
 /**

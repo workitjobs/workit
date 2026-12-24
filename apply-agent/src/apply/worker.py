@@ -10,7 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -73,16 +73,13 @@ from apply.model import (
     job_title,
     one_line,
 )
-from apply.presubmit import Found, backed_by_policies, replan, review
-from apply.presubmit import fix as ask_fix
+from apply.presubmit import backed_by_policies, copied, replan, review
 from apply.profile import ApplicantProfile
 from apply.reasons import Kind, Reason, joined
 from apply.records import SECRET, Filled
+from apply.send_click import ATTEST
 
 SENT = HOME / "sent"
-# How many times the Pre-submit review's problems are fixed, the form filled again and reviewed again, before what
-# is still wrong reaches the student: Apply fixes what it can itself (Lisul, 2026-11-26).
-SELF_FIXES = 2
 
 
 def sent_folder(company: str, application_id: str, day: date) -> Path:
@@ -202,14 +199,131 @@ class Result:
     left_behind: tuple[tuple[str, object], ...] = ()
     # each answer the form was filled with, as the window lists it (_Planned.listed): never a secret or a file's path
     listed: tuple[dict, ...] = ()
-    # (question, answer before, answer after) of each the Pre-submit review's fix changed, in the order it changed them
-    fixed: tuple[tuple[str, str, str], ...] = ()
     # a held form's reasons, each with its kind (apply.reasons): `reason` is their words. Auto-submit reads these.
     reasons: tuple[Reason, ...] = ()
 
     def drafted_note(self) -> str:
         """The drafts, as the Tracker row and the Record list them."""
         return "Claude drafted: " + "; ".join(f"{q} → {a}" for q, a in self.drafted) if self.drafted else ""
+
+
+@dataclass(frozen=True)
+class Remembered:
+    """One answer of a form's memory (FormMemory), exactly as it goes on the form."""
+
+    answer: str | list[str]
+    theirs: bool = False  # the student typed it on the page; else the AI wrote it
+    essay: "essays.Essay | None" = None  # an AI essay's own checks, so its flags come back with no model call
+
+
+class FormMemory:
+    """One open form's answers, by question key (its field's name and its label on one line), each exactly as it
+    goes on the form, kept in Apply's memory while the form is open, never on disk (KAN-774). The rehearsal makes
+    one for each form and gives it to each fill of that form, in whichever Chrome fills it: Fill again, and the fill
+    after its Chrome closed mid-fill. That fill types each answer again and asks no model to write any of them:
+
+    - what the AI wrote (an essay, a draft), as the page took it (`took`: a replan's wording), and as Regenerate
+      wrote it again (`rewrote`). An answer the page did not take stays as it was, and the read-back flags it again;
+    - what the student typed on the held page, read as they press Resume or Fill again (`typed`), which wins over
+      the AI's;
+    - the last Pre-submit review's problems (`problems`), shown again with no review until a model writes again.
+
+    An answer is taken only where its field asks the same question now. The profile's and the Answer bank's answers
+    are not kept: code plans them again, so a fix there reaches the form, unless the student typed over one. A
+    flag never has an answer written again: it is typed as it was, and flagged again for the student."""
+
+    def __init__(self):
+        self._answers: dict[tuple[str, str], Remembered] = {}
+        self.problems: list[str] | None = None  # the last review's problems; None: a model wrote since, or none ran
+
+    def _get(self, q: Question) -> Remembered | None:
+        return self._answers.get((q.name, one_line(q.label)))
+
+    def essay(self, q: Question) -> "essays.Essay | None":
+        """The AI's essay for `q`, as the form had it."""
+        kept = self._get(q)
+        return replace(kept.essay, question=q, text=kept.answer) if kept and kept.essay and not kept.theirs else None
+
+    def draft(self, q: Question) -> "essays.Draft | None":
+        """The AI's draft for `q`, as the form had it, while it is still one of the question's options."""
+        kept = self._get(q)
+        if kept is None or kept.theirs or kept.essay is not None:
+            return None
+        picked = kept.answer if isinstance(kept.answer, list) else [kept.answer]
+        if q.options and not all(a in q.options for a in picked):
+            return None
+        return essays.Draft(q, kept.answer)
+
+    def theirs(self, questions: list[Question]) -> dict[str, str | list[str]]:
+        """What the student typed for each of `questions`, by field name."""
+        return {q.name: kept.answer for q in questions if (kept := self._get(q)) and kept.theirs}
+
+    def wrote(self, written: list["essays.Essay"], drafted: list["essays.Draft"]) -> None:
+        """What the AI just wrote. Never over the student's own answer."""
+        new = {e.question: Remembered(e.text, essay=e) for e in written if e.text}
+        new |= {d.question: Remembered(d.answer) for d in drafted if not d.needs_applicant}
+        for q, kept in new.items():
+            if not ((old := self._get(q)) and old.theirs):
+                self._answers[(q.name, one_line(q.label))] = kept
+
+    def rewrote(self, q: Question, text: str, essay: "essays.Essay | None" = None) -> None:
+        """Regenerate wrote `q`'s answer again (apply.regenerate), and put it on the page: the next fill types it."""
+        self._answers[(q.name, one_line(q.label))] = Remembered(text, essay=essay)
+        self.problems = None  # no review read it
+
+    def took(self, q: Question, answer: str | list[str]) -> None:
+        """The page shows the AI's answer to `q` as `answer` (a replan's wording): the next fill types it that way."""
+        if (kept := self._get(q)) and not kept.theirs:
+            self._answers[(q.name, one_line(q.label))] = replace(kept, answer=answer)
+
+    def ai(self, q: Question) -> bool:
+        """Whether the form's answer to `q` is the AI's, kept here."""
+        return bool((kept := self._get(q)) and not kept.theirs)
+
+    def mine(self, q: Question, answer: object) -> None:
+        """The student put `answer` on the form for `q`: the next fill types it, and the AI writes nothing over it.
+        Never a file (each fill gives the form its files again), nor an attestation, which stays theirs to tick."""
+        if q.kind != "file" and not ATTEST.search(q.label):
+            self._answers[(q.name, one_line(q.label))] = Remembered(answer, theirs=True)
+
+    def typed(self, questions: list[Question], now: dict[str, object], before: dict[str, object],
+              readback: dict[str, object], same_document: bool = False) -> None:
+        """Keep what the student typed on the held form: each of `questions` whose field's value `now` differs
+        from what the page showed as Apply handed it over (`before`), else from what the fill read back. A field
+        whose earlier value is unknown (a step the fill never reached, a fill that failed first) is never theirs:
+        the page may show what the job site kept, and typing it again would only repeat it. Nor is the AI's own
+        answer, which Regenerate put on the page after the hand-over (KAN-693). A blank is theirs only where they
+        cleared an answer the page showed as Apply handed it over, in the page's document Apply handed over
+        (`same_document`), on a form that still shows another such answer. A page the student reloaded, or the
+        site loaded anew, reads blank where it kept nothing, though it may keep a field or two (a default, an
+        email from the account); one the site reset in place reads blank everywhere. Blanks kept from either
+        would leave the form empty on every Fill again."""
+        shown = any(then not in (None, "", []) and now.get(name) == then for name, then in before.items())
+        for q in questions:
+            value = _picks(q, now.get(q.name))
+            blank = value in ("", [])
+            if value is None or blank and not (same_document and shown):
+                continue
+            if (kept := self._get(q)) and not kept.theirs and shows(value, kept.answer):
+                continue
+            if q.name in before:
+                then = _picks(q, before[q.name])
+            elif q.name in readback and not blank:  # a step's field the site may not have kept
+                then = _picks(q, readback[q.name])
+            else:
+                continue
+            if value == then or blank and then in (None, "", []) \
+                    or not blank and then not in (None, "", []) and shows(value, then):
+                continue
+            self.mine(q, value)
+
+
+def _picks(q: Question, value: object) -> object:
+    """A multi-select's value as the list of its picks: the page reads it as one string, "; " between picks
+    (on_page.FIELD), and a Filler fills a list. Any other value as it is."""
+    if q.kind == "multi_select" and isinstance(value, str):
+        return [pick for pick in value.split("; ") if pick]
+    return value
 
 
 def apply_to(
@@ -233,6 +347,7 @@ def apply_to(
     anyway: bool = False,
     fetched: str | None = None,
     draft: dict | None = None,
+    memory: FormMemory | None = None,
 ) -> Result:
     """`before_submit` runs just before the form is submitted. It returns why
     the Orchestrator holds the Application anyway (the Calibration run), or "". `answered`
@@ -283,13 +398,18 @@ def apply_to(
     read it already (embedded.form_behind), so it is not fetched again.
     `draft` is what a reopened form held before Apply stopped (`apply reopen`, KAN-720: its Record's answers,
     by field name, each with its question, kept only where the field asks the same question now): before each fill, it and what the job system's own saved draft shows on the step
-    (the Filler's `resumed`) are kept, as a Resume keeps Lisul's, so the form comes back as it was."""
+    (the Filler's `resumed`) are kept, as a Resume keeps Lisul's, so the form comes back as it was.
+    `memory` is this form's answers from its earlier fills (FormMemory): the AI's are taken, never written again,
+    and the student's win over them."""
     planned = _Planned(posting, site, profile, claude, answered or {}, approved, rehearse, bank or AnswerBank(),
-                       today or date.today(), on_files, on_missing)
+                       today or date.today(), on_files, on_missing, memory=memory)
     planned.anyway = anyway
     try:
-        result = _apply(planned, filler, site, before_submit, rehearse, before_fill, on_verify, on_pause, on_captcha,
-                        fetched, draft)
+        try:
+            result = _apply(planned, filler, site, before_submit, rehearse, before_fill, on_verify, on_pause,
+                            on_captcha, fetched, draft)
+        finally:
+            planned.drop()  # essays still being written beside the fill (KAN-1055): no one takes them now
     except Handoff as handoff:
         result = _handed_off(handoff)
     except Closed as closed:  # skipped before any form is filled
@@ -302,10 +422,10 @@ def apply_to(
         unsent.forget(planned.posting)
         raise
     except BaseException:  # a Worker gone (WorkerGone), a crash: its next attempt takes what it wrote
-        unsent.keep(planned.posting, planned.written, planned._today)
+        unsent.keep(planned.posting, planned.written + planned.unsettled, planned._today)
         raise
     if result.status in (Status.FAILED, Status.PAUSED):
-        unsent.keep(planned.posting, planned.written, planned._today)
+        unsent.keep(planned.posting, planned.written + planned.unsettled, planned._today)
     else:
         unsent.forget(planned.posting)
     if result.status == Status.SUBMITTED:  # only what an employer was sent: never a fill, a Hold or a rehearsal
@@ -318,7 +438,7 @@ def apply_to(
     result.no_ai = planned.no_ai
     result.drafted = tuple((one_line(planned.wording(d.question)), d.shown) for d in planned.drafted)
     if result.filled is not None:
-        result.listed, result.fixed = tuple(planned.listed()), tuple(planned.fixed)
+        result.listed = tuple(planned.listed())
     result.named_facts = tuple((one_line(e.question.label), e.named) for e in planned.written if e.named)
     result.briefs = tuple((question, shown) for question, shown in planned.briefs.items() if shown)
     if rehearse and result.filled is not None:  # a page held for Lisul: each answer Claude wrote has its regenerate
@@ -346,9 +466,15 @@ class ResumeCheck:
     `signed_in(page)`, whether the page is past its sign-in (the check its own sign-in makes, so a Fill again signs
     in no more), or None when the Filler has none. A rehearsal paused at a sign-in goes on by itself once it is."""
 
-    def __init__(self, filler):
-        self._blocked = getattr(filler, "resume_blocked", None)
+    def __init__(self, filler, from_posting: bool = False):
+        self._blocked = None if from_posting else getattr(filler, "resume_blocked", None)
         self._filler = filler
+
+    def from_posting(self) -> "ResumeCheck":
+        """The check for a pause before the form's questions were read: Resume reads them again from the
+        Posting, which opens the application wherever he left the page (a job page, an account home), so no
+        page blocks it. Any job system."""
+        return ResumeCheck(self._filler, from_posting=True)
 
     @property
     def signed_in(self):
@@ -399,7 +525,8 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                     continue  # he did the captcha: the questions are read again, from the page he left
                 if handoff is not stopped:  # a bot block: at once, to his own Chrome, never paused for a Resume that retries
                     raise handoff from stopped
-                if isinstance(handoff, Blocked) or not (rehearse and on_pause(_handed_off(handoff, named=_names(filler)), blocked)):
+                if isinstance(handoff, Blocked) or not (rehearse and on_pause(_handed_off(handoff, named=_names(filler)),
+                                                                           blocked.from_posting())):
                     raise
         # No API for it: what the Filler read off the open posting page (Claude fill), else the plain fetch.
         planned.text = read or getattr(filler, "posting_text", "") or fetched
@@ -413,13 +540,31 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
         if not rehearse and (stop := planned.add(questions)):
             return stop
         form_url = getattr(filler, "form_url", lambda url: url)(posting.url)  # where its form is, if not the posting
-        replanned, self_fixed = False, 0  # a fill again after a readback mismatch, once; after the review's fixes, twice
-        attempts = 2 + SELF_FIXES  # the first fill, the replan's and each self-fix's
+        # A rehearsal's essays are written while the rest of its form fills, on a Filler that can fill more into a form
+        # it filled, or that takes them on their own step before it leaves it (KAN-1055); on any other, before the
+        # fill, as a run's are.
+        beside = rehearse and (hasattr(filler, "fill_more") or getattr(filler, "by_step", False))
+
+        def take(names) -> dict | None:
+            """The step that shows the fields `names` waits here, before its Filler leaves it, for what WorkIt writes
+            beside the fill for them (stuck.written): the form's answers with it; None when it writes none of them."""
+            if not planned.writes(names):
+                return None
+            stuck.doing(f"Writing answers for {_where(filler)}")  # the window's "Writing answers"
+            if stop := planned.written_now():
+                raise _Ended(stop)
+            stuck.doing(f"Filling {_where(filler)}")
+            return dict(planned.answers)
+        # A fill again after a readback mismatch, once. The Pre-submit review runs once, and what it finds is the
+        # student's: Apply no longer fills its fixes and reviews again (KAN-774: up to three reviews and two fix
+        # calls a form).
+        replanned = False
+        attempts = 2  # the first fill and the replan's
         for attempt in range(attempts):
             with site.open(form_url) as page:
                 # A form that won't show fails here, in seconds, not after Claude planned it (Rippling's crashed form).
                 getattr(filler, "form_shown", lambda page: None)(page)
-                if rehearse and attempt == 0 and (stop := _plan(planned, questions, filler, page, go_on)):
+                if rehearse and attempt == 0 and (stop := _plan(planned, questions, filler, page, go_on, beside)):
                     return stop
                 before_fill()
                 before_fill = lambda: None
@@ -431,12 +576,46 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                             stuck.doing(f"Filling {_where(filler)}")
                             if draft is not None:  # a reopened form: what it held, and the site's saved draft (KAN-720)
                                 planned.keep(_held(draft, planned.questions) | _saved_draft(filler, page))
-                            readback = filler.fill(page, planned.questions, planned.answers)
+                            if planned.memory is not None:  # what they typed on the held form (Resume, Fill again)
+                                planned.keep(planned.memory.theirs(planned.questions))
+                            with stuck.by_step(take):
+                                readback = filler.fill(page, planned.questions, planned.answers)
+                            if planned.writing:  # filled, but for the answers WorkIt writes beside it (KAN-1055)
+                                filled_now, resumed = dict(planned.answers), False
+                                stuck.doing(f"Writing answers for {_where(filler)}")  # the window's "Writing answers"
+                                try:
+                                    stop = planned.written_now()
+                                except stuck.Stopped:  # Resume: what WorkIt still wrote is theirs, and the form
+                                    go_on(page)  # goes on from the page as they left it, never filled again
+                                    stop, resumed = None, True
+                                if stop:
+                                    return stop
+                                # A form in steps took each step's answers on that step (`take`): any left here are
+                                # for questions no step it passed showed, so they have no field to go to.
+                                if hasattr(filler, "fill_more"):
+                                    stuck.doing(f"Filling WorkIt's answers into {_where(filler)}")
+                                    more = {name: answer for name, answer in planned.answers.items()
+                                            if name not in filled_now or filled_now[name] != answer}
+                                    # Pass 1's fields read again too: the page could change while WorkIt wrote.
+                                    first = {name: shown for name, shown in readback.items() if name in planned.answers}
+                                    # After Resume, each Missing fact's text field too, blank in pass 1: the essays
+                                    # WorkIt had not written yet are theirs, and they likely typed one before Resume.
+                                    # Only text, as `_typed_over` keeps; Lever's read throws on a field not shown.
+                                    asked = {q.name: "" for q in planned.questions if resumed and q.name not in first
+                                             and q.kind in ("text", "textarea") and q.label.strip() in planned.missing}
+                                    readback = filler.fill_more(page, planned.questions, more, first | asked)
+                                    if resumed:  # what they typed during the wait is theirs, as on a Workday step
+                                        planned.keep(_typed_over(planned.questions, first | asked, readback))
+                                        # still blank: no answer, so no field filled (Verification.filled)
+                                        readback = {n: v for n, v in readback.items()
+                                                    if n not in asked or n in planned.answers}
                         break
                     except stuck.Stopped:  # Resume, while Apply waited inside the fill
                         go_on(page)
+                    except _Ended as ended:  # while a step waited on what WorkIt wrote for it
+                        return ended.result
                     except MoreQuestions as more:  # the form's next step asks these
-                        if stop := _plan(planned, more.questions, filler, page, go_on):
+                        if stop := _plan(planned, more.questions, filler, page, go_on, beside):
                             return stop
                     except FillError as error:
                         # A rehearsal goes on without the field and says so; a run stops.
@@ -484,11 +663,14 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                             with stuck.stoppable():
                                 planned.answers = replan(claude, questions, answers, readback, planned.accepted,
                                                          posting, planned.text)
+                                if planned.memory is not None:  # a model's new wording: a review reads it
+                                    planned.memory.problems = None
                         except stuck.Stopped:  # Resume: the answers stay as planned, and his from the page
                             go_on(page)
                         except UsageLimitHit as hit:  # the answers stay as planned
                             planned.without_ai(hit)
                     continue
+                planned.remember_shown(readback)
                 problems += _unasked(filler, page, questions)
                 if planned.handoffs:  # filled but for what only Lisul may answer; no Claude call
                     checked = ["Pre-submit check failed. " + "; ".join(problems)] if problems else []
@@ -501,40 +683,34 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                     holds.insert(0, Reason(Kind.CHECK, "Pre-submit check failed. " + "; ".join(problems)))
                 else:
                     # Every answer is checked against his profile: a fact a rule answered from it (Sinhala,
-                    # spoken: "Other" on Point72's list) is no fact "no source" holds.
-                    drafted = bool(planned.drafted or planned.unbanked or planned.banked)
-                    # His facts as the plan read them: a past application the Tracker holds is no wrong Yes (KAN-753).
-                    sources = essays.sources(profile, planned.known(), facts=True,
-                                              types=[e.plan.type for e in planned.written if e.plan], posting=posting) \
-                        if planned.written or drafted else essays.profile_block(profile, posting)
-                    reviewer = as_applicant(claude, profile)  # its reasons say the applicant's own pronouns
-                    try:
-                        found = review(reviewer, posting, questions, readback, sources, planned.text,
-                                       planned.own(), private.self_id(profile))
-                    except UsageLimitHit as hit:  # filled and not reviewed; a fix waiting for a second review goes (unfix)
-                        planned.without_ai(hit)
-                        found = Found(f"{one_line(q.label)}: not reviewed again" for q in questions if q.name in planned.trials)
-                    found = backed_by_policies(found, questions, readback, profile, planned.text)
-                    if self_fixed and attempt < attempts - 1 and planned.unfix(found):
-                        continue  # a fix over a profile answer the next review still flags: the plan's answer again
-                    if found and self_fixed < SELF_FIXES and attempt < attempts - 1:
-                        # The review named the right answer for a wrong one (an internship start in a school's
-                        # From), or the fix call gave one for a problem it named none for (Abridge's state, given
-                        # as city, state and country): it is filled in its place, and the form filled and
-                        # reviewed again, before Lisul sees it as ready. Only what Apply can't fix reaches him.
-                        stuck.doing("Fixing the answers the Pre-submit review found wrong")
-
-                        def asked(unfixed: list[str]) -> dict[str, str]:
-                            try:
-                                return ask_fix(reviewer, posting, questions, readback, unfixed, sources, planned.text,
-                                               planned.own(), private.self_id(profile)).fixes
-                            except UsageLimitHit as hit:  # what the review found stays, for the student to fix
-                                planned.without_ai(hit)
-                                return {}
-                        fixes = _self_fixes(found, asked)
-                        if planned.fix(fixes, readback, found, trial=self_fixed < 1):
-                            self_fixed += 1
-                            continue
+                    # spoken: "Other" on Point72's list) is no fact "no source" holds. His facts as the plan read
+                    # them: a past application the Tracker holds is no wrong Yes (KAN-753). With no essay, no
+                    # Company material (KAN-774): this form's one-off drafts came from the profile alone, and an
+                    # earlier form's model draft in the Answer bank, which may quote the Story bank, gets the Story
+                    # bank too, or a false flag would take a true answer out of the bank (drop_flagged).
+                    own = planned.own()
+                    if planned.written:
+                        sources = essays.sources(profile, planned.known(), facts=True, posting=posting,
+                                                 types=[e.plan.type for e in planned.written if e.plan])
+                    elif any(q.name not in own for q in planned.banked):
+                        sources = essays.sources(profile, facts=True, posting=posting)
+                    else:
+                        sources = essays.profile_sources(profile, posting)
+                    # Fill again with nothing new written: the last review's problems again, with no review (KAN-774).
+                    if (before := planned.reviewed_before()) is not None:
+                        found = before
+                    else:
+                        reviewer = as_applicant(claude, profile)  # its reasons say the applicant's own pronouns
+                        try:
+                            found = review(reviewer, posting, questions, readback, sources, planned.text,
+                                           own, private.self_id(profile), copied(profile),
+                                           bool(planned.written))
+                        except UsageLimitHit as hit:  # filled and not reviewed
+                            planned.without_ai(hit)
+                        found = backed_by_policies(found, questions, readback, profile, planned.text)
+                    if planned.memory is not None and not planned.no_ai:
+                        planned.memory.problems = list(found)
+                    planned.drop_flagged(found)
                     holds += [Reason(Kind.REVIEW, f"Pre-submit review: {p}") for p in found]
                 # For Repair requests: a field Claude filled for the Filler (apply.rescue) is its code's to fix.
                 rescued = tuple(getattr(filler, "rescued", ()))
@@ -570,47 +746,14 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                               bot_signals=tuple(met or ()), problems=rescued, verification=verification)
 
 
-def _self_fixes(found: Found, ask: Callable[[list[str]], dict[str, str]]) -> dict[str, str]:
-    """The answer to enter for each problem the review found, by the question as it named it: its own fixes, then
-    the fix call's (`ask`) for each problem that names none of their questions."""
-    fixes = dict(found.fixes)
-    unfixed = [problem for problem in found if not any(question in problem for question in fixes)]
-    if unfixed:
-        fixes |= {question: answer for question, answer in ask(unfixed).items() if question not in fixes}
-    return fixes
-
-
-def _repeats(questions: Sequence[Question]) -> dict[str, set[str]]:
-    """Each question's repeats in another section, by name: Oracle asks "<question>" and again "Application
-    Questions: <question>", one label after a section's name and ": " the other's whole."""
-    by_label: dict[str, set[str]] = {}
-    labels = {one_line(q.label).casefold() for q in questions}
-    for q in questions:
-        label = one_line(q.label).casefold()
-        _, _, rest = label.partition(": ")
-        by_label.setdefault(rest if rest in labels else label, set()).add(q.name)
-    return {name: same - {name} for same in by_label.values() if len(same) > 1 for name in same}
-
-
-def _ticks(answer: str, options: Sequence[str]) -> list[str]:
-    """The boxes of a group (`options`) a fix names, as the review writes them on one line ("Robotics Club",
-    "Robotics Club, Hackathons"; Shield AI's on Ashby, live 2026-11-27, which no fix could change): each option
-    named whole, in the group's order, when the fix names nothing else; else none."""
-    rest, named = one_line(answer).casefold(), set()
-    for option in sorted(options, key=len, reverse=True):  # "Other student groups" before "Other"
-        if (said := one_line(option).casefold()) and re.search(rf"(?<!\w){re.escape(said)}(?!\w)", rest):
-            rest = re.sub(rf"(?<!\w){re.escape(said)}(?!\w)", " ", rest)
-            named.add(option)
-    return [o for o in options if o in named] if not re.sub(r"[\s,;/&'\"“”.]|\band\b", "", rest) else []
-
-
-def _narrows(answer: object, shown: object) -> bool:
-    """Whether `answer` says only part of what the field shows, in its words ("New York" of "Riverton, New York,
-    United States"): the same facts, fewer of them, so no fact the profile doesn't hold."""
-    if not isinstance(answer, str):
-        return False
-    words = re.findall(r"\w+", answer.casefold())
-    return bool(words) and isinstance(shown, str) and set(words) <= set(re.findall(r"\w+", shown.casefold()))
+def _typed_over(questions: list[Question], first: dict, now: dict) -> dict[str, str]:
+    """Each text field of a one-page form that reads otherwise now than pass 1 read it (blank for a Missing fact's), as
+    it reads now: what the student typed while WorkIt wrote, theirs once they pressed Resume (`planned.keep`). Only
+    text: a pick, a tick or a file reads in the page's words, never an answer's. A field emptied stays the plan's."""
+    kinds = {q.name: q.kind for q in questions}
+    return {name: shown for name, shown in now.items()
+            if kinds.get(name) in ("text", "textarea") and isinstance(shown, str) and shown.strip()
+            and name in first and shown != first[name]}
 
 
 def _where(filler) -> str:
@@ -619,14 +762,16 @@ def _where(filler) -> str:
     return f"'{step}'" if step else "the form"
 
 
-def _plan(planned: "_Planned", questions: list[Question], filler, page, go_on: Callable[[object], None]) -> "Result | None":
+def _plan(planned: "_Planned", questions: list[Question], filler, page, go_on: Callable[[object], None],
+          later: bool = False) -> "Result | None":
     """Plan the form's `questions`. A Resume pressed while Apply waits on Claude
-    for them stops that wait (apply.stuck): they are Lisul's, as he left them on the page."""
+    for them stops that wait (apply.stuck): they are Lisul's, as he left them on the page.
+    `later`: their essays and short questions are written beside the fill (KAN-1055, `_Planned.add`)."""
     where = _where(filler)
     stuck.doing(f"Planning answers for {where}")
     try:
         with stuck.stoppable():
-            return planned.add(questions, where)
+            return planned.add(questions, where, later)
     except stuck.Stopped:
         go_on(page)
         return None
@@ -679,31 +824,30 @@ def _unasked(filler, page, questions: list[Question]) -> list[str]:
     return [f"Required on the form but not in the Question set, so left empty: {', '.join(missed)}"] if missed else []
 
 
-# A Pre-submit review's reason that rests on the applicant's profile ("the profile says Woodbury, NY and willing to
-# relocate"), not on its own reading of the form.
-# A reason that the answer contradicts another of the form's (its graduation date) rests on the profile too: the
-# form's dates and education come from it (Honeywell's "Yes" to full time within 12 months, live 2026-11-27).
-PROFILE_REASON = re.compile(r"\bprofile\b|\bcontradict", re.IGNORECASE)
+class _Ended(BaseException):
+    """The Application ends while a step of its form waits on what WorkIt wrote for it (`_apply`'s `take`): `result`
+    says how. Not an Exception, as stuck.LetGo, so no step of the Filler takes it for a failure and goes on."""
+
+    def __init__(self, result: Result):
+        super().__init__(result.reason)
+        self.result = result
 
 
-def _flagged(q: Question, problems: Sequence[str]) -> list[str]:
-    """The reasons `problems` ("<question>: why") give against `q`. A problem may instead open on the question in
-    quotes, with no colon, and name its repeat under a section (Honeywell, live 2026-11-27: "'If you are currently
-    enrolled...?' (and its 'Application Questions:' repeat) is answered Yes..."): then the whole problem is the
-    reason, for the question and for its repeat ("Application Questions: If you are currently enrolled...?")."""
-    label = one_line(q.label).casefold()
-    section, _, base = label.partition(": ")
-    reasons = []
-    for p in problems:
-        said = one_line(str(p))
-        low = said.casefold()
-        lead = next((lead for lead in (label, f"'{label}'", f'"{label}"') if low.startswith(f"{lead}:")), None)
-        if lead is not None:
-            reasons.append(said[len(lead) + 1:].strip())
-        elif low.startswith((f"'{label}'", f'"{label}"')) or (
-                base and low.startswith((f"'{base}'", f'"{base}"')) and f"{section}:" in low):
-            reasons.append(said)
-    return reasons
+@dataclass
+class _Writing:
+    """A step's essays (`new`) and short questions (`to_draft`) WorkIt writes beside the fill (KAN-1055), with what
+    `_Planned._settle` needs once they're written: the step's plan, the essays an earlier fill or attempt wrote
+    (`taken`), the step's name, this form's earlier drafts (`again`) and what the student typed before Fill again
+    (`theirs`)."""
+
+    pending: stuck.Pending
+    planned: object  # fill_engine.Plan
+    new: list[Question]
+    taken: list
+    to_draft: list[Question]
+    where: str
+    again: list
+    theirs: set[str]
 
 
 class _Planned:
@@ -712,8 +856,10 @@ class _Planned:
 
     def __init__(self, posting, site, profile, claude, answered, approved, rehearse: bool, bank: AnswerBank, today: date,
                  on_files: Callable[[list[dict]], None] = lambda files: None,
-                 on_missing: Callable[[tuple[str, ...], dict[str, dict], dict[str, bool], dict[str, str]], None] = lambda *heard: None):
+                 on_missing: Callable[[tuple[str, ...], dict[str, dict], dict[str, bool], dict[str, str]], None] = lambda *heard: None,
+                 memory: FormMemory | None = None):
         asking.ONLY_HERE.pop(posting.url, None)
+        self.memory = memory  # this form's answers from its earlier fills (FormMemory)
         self._on_files, self._shown_files = on_files, None
         self._on_missing = on_missing
         self.posting, self._site, self.profile, self.claude = posting, site, profile, claude
@@ -744,13 +890,13 @@ class _Planned:
         self.attested: dict[str, str] = {}  # attestations the plan answered from the profile's facts, by name: that fact
         self.filed: dict[str, str | None] = {}  # each bare date's Answer bank wording, by name (fill_engine.Plan.filed)
         self.sections: dict[str, str] = {}  # each bare date's section, by name (fill_engine.Plan.sections)
-        self.fixes: dict[str, object] = {}  # the Pre-submit review's fixes, by name: no plan writes over them
-        self.fixed: list[tuple[str, str, str]] = []  # (question, answer before, answer) of each, for Verifying to list
-        self.trials: dict[str, object] = {}  # fixes over a profile answer, by name: the plan's answer, till reviewed again
         self.kept_blank: dict[str, str] = {}  # optional catch-all boxes Apply leaves blank on purpose, by name: why
         self.holds: list[str] = []
         self.handoffs: list[str] = []  # what Lisul must answer himself; the rest is still filled
         self.written: list[essays.Essay] = []
+        self._writing: _Writing | None = None  # essays WorkIt writes beside the fill now (`add(later=True)`, KAN-1055)
+        self._wrote: dict = {}  # what `_settle` put over the plan's answers (drafts, settled follow-ups, essays), by name
+        self.unsettled: list[essays.Essay] = []  # what it wrote that no fill took before the fill ended (`drop`)
         self.drafted: list[essays.Draft] = []  # one-off answers Claude drafted, sent to the Answer bank
         self.unbanked: list[essays.Draft] = []  # Claude's answers to bare dates no section places: never banked
         self.roles: dict[str, str] = {}  # answers to "applying to other roles here?", by name (apply.other_roles)
@@ -769,10 +915,10 @@ class _Planned:
 
     @answers.setter
     def answers(self, answers: dict) -> None:
-        # What Apply already held is the answer to a field it would have asked; the review's fix wins over the
-        # plan; what Lisul put on the page wins over both.
+        # What Apply already held is the answer to a field it would have asked; what Lisul put on the page wins
+        # over both.
         # An attestation is never Apply's to answer, from any of them: only what Lisul ticked himself (KAN-676).
-        self._answers = {n: a for n, a in (answers | self.found | self.fixes).items() if n not in self.attestations} | self.lisuls
+        self._answers = {n: a for n, a in (answers | self.found).items() if n not in self.attestations} | self.lisuls
         self._keep_files()
 
     @property
@@ -839,7 +985,7 @@ class _Planned:
     def essay_cell(self) -> str:
         return essays.as_cell(self.written) if self._approved is None else ""  # the Essay cell is Lisul's once held
 
-    def add(self, questions: list[Question], where: str = "the form") -> Result | None:
+    def add(self, questions: list[Question], where: str = "the form", later: bool = False) -> Result | None:
         """Plan the form again with `questions` added. A Result if the
         Application ends here: Not eligible or a Missing fact. A form with
         questions only Lisul may answer (an essay on a form that bans AI
@@ -847,7 +993,12 @@ class _Planned:
         so is one whose Posting description or Company material bans AI text
         or speaks to AI agents, which then never reaches Claude. A Resume
         pressed while Claude is asked (apply.stuck.Stopped) leaves the questions
-        Claude had not answered to Lisul, and raises Stopped again."""
+        Claude had not answered to Lisul, and raises Stopped again.
+        `later` (KAN-1055): WorkIt writes the essays and short questions on a
+        helper thread (stuck.beside), and `answers` holds the rest, to fill
+        now; `written_now` takes them once they're written."""
+        if stop := self.written_now():  # what WorkIt still writes for the questions planned before: those first
+            return stop
         posting, profile = self.posting, self.profile
         for q in questions:
             # A bare date's answer (From, To) is one section's: it is this form's alone, never kept by its wording.
@@ -891,41 +1042,143 @@ class _Planned:
         self.kept_blank |= {q.name: CATCH_ALL_BLANK for q in planned.essays + planned.drafts if essays.catch_all(q)}
         done = {essay.question for essay in self.written}
         new = [q for q in planned.essays if q not in done and q not in self._yours and q.name not in self.kept_blank]
-        # What an earlier attempt wrote before it failed (a Worker gone mid-fill): taken, not written again.
-        taken = unsent.take(posting, new, self._today) if self._approved is None else []
+        # What this form's earlier fill wrote (FormMemory), else what an earlier attempt wrote before it failed (a
+        # Worker gone mid-fill, apply.unsent): taken, not written again.
+        remembered = self.memory if self._approved is None else None
+        # What the student typed on the page before Fill again is theirs (`_apply` keeps it): never written.
+        theirs = set(remembered.theirs(self.questions)) if remembered else set()
+        new = [q for q in new if q.name not in theirs]
+        taken = [e for q in new if (e := remembered.essay(q))] if remembered else []
         new = [q for q in new if q not in {e.question for e in taken}]
-        to_draft = [q for q in planned.drafts if q not in self._asked and q.name not in self.kept_blank]
-        name = posting.company or "the company"
+        taken += unsent.take(posting, new, self._today) if self._approved is None else []
+        new = [q for q in new if q not in {e.question for e in taken}]
+        to_draft = [q for q in planned.drafts if q not in self._asked and q.name not in self.kept_blank
+                    and q.name not in theirs]
+        again = [d for q in to_draft if (d := remembered.draft(q))] if remembered else []
+        to_draft = [q for q in to_draft if q not in {d.question for d in again}]
+        if later and (new or to_draft):  # written beside the fill, which fills the rest now (KAN-1055)
+            self._writing = _Writing(stuck.beside(lambda: self._write(planned, new, taken, to_draft, where, quiet=True)),
+                                     planned, new, taken, to_draft, where, again, theirs)
+            # `_settle`'s answers, less the ones being written: what WorkIt wrote for the steps before stays. Without
+            # it, a fill that put those steps again left them blank, and its Readback cost a replan and a fill again.
+            self.answers = {n: a for n, a in (planned.answers | self._wrote).items() if n not in self._skipped}
+            return None
         try:
+            wrote = self._write(planned, new, taken, to_draft, where)
+        except stuck.Stopped:
+            self._to_lisul(planned, new + to_draft, taken, again, theirs)
+            raise
+        except UsageLimitHit as hit:
+            wrote = self._refused(hit, new, to_draft)
+        if wrote is None:  # planned again, the material read with the posting: its essays are Lisul's
+            return self.add([], where)
+        return self._settle(planned, new, taken, to_draft, *wrote, again=again, theirs=theirs)
+
+    @property
+    def writing(self) -> bool:
+        """Whether WorkIt writes this step's essays and short questions beside the fill now (`add(later=True)`)."""
+        return self._writing is not None
+
+    def writes(self, names: Collection[str]) -> bool:
+        """Whether WorkIt writes any of the questions `names` beside the fill now, or holds this form's earlier answer
+        to one (FormMemory) till what it writes is settled: either way, their step waits for it."""
+        writing = self._writing
+        return writing is not None and any(q.name in names for q in writing.new + writing.to_draft + [
+            e.question for e in writing.taken] + [d.question for d in writing.again])
+
+    def written_now(self) -> Result | None:
+        """Wait for the essays and short questions WorkIt writes beside the fill (`add(later=True)`), and plan the form
+        with them, as `add` does once they're written: `answers` then holds them too. A Result if the Application
+        ends here. A Resume pressed during the wait (stuck.Stopped) leaves them to Lisul, and raises Stopped again."""
+        writing, self._writing = self._writing, None
+        if writing is None:
+            return None
+        try:
+            with stuck.waiting():  # Resume stops the wait: they are Lisul's
+                wrote = writing.pending.take()
+        except stuck.Stopped:
+            self._to_lisul(writing.planned, writing.new + writing.to_draft, writing.taken, writing.again, writing.theirs)
+            raise
+        except UsageLimitHit as hit:
+            wrote = self._refused(hit, writing.new, writing.to_draft)
+        except BaseException:  # a Stop as the wait began (`waiting`'s check), before `take` could drop the helper; or
+            self._drop(writing)  # what the helper raised: either way, what it was given and wrote is kept, as `drop`'s
+            raise
+        if wrote is None:
+            return self.add([], writing.where)
+        return self._settle(writing.planned, writing.new, writing.taken, writing.to_draft, *wrote,
+                            again=writing.again, theirs=writing.theirs)
+
+    def drop(self) -> None:
+        """The fill ended with essays still being written beside it: no one waits for them, and a WorkIt call out
+        for them is hung up (stuck.Pending.drop). The essays already written (`unsettled`) are kept for the
+        Application's next attempt, as `written` is, but for those the student took to write themselves; and so
+        are those an earlier attempt kept (`taken`), though the helper wrote nothing yet, failed or was refused."""
+        writing, self._writing = self._writing, None
+        if writing is not None:
+            self._drop(writing)
+
+    def _drop(self, writing: _Writing) -> None:
+        wrote = writing.pending.drop()
+        self.unsettled = [e for e in writing.taken + (wrote[0] if wrote else []) if e.question.name not in stuck.yours()]
+
+    def _write(self, planned, new: list[Question], taken: list, to_draft: list[Question], where: str,
+               quiet: bool = False) -> tuple[list, list] | None:
+        """WorkIt's essays (`new`) and short questions (`to_draft`) for this step, the company's pages read first for
+        the essays: (written, drafted). None when those pages ban AI text or speak to AI agents: the form is planned
+        again with them (`add`). `quiet` on a helper thread (KAN-1055): the tile's line stays the fill's."""
+        posting, profile, name = self.posting, self.profile, self.posting.company or "the company"
+        say = (lambda what: None) if quiet else stuck.doing
+        ask = new if self._approved is None else []
+        with stuck.writing(ask + to_draft):  # a row each in the student's window, with Write It Myself
             if (new or taken) and self.material is None:  # the review reads them, with the essays
-                stuck.doing(f"Reading {name}'s pages for an essay")
+                say(f"Reading {name}'s pages for an essay")
                 self.material = company.gather(posting, new or [e.question for e in taken], self._site)
                 if posting_ai_trap(self.material) or posting_bans_ai(self.material):
-                    return self.add([], where)  # planned again, the material read with the posting: its essays are Lisul's
-                stuck.doing(f"Researching {name} for an essay")
-                self.brief = brief.brief(posting, self._site, self.claude, self._today, self.text, self.questions,
+                    return None
+                say(f"Researching {name} for an essay")
+                self.brief = brief.brief(posting, self._site, self.claude, self._today, self.questions,
                                          self.profile.policy("research_budget") is True)
-            ask = new if self._approved is None else []
             given = planned.answers | {d.question.name: d.answer for d in self.drafted + self.unbanked}
             answered = {q: given[q.name] for q in self.questions if q.name in given}  # "the area you picked above"
-            if ask or to_draft:
-                stuck.doing(f"Writing answers for {where}")
-            written, drafted = essays.answer(self.claude, posting, ask, to_draft, profile, self.known(), self.text,
-                                             answered=answered, sections=self.sections,
-                                             mine=self._bank.own_lines()) if ask or to_draft else ([], [])
-            written = taken + written
-        except stuck.Stopped:
-            self._to_lisul(planned.answers, planned.missing, new + to_draft)
-            raise
-        except UsageLimitHit as hit:  # theirs to write: each is listed as a Missing fact, and no AI is asked it again here
-            self.without_ai(hit)
-            self._yours |= set(new)
-            asking.ONLY_HERE.setdefault(posting.url, set()).update(q.label.strip() for q in new + to_draft)
-            written, drafted = taken, []
+            if not (ask or to_draft):
+                return [], []
+            say(f"Writing answers for {where}")
+            if self.memory is not None:  # what a model writes now no review has read
+                self.memory.problems = None
+            return essays.answer(self.claude, posting, ask, to_draft, profile, self.known(), self.text,
+                                 answered=answered, sections=self.sections, mine=self._bank.own_lines())
+
+    def _refused(self, hit: UsageLimitHit, new: list[Question], to_draft: list[Question]) -> tuple[list, list]:
+        """AI was refused at the usage limit while it wrote: each of these is theirs to write, listed as a Missing
+        fact, and no AI is asked it again on this form."""
+        self.without_ai(hit)
+        self._yours |= set(new)
+        asking.ONLY_HERE.setdefault(self.posting.url, set()).update(q.label.strip() for q in new + to_draft)
+        return [], []
+
+    def _settle(self, planned, new: list[Question], taken: list, to_draft: list[Question], written: list,
+                drafted: list, again: list, theirs: set[str], stopped: bool = False) -> Result | None:
+        """Plan the form with what WorkIt wrote for it (`_write`), this form's earlier drafts (`again`, FormMemory)
+        and what the student typed before Fill again (`theirs`): the holds, the Answer bank, the follow-ups it
+        settles and the Missing facts. A Result if the Application ends here; never once a Resume `stopped` the
+        writing (`_to_lisul`), whose Missing facts are listed and the form goes on."""
+        posting = self.posting
+        # Write It Myself (KAN-1055): theirs to write in Needs you, for this form alone, whatever WorkIt wrote of it
+        if yours := {q for q in new + to_draft if q.name in stuck.yours()}:
+            self._yours |= yours
+            asking.ONLY_HERE.setdefault(posting.url, set()).update(q.label.strip() for q in yours)
+            written = [e for e in written if e.question not in yours]
+            drafted = [d for d in drafted if d.question not in yours]
+        written = taken + written
         if self._approved is not None:
             written = essays.from_cell(self._approved, new)
         self.written += written
-        self._asked |= set(to_draft)
+        self._asked |= set(to_draft) | {d.question for d in again}
+        if self.memory is not None:
+            self.memory.wrote(written, drafted)
+        for draft in again:  # this form's earlier draft: on the form again, and never sent to the Answer bank again
+            (self.unbanked if self.filed.get(draft.question.name, "") is None else self.drafted).append(draft)
         for draft in drafted:
             if draft.needs_applicant:
                 continue
@@ -945,12 +1198,16 @@ class _Planned:
         moot = {q: answer for q in planned.drafts + waiting
                 for is_moot, answer in [not_called_for(q, self.questions, planned.answers | given)] if is_moot}
         called_for = [q for q in waiting if q not in moot and planned.waiting[q.name] in planned.answers | given]
-        self.left |= {q.name for q in waiting if q not in moot and q not in called_for}
+        # Never one whose question is now the student's (a Resume, Write It Myself): they may answer Yes on the page,
+        # and the Pre-submit check flags the follow-up if it stays blank (`verify._blanks` skips what is `left`).
+        students = {q.name for q in self._yours}
+        self.left |= {q.name for q in waiting if q not in moot and q not in called_for
+                      and planned.waiting[q.name] not in students}
         answered = {d.question for d in self.drafted + self.unbanked} | set(moot) \
-            | {q for q in planned.drafts if q.name in self.kept_blank}
+            | {q for q in planned.drafts if q.name in self.kept_blank or q.name in theirs}
         asks = [asked for essay in self.written if essay.plan for asked in essay.plan.asks]
-        if stop := self._missing(planned.missing + planned.optional + [q for q in planned.drafts if q not in answered]
-                                 + list(self._yours) + called_for, asks):
+        if (stop := self._missing(planned.missing + planned.optional + [q for q in planned.drafts if q not in answered]
+                                  + list(self._yours) + called_for, asks)) and not stopped:
             return stop
         for essay in written:
             self.holds += self._holds(essay, essay.question in planned.high_stakes)
@@ -958,9 +1215,9 @@ class _Planned:
             if isinstance(draft.answer, str) and (tools := essays.names_tools(draft.answer)):
                 self.holds.append(f"'{one_line(draft.question.label)}' names {', '.join(tools)}, which says the "
                                   "application was automated")
-        answers = dict(planned.answers) | {d.question.name: d.answer for d in self.drafted + self.unbanked
-                                           if not left_blank(d.question, d.answer) and d.question not in moot}
-        answers |= {q.name: answer for q, answer in moot.items() if answer is not None}
+        wrote = {d.question.name: d.answer for d in self.drafted + self.unbanked
+                 if not left_blank(d.question, d.answer) and d.question not in moot}
+        wrote |= {q.name: answer for q, answer in moot.items() if answer is not None}
         self.left |= {q.name for q in moot} | {d.question.name for d in self.drafted + self.unbanked
                                                if left_blank(d.question, d.answer)}
         for n, essay in enumerate(self.written):
@@ -974,10 +1231,11 @@ class _Planned:
             if q.kind == "file":  # each in its own folder, so the employer still sees its own file name
                 folder = self.scratch / str(n)
                 folder.mkdir(exist_ok=True)
-                answers[q.name] = self._letter_file(essay.text, folder)
+                wrote[q.name] = self._letter_file(essay.text, folder)
             else:
-                answers[q.name] = essay.text
-        self.answers = {name: answer for name, answer in answers.items() if name not in self._skipped}
+                wrote[q.name] = essay.text
+        self._wrote = wrote
+        self.answers = {name: answer for name, answer in (planned.answers | wrote).items() if name not in self._skipped}
         return None
 
     def _other_roles(self, planned) -> None:
@@ -1028,22 +1286,19 @@ class _Planned:
             raise hit
         self.no_ai = True
 
-    def _to_lisul(self, answers: dict, missing: list[Question], questions: list[Question]) -> None:
-        """A Resume stopped Claude before it answered `questions`: they are
-        Lisul's, as he fills them on the page, and listed as Missing facts till
-        he does; the plan's other answers, and Claude's from before, stay."""
+    def _to_lisul(self, planned, questions: list[Question], taken: list, again: list, theirs: set[str]) -> None:
+        """A Resume stopped WorkIt before it wrote `questions`: they are Lisul's, as he fills them on the page, and
+        listed as Missing facts till he does. The plan's other answers and WorkIt's from before stay, and what
+        needed no model is settled as `_settle` does once WorkIt wrote: this form's earlier essays (`taken`) and
+        drafts (`again`). Left out, Fill again's Resume during the wait left those fields blank, and listed them
+        nowhere, and the next attempt wrote them again."""
         self._yours |= set(questions)
         self._asked |= set(questions)
-        before = {n: a for n, a in self._answers.items() if n not in answers}
-        self.answers = {n: a for n, a in (answers | before).items() if n not in self._skipped}
-        self._missing(missing + list(self._yours))
+        self._settle(planned, [], taken, [], [], [], again=again, theirs=theirs, stopped=True)
 
     def verify(self, readback: dict, review: list[str], rescued: tuple[str, ...]) -> "verify.Verification":
         """Verify the filled form (apply.verify), with the Pre-submit review's findings and what Claude guessed."""
-        guessed = [(one_line(d.question.label), d.shown) for d in self.drafted + self.unbanked
-                   if d.question.name not in self.fixes] \
-            + [(question, f"{answer} (the Pre-submit review's fix, filled in place of the plan's)")
-               for question, _, answer in self.fixed] \
+        guessed = [(one_line(d.question.label), d.shown) for d in self.drafted + self.unbanked] \
             + [(str(r).split(":", 1)[0], "filled by Claude for the Filler (a Rescue)") for r in rescued]
         return verify.check(
             self.questions, self.answers, readback, self.profile, self.posting, asked=self.missing,
@@ -1068,84 +1323,38 @@ class _Planned:
         return {q.name for q in self.banked if self._bank.reviewed(self.wording(q), self.posting.company)
                 or ((entry := self._bank.get(self.wording(q))) and entry.own)}
 
+    def remember_shown(self, readback: dict) -> None:
+        """After the fill's last read-back, each answer the AI wrote as the page took it, as a replan worded it,
+        for the form's next fill (FormMemory). One the page did not take stays as it was: the read-back flags it,
+        and the student's fix on the page is what the next fill types. Never Lisul's own answer, nor a file."""
+        if self.memory is None:
+            return
+        for q in self.questions:
+            answer = self._answers.get(q.name)
+            if self.memory.ai(q) and q.name not in self.lisuls and isinstance(answer, (str, list)) \
+                    and shows(readback.get(q.name), answer, self.accepted.get(q.name, ())):
+                self.memory.took(q, answer)
+
+    def reviewed_before(self) -> list[str] | None:
+        """The form's last Pre-submit review's problems (FormMemory), while no model wrote for it since: shown again
+        with no review, but for a problem with an answer the student typed over. None: this fill is reviewed."""
+        if self.memory is None or self.memory.problems is None:
+            return None
+        changed = [one_line(q.label) for q in self.questions if q.name in self.lisuls]
+        return [p for p in self.memory.problems if not any(label in p for label in changed)]
+
+    def drop_flagged(self, problems: list[str]) -> None:
+        """Each model draft a Pre-submit review problem names (by its label on one line, as the review was given
+        it), this form's or an earlier form's, out of the Answer bank, so it fills no later form: the student
+        fixes it on this page, and that fix never reaches the bank. The student's own answer stays
+        (AnswerBank.drop_draft)."""
+        for q in [d.question for d in self.drafted] + self.banked:
+            if any(one_line(q.label) in problem for problem in problems):
+                self._bank.drop_draft(self.wording(q))
+
     def wording(self, q: Question) -> str:
         """The wording the Answer bank files `q`'s answer under: a bare date's section and label, else its label."""
         return self.filed.get(q.name) or q.label
-
-    def fix(self, fixes: dict[str, str], readback: dict, problems: Sequence[str] = (), trial: bool = False) -> bool:
-        """Fill the Pre-submit review's `fixes` (its right answer, by the question's label on one line) in
-        place of Claude's guesses: its drafts, and its earlier drafts the Answer bank answered with. Never over
-        an answer the plan took from the profile (General Motors' degree, live: the review called "Bachelor
-        Degree" wrong), Lisul's own answer (on the page or in the Answer bank), an essay, a file or a secret,
-        nor an answer that isn't one of the question's options. So no plan writes over them, and a draft it
-        fixes leaves the Answer bank: the bank never keeps an answer known wrong. True if any answer changed.
-        A fix that only narrows a profile answer (worker._narrows: Abridge's "New York" for the city, state and
-        country its state question was given) states no new fact, so it is filled over the profile's too.
-        A legal or eligibility question (verify.LEGAL: U.S. Person, work authorization, age...) is the one
-        exception to the profile's: the review read it against the profile and found it wrong (Saronic's U.S.
-        Person "No", live), so its fix, one of the question's options, is filled there too, and reviewed again.
-        With `trial` (a fill and a review still to come), so is a fix over another choice the plan took from the
-        profile, when the review's reason for it (in `problems`, "<question>: why") rests on the profile: Pylon's
-        "SF / Bay Area" for a home in New York the profile will move from, CesiumAstro's GPA 3.8 for 3.86. It is
-        kept only if the second review passes it (`unfix`)."""
-        own, essays_asked = self.own(), {e.question.name for e in self.written}
-        guessed = {d.question.name for d in self.drafted + self.unbanked} | {q.name for q in self.banked if q.name not in own}
-        legal = {q.name for q in self.questions if q.options and verify.LEGAL.search(q.label) and q.name not in own}
-        backed = {q.name for q in self.questions if trial and q.options and q.name not in own | guessed | legal
-                  and any(PROFILE_REASON.search(why) for why in _flagged(q, problems))}
-        repeats = _repeats(self.questions)
-
-        def kept(q: Question, answer: object) -> bool:  # an answer no fix may change, or a fix not to take
-            return (answer is None or q.kind == "file" or q.name in self.lisuls or q.name in own
-                    or q.name in self.attestations or q.name in self.attested
-                    or q.name in essays_asked or SECRET.search(q.label) or SECRET.search(q.name)
-                    or (q.options and isinstance(answer, str) and answer not in q.options)
-                    or shows(readback.get(q.name, ""), answer))
-
-        changed = False
-        for q in self.questions:
-            answer: object = fixes.get(one_line(q.label))
-            if q.kind == "multi_select" and isinstance(answer, str):  # a group of boxes: the ones the fix names
-                answer = _ticks(answer, q.options) or None
-            if kept(q, answer) or (q.name not in guessed | legal | backed and not _narrows(answer, readback.get(q.name))):
-                continue
-            changed |= self._take(q, answer, trial=q.name in backed - legal)
-        for q in self.questions:
-            # Its repeat in another section (Oracle's "Application Questions: <question>") takes the same fix, so the
-            # form never says both (Honeywell, live 2026-11-27: the review fixed one, then held the form for the other).
-            taken = [(self.fixes[o], o in self.trials) for o in repeats.get(q.name, ()) if o in self.fixes]
-            if taken and q.name not in self.fixes and not kept(q, taken[0][0]):
-                changed |= self._take(q, taken[0][0], trial=taken[0][1])
-        if changed:
-            self.answers = self._answers
-        return changed
-
-    def _take(self, q: Question, answer: object, trial: bool) -> bool:
-        """Fill the fix `answer` for `q` (see fix); with `trial`, kept only if the next review passes it (unfix)."""
-        for draft in [d for d in self.drafted if d.question.name == q.name]:
-            self._bank.drop_draft(self.wording(q))  # the model's draft only: the student's own answer stays (W11)
-            self.drafted.remove(draft)
-        self.fixed.append((one_line(q.label), as_text(self._answers.get(q.name)), as_text(answer)))
-        if trial:
-            self.trials[q.name] = self._answers.get(q.name)
-        self.fixes[q.name] = answer
-        return True
-
-    def unfix(self, problems: Sequence[str]) -> bool:
-        """Undo each trial fix over a profile answer (`fix`) the second review still flags in `problems`: the
-        plan's answer is filled again, and the review's problem stays for Lisul. True if any was undone."""
-        flagged = {q.name for q in self.questions if q.name in self.trials and _flagged(q, problems)}
-        repeats = _repeats(self.questions)
-        undone = [q for q in self.questions if q.name in self.trials
-                  and (q.name in flagged or flagged & repeats.get(q.name, set()))]  # a repeat with its question
-        for q in undone:
-            self.fixes.pop(q.name)
-            self.fixed = [f for f in self.fixed if f[0] != one_line(q.label)]
-            self._answers[q.name] = self.trials.pop(q.name)
-        self.trials.clear()  # the rest passed the second review: kept
-        if undone:
-            self.answers = self._answers
-        return bool(undone)
 
     def listed(self) -> list[dict]:
         """Each answer the form is filled with, in form order, as the student page's "What we filled" lists it:
@@ -1159,7 +1368,7 @@ class _Planned:
             if not answer.strip() or SECRET.search(q.label) or SECRET.search(q.name):
                 continue
             yours = q.name in self.lisuls or q.name in own or q.name in self.found or q.label.strip() in self._answered
-            source = SAVED if q.name in self.lisuls else WRITTEN if q.name in self.fixes else SAVED if yours \
+            source = SAVED if q.name in self.lisuls or yours \
                 else WRITTEN if q.name in written or q.name in banked else PROFILE
             rows.append({"question": one_line(q.label), "answer": answer, "from": source, "kind": q.kind, "topic": topic(q)})
         return rows
@@ -1290,7 +1499,7 @@ class _Planned:
             holds.append(f"'{one_line(q.label)}' names {', '.join(tools)}, which says the application was automated")
         if essay.giveaways:
             said = ", ".join(f"'{words}'" for words in essay.giveaways)
-            holds.append(f"'{one_line(q.label)}' gives away how it was written ({said}), even drafted again")
+            holds.append(f"'{one_line(q.label)}' still gives away how it was written ({said}) after the editor's pass")
         # A number or a name no source backs is said once, above, not again as a failed gate.
         named = " ".join(essay.claims)
         if failed := [f for f in essay.failed

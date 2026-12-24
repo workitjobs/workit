@@ -312,14 +312,14 @@ export function TermsAndPrivacy({ app, fail }: { app: App; fail: (message: strin
     <Section title="Terms and Privacy">
       {legal && (
         <>
-          <Opens label="Privacy Notice" note="What WorkIt Auto Apply keeps on your Mac, and what it sends.">
+          <Opens label="Privacy Notice" note="What the app keeps on your Mac, and what it sends.">
             {/* app_window.PRIVACY_NOTICE, the app's own words, as sign-in shows them. */}
             <div
               dangerouslySetInnerHTML={{ __html: legal.privacy }}
               className="mt-3 text-ink-muted select-text [&_.careful]:mt-2 [&_.careful]:rounded-control [&_.careful]:bg-warning-tint [&_.careful]:px-3 [&_.careful]:py-2 [&_.careful]:text-warning-deep [&_dl>div]:grid [&_dl>div]:grid-cols-[8rem_1fr] [&_dl>div]:gap-4 [&_dl>div]:border-t [&_dl>div]:border-border [&_dl>div]:py-3 [&_dt]:font-semibold [&_dt]:text-ink [&_summary]:mt-1 [&_summary]:cursor-pointer [&_summary]:text-brand-ink [&_ul]:mt-1 [&_ul]:grid [&_ul]:list-disc [&_ul]:gap-1 [&_ul]:pl-5"
             />
           </Opens>
-          <Opens label="License" note="The agreement for using WorkIt Auto Apply.">
+          <Opens label="License" note="The agreement for using the app.">
             <pre tabIndex={0} aria-label="License" className="mt-3 max-h-96 overflow-y-auto rounded-card border border-border bg-surface p-4 font-sans text-note whitespace-pre-wrap text-ink-muted select-text">
               {legal.license}
             </pre>
@@ -363,19 +363,19 @@ function Account({ app }: { app: App }) {
   };
   return (
     <Section title="Account and data">
-      <Row label="Sign Out" note="Signs WorkIt Auto Apply out of your WorkIt account on this Mac.">
+      <Row label="Sign Out" note="Signs the app out of your WorkIt account on this Mac.">
         <Button size="sm" disabled={busy} onClick={() => act(() => app.sign_out?.())}>
           Sign Out
         </Button>
       </Row>
       <Row
         label="Remove All My Data"
-        note="Deletes what WorkIt Auto Apply keeps on this Mac. Your WorkIt account, and what it holds, stays."
+        note="Deletes what the app keeps on this Mac. Your WorkIt account, and what it holds, stays."
         under={
           asking && (
             <div role="alertdialog" aria-labelledby="remove-title" className="mt-3 rounded-card bg-danger-tint p-4">
               <p id="remove-title" className="font-semibold">
-                Remove all of WorkIt Auto Apply's data from this Mac? This deletes:
+                Remove all of the app's data from this Mac? This deletes:
               </p>
               <ul className="mt-1.5 grid list-disc gap-0.5 pl-5 text-ink-muted">
                 <li>The Chrome windows it fills forms in, with every job site you signed in to there</li>
@@ -383,7 +383,7 @@ function Account({ app }: { app: App }) {
                 <li>Its WorkIt sign-in: you sign in again the next time you open it</li>
                 <li>Any form still open, with what was filled in it</li>
               </ul>
-              <p className="mt-1.5">You can't undo this. WorkIt Auto Apply closes when it's done.</p>
+              <p className="mt-1.5">You can't undo this. The app closes when it's done.</p>
               <div className="mt-3 flex gap-2">
                 <Button tone="danger" size="sm" disabled={busy} onClick={() => act(() => app.remove_data?.())}>
                   {busy ? "Removing…" : "Remove Everything"}

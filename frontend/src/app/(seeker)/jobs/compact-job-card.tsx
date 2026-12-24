@@ -56,8 +56,8 @@ function stated(...facts: unknown[]): string[] {
  * line is one line, cut short with its whole text in a tooltip; a fact the
  * posting does not state closes up.
  *
- * In the split view each card is edged in `border-surface`, the open one in
- * brand over its tint (jobs-rail.tsx). Tailor, Auto Apply and Apply Now sit on
+ * In the split view the rows stand under hairlines and the open one is a
+ * white card (jobs-rail.tsx, SPLIT_ROW). Tailor, Auto Apply and Apply Now sit on
  * the open job. The title is the link, and its `after` layer takes a click
  * anywhere on the card; Save sits above that layer, since a button inside a
  * link is invalid.
@@ -89,10 +89,7 @@ export function CompactJobCard({
   return (
     <article
       data-current={current || undefined}
-      className={cn(
-        "hover:bg-hover @container/card relative transition-colors",
-        current && "@4xl/main:bg-brand-tint",
-      )}
+      className={cn("@container/card relative transition-colors", !current && "hover:bg-hover")}
     >
       {/* The grid inside the card, since a container's own classes cannot
           ask its width. Each card takes its own height and the score's tile
@@ -155,10 +152,9 @@ export function CompactJobCard({
               twin and read as a stray footer. A fact about the job, so the
               neutral tag the Badge gives a salary, never a colour: green is
               an Excellent match and an offer (frontend/docs/design.md, "A
-              kind is not a status"). The open row is the tag's own tint,
-              so there it is white. */}
+              kind is not a status"). */}
           {pay && (
-            <Badge variant="tag" className={cn("min-w-0 shrink", current && "@4xl/main:bg-panel")}>
+            <Badge variant="tag" className="min-w-0 shrink">
               <span title={pay} className="truncate">
                 {pay}
               </span>

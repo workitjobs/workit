@@ -266,7 +266,7 @@ LOGO = ("company_domain", "logo_url")  # what of it each tile and item of that j
 PAUSED_AT = "usage cap"
 
 MAYBE_SENT = "Closed it. It may have been sent: look for a confirmation email before you apply again."
-NOTICE_TITLE = "WorkIt Auto Apply"
+NOTICE_TITLE = "WorkIt"
 # What each kind of to-do asks, as a notification says it after the company's name.
 NOTICE_ACTIONS = {"held": "your OK needed", "missing fact": "question for you", "needs sign-in": "sign in needed",
                   "check": "answer to check", "captcha": "captcha to do", "blocked": "finish it yourself",
@@ -557,6 +557,11 @@ class Board(Protocol):
         """let_go_asked, without taking the press: what a fill under way looks for (stuck.check)."""
         ...
 
+    def yours(self, worker: int) -> frozenset[str]:
+        """The names of the questions on tile `worker`'s form the student took to write themselves while WorkIt wrote
+        them (`POST /write-myself`, KAN-1055): what each model call of a fill under way leaves out (stuck.yours)."""
+        ...
+
     def regenerations(self, worker: int) -> list[tuple[str, str]]:
         """The answers of Worker `worker`'s held form that Lisul asked in the
         window to have written again since it last asked, (question name, his
@@ -619,6 +624,9 @@ class NoBoard:
 
     def letting_go(self, worker: int) -> bool:
         return False
+
+    def yours(self, worker: int) -> frozenset[str]:
+        return frozenset()
 
     def submit_asked(self, worker: int) -> bool:
         return False
@@ -759,6 +767,10 @@ class Dashboard:
         self._answered_all: dict[int, str] = {}
         self._again: set[int] = set()  # the tiles whose held form was asked to fill again (fill_again_asked)
         self._letting_go: set[int] = set()  # the tiles whose held form the student isn't applying to (let_go_asked)
+        # Write It Myself (KAN-1055): each tile's questions the student writes, by name (yours), and the text WorkIt
+        # wrote for each before they took it, by label: their Needs-you box starts with it (`planned`).
+        self._yours: dict[int, set[str]] = {}
+        self._begun_texts: dict[int, dict[str, str]] = {}
         self._submitting: set[int] = set()  # the tiles whose held form the student approved (submit_asked)
         self._codes: dict[int, str] = {}  # the emailed code given for each tile's held form (code_given)
         self._overrides: dict[int, str] = {}  # why the student sends each tile's held form anyway (override_given)
@@ -946,11 +958,17 @@ class Dashboard:
                 # sign-in it was held at, say), it still is.
                 same = bool(caption.get("posting_url")) and caption.get("posting_url") == tile.get("posting_url")
                 kept = {"let_go": True} if same and tile.get("let_go") else {}
+                writing = tile.get("writing")
                 tile.clear()  # the next Application: none of the last one's caption
                 tile.update(kept)
+                if same and writing:  # Resume after a pause: WorkIt still writes these (stuck.writing), and a row
+                    tile["writing"] = writing  # shows again only at its next stage, so a press till then was refused
                 self._picked[worker] = []
                 if not kept:
                     self._letting_go.discard(worker)
+                if not same:  # names are a form's own; one filling again (past a sign-in, Try again) keeps the student's
+                    self._yours.pop(worker, None)
+                    self._begun_texts.pop(worker, None)
                 self._submitting.discard(worker)
                 self._cancelling.discard(worker)
                 self._answered_all.pop(worker, None)  # the pause it was for is over: never a later one's
@@ -959,6 +977,12 @@ class Dashboard:
             if "files" in caption:  # the plan's files, and each one Lisul picked in the tile too
                 caption["files"] = list(caption["files"] or []) + [
                     f for f in self._picked[worker] if f not in (caption["files"] or [])]
+            if "writing" in caption:  # a row the student took says so, whatever stage the fill last gave it
+                taken = self._yours.get(worker, set())
+                caption["writing"] = [row | {"stage": "yours"} if row.get("name") in taken else row
+                                      for row in caption["writing"] or []]
+            if caption.get("planned") is not None and self._begun_texts.get(worker):
+                caption["planned"] = self._begun_texts[worker] | dict(caption["planned"])  # what WorkIt wrote of theirs
             if caption.get("status") == "submitted":  # sent: its Missing facts and Essay facts ask him no more
                 caption = caption | {"missing": [], "choices": {}, "required": {}, "where": {}, "planned": {},
                                      "let_go": False, "sending": False, "maybe_sent": False}
@@ -1239,6 +1263,32 @@ class Dashboard:
             self._letting_go.add(k)
             maybe = bool(caption.get("maybe_sent"))
         return MAYBE_SENT if maybe else "Closed it, unsubmitted."
+
+    def yours(self, worker: int) -> frozenset[str]:
+        with self._lock:
+            return frozenset(self._yours.get(worker, ()))
+
+    def write_myself(self, key: str, name: str) -> str:
+        """Write It Myself on one question WorkIt writes now for a tile's form ("tile-<k>"; `name` from its `writing`
+        row, KAN-1055): each later model call leaves it out, a call out for it alone is hung up (stuck.call), and it
+        waits for the student in Needs you, their box starting with what WorkIt wrote of it, if anything (its usage is
+        spent). Raises Refused when the tile writes no such question now: it is written, or its form is gone."""
+        k = int(key.removeprefix("tile-")) if key.startswith("tile-") and key.removeprefix("tile-").isdigit() else -1
+        with self._lock:
+            if not 0 <= k < self._workers:
+                raise Refused("No such form.", 404)
+            caption = self._captions[k]
+            rows = caption.get("writing") or []
+            row = next((r for r in rows if r.get("name") == name), None)
+            # Only while its rows show: once they go, the fill has read the student's set for the last time (stuck.writing).
+            if self._run.get("mode") != "rehearsal" or caption.get("status") != "filling" or row is None:
+                raise Refused("WorkIt has finished writing that one. It's on the form, or it waits for you.", 409)
+            self._yours.setdefault(k, set()).add(name)
+            if text := str(row.get("text") or ""):
+                self._begun_texts.setdefault(k, {})[str(row.get("label") or "")] = text
+                caption["planned"] = {**(caption.get("planned") or {}), str(row.get("label") or ""): text}
+            caption["writing"] = [r | {"stage": "yours"} if r.get("name") == name else r for r in rows]
+        return "It's yours to write. WorkIt asks the model nothing more for it."
 
     def wanted(self, worker: int) -> list[tuple[str, Callable[[str], None]]]:
         with self._lock:
@@ -1763,6 +1813,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._fill_again()
         if parts.path == "/let-go":
             return self._let_go()
+        if parts.path == "/write-myself":
+            return self._write_myself()
         if parts.path == "/submit":
             return self._submit_form()
         if parts.path == "/auto-cancel":
@@ -2161,6 +2213,23 @@ class _Handler(BaseHTTPRequestHandler):
         except Refused as refused:
             return self._json(refused.status, {"error": str(refused)})
         print(f"Not applying, let go in the window ({key})")
+        self._json(200, {"message": message})
+
+    def _write_myself(self) -> None:
+        """Write It Myself on one question WorkIt writes for a filling form, from the page itself (KAN-1055). Body
+        {"id": "tile-<k>", "question": its row's name}."""
+        if not self._from_window():
+            return self._json(403, {"error": "Only the Apply window may take a question to write."})
+        try:
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), MAX_BODY)) or b"{}")
+            key, name = str(body["id"]), str(body["question"])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return self._json(400, {"error": "Not a question to write."})
+        try:
+            message = self.dashboard.write_myself(key, name)
+        except Refused as refused:
+            return self._json(refused.status, {"error": str(refused)})
+        print(f"Write It Myself, in the window ({key})")
         self._json(200, {"message": message})
 
     def _rehearse(self) -> None:
@@ -2733,6 +2802,16 @@ def _dispatch(page, event: dict) -> dict | None:
     elif kind == "choose":
         page.evaluate(CHOOSE, event["index"])
     return None
+
+
+# Where a developer finds the Apply window that open_window left behind his work, on each OS: the Dock app on the
+# Mac, Chrome's own app window elsewhere (`_open_elsewhere`).
+SHOWN_IN = {"darwin": "Apply in the Dock", "win32": "Apply in the taskbar"}
+
+
+def shown_in(system: str = sys.platform) -> str:
+    """Where the window open_window opened is, in words for a developer: "Apply in the Dock" on the Mac."""
+    return SHOWN_IN.get(system, "Apply in your taskbar or window list")
 
 
 def open_window(url: str, profile: Path, front: bool = True, system: str = sys.platform) -> None:

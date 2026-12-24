@@ -682,8 +682,8 @@ const GROUPS: { title: string; note: string; entries: Entry[] }[] = [
       {
         Icon: ListMagnifyingGlassIcon,
         glyph: "ListMagnifyingGlass",
-        meaning: "Job preferences",
-        where: "Settings, Scout",
+        meaning: "Saved filters",
+        where: "Jobs page, Scout",
       },
       { Icon: EnvelopeIcon, glyph: "Envelope", meaning: "Email", where: "Profile, Settings" },
       { Icon: PhoneIcon, glyph: "Phone", meaning: "Phone", where: "Profile" },

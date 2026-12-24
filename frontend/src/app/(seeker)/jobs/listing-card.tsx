@@ -4,11 +4,13 @@ import { TailorIcon } from "@/components/icons";
 import IntentLink from "@/components/intent-link";
 import { TailoredChip } from "@/components/tailored-chip";
 import { JobPostingCard, NOT_LISTED } from "@/components/job-posting-card";
+import { ONE_ROW_FACTS } from "@/components/job-detail/job-facts";
 import { AskScoutButton } from "@/components/scout/scout-buttons";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { cn } from "@/lib/cn";
 
 import {
   formatExperienceLevel,
@@ -128,44 +130,35 @@ export function ListingCard({
           />
         </div>
       }
-      rail={<MatchRail score={job.match ?? null} highlights={job.highlights ?? []} />}
+      // The card's padding is the tile's margin, as in the job's header. On
+      // a wide card the tile is a row, so the body's one row of facts sets
+      // the card's height.
+      rail={
+        <MatchRail
+          score={job.match ?? null}
+          highlights={job.highlights ?? []}
+          rowWhenWide
+          className="p-0"
+        />
+      }
       // A tailored job is saved, so it is rarely here: one auto apply holds
       // stays on the feed (./feed-stages), and the chip says it has a resume.
-      // The badge row beside the post date: Tailored once the job has a
-      // tailored resume. No Auto Apply chip (KAN-1028): Auto Apply fills
+      // After the posting's age: Tailored once the job has a tailored
+      // resume. No Auto Apply chip (KAN-1028): Auto Apply fills
       // about 9 in 10 scraped jobs, so it marked nearly every card, and the
       // card's own Auto Apply button already says which jobs take it.
       marks={tailored && <TailoredChip />}
-      /* One row of actions rather than a "⋯" up top as well: the menu had
-         nothing in it, and two places to look for what a card can do is one
-         too many. All sit at the row's right end, as on the mock cards: the
-         quick verdicts first, then the steps toward applying, in the job
-         page's order.
-         BELOW @xl OF THE CARD'S BODY (576px) APPLY NOW HAS A ROW OF ITS OWN,
-         across the card, under the rest (KAN-569): the icon buttons, then
-         Auto Apply and Tailor, which grow to fill their row and wrap to the
-         next one whole when they do not fit (at 375, Tailor goes under the
-         icons and Auto Apply). Wrapped as one row, the six fell into ragged
-         rows with Apply Now alone on the last. One row needs about 540px
-         (590 with Working in Browser), so @md (448px) still left them ragged
-         between. Halves (`flex-1`) broke "Tailor My Resume" onto two lines
-         on a phone. From @xl each group's box goes (`contents`) and the one
-         row is back. */
+      /* The job header's buttons, in its order (JobViewActions in
+         ./[jobId]/job-view.tsx, 2026-12-15): the way to apply first, then
+         Tailor My Resume, under the title, so the eye and the Tab key meet
+         the main action first. Until 2026-12-16 they were a ruled row at
+         the card's foot, right-aligned, Tailor first.
+         UNDER 448px OF CARD THE APPLY BUTTON RUNS ACROSS IT, with Tailor
+         filling the row under it (KAN-569's order, as the header's below
+         md): a phone's one main action is the first thing found. The card
+         measures itself, so the break follows the card, not the window. */
       actions={
         <>
-          <div className="contents @max-xl:flex @max-xl:basis-full @max-xl:flex-wrap @max-xl:gap-2 @max-xl:*:grow">
-            {/* On intent only, as every signed-in link (components/intent-link):
-                Tailor's metadata reads GET /jobs/{id}, so five cards in
-                view cost five API calls on every filter change (KAN-916). */}
-            <IntentLink
-              href={`/jobs/${encodeURIComponent(job.id)}/tailor`}
-              className={buttonClasses({ variant: "secondary", size: "sm" })}
-            >
-              <TailorIcon className="size-4" />
-              {tailored ? "Tailored Resume" : "Tailor My Resume"}
-            </IntentLink>
-          </div>
-
           {/* The job posting page's own dialog (KAN-290): which resume to
               send, then "Did You Apply?". No new-tab glyph: the button opens
               the dialog, and the dialog's links to the employer carry it.
@@ -184,7 +177,7 @@ export function ListingCard({
               canMarkApplied={canMarkApplied}
               applied={hasApplied(stage)}
               onApplied={onApplied}
-              className="@max-xl:basis-full @max-xl:*:first:grow"
+              className="@max-md:basis-full @max-md:*:first:grow"
             />
           ) : (
             <ApplyButton
@@ -194,9 +187,23 @@ export function ListingCard({
               canMarkApplied={canMarkApplied}
               applied={hasApplied(stage)}
               onApplied={onApplied}
-              className="@max-xl:basis-full"
+              className="shrink-0 @max-md:basis-full"
             />
           )}
+          {/* On intent only, as every signed-in link (components/intent-link):
+              Tailor's metadata reads GET /jobs/{id}, so five cards in view
+              cost five API calls on every filter change (KAN-916). */}
+          <IntentLink
+            href={`/jobs/${encodeURIComponent(job.id)}/tailor`}
+            className={buttonClasses({
+              variant: "secondary",
+              size: "sm",
+              className: "shrink-0 @max-md:grow",
+            })}
+          >
+            <TailorIcon className="size-4" />
+            {tailored ? "Tailored Resume" : "Tailor My Resume"}
+          </IntentLink>
         </>
       }
     />
@@ -231,7 +238,7 @@ function yearsOrStart(job: JobListing) {
   if (job.job_type === "internship") {
     return {
       minYearsExperience: null,
-      startTerm: job.start_term ? `Start in ${job.start_term}` : NOT_LISTED,
+      startTerm: job.start_term ?? NOT_LISTED,
     };
   }
   return {
@@ -252,58 +259,78 @@ function salary(job: JobListing) {
 }
 
 /**
- * A list's place while the feed loads: four cards in the listing card's own
- * shape (components/job-posting-card.tsx): the tall logo tile; the age's
- * pill, the title and the company; the ruled fact grid, each fact a bar on
- * its 20px line; the ruled action row with Tailor My Resume and Auto Apply
- * with its arrow at their widths (../[jobId]/loading.tsx says why those);
- * and the match tile as one bar, inset in the rail as the real grey tile
- * is. It is nested as the card is (a card container, a row that puts the
- * rail beside the body from 576px of card, and a body container), so the
- * tile, the grid and the rail break at the same widths. Stated once for a
- * screen reader; the shapes themselves are hidden.
+ * A list's place while the feed loads: four cards (`count`; Home's Top
+ * Matches draws its own number) in the listing card's own
+ * shape (components/job-posting-card.tsx), each part a bar of its line's
+ * height: the 40px logo beside the company line, the title, the buttons at
+ * their widths (Auto Apply with its arrow, 151px, which most cards show,
+ * then Tailor My Resume, 160px), each fact's name over its value under the
+ * rule, and the match tile beside it all from 576px of card, a row under
+ * the facts below that, as `MatchRail` draws it. It is nested as the card is
+ * (a card container, the header's row, the facts' own container), so its
+ * parts break at the same widths. Stated once for a screen reader; the
+ * shapes themselves are hidden.
  *
- * Until 2026-12-14 it drew the card of November: three icon buttons and
- * three buttons in the action row, where Save and More moved up beside the
- * title, and a white rail with a rule and a 64px ring, where the rail is a
- * grey tile (./match-rail.tsx). A change to the card changes this in the
- * same change.
+ * It drew the card of November until 2026-12-14, then the mock cards'
+ * layout until the card took the job header's (2026-12-16). A change to the
+ * card changes this in the same change.
  */
-export function ListingsSkeleton() {
+export function ListingsSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div role="status" className="mt-4">
       <span className="sr-only">Loading jobs</span>
-      <ul aria-hidden="true" className="flex flex-col gap-3">
-        {Array.from({ length: 4 }, (_, index) => (
+      <ul aria-hidden="true" className="flex flex-col gap-4">
+        {Array.from({ length: count }, (_, index) => (
           <li key={index}>
-            <Card padding="none" className="@container overflow-hidden">
-              <div className="flex flex-col @xl:flex-row">
-                <div className="@container flex min-w-0 flex-1 flex-col p-4">
-                  <div className="flex items-start gap-3">
-                    <Skeleton className="rounded-card size-14 shrink-0 self-start @md:size-20" />
-                    <div className="flex-1 space-y-2">
-                      <Skeleton className="h-6 w-20 rounded-full" />
-                      <Skeleton className="h-6 w-2/3" />
-                      <Skeleton className="h-4 w-1/3" />
+            <Card padding="lg" elevated={false} className="@container">
+              <div className="flex flex-col gap-4 @xl:flex-row @xl:items-stretch @xl:gap-6">
+                <div className="flex min-w-0 flex-1 flex-col gap-4">
+                  <div>
+                    <div className="flex items-center gap-3">
+                      <Skeleton className="rounded-control size-10 shrink-0" />
+                      <Skeleton className="h-4 w-48" />
+                    </div>
+                    {/* The title's 28px line: two under 448px of card, where
+                        it may wrap, one above. */}
+                    <div className="mt-2 flex h-7 items-center">
+                      <Skeleton className="h-5 w-2/3" />
+                    </div>
+                    <div className="flex h-7 items-center @md:hidden">
+                      <Skeleton className="h-5 w-1/2" />
                     </div>
                   </div>
-                  <div className="border-border-subtle mt-3 mb-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-3 @md:grid-cols-3">
-                    {Array.from({ length: 6 }, (_, fact) => (
-                      <div key={fact} className="flex h-5 items-center">
-                        <Skeleton className="h-3.5 w-4/5" />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="border-border-subtle mt-auto flex justify-end gap-2 border-t pt-3">
-                    <Skeleton className="h-9 w-40" />
+                  <div className="flex flex-wrap items-center gap-2">
                     <Skeleton className="h-9 w-38" />
+                    <Skeleton className="h-9 w-40" />
+                  </div>
+                  {/* Each fact's name on its 16px line over its value's 20px
+                      one (components/job-detail/job-facts.tsx). */}
+                  <div className="border-border-subtle @container border-t pt-4">
+                    {/* One row of six once they have 800px, in the facts'
+                        own column sizes. */}
+                    <div
+                      className={cn(
+                        "grid grid-cols-2 gap-x-6 gap-y-4 @md:grid-cols-3",
+                        ONE_ROW_FACTS,
+                      )}
+                    >
+                      {Array.from({ length: 6 }, (_, fact) => (
+                        <div key={fact} className="flex flex-col gap-0.5">
+                          <div className="flex h-4 items-center">
+                            <Skeleton className="h-3 w-16" />
+                          </div>
+                          <div className="flex h-5 items-center">
+                            <Skeleton className="h-4 w-4/5" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
-                {/* The match tile, inset in the rail (./match-rail.tsx's
-                    MatchRail): beside the body from @xl, under it below. */}
-                <div className="flex shrink-0 p-2 @max-xl:pt-0 @xl:w-60">
-                  <Skeleton className="rounded-card min-h-24 flex-1" />
-                </div>
+                {/* The match tile: beside the card's whole height from @xl,
+                    320px wide from @5xl, a row about 88px tall under the
+                    facts below @xl. */}
+                <Skeleton className="rounded-card h-22 shrink-0 @xl:h-auto @xl:w-60 @5xl:w-80" />
               </div>
             </Card>
           </li>

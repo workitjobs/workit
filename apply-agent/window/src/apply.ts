@@ -23,6 +23,7 @@ export type Shown = {
   worker?: number;
   at?: string;
   doing?: string; // what a form being filled is doing now, in the Worker's own line (stuck.doing)
+  writing?: Writing[]; // each essay and short question WorkIt writes for it now (stuck.writing, KAN-1055)
   since?: number; // when the tile took its status (seconds since 1970): how long a form has filled or waited
   from?: string; // "tracker": an Application from an earlier run
   live?: boolean; // a form still filling that asks its questions now
@@ -57,11 +58,16 @@ export type Shown = {
   verified?: boolean; // the Pre-submit check found every answer agrees with the profile
   files?: { label?: string; name?: string }[]; // each file the form was given, by the form's question for it
   answers?: Filled[]; // each answer the form was filled with (worker._Planned.listed): never a secret, a file by name
-  fixed?: { question: string; was: string; now: string }[]; // each answer the Pre-submit review changed after checking
   filled?: number;
   asked?: number;
   status?: string;
 };
+
+// One question WorkIt writes for a filling form now, as its row shows it, with Write It Myself (KAN-1055). `name` is
+// what /write-myself names it by; `used`: a model call carried it, so its usage is spent; `text`: what WorkIt wrote of
+// it so far, which the student's box in Needs you starts with once they take it.
+export type Stage = "waiting" | "planning" | "needs facts" | "writing" | "checking" | "ready" | "yours";
+export type Writing = { name: string; label: string; stage: Stage; used?: boolean; text?: string };
 
 // One answer on the filled form, as Apply lists it: where it came from (the student's profile, their own saved answer,
 // or one WorkIt wrote), and what of it is worth a glance before Submit (worker.topic).

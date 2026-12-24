@@ -141,17 +141,27 @@ class ViewEntry:
     end_kind: str | None = None  # "month", "present", "expected"
     degree: str | None = None
     field_of_study: str | None = None
+    # Education's minors and concentration (KAN-891): empty, they stay out of
+    # a sent resume's hash (`sent_resumes._ONLY_SET`)
+    minors: tuple[str, ...] = ()
+    concentration: str | None = None
     gpa: Decimal | None = None
     gpa_scale: Decimal | None = None
     coursework: tuple[str, ...] = ()
     honors: str | None = None
     link: str | None = None
+    # The link on the title, not after the bar (KAN-892); only with a link
+    link_on_title: bool = False
     tools: tuple[str, ...] = ()  # a project's stack (KAN-738)
     issuer: str | None = None
     award_date: datetime.date | None = None
     # The dates given as a year alone (KAN-808), printed as the year
     year_only: tuple[str, ...] = ()
     bullets: tuple[ViewBullet, ...] = ()
+    # The organization's description (KAN-893), printed after its name in
+    # brackets (`fields.organization`). Last, and left out of a sent
+    # resume's hash while empty, so a resume sent before it still repeats.
+    organization_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -280,17 +290,23 @@ def build_view(bank: Any, choices: Choices) -> ResumeView:
                 end_kind=_str(row.end_kind),
                 degree=row.degree,
                 field_of_study=row.field_of_study,
+                # A row from before the columns, or a test's, reads as none
+                minors=tuple(getattr(row, "minors", None) or ()),
+                concentration=getattr(row, "concentration", None),
                 gpa=row.gpa if choice.show_gpa else None,
                 gpa_scale=row.gpa_scale if choice.show_gpa else None,
                 coursework=tuple(row.coursework or ()) if choice.show_coursework else (),
                 honors=row.honors,
                 link=row.link,
+                # A row from before the column, or a test's, reads as off
+                link_on_title=bool(getattr(row, "link_on_title", False)),
                 tools=tuple(row.tools or ()),
                 issuer=row.issuer,
                 award_date=row.award_date,
                 # A row from before the column, or a test's, reads as none
                 year_only=tuple(getattr(row, "year_only", None) or ()),
                 bullets=tuple(_bullet(b, choices.bullets[b.id].text) for b in bullets),
+                organization_note=getattr(row, "organization_note", None),
             ))
         if entries:
             sections.append(ViewSection(section, tuple(entries), label, layout))
@@ -332,8 +348,13 @@ def view_from_json(data: Mapping[str, Any]) -> ResumeView:
             **{k: datetime.date.fromisoformat(e[k]) if e[k] else None for k in _DATES},
             **{k: Decimal(e[k]) if e[k] is not None else None for k in _DECIMALS},
             "coursework": tuple(e["coursework"]),
-            # A snapshot kept before KAN-738 has no "tools", one before KAN-808 no "year_only"
+            # A snapshot kept before KAN-738 has no "tools", one before KAN-808
+            # no "year_only", one before KAN-891 no "minors" or "concentration";
+            # one before KAN-892 has no "link_on_title", which the
+            # dataclass's default reads as off
             "tools": tuple(e.get("tools", ())),
+            "minors": tuple(e.get("minors", ())),
+            "concentration": e.get("concentration"),
             "year_only": tuple(e.get("year_only", ())),
             # A snapshot kept before KAN-435 has no "marked"
             "bullets": tuple(ViewBullet(uuid.UUID(b["id"]), b["text"], b.get("marked")) for b in e["bullets"]),
@@ -371,12 +392,15 @@ def view_from_reading(entries: Iterable[Any], skills: Iterable[tuple[str, str | 
             id=next(ids), section=section, title=d.title, organization=d.organization, location=d.location,
             start_month=d.start_month, end_month=d.end_month, end_kind=_str(d.end_kind),
             degree=d.degree, field_of_study=d.field_of_study,
+            minors=tuple(d.minors), concentration=d.concentration,
             # The draft's GPA is a float; a view's is a Decimal, as the bank's.
             gpa=None if d.gpa is None else Decimal(str(d.gpa)),
             gpa_scale=None if d.gpa_scale is None else Decimal(str(d.gpa_scale)),
-            coursework=tuple(d.coursework), honors=d.honors, link=d.link, tools=tuple(d.tools), issuer=d.issuer,
+            coursework=tuple(d.coursework), honors=d.honors, link=d.link,
+            link_on_title=bool(getattr(d, "link_on_title", False)), tools=tuple(d.tools), issuer=d.issuer,
             award_date=d.award_date, year_only=tuple(d.year_only),
             bullets=tuple(ViewBullet(next(ids), text) for text in d.bullets),
+            organization_note=getattr(d, "organization_note", None),
         ))
     return ResumeView(
         (*(ViewSection(s, tuple(by_section[s])) for s in SECTIONS if s in by_section),

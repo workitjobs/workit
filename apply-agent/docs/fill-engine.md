@@ -154,7 +154,7 @@ the rule in full; in short:
   A box naming both, or no category the engine knows, is Lisul's.
 - **Lisul's box** is in `Plan.attestations` with its exact wording when
   required, else blank. Apply keeps it out of every answer
-  (`_Planned.answers`), the review's fixes, Claude fill and the essays, and
+  (`_Planned.answers`), Claude fill and the essays, and
   the form holds with a "Yours to tick: <wording>" line on its Check before
   Submit list (its kind `TO_TICK`, `dashboard.CHECKS`). The pattern is the engine's
   (`asksAttestation`): keep no copy in Apply. Every Filler passes it the
@@ -176,7 +176,7 @@ Apply 0.2.0 is the first app that sends `tick`**, so
 app at 0.1.0 keeps the engine before it (`2813a10`), and never runs 0.4.0
 with no `tick`, which would tick no permission box. Never lower it: apps
 at 0.2.0 would stay on the last build published for them. The Chrome
-extension sends the same eight defaults from Store version 1.0.10
+extension sends the same eight defaults from Store version 1.0.12
 (`autofiller_extension/src/background/engine.js`, `POLICIES`). **Known gaps of
 engine 0.4.0** (`tests/test_attestation_hostile.py`, strict `xfail`):
 a fact's box with a second claim joined to it ("I am authorized to work

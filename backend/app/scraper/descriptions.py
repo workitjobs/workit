@@ -14,7 +14,9 @@ CYCLE), so its backlog never takes the others' turn. Each hiring system reads
 in its own lane of threads, so a slowed host waits alone, and no page read
 starts after PAGES_SECONDS. A page not read in time, or answered with a 429,
 uses no try (MAX_DESCRIPTION_ATTEMPTS): a 429 says the host is busy, not that
-the page is broken, and three of them gave a page up for good.
+the page is broken, and three of them gave a page up for good. Pages are
+written as they come in, DESCRIPTION_BATCH_SIZE a transaction, and a batch
+that fails is rolled back alone (`page_batches_failed`).
 """
 
 from __future__ import annotations
@@ -27,7 +29,6 @@ import urllib.error
 import uuid
 
 from sqlalchemy import bindparam, func, text, update
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncConnection
 from workit_scraper import providers
 from workit_scraper.polite import Robots
@@ -62,7 +63,7 @@ PAGES_SECONDS = 10 * 60
 HELD = "held: 429"
 NOT_READ = "not read: out of time"
 
-_STALE_QUERY = text("""\
+_STALE_QUERY = text(f"""\
     WITH candidates AS (
         SELECT js.apply_url, js.external_id, js.schedule_id,
                ss.ats, ss.token, ss.company, js.posting,
@@ -85,7 +86,7 @@ _STALE_QUERY = text("""\
                    AND js.description_attempts < :max_attempts)
                OR (js.description_version IS NOT NULL
                    AND js.description_version < :version))
-          AND js.posting IS NOT NULL
+          AND {rows.KEPT}
           AND jp.status = 'published'
           AND jp.company_id IS NULL
           AND jp.added_by_student = FALSE
@@ -114,7 +115,7 @@ _STAMP_OK = (
         _sources.c.schedule_id == bindparam("b_sid"),
     )
     .values(
-        posting=bindparam("b_posting", type_=JSONB),
+        posting=bindparam("b_posting", type_=_sources.c.posting.type),
         description_version=bindparam("b_version"),
         description_fetched_at=func.now(),
         description_attempts=0,
@@ -167,11 +168,17 @@ async def fetch_descriptions(
 
     Queries job_sources for rows whose description_version is NULL or stale,
     in the order and shares the module's docstring gives. Fetches pages in
-    threads, one lane per hiring system, and batch-commits every
-    DESCRIPTION_BATCH_SIZE. The jobs whose rows change join *touched*, for
-    their vectors. `descriptions_due` counts the pages picked; a *dry_run*
-    stops there."""
-    rows = (
+    threads, one lane per hiring system, and writes them as they come in,
+    DESCRIPTION_BATCH_SIZE at a time, each batch in its own transaction
+    (`_write`). A batch that fails is rolled back alone and the phase goes on:
+    its pages stay due, and the run fails (`page_batches_failed`). The jobs
+    whose rows change join *touched*, for their vectors. `descriptions_due`
+    counts the pages picked; a *dry_run* stops there.
+
+    It once read every page before writing any, then wrote the batches in
+    turn, so the first real cycle (2026-12-15) read some 600 pages for ten
+    minutes and lost them all when its first batch failed."""
+    due = (
         await conn.execute(
             _STALE_QUERY,
             {
@@ -182,12 +189,12 @@ async def fetch_descriptions(
             },
         )
     ).all()
-    summary["descriptions_due"] = len(rows)
+    summary["descriptions_due"] = len(due)
 
-    if not rows or dry_run:
+    if not due or dry_run:
         return
 
-    logger.info("Phase 2: %d descriptions to fetch", len(rows))
+    logger.info("Phase 2: %d descriptions to fetch", len(due))
     if robots is None:
         robots = Robots()
     until = time.monotonic() + PAGES_SECONDS
@@ -198,7 +205,7 @@ async def fetch_descriptions(
         return _describe_one(row, robots)
 
     lanes: dict[str, list] = {}
-    for row in rows:
+    for row in due:
         lanes.setdefault(row.ats, []).append(row)
     pools = [
         concurrent.futures.ThreadPoolExecutor(
@@ -208,31 +215,30 @@ async def fetch_descriptions(
         for ats, lane in lanes.items()
     ]
     loop = asyncio.get_running_loop()
+    held = left = 0
+    batch: list[tuple] = []
+    written = {"resolver": resolver, "role_resolver": role_resolver, "touched": touched}
     try:
-        results = await asyncio.gather(
-            *(
-                loop.run_in_executor(pool, read, row)
-                for pool, lane in zip(pools, lanes.values(), strict=True)
-                for row in lane
-            )
-        )
+        reads = [
+            loop.run_in_executor(pool, read, row)
+            for pool, lane in zip(pools, lanes.values(), strict=True)
+            for row in lane
+        ]
+        for next_read in asyncio.as_completed(reads):
+            result = await next_read
+            held += result[2] == HELD
+            left += result[2] == NOT_READ
+            batch.append(result)
+            if len(batch) == DESCRIPTION_BATCH_SIZE:
+                await _write(conn, batch, summary, **written)
+                batch = []
+        if batch:
+            await _write(conn, batch, summary, **written)
     finally:
         for pool in pools:
-            pool.shutdown(wait=False)
-    held = sum(1 for *_, error in results if error == HELD)
-    left = sum(1 for *_, error in results if error == NOT_READ)
+            pool.shutdown(wait=False, cancel_futures=True)
     summary["descriptions_held"] = summary.get("descriptions_held", 0) + held
     summary["descriptions_left"] = summary.get("descriptions_left", 0) + left
-    for offset in range(0, len(results), DESCRIPTION_BATCH_SIZE):
-        fetched, failed = await commit_description_batch(
-            conn,
-            results[offset : offset + DESCRIPTION_BATCH_SIZE],
-            resolver=resolver,
-            role_resolver=role_resolver,
-            touched=touched,
-        )
-        summary["descriptions_fetched"] += fetched
-        summary["descriptions_failed"] += failed
     logger.info(
         "Phase 2 done: %d fetched, %d failed, %d held by a 429, %d left for the next cycle",
         summary["descriptions_fetched"],
@@ -240,6 +246,25 @@ async def fetch_descriptions(
         held,
         left,
     )
+
+
+async def _write(conn: AsyncConnection, batch: list[tuple], summary: dict, **written) -> None:
+    """Write one batch of page reads (`commit_description_batch`), or roll it
+    back alone when it fails, as phase 1's writer does with a failed batch of
+    boards: its pages keep their stamps and attempts, so they are read again
+    next cycle, and the run fails (`page_batches_failed`) so a person reads
+    the error. The phase goes on with the next batch."""
+    try:
+        fetched, failed = await commit_description_batch(conn, batch, **written)
+    except Exception:
+        await conn.rollback()
+        summary["page_batches_failed"] = summary.get("page_batches_failed", 0) + 1
+        logger.exception(
+            "A batch of %d pages could not be written; rolled back, they stay due", len(batch)
+        )
+        return
+    summary["descriptions_fetched"] += fetched
+    summary["descriptions_failed"] += failed
 
 
 async def commit_description_batch(
@@ -281,6 +306,7 @@ async def commit_description_batch(
                 error or "provider returned no description page",
             )
 
+    written: list[uuid.UUID] = []
     if read:
         await conn.execute(_STAMP_OK, read)
         written = await rows.republish(
@@ -289,11 +315,12 @@ async def commit_description_batch(
             resolver=resolver,
             role_resolver=role_resolver,
         )
-        if touched is not None:
-            touched.extend(written)
     if fail_urls:
         await conn.execute(_BULK_STAMP_FAIL, {
             "urls": fail_urls, "sids": fail_sids,
         })
     await conn.commit()
+    # After the commit: a batch rolled back changed no job's row.
+    if touched is not None:
+        touched.extend(written)
     return len(read), len(fail_urls)

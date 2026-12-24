@@ -1,0 +1,176 @@
+# WorkIt Auto Apply on Linux
+
+**Status (KAN-1090):** a draft. Nothing in it is built. It takes the Linux
+port (KAN-860) one problem at a time, in the shape of
+`windows_desktop.md`, shorter. Paths without a folder are under
+`apply-agent/src/apply/`.
+
+## 1. Decisions
+
+- **Distros:** Ubuntu 22.04 and 24.04, Fedora, Arch Linux, NixOS. x86_64
+  only.
+- **Desktops:** two desktop environments, GNOME and KDE Plasma, and two
+  window managers, Hyprland and Sway. All on Wayland. X11 only for GNOME
+  on Ubuntu, Ubuntu's Xorg fallback (Fedora 43 has no GNOME X11). Other
+  desktops are best effort; X11 outside GNOME is not supported.
+- **Build:** Nuitka, as on the Mac, as a standalone folder built on
+  Ubuntu 22.04 (the oldest glibc), and a tarball of it. Every package
+  wraps that folder. Nuitka does not bundle WebKitGTK: PyGObject loads it
+  at run time, so the system supplies it.
+- **Packages:** a `.deb` and an `.rpm` with WorkIt's own signed
+  repositories on R2, the AUR package `workit-auto-apply-bin`, and a Nix
+  flake. Updates come through the package manager (KAN-1102 adds a
+  version check). Other distros get the tarball, best effort.
+- **Out:** Flatpak and Snap (their sandboxes block starting the student's
+  Chrome and writing native messaging hosts, as D17 says of the App
+  Store). AppImage, for now: it must bundle WebKitGTK and bring its own
+  updater and desktop integration. Start it when students on uncovered
+  distros ask.
+
+### The test matrix
+
+Eight configurations. CI builds in containers with no desktop; these
+run on desktop VMs or real computers.
+
+| Distro | GNOME, Wayland | GNOME, X11 | KDE Plasma | Hyprland | Sway |
+|---|---|---|---|---|---|
+| Ubuntu 22.04 | Yes | Yes | | | |
+| Ubuntu 24.04 | Yes | Yes | | | |
+| Fedora | Yes | | Yes | | |
+| Arch Linux | | | | Yes | |
+| NixOS | | | | | Yes |
+
+Each configuration checks: install, launch, Chrome found, the native
+messaging host, a run to a held form, an update, an uninstall.
+
+## 2. The problems
+
+Each one: what breaks, the fix, the test, the ticket.
+
+### L1. The window (KAN-1092)
+
+- **Breaks:** pywebview's GTK backend needs PyGObject and WebKitGTK 4.1,
+  which `pyproject.toml` doesn't list. The Mac-only calls in
+  `app_window.py` (`notify`, `badge`, `look_like_the_app`,
+  `bring_forward`, `steady_windows`) return early off the Mac, so they
+  break nothing but do nothing.
+- **Fix:** PyGObject as a Linux-only dependency; the system libraries in
+  KAN-1091's list. The desktop's own title bar (`title_bar.join` is the
+  Mac's only). Hyprland and Sway draw none and tile the window.
+- **Test:** the window shows sign-in in every configuration, at a tiled
+  size too.
+
+### L2. Sign-in and the Secret Service (KAN-1093)
+
+- **Breaks:** `keyring` reaches the Secret Service through SecretStorage.
+  GNOME and KDE Plasma start one at login; Hyprland and Sway don't.
+- **Fix:** with no Secret Service, or a locked one, one message that names
+  the fix (install and start `gnome-keyring` or KeePassXC). Never the key
+  in plain text.
+- **Test:** `tests/test_keychain_contract.py` with
+  `APPLY_TEST_KEYCHAIN=1`; the no-keyring message on Sway.
+
+### L3. The `workit-auto-apply://` link (KAN-1093)
+
+- **Breaks:** `sign_in_link.ready()` returns True in any built app, but
+  `listen` takes only the Mac's Apple event. A Linux build would wait for
+  a link that never comes.
+- **Fix:** the package's `.desktop` file claims the scheme
+  (`MimeType=x-scheme-handler/workit-auto-apply`, `Exec=... %u`). The
+  link starts a second process that writes it to `INBOX` (0600) and
+  exits; the open window takes it, as the Mac's helper does. A Developer
+  checkout keeps paste.
+- **Test:** a browser sign-in returns to the open window in every
+  configuration.
+
+### L4. Chrome (KAN-1094)
+
+- **Breaks:** probably nothing. `chrome_finder.places` looks for
+  `google-chrome` and `google-chrome-stable` on the PATH, and the host
+  folder is `~/.config/google-chrome/NativeMessagingHosts`.
+- **Check:** both names on each distro (the AUR's and nixpkgs' Chrome
+  too), `browsers.chrome_pid` from `SingletonLock`, the SIGTERM stop, and
+  whether Chrome runs on Wayland or XWayland.
+
+### L5. A plain Worker with no window (KAN-1094)
+
+- **Breaks:** a Worker started with `--no-startup-window` quits at once
+  on Linux, as on Windows (`windows_desktop.md`, P6).
+- **Fix:** add `KEEP_ALIVE` for Linux in `PlainWorkers.arguments`, which
+  adds it for `win32` only today.
+- **Test:** a Lever form fills with plain Workers.
+
+### L6. The host file on NixOS (KAN-1094)
+
+- **Breaks:** the host's wrapper names the program's path. A NixOS update
+  moves the program to a new store path, and garbage collection deletes
+  the old one.
+- **Fix:** write the host files again at each launch.
+- **Test:** a Worker fills after `nix flake update` and a garbage
+  collection.
+
+### L7. The seed guide's words (KAN-1094)
+
+- **Breaks:** `plain/seed_setup.WORDS` gives Linux Windows' words ("File
+  Explorer", the three-dot menu's Exit).
+- **Fix:** Linux words: "your file manager", Ctrl+L to type a path, Enter.
+  Check Ctrl+L in GNOME's file chooser and KDE's portal dialog.
+- **Test:** `apply plain seed` ends with "Setup is done".
+
+### L8. Keep awake (KAN-1096)
+
+- **Breaks:** `awake.command` returns None off the Mac: a Linux run can
+  sleep mid-form.
+- **Fix:** `systemd-inhibit --what=idle:sleep tail --pid=<Apply's PID> -f
+  /dev/null`, which ends with Apply, as `caffeinate -w` does. GNOME and
+  KDE honor it. On Hyprland and Sway, `hypridle` and `swayidle` decide:
+  say what to set.
+- **Test:** the screen doesn't lock during a long run, in each
+  configuration.
+
+### L9. Focus and notices (KAN-1096)
+
+- **Breaks:** off the Mac, `focus.keeper` is a `NoKeeper`,
+  `bring_forward` and `dashboard.raise_window` return False, and
+  `notify` posts nothing. Wayland lets no app take focus anyway, and
+  ignores Chrome's `--window-position`.
+- **Fix:** tell the student by a desktop notice (`notify-send` or
+  `Gio.Notification`) when a Worker needs them. Rely on no window's
+  position.
+- **Test:** a held form shows a notice in each configuration.
+
+### L10. Small checks (KAN-1096)
+
+- **Clipboard:** Apply has no clipboard code: the window's page writes
+  it (D35). So no `xclip` or `wl-clipboard`; check Copy password in
+  WebKitGTK.
+- **Show a folder:** `seed_setup.reveal` uses `xdg-open`, and Hyprland and
+  Sway may have no file manager: say so when it fails.
+- **Data folder:** `~/.local/share/WorkIt Auto Apply` (`home.py`, through
+  platformdirs). Check what "Remove all my data" deletes.
+- **Tiles:** `plain/window_capture.mode` is "extension" off the Mac, as on
+  Windows: nothing to do.
+
+### L11. The build (KAN-1097)
+
+- **Breaks:** `scripts/build_app.py` stops on anything but an Apple
+  Silicon Mac (`preflight`). It calls Nuitka with `--mode=app`, which on
+  Linux makes one self-extracting file, not a folder. And
+  `updates.start` imports Sparkle's PyObjC in any built app: a Linux
+  build would fail there.
+- **Fix:** a Linux branch with `--mode=standalone`; `updates.start` on
+  the Mac only.
+- **Test:** the tarball runs on clean Ubuntu, Fedora and Arch.
+
+### L12. Later
+
+- **The website's web view** (`site_view.py`): WKWebView only today.
+  WebKitGTK, after W14 (KAN-1103), with the adversarial review.
+- **Developer setup:** each distro's packages and a NixOS dev shell
+  (KAN-1091).
+
+## 3. Open questions
+
+- Does WebKitGTK draw on Wayland with every GPU, or does a blank window
+  need `WEBKIT_DISABLE_DMABUF_RENDERER=1`?
+- Does Chrome's file chooser on KDE take Ctrl+L as GNOME's does (L7)?

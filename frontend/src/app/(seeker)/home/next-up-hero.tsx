@@ -87,7 +87,6 @@ export function NextUpHero({
         <ButtonLink
           href={item ? `/applications?app=${item.applicationId}` : "/jobs"}
           aria-label={item ? `View ${item.role} at ${item.company}` : undefined}
-          size="lg"
           className="w-full"
         >
           {item ? "View Details" : "Browse Jobs"}

@@ -46,6 +46,7 @@ from apply.plain.script import keep_engine
 
 DEFAULT_TIMEOUT = 30000  # ms, as Playwright's
 POLL = 0.1  # s between tries of an action whose element is missing or not actionable
+ENGINE_WAIT = 300.0  # s a fill-engine call may take: a Workday step fills its dropdowns one by one, past a minute
 UNFOCUSED_TRIES = 3  # fills of a field whose page moved its focus before the trusted text went (KAN-716)
 FULL_PAGE_MAX = 20000  # CSS px of a page a full-page screenshot covers, from its top
 STRIP_S = 0.6  # s a full-page screenshot takes for each viewport of the page
@@ -245,7 +246,8 @@ class PortFrame(_Queries):
 
     def engine_call(self, name: str, args: list) -> dict:
         """FillEngine.call(name, args) in this frame: {value} or {error} (fill_engine.call uses it)."""
-        return self._page.worker.call("engine.call", tab=self._page.tab, frame=self._frame, name=name, args=args)
+        return self._page.worker.call("engine.call", timeout=ENGINE_WAIT, tab=self._page.tab, frame=self._frame,
+                                      name=name, args=args)
 
     def load_engine(self) -> None:
         self._page.worker.call("engine.load", tab=self._page.tab, frame=self._frame)

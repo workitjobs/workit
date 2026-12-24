@@ -20,30 +20,23 @@ import { ChoiceTile } from "@/components/ui/choice-tile";
 import { Chip } from "@/components/ui/chip";
 import { SegmentedToggle } from "@/components/ui/segmented-control";
 import { TextField } from "@/components/ui/text-field";
-import {
-  JobTypeIcon,
-  CalendarIcon,
-  ClockIcon,
-  CoinIcon,
-  LevelIcon,
-  PinIcon,
-  RoleIcon,
-  workStyleIcon,
-} from "@/components/icons";
+import { CalendarIcon, ClockIcon, workStyleIcon } from "@/components/icons";
 import { cn } from "@/lib/cn";
 
 import { formatPay, payAmount } from "./pay-format";
 import { SearchDialog } from "./search-dialog";
 
 /**
- * The job preferences' controls, and the Field each question sits in. Its
- * own module because two screens draw them: the wizard (./onboarding-form),
- * one question or two per page with each control on its own (`RolePicker`,
- * `JobTypeChoices` ...), and Settings' Job Preferences (KAN-326), which
- * draws every one at once in its Field (`RoleStep`), `dense`. One set of
- * controls, so the two cannot ask different questions.
+ * The Role step's controls, whose answers become the student's first saved
+ * filter (KAN-1104), and the Field each question sits in: the wizard
+ * (./onboarding-form) draws one question or two per page with each control
+ * on its own (`RolePicker`, `JobTypeChoices` ...). Settings' Job
+ * Preferences (KAN-326) drew every one at once in its Field, `dense`,
+ * until KAN-1104 moved those picks to the Jobs page's Saved Filters menu;
+ * nothing passes `dense` since, and the size below stays for the next
+ * screen that draws these questions in an app-sized panel.
  *
- * `dense` IS SETTINGS' SIZE, NOT ONBOARDING'S SHRUNK. Onboarding draws each
+ * `dense` WAS SETTINGS' SIZE, NOT ONBOARDING'S SHRUNK. Onboarding draws each
  * question large on purpose: it is the whole screen, one step at a time.
  * Settings is one section of a modal among others, so `dense` draws what
  * the rest of the app draws for the same choices: 14px headings with a
@@ -67,8 +60,7 @@ const toggle = <T,>(values: T[], value: T) =>
 export type StepProps = { answers: FeedFilters; set: (change: Partial<FeedFilters>) => void };
 
 /** One question's control on its own, with no heading: the wizard's
- *  one-question pages draw them under the page's h1 (./onboarding-form),
- *  and RoleStep below wraps each in its Field. `labelledBy` names a group of
+ *  one-question pages draw them under the page's h1 (./onboarding-form). `labelledBy` names a group of
  *  tiles where no Field section does. */
 type PieceProps = StepProps & { dense?: boolean; labelledBy?: string };
 
@@ -287,7 +279,7 @@ export function StartDateChoices({
         ))}
       </Choices>
       {!showAll && seasons.length > NEXT_SEASONS && (
-        <Button variant="section" className="mt-3" onClick={() => setLater(true)}>
+        <Button variant="ghost" className="mt-3" onClick={() => setLater(true)}>
           Show Later Dates
         </Button>
       )}
@@ -558,54 +550,6 @@ export function SalaryControl({ answers, set, dense = false }: PieceProps) {
   );
 }
 
-/** Settings' Job Preferences: every question at once, each in its Field. */
-export function RoleStep({
-  answers,
-  set,
-  roles,
-  places,
-  seasons,
-  dense = false,
-}: StepProps & {
-  roles: PickOption[];
-  places: PickOption[];
-  seasons: PickOption[];
-  /** Settings' Job Preferences: the app's own sizes (above), h3 headings. */
-  dense?: boolean;
-}) {
-  const piece = { answers, set, dense };
-  return (
-    <>
-      <Field dense={dense} Icon={RoleIcon} label="Role" required>
-        <RolePicker {...piece} roles={roles} />
-      </Field>
-      <Field dense={dense} Icon={JobTypeIcon} label="Job Type" required>
-        <JobTypeChoices {...piece} />
-      </Field>
-      {answers.jobTypes.includes("internship") && (
-        <Field dense={dense} Icon={CalendarIcon} label="Start Date" tag={false}>
-          <StartDatePicker {...piece} seasons={seasons} />
-        </Field>
-      )}
-      {/* After Job Type, which says what kind of job: this says how much
-          experience it asks for, and internships count as Entry Level, so
-          no pair of the two empties the feed (KAN-284). */}
-      <Field dense={dense} Icon={LevelIcon} label="Experience Level" tag={false}>
-        <LevelChoices {...piece} />
-      </Field>
-      <Field dense={dense} Icon={workStyleIcon("onsite")} label="Workplace" required>
-        <WorkplaceChoices {...piece} />
-      </Field>
-      <Field dense={dense} Icon={PinIcon} label="Location" tag={false}>
-        <PlacesPicker {...piece} places={places} />
-      </Field>
-      <Field dense={dense} Icon={CoinIcon} label="Salary" tag={false}>
-        <SalaryControl {...piece} />
-      </Field>
-    </>
-  );
-}
-
 /** A question's answers: onboarding's tiles in a grid (`columns`), or in
  *  Settings (`dense`) a wrapping row of chips. */
 function Choices({
@@ -688,9 +632,9 @@ export function Field({
   /** Whether the heading says "Optional" (or * when required). A heading over
    *  a result, not a question, says neither: on the resume preview "Optional"
    *  read as if the reading were optional (KAN-732). Nor does an optional
-   *  question beside required ones, which carry the * (RoleStep, KAN-829). */
+   *  question beside required ones, which carry the * (KAN-829). */
   tag?: boolean;
-  /** Settings' size (RoleStep's `dense`): a 14px heading, 16px apart. */
+  /** The app's size (`dense`, above): a 14px heading, 16px apart. */
   dense?: boolean;
   children: ReactNode;
 }) {

@@ -20,7 +20,10 @@ filter controls: `SearchField`, `SortMenu`, `FieldFacet`, `SearchFacet`,
 `AllFiltersButton` and `ClearFiltersButton`, `TableSettingsMenu` with
 `GroupByOptions`, All Filters' dialog, its chips and `SearchPicker`, with
 `IconButton`, `Chip`, `check-row` and shadcn's dialog, skeleton,
-combobox, input group, input and text area.
+combobox, input group, input and text area. `ScrollEdges`
+(`scroll-edges.tsx`, KAN-1138) is the frame around a box that scrolls: a
+line at its top or foot only while content runs past that edge
+(`docs/design.md`, "Dialogs").
 
 **The seeker shell is here too** (2026-12-02, D36: the app draws the
 website's rail and top bar): the rail (`app-sidebar.tsx` on shadcn's

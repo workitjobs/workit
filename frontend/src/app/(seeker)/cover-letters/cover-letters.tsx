@@ -15,6 +15,7 @@ import {
 } from "@/components/resume-row";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -262,11 +263,11 @@ function LetterDialog({ letter, onClose }: { letter: CoverLetter | null; onClose
         if (!open) onClose();
       }}
     >
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         {letter && (
           <>
             <DialogHeader>
-              <DialogTitle className="pr-8">
+              <DialogTitle>
                 {letter.company ? `Cover Letter for ${letter.company}` : "Cover Letter"}
               </DialogTitle>
               <DialogDescription className="flex flex-wrap items-center gap-2">
@@ -279,9 +280,11 @@ function LetterDialog({ letter, onClose }: { letter: CoverLetter | null; onClose
                 )}
               </DialogDescription>
             </DialogHeader>
-            <div className="text-body text-ink min-h-0 max-w-(--measure-prose) flex-1 overflow-y-auto whitespace-pre-wrap">
-              {letter.text}
-            </div>
+            <DialogBody>
+              <p className="text-body text-ink max-w-(--measure-prose) whitespace-pre-wrap">
+                {letter.text}
+              </p>
+            </DialogBody>
             <DialogFooter>
               <Button variant="secondary" onClick={() => void copy(letter.text)}>
                 <CopySimpleIcon aria-hidden />

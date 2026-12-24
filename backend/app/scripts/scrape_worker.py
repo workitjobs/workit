@@ -56,15 +56,18 @@ _WITHOUT_DOMAIN = text("""\
 
 def failure(summary: dict) -> str | None:
     """Why the cycle failed, or None. A held lease is no failure: another
-    cycle is doing the work. A batch that could not be written is one: the
-    writer goes on past it, but a board read fails every cycle and a batch
-    never should, so its error needs a person."""
+    cycle is doing the work. A batch that could not be written is one, of
+    boards (phase 1) or of pages (phase 2): each phase goes on past it, but a
+    board or a page read fails every cycle and a batch never should, so its
+    error needs a person."""
     if summary.get("lease_lost"):
         return "the cycle lease was lost; the batches after it were not written"
     if summary.get("errors"):
         return f"{', '.join(summary['errors'])} failed; the log has the error"
     if batches := summary.get("batches_failed"):
         return f"{batches} batch{'es' if batches > 1 else ''} of boards could not be written; the log has the error"
+    if batches := summary.get("page_batches_failed"):
+        return f"{batches} batch{'es' if batches > 1 else ''} of pages could not be written; the log has the error"
     read = summary["boards_ok"] + summary["boards_missing"] + summary["boards_failed"]
     if read and summary["boards_failed"] * 2 > read:
         return f"{summary['boards_failed']} of {read} boards failed"

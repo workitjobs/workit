@@ -28,7 +28,7 @@ def up_next(queue):
 def rail(page, name):
     """A page's tile on the window's left rail, the website's own (shared-ui/app-sidebar.tsx, KAN-944): a link, named
     by its label after any count on its icon ("2 waiting on you Auto Apply"), as the website's queue count is."""
-    return page.get_by_role("navigation", name="WorkIt Auto Apply").get_by_role(
+    return page.get_by_role("navigation", name="WorkIt").get_by_role(
         "link", name=re.compile(rf"(^|\s){re.escape(name)}$"))
 
 
@@ -89,7 +89,7 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         "matches": {"jobs": [], "more": False, "empty_bank": False},
         "usage": {"used": 72000, "cap": 80000, "resets_at": "2026-11-16T00:00:00Z"},
         "status": {"running": False, "said": ""},
-        "legal": {"license": "WorkIt Auto Apply: End User License Agreement", "notices": True},
+        "legal": {"license": "WorkIt for Mac: End User License Agreement", "notices": True},
     }
     with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
         bridge = Bridge(board, WorkIt(workit.LIVE))  # the page's own requests (its state poll) get real answers
@@ -319,7 +319,7 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
         page.wait_for_function("document.querySelector('header img')?.naturalWidth === 1", timeout=5000)
         # WorkIt not answering: no made-up name, and the way out still there.
         who.clear()
-        who["error"] = "WorkIt Auto Apply couldn't read your account."
+        who["error"] = "The app couldn't read your account."
         page = opened()
         page.get_by_role("button", name="Account menu").click(timeout=5000)
         page.get_by_role("menuitem", name="Sign Out").wait_for(timeout=5000)  # the menu opens as it animates
@@ -1010,7 +1010,7 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         page.keyboard.press("Escape")
         assert page.locator("header >> text=Stop").count() == 0
         # The rail keeps the website's order (seeker-sidebar.tsx), whatever is going.
-        rows = page.get_by_role("navigation", name="WorkIt Auto Apply").get_by_role("link").all_inner_texts()
+        rows = page.get_by_role("navigation", name="WorkIt").get_by_role("link").all_inner_texts()
         assert [r.split("\n")[-1].strip() for r in rows][:7] == ["Home", "Jobs", "Auto Apply", "Tracker", "Experiences",
                                                                    "Documents", "Profile"]
         browser.close()

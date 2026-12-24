@@ -9,6 +9,7 @@ from contextlib import contextmanager
 import pytest
 from playwright.sync_api import sync_playwright
 
+from apply import stuck
 from apply.amazon import AmazonFiller
 from apply.fill_engine import ENGINE_DIR, attestations
 from apply.model import Handoff, MoreQuestions, Posting
@@ -72,12 +73,12 @@ def amazon(steps=STEPS, **setup):
             browser.close()
 
 
-def run(filler, page, stop_at_handoff=True):
-    """Fill as the Worker does: plan each step's new questions (here: by label) and fill again."""
+def run(filler, page, stop_at_handoff=True, known=ANSWERS):
+    """Fill as the Worker does: plan each step's new questions (here: by label, from `known`) and fill again."""
     questions = filler.question_set(FORM, Site(page))
     answers = {}
     for _ in range(10):
-        answers |= {q.name: ANSWERS[q.label] for q in questions if q.label in ANSWERS}
+        answers |= {q.name: known[q.label] for q in questions if q.label in known}
         try:
             return questions, filler.fill(page, questions, answers)
         except MoreQuestions as more:
@@ -105,6 +106,31 @@ def test_every_step_is_filled_the_ticked_ones_too_and_the_acknowledgement_stops_
         assert filler.step == "Acknowledgement"
         assert page.evaluate("window.__fakeAmazonSubmitted") is False
         assert sent == []
+
+
+def test_a_step_takes_what_workit_writes_for_it_once_the_rest_is_filled_and_before_continue():
+    """Fault (KAN-1055): the step is left before what WorkIt writes for it comes (stuck.written not asked, or asked
+    after Continue), so Amazon saves it without its essay, or refuses it; or it is asked before the rest of the step
+    is filled, so the step waits on WorkIt."""
+    cpp, essay, seen = "Describe your experience coding in C or C++.", "C++ firmware for a micromouse.", []
+    age = "Are you 18 years of age or older?"
+
+    def take(names):
+        if not (name := next((name for name in names if name.endswith(cpp)), None)):
+            return None
+        seen.append((filler.shown_so_far.get(f"Job-specific questions / {age}"),  # as the fill read it back
+                     page.evaluate("window.__fakeAmazonSaved.CPP")))
+        return {q.name: ANSWERS[q.label] for q in filler._known if q.label in ANSWERS} | {name: essay}
+
+    with amazon() as (page, sent):
+        filler = AmazonFiller(None)
+        with stuck.by_step(take), pytest.raises(Handoff, match="yourself on this page"):
+            run(filler, page, known={label: answer for label, answer in ANSWERS.items() if label != cpp})
+        saved = page.evaluate("window.__fakeAmazonSaved")
+
+    assert seen == [("Yes", None)]  # the rest of the step filled, and the step not saved yet
+    assert saved["CPP"] == filler.shown_so_far[f"Job-specific questions / {cpp}"] == essay
+    assert sent == []
 
 
 def test_after_lisul_ticks_the_acknowledgement_and_resumes_the_fill_stops_on_review_and_submit_unsent():

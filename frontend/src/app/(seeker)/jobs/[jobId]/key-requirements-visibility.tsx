@@ -5,6 +5,8 @@ import { useId, useSyncExternalStore, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 
+import { JobCard } from "./job-card";
+
 const PREFERENCE_KEY = "workit:key-requirements-hidden";
 const CHANGE_EVENT = "workit:key-requirements-visibility";
 let fallbackHidden: boolean | null = null;
@@ -51,20 +53,20 @@ export function KeyRequirementsVisibility({ children }: { children: ReactNode })
     window.dispatchEvent(new Event(CHANGE_EVENT));
   }
 
-  // A section of the job's panel (`JobPanel`, ./job-view.tsx), not a card
-  // of its own (2026-11-10): its heading is drawn as the description's
-  // sections' are (./description.tsx, `Heading`), 20px at 600 beside a 24px
-  // grey glyph, since the two sit one under the other in the same panel.
-  // As a 16px card title above 20px section headings it read upside down.
+  // A card of the job's (`JobPanel`, ./job-view.tsx), as each of the
+  // description's sections is (the draft of 2026-12-15). Its heading is
+  // drawn as theirs are (./description.tsx, `Heading`), 20px at 600 beside
+  // a 24px grey glyph, since the cards stand one under the other: as a 16px
+  // card title above 20px section headings it read upside down (2026-11-10).
   return (
-    <section aria-labelledby={titleId}>
+    <JobCard aria-labelledby={titleId}>
       <div className="flex items-center justify-between gap-4">
         <h2 id={titleId} className="text-title text-ink flex items-center gap-2">
           <TargetIcon aria-hidden className="text-ink-meta size-6 shrink-0" />
           Key Requirements
         </h2>
         <Button
-          variant="section"
+          variant="ghost"
           onClick={toggle}
           aria-expanded={!hidden}
           aria-controls={contentId}
@@ -76,6 +78,6 @@ export function KeyRequirementsVisibility({ children }: { children: ReactNode })
       <div id={contentId} hidden={hidden}>
         {children}
       </div>
-    </section>
+    </JobCard>
   );
 }

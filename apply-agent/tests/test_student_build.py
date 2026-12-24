@@ -28,7 +28,7 @@ from apply import (
     student,
     upload_origin,
 )
-from apply.adapters import ClaudeError, SetupError
+from apply.adapters import AIModelError, SetupError
 from apply.answer_bank import AnswerBank
 from apply.ask_model import live_claude
 from apply.fillers import FILLERS
@@ -119,7 +119,7 @@ def test_only_a_developer_checkouts_max_plan_asks_claude(monkeypatch):
 
 @pytest.mark.parametrize("call", ["ask", "drive", "research"])
 def test_no_claude_refuses_every_call_to_claude(call):
-    with pytest.raises(ClaudeError, match="WorkIt Auto Apply doesn't"):
+    with pytest.raises(AIModelError, match="The app doesn't"):
         getattr(student.NoClaude(), call)(model="haiku")
 
 
@@ -250,8 +250,7 @@ def test_no_gmail_no_ask_claude_no_repair_request(student_build):
 def test_a_brief_is_never_researched(student_build, tmp_path, monkeypatch):
     monkeypatch.setattr(brief, "BRIEFS", tmp_path)
     monkeypatch.setattr(brief, "research", lambda *a, **k: pytest.fail("the Student build researched a company"))
-    claude = SimpleNamespace(ask_kind=lambda kind, data: {"team": ""})  # brief.team, a WorkIt kind (D5)
-    assert brief.brief(posting("https://x.example/1"), SimpleNamespace(), claude, date(2026, 11, 14)) == ""
+    assert brief.brief(posting("https://x.example/1"), SimpleNamespace(), SimpleNamespace(), date(2026, 11, 14)) == ""
 
 
 def test_the_student_builds_data_folder_is_the_systems_own_place():

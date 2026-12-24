@@ -72,14 +72,16 @@ export function JobsListFrame({
   }
 
   return (
-    // The Card View stops at --container-feed (1008px with the gutters), so
-    // a card is the same 944px at every width from there: its 240px match
-    // rail beside a body wide enough for its actions on one row, never the
-    // 1376px it reached in the 1440px dashboard column, where its facts sat
-    // far apart (2026-11-09). It starts at the page's left edge, under the
+    // The Card View fills the page's column, as /search's does (2026-12-16).
+    // It stopped at --container-feed (1008px) from 2026-11-09, since a card
+    // 1376px wide set its two rows of facts far apart; with the column
+    // stopped, a 1512px window showed 448px of bare ground on the right. A
+    // wide card now puts its six facts in one row and its match tile in a
+    // row (components/job-posting-card.tsx), so the width shortens the card
+    // instead of spreading it. It starts at the page's left edge, under the
     // top bar's title (KAN-1069): centred, it stood far right of the title
     // on a wide screen or a laptop zoomed out.
-    <div className={cn("max-w-feed w-full flex-1 py-6", SEEKER_GUTTER)}>
+    <div className={cn("max-w-dashboard w-full flex-1 py-6", SEEKER_GUTTER)}>
       {extras}
       {/* One transition for a filter change, so the feed dims the moment the
           row starts it (./feed-transition). */}

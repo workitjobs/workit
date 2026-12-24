@@ -275,7 +275,7 @@ def test_resume_with_the_box_still_unticked_stops_again_on_workday():
 def _planned(attest: Question) -> "worker._Planned":
     planned = worker._Planned.__new__(worker._Planned)
     planned.questions = [attest]
-    planned.found, planned.fixes, planned.lisuls, planned.accepted = {}, {}, {}, {}
+    planned.found, planned.lisuls, planned.accepted = {}, {}, {}
     planned.attestations, planned.attested = {attest.name: attest.label}, {}
     planned.missing, planned.written, planned._rehearse, planned._approved = (), [], True, None
     planned._on_missing, planned._on_files, planned._shown_files, planned._answers = (lambda *a: None), (lambda f: None), None, {}

@@ -15,7 +15,8 @@ Writes one plain-text file with the license of each part of other people's softw
    file exists the entry says so, and --strict fails (W8's build runs with --strict).
 
 Run it on the Mac that builds the app: packages resolve for the platform the script runs on. It
-needs uv and the network (uvx fetches pip-licenses; the new environment downloads the packages).
+needs uv and the network (uvx fetches pip-licenses, pinned in PIP_LICENSES; the new environment downloads
+the packages).
 """
 
 import argparse
@@ -31,6 +32,9 @@ ROOT = Path(__file__).resolve().parents[1]
 LICENSES = ROOT / "legal" / "licenses"
 RULE = "=" * 78
 THIN = "-" * 78
+# Pinned: uvx fetched the newest, and 6.0.2 (2026-12-12) crashed on --with-license-file with KeyError 'license_text',
+# which failed every app build. Move it only after a build passes on the new version.
+PIP_LICENSES = "pip-licenses==5.5.0"
 
 
 @dataclass(frozen=True)
@@ -158,9 +162,9 @@ def driver(folder: Path) -> list[Part]:
 
 def render(parts: list[Part], made: date) -> str:
     head = [
-        "WorkIt Auto Apply: third-party notices",
+        "WorkIt for Mac: third-party notices",
         "",
-        "WorkIt Auto Apply includes the software below. Each part keeps its own license, and its license text",
+        "WorkIt for Mac includes the software below. Each part keeps its own license, and its license text",
         "follows. The rest of the app is under the app's own license (EULA.txt). Where a license asks us to say",
         "where its source code is (certifi's MPL-2.0, for one), the link with each part names it.",
         "",
@@ -196,7 +200,7 @@ def build() -> tuple[str, list[str]]:
         _run("uv", "venv", "--quiet", str(env))
         python = next(p for p in (env / "bin" / "python", env / "Scripts" / "python.exe") if p.exists())
         _run("uv", "pip", "install", "--quiet", "--python", str(python), "-r", str(requirements))
-        rows = json.loads(_run("uvx", "pip-licenses", "--python", str(python), "--from=mixed", "--with-urls",
+        rows = json.loads(_run("uvx", PIP_LICENSES, "--python", str(python), "--from=mixed", "--with-urls",
                                "--with-license-file", "--no-license-path", "--with-notice-file", "--format=json"))
         driver_folder, python_license, python_version = json.loads(_run(str(python), "-c", WHERE))
         driver_folder, python_license = Path(driver_folder), Path(python_license)

@@ -8,8 +8,9 @@ workflow writes. A copy can be lost; the value in Infisical cannot.
 and `publish-engine.yml` read its `API_*` secrets, as do the scrape, the
 purge and the job alerts. The `/github` sync is on and holds all 8 of its
 keys (2026-11-28)** (Syncs). Developers pull their `.env` files with `npm run env`. The
-`/web` sync is still open, and so are the Apple keys of the
-`auto-apply-desktop` environment (end of this file).
+`/web` sync is on since 2026-12-19 (KAN-1105). The five Apple keys of
+the `auto-apply-desktop` environment are in since 2026-12-22 (KAN-1045),
+and the first notarized release ran on them.
 A key that no folder holds yet is still set with `gh secret set`.
 
 ## Rules
@@ -179,7 +180,7 @@ writes its model calls into the admins' AI call log, KAN-439),
 
 | Key | Read by | Needed | Value or source |
 |---|---|---|---|
-| `GOOGLE_CLIENT_SECRET` | Google sign-in's own callback (`/auth/google/callback`) | Optional: unset, Google sign-in goes through Supabase's screen, which names supabase.co | Google Cloud Console, Credentials, the web client whose ID is in `frontend/wrangler.jsonc`. It was set on the Worker by hand. Wait for the `/web` deploy step before you replace it. |
+| `GOOGLE_CLIENT_SECRET` | Google sign-in's own callback (`/auth/google/callback`) | Optional: unset, Google sign-in goes through Supabase's screen, which names supabase.co | The "WorkIt web sign-in" client in Google Cloud project `workit-auth-518218` (WorkIt Auth), owned by workitjobs.team@gmail.com (KAN-1105, 2026-12-19); its ID is in `frontend/wrangler.jsonc`. The deploy's `/web` step sets it on the Worker. The same ID and secret go on Supabase's Google provider. |
 
 Nothing else goes in this folder: the website reads no database or model
 key. It held `DATABASE_URL` and `SCOUT_ENDPOINTS` as references until
@@ -193,11 +194,11 @@ reference text (References).
 | `CLOUDFLARE_API_TOKEN` | `deploy.yml` | Required: every deploy | Cloudflare shows a token once. Make a new one from the "Edit Cloudflare Workers" template with the scopes in `.github/CLAUDE.md` (Deploy), then revoke the old one. |
 | `CLOUDFLARE_ACCOUNT_ID` | `deploy.yml` | Required: every deploy | Cloudflare dashboard, the account's overview. Not a secret. |
 | `FILL_ENGINE_TOKEN` | `deploy.yml`, `publish-extension.yml`, `publish-engine.yml` (they fail without it); `ci.yml`, `extension-nightly.yml`, `apply-nightly.yml`, `live-canary.yml` (they skip the engine's jobs) | Required: every deploy | A fine-grained GitHub token, Contents read-only, on `workitjobs/fill-engine` only. GitHub shows it once. Note its owner and expiry date in Infisical: it stops on that date, and every deploy with it. The one in use (set 2026-11-03) is not on the `workitjobs` organization's list of fine-grained tokens (2026-11-21), so it is likely a classic token, whose owner and expiry the organization cannot see: replace it (Still open). |
-| `CHROME_CLIENT_ID` | `publish-extension.yml` | Required to publish the extension | Google Cloud Console, Credentials, the Chrome Web Store OAuth client. Not a secret. |
-| `CHROME_CLIENT_SECRET` | `publish-extension.yml` | Required to publish the extension | The same client. If Google does not show it, add a new secret and disable the old one after a publish works. |
-| `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client (`.github/CLAUDE.md`, Publish extension). Google refuses the one set 2026-11-01 ("Token has been expired or revoked", every publish since 2026-11-10): mint it again (Still open). |
+| `CHROME_CLIENT_ID` | `publish-extension.yml` | Required to publish the extension | The Desktop OAuth client "GitHub Actions CWS publish" in the Google Cloud project `workit-chrome-extension`, owned by the team Gmail (2026-11-30). Its consent screen must stay In production: in Testing, Google expires refresh tokens after 7 days. Not a secret. |
+| `CHROME_CLIENT_SECRET` | `publish-extension.yml` | Required to publish the extension | The same client. Google shows it once, when the client is made: click Download JSON and copy it into Infisical from that file. If Google does not show it, add a new secret and disable the old one after a publish works. |
+| `CHROME_REFRESH_TOKEN` | `publish-extension.yml` | Required to publish the extension | Mint a new one with that client, signed in as the team Gmail (`.github/CLAUDE.md`, Publish extension). Set 2026-11-30; `chrome-publish-check.yml` checks it weekly. |
 | `CHROME_EXTENSION_ID` | `publish-extension.yml` | Required to publish the extension | `nejadaaigpkenldhafhhogbmhlfhabda`, the Store item's ID, which `manifest.json`'s key gives (`node autofiller_extension/store/extension-id.mjs`). Not a secret. Until 2026-11-26 this table said `cpklhdkoafegnndlafmiceehfloodjgi`, a dev key's ID: a value loaded from it reached GitHub through this folder's sync. |
-| `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings. Not a secret. |
+| `CHROME_PUBLISHER_ID` | `publish-extension.yml` | Required to publish the extension | Chrome Web Store Developer Dashboard, Publisher, Settings: `33d83b6f-70bb-435b-945e-27e96e0b20e3`, the WorkIt publisher (the team Gmail, 2026-11-30). The item it publishes is the one KAN-1087 made under it, not the old item, which stays under a team member's own publisher. Not a secret. |
 | `NEXT_PUBLIC_SUPABASE_URL` | `deploy.yml`, `deploy-preview.yml` (the website's build) | Required: they stop unless the pair works (`.github/CLAUDE.md`) | The Supabase project's URL, typed as the value itself: `/frontend_env`'s is a reference to `/root_env`, which resolves only inside `workit-dev` (References). Public. A GitHub variable set by hand until 2026-11-29, deleted then. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `deploy.yml`, `deploy-preview.yml` | Required: they stop unless the pair works | The same key as `/frontend_env`'s, typed. Public by design, but never the secret or service key, which would ship to every browser: the deploys refuse one. A GitHub variable until 2026-11-29. |
 | `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` | `deploy.yml`, `deploy-preview.yml` | Optional: unset, logos fall back to what the scraper found | Brandfetch's developer portal; the same as `/frontend_env`'s. Public. |
@@ -418,7 +419,7 @@ Cloudflare, the team computer or EC2.
 | A GitHub secret | Change or add it in `workit-prod/github`. The sync pushes it, and the next run uses it. |
 | An API value | Change it in `workit-prod/api`. Run "Deploy to Cloudflare" from the Actions tab: a running Container keeps its old values until a deploy restarts it. |
 | A value in more than one folder | Change it in each folder whose copy has the comment "also in ..." (References): `/api`'s `DATABASE_URL` is also in `workit-dev/root_env`. The references in `/team-computer` and `/ec2-job-alerts` follow by themselves. Then export those two folders with the CLI to the team computer's `.env` and the EC2 crontab, and restart the bank job (`backend/CLAUDE.md`, Deployment). |
-| A new key | Put it in its Infisical folder. In the same PR that first reads it, add it to its folder's table here and its name, with no value, to the `.env.example` beside its file. A new API setting also joins the Worker's `FORWARDED` list in that PR: without it, the Container never sees the value. Then tell the team to run `npm run env`. |
+| A new key | Put it in its Infisical folder. In the same PR that first reads it, add it to its folder's table here and its name, with no value, to the `.env.example` beside its file. A new API setting also joins the Worker's `FORWARDED` list in that PR, and its `API_<NAME>` line joins `deploy.yml`'s "Set runtime secrets" step (CI's `api-worker` job fails until both are there; a new `/web` key gets its `WEB_<NAME>` line in the web job's step): without them, the Container never sees the value. Then tell the team to run `npm run env`. |
 | Delete an API value | Delete it in Infisical, then in the Cloudflare dashboard (Workers, `workit-api`, Settings, Variables and Secrets). `wrangler secret bulk` never deletes. |
 | Rotate a value | Issue a new value at the provider, change it as above, check that the app works, then revoke the old value. |
 
@@ -447,6 +448,19 @@ Apple notarize it with five keys in `workit-prod/auto-apply-desktop`,
 which the sync copies to the `auto-apply-desktop` environment. Only the
 Account Holder of WorkIt's Apple Developer account can make them. Make
 them on a Mac; at the end, nothing of them stays on it.
+
+**The keys in use come from a team member's own Individual membership**
+(2026-12-22, KAN-1045), who is its Account Holder and made them with steps
+1 to 8.
+
+**When someone else is the Account Holder** (the plan from 2026-11-30,
+with Professor Mu's account), that person makes the five keys with steps 2 to 7, and each
+team member joins by an invite to their Apple Account email. Ask for the
+App Manager role with Access to Certificates, Identifiers & Profiles: it
+lets a member create the iPhone app's record, upload builds and submit
+them. Only an organization membership gives members that access; an
+individual one adds them to App Store Connect alone. Load the keys into
+Infisical together rather than sending them over email.
 
 1. **Enroll** at https://developer.apple.com/programs/enroll as an
    individual (D20 of `desktop_application_auto_apply.md`), $99 a year.
@@ -507,8 +521,8 @@ folder to one place:
 |---|---|---|---|
 | `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked: GitHub holds the folder's 7 keys as `API_*` |
 | `workit-prod/github` | Repository | none | on, checked: all 11 keys, the three `NEXT_PUBLIC_*` synced 2026-11-29 (KAN-928) |
-| `workit-prod/web` | Repository | `WEB_{{secretKey}}` | off: the folder is empty until `GOOGLE_CLIENT_SECRET` is issued again |
-| `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 5 keys; the 5 `APPLE_*` keys are still to come (Still open) |
+| `workit-prod/web` | Repository | `WEB_{{secretKey}}` | on since 2026-12-19 (KAN-1105), checked: GitHub holds `WEB_GOOGLE_CLIENT_SECRET` |
+| `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 10 keys, the 5 `APPLE_*` loaded on 2026-12-22 (KAN-1045) |
 
 **Every `/github` key is in Infisical since 2026-11-28.** Until then
 `FILL_ENGINE_TOKEN` and the four `CHROME_*` keys other than
@@ -573,8 +587,8 @@ a deploy for the first, the extension's next publish for the second.
   from the Actions tab: a re-run uses its own commit, so it works after
   the workflow file is gone. GitHub can hold it for a person's approval.
   It does not check `CLOUDFLARE_*` or `CHROME_*`: a deploy checks the
-  Cloudflare pair, and the extension's next publish checks the Chrome
-  keys.
+  Cloudflare pair, and `chrome-publish-check.yml` checks the Chrome keys
+  weekly.
 
 ## Still open
 
@@ -586,11 +600,15 @@ a deploy for the first, the extension's next publish for the second.
    the old one on 2026-11-03 and have them revoke it.
 2. **Revoke the old Cloudflare token.** "Deploy to Cloudflare" passed with
    the new one on 2026-11-21.
-3. **The `/web` sync,** when `GOOGLE_CLIENT_SECRET` is issued again.
-4. **Load the five `APPLE_*` keys** (W8 step 2, KAN-950), once the Apple
-   enrollment is done (Load the Apple keys). Until then, every run of
-   `publish-app.yml` stops at its first signing step.
-5. **Rotate** every value that was sent over Slack.
-6. **Load `workit-logins`**: a folder per service, the team Gmail's first,
+3. **Have Professor Mu's account revoke the Apple keys it made for
+   WorkIt** (a Developer ID Application certificate and an App Store
+   Connect API Team Key). Nothing uses them: the keys in use come from a
+   team member's own membership since 2026-12-22 (Load the Apple keys).
+4. **Rotate** every value that was sent over Slack.
+5. **Load `workit-logins`**: a folder per service, the team Gmail's first,
    each with `EMAIL`, `PASSWORD` and `RECOVERY_CODES`; then move the root
    key `Cloudflare` into a `/cloudflare` folder.
+7. **Publish to the WorkIt publisher's own Store item** (KAN-1087), not
+   the old one, which a team member's personal publisher owns. Until
+   `CHROME_EXTENSION_ID` names the new item, every publish and
+   `chrome-publish-check.yml` fail with `PERMISSION_DENIED`.

@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { publicPageMetadata } from "@/lib/share-card";
+
 import { LegalPage } from "../legal-page";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata({
   title: "Terms of Service",
   description: "The rules for using WorkIt.",
-};
+  path: "/terms",
+});
 
 /**
  * The public Terms of Service. Like /privacy, it describes only what WorkIt
@@ -61,12 +64,12 @@ export default function TermsPage() {
         rules of each hiring system and employer.
       </p>
 
-      <h2>WorkIt Auto Apply for Mac</h2>
+      <h2>WorkIt for Mac</h2>
       <p>
-        WorkIt Auto Apply is our desktop app for Mac, in a free beta. It fills job applications with
-        your WorkIt information, in Chrome windows of its own. It comes with its own license, which
-        you accept when you install it. These terms apply to the app too; where the two disagree
-        about the app, its license wins.
+        WorkIt for Mac is our desktop app, in a free beta. It fills job applications with your
+        WorkIt information, in Chrome windows of its own. It comes with its own license, which you
+        accept when you install it. These terms apply to the app too; where the two disagree about
+        the app, its license wins.
       </p>
       <ul>
         <li>

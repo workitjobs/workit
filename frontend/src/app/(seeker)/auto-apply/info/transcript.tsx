@@ -17,7 +17,7 @@ import {
 } from "@/lib/transcript-actions";
 
 import { INFO_CARD, InfoCardHead } from "./card-head";
-import { SectionAction } from "../../profile/section-action";
+import { SectionAction } from "../../section-action";
 
 /**
  * Transcript (KAN-369): the student's unofficial transcript, one file.

@@ -174,12 +174,12 @@ async def test_the_mac_apps_call_is_logged_with_its_student(database):
         signed_in.set(student.id)
         return student
     app.dependency_overrides[deps.get_current_account] = as_student
-    fake_models.use(ScriptedLLM(['{"team": "Payments"}'], report=record))
+    fake_models.use(ScriptedLLM(['{"sent": true, "why": "It says so."}'], report=record))
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as api:
             res = await api.post("/apply-app/ask", json={
-                "kind": "brief.team",
-                "data": {"title": "Software Engineering Intern, Payments", "posting_text": "Join Payments."}})
+                "kind": "claude_fill.sent",
+                "data": {"url": "https://acme.com/apply", "page_text": "Application received."}})
         assert res.status_code == 200, res.text
     finally:
         app.dependency_overrides.pop(deps.get_current_account, None)
@@ -187,7 +187,7 @@ async def test_the_mac_apps_call_is_logged_with_its_student(database):
 
     [row] = await _calls(database)
     assert (row["feature"], row["account_id"], row["answered"]) == ("mac", student.id, 1)
-    assert row["input_tokens"] > 0 and row["output_tokens"] == len('{"team": "Payments"}')
+    assert row["input_tokens"] > 0 and row["output_tokens"] == len('{"sent": true, "why": "It says so."}')
 
 
 async def test_a_deleted_accounts_calls_stay_in_the_totals_with_no_account(database):

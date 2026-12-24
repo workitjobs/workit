@@ -7,7 +7,7 @@ from conftest import FIXTURES, POLICIES
 from fakes import FakeClaude
 
 from apply import recording
-from apply.adapters import ClaudeError
+from apply.adapters import AIModelError
 from apply.model import Posting, Question, Status
 from apply.profile import ApplicantProfile
 from apply.records import Filled, Record, record_files
@@ -31,7 +31,7 @@ class Briefing(FakeClaude):
             return super().ask_kind(kind, data)
         self.kinds.append({"kind": kind, "data": data})
         if self._fails:
-            raise ClaudeError("down")
+            raise AIModelError("down")
         return {"points": self._points}
 
 

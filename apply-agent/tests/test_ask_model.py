@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from apply import ask_model, doctor, workit
-from apply.adapters import ClaudeError, SetupError, UsageLimitHit, UsageReading, lean
+from apply.adapters import AIModelError, SetupError, UsageLimitHit, UsageReading, lean
 from apply.ask_model import PROVIDERS, Endpoint, HostedAsk, live_claude, strict
 from apply.keychain import InMemoryKeychain
 
@@ -125,7 +125,7 @@ def test_a_request_too_large_for_groq_goes_to_gemini():
 
 def test_too_large_on_the_last_endpoint_is_an_error_without_the_organization_id():
     said = "Request too large for model `openai/gpt-oss-120b` in organization `org_01abc` on tokens per minute"
-    with pytest.raises(ClaudeError, match="too large") as found:
+    with pytest.raises(AIModelError, match="too large") as found:
         ask(hosted(FakePost(error(413, said))))
     assert "org_01abc" not in str(found.value)
 
@@ -144,7 +144,7 @@ def test_a_429_hands_on_at_once_and_the_last_endpoint_waits_a_short_one():
 
 def test_an_answer_that_never_fits_moves_on_then_is_an_error():
     post = FakePost(reply({"note": "no answer"}), reply({"answer": 3}), reply({"answer": []}))
-    with pytest.raises(ClaudeError, match="doesn't fit"):
+    with pytest.raises(AIModelError, match="doesn't fit"):
         ask(hosted(post))
     assert len(post.calls) == 3  # strict, as given, plain JSON
 
@@ -160,7 +160,7 @@ def test_a_server_error_and_a_dropped_connection_are_retried():
     assert ask(hosted(post, slept=slept)) == {"answer": "Yes"}
     assert slept == [2, 5]
 
-    with pytest.raises(ClaudeError, match="HTTP 500"):
+    with pytest.raises(AIModelError, match="HTTP 500"):
         ask(hosted(FakePost(*[error(500)] * 4)))
 
 
@@ -306,6 +306,9 @@ def test_workit_sends_a_kind_and_its_data_and_counts_its_tokens():
     assert (method, path, body) == ("POST", "/apply-app/ask", {"kind": "writing.check", "version": 1,
                                                                "data": {"drafts": {"q1": "x"}}})
     assert timeout == ask_model.ASK_TIMEOUT and asks.spent() == 125
+    # Fault: the review goes out at version 1, whose answer the model fills with fixes Apply never fills (KAN-774).
+    asks.ask_kind("presubmit.review", {"rows": []})
+    assert fake.calls[1][2]["version"] == 2
     with pytest.raises(SetupError):  # never a prompt
         asks.ask(model="opus", system="s", prompt="p", schema={"type": "object"})
 
@@ -314,11 +317,11 @@ def test_workit_waits_out_its_minute_limit_once_and_pauses_the_run_at_its_cap():
     now = datetime(2026, 11, 14, 10, 0)
     minute = workit.CapReached("429", now.timestamp() + 30)
     asks, _, slept = workit_ask(minute, {"answer": {"a": 1}, "tokens": 1}, now=now)
-    assert asks.ask_kind("brief.team", {}) == {"a": 1} and slept == [30]
+    assert asks.ask_kind("probe.typical", {}) == {"a": 1} and slept == [30]
     midnight = datetime(2026, 11, 15, 0, 0)
     asks, _, slept = workit_ask(workit.CapReached("429", midnight.timestamp()), now=now)
     with pytest.raises(UsageLimitHit) as hit:
-        asks.ask_kind("brief.team", {})
+        asks.ask_kind("probe.typical", {})
     assert hit.value.resets_at == midnight and slept == []
 
 
@@ -345,21 +348,21 @@ def test_workit_at_its_usage_cap_pauses_the_run_until_it_resets():
 def test_workit_busy_or_down_is_asked_again_and_a_misfit_is_not():
     busy = workit.Unreachable("api.workitjobs.ai: 503", 503)
     asks, _, slept = workit_ask(busy, workit.Unreachable("api.workitjobs.ai: timed out"), {"answer": {"a": 1}})
-    assert asks.ask_kind("brief.team", {}) == {"a": 1} and slept == [5, 20]
+    assert asks.ask_kind("probe.typical", {}) == {"a": 1} and slept == [5, 20]
     asks, _, slept = workit_ask(workit.Unreachable("api.workitjobs.ai: 502", 502))
-    with pytest.raises(ClaudeError):
-        asks.ask_kind("brief.team", {})
+    with pytest.raises(AIModelError):
+        asks.ask_kind("probe.typical", {})
     assert slept == []
 
 
 @pytest.mark.parametrize(("refusal", "raised"), [
-    (workit.WorkItError("413", 413), ClaudeError),
+    (workit.WorkItError("413", 413), AIModelError),
     (workit.LoginExpired("refused"), SetupError),
 ])
 def test_workit_refusals_are_apply_errors(refusal, raised):
     asks, _, _ = workit_ask(refusal)
     with pytest.raises(raised):
-        asks.ask_kind("brief.team", {})
+        asks.ask_kind("probe.typical", {})
 
 
 def test_ask_model_workit_stands_alone_and_other_adapters_refuse_a_kind():

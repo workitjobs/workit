@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { publicPageMetadata } from "@/lib/share-card";
+
 import { FEATURES, featurePages, isFeatureSlug } from "../catalog";
 import { featureContent } from "../content";
 import { FeaturePage } from "../feature-page";
@@ -23,7 +25,7 @@ export async function generateMetadata({
   const { slug } = await params;
   if (!isFeatureSlug(slug)) return {};
   const { meta } = featureContent[slug];
-  return { title: meta.title, description: meta.description };
+  return publicPageMetadata({ ...meta, path: `/features/${slug}` });
 }
 
 /** /features/<slug>: one feature page, drawn by FeaturePage from its

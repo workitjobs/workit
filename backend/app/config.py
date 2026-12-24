@@ -156,6 +156,11 @@ class Settings(BaseSettings):
         '''DESKTOP_APP_DEVELOPERS parsed (routers/apply_app.py's /prompt and Usage cap).'''
         return _entries(self.desktop_app_developers)
 
+    # How many days a scraped posting stays after it closes before the retention purge deletes it
+    # (services/retention.py's purge_closed_postings, KAN-1117). A posting any student's work still names
+    # is never deleted, however old.
+    job_posting_retention_days: int = Field(default=60, ge=1)
+
     # What a model's tokens cost on a paid plan (KAN-953), for the admins' Resume Reading page: JSON,
     # a model's name as the reading log holds it to [input, output] US dollars a million tokens, as
     # {"gemini-3.5-flash-lite": [0.10, 0.40]}. The page prints what the logged tokens would cost at

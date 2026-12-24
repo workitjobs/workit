@@ -1195,6 +1195,7 @@ def test_a_few_failed_boards_do_not_fail_the_run():
         (_summary(boards_ok=90, lease_lost=True), "the cycle lease was lost"),
         (_summary(boards_ok=90, errors=["pages"]), "pages failed"),
         (_summary(boards_ok=90, batches_failed=2), "2 batches of boards could not be written"),
+        (_summary(boards_ok=90, page_batches_failed=1), "1 batch of pages could not be written"),
     ],
 )
 def test_a_cycle_that_could_not_do_its_work_fails_the_run(summary, why):

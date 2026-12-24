@@ -22,7 +22,7 @@ company_profiles  1 ──o{  company_memberships    a complete HR-user account
 - `applicant_profiles` — identity plus the links, headline and home
   `location` the autofiller reuses. `location` (KAN-372) is free text as
   forms ask it ("Stony Brook, NY"), where the student lives; the places
-  they want jobs in are their preferences (`applicant_locations`), not
+  they want jobs in are their saved filters' (`saved_filter_places`), not
   this. Every resume header prints it (KAN-436). `resume_header_extra`
   (KAN-436, 100 characters) is the header's Additional line: the
   student's own text under the contact line ("Secret clearance | Open to
@@ -242,7 +242,7 @@ Full-Time matched no job. The Experience Level filter now offers `new_grad`
 ("Entry Level / New Grad") and `experienced`, and `queries/jobs/filters.py`'s
 `filter_levels` makes `new_grad` match `student` too: every internship counts
 as entry level. A search's "new grad" (`query_levels`) stays `new_grad` only.
-`?experience=student` is still accepted, for old links and saved preferences.
+`?experience=student` is still accepted, for old links and saved filters.
 
 ## A new column reaches the database before the model that maps it
 
@@ -313,6 +313,39 @@ change here must keep:
   section: a list's empty value is `[]`, never NULL, and a PATCH that sends
   null clears it to `[]`. A project's tools are the student's words for its
   stack, in order, kept beside the skills, never in place of them.
+- **A school's minors and concentration are apart from its major**
+  (KAN-891, `d0f6c68dae1d`): `minors` is a `text[]` of names (`'{}'` by
+  default, at most `schemas/bank.py`'s `MAX_MINORS`), `concentration` is
+  text with the resume's own word ("Concentration in Human-Computer
+  Interaction", "Specialization in AI/ML"), and `field_of_study` holds the
+  major alone, which a form's Discipline gets as it is. A second major
+  stays in `field_of_study` ("Computer Science and Economics"); Majors as a
+  list is out of scope. Only a school holds them, and the database checks
+  it too (`bank_entries_study_check`), as the model's `__table_args__`
+  says. The migration moved every minor and specialization the parser and
+  the AI reading had joined into `field_of_study` by the parser's rule
+  (`resume_parser.split_study`, `../utils/CLAUDE.md`). An empty `minors`
+  and `concentration` stay out of a sent resume's hash
+  (`sent_resumes._ONLY_SET`), so one sent before them still repeats.
+- **`link_on_title` puts a project's link on its title** (KAN-892,
+  `e4bac6ea0c32`): `boolean NOT NULL DEFAULT false`, a projects-only
+  section field whose empty value is false (`schemas/bank.py`'s `_filled`:
+  any section may send false, only a project true; a PATCH null is
+  false). It stays when the link is cleared, and prints nothing without
+  one (`resume_render/CLAUDE.md`). The model has `default=False` beside the
+  server default, as `job_alerts_enabled` needed (notifications, below).
+  Apply the migration before the deploy: every entry INSERT names it.
+- **`organization_note` is what the resume says about the organization**
+  (KAN-893, `a9d4c2e7f893`): the description written in brackets after its
+  name ("Series A Fintech Startup"), nullable text. `organization` holds
+  the name alone, so every reader that sends a company somewhere (the
+  Fill engine's employer, the connector's headings, `find_duplicate`,
+  `copy_key`) reads the name as before. Not a section field: any section
+  that has an organization may hold one, and a resume prints it after the
+  name only when the name is there (`resume_render/fields.organization`).
+  An upload read before it keeps the description in its organization until
+  it is read again. Apply the migration before the deploy: the model maps
+  it, so every entry insert names it.
 - **`bank_skills.position` is the student's order of their skills**
   (KAN-816, `e6a2c8f4b015`): nullable, null for a skill never ordered (a
   reading's, and every row before the migration), which lists after the
@@ -848,51 +881,76 @@ why. Rules that a change here must keep:
   change first: `test_read_query_leaves_names_alone` holds the company and
   keyword names that must pass through untouched.
 
-## Saved preferences — `preferences.py` (KAN-231)
+## Saved filters — `saved_filters.py` (KAN-1104)
 
-What onboarding asks, kept so the Jobs page can apply it as filters:
+A student's named sets of the Jobs page's filters, which they keep and
+switch between in the filter row's Saved Filters menu. They replaced Job
+Preferences (KAN-231, one set per student, `preferences.py`) on
+2026-12-19: the user dropped the name and wanted several sets.
 
-- **`applicant_preferences`**, one row per applicant (primary key
-  `applicant_id`, CASCADE), holds the picks in **GET /jobs' own values**
-  (`remote`, `full_time`, `summer-2027`...), so the API hands a saved set back in
-  the query's names and the frontend turns it into filters with no
-  conversion. Lists are `text[] NOT NULL DEFAULT '{}'`: no pick is an empty
-  list, never NULL. Pay is stored as entered, per `pay_per`, and converted
-  to yearly only when GET /jobs filters on it.
+- **`saved_filters`**, one row per saved filter (`applicant_id`, CASCADE),
+  with its `name` and `is_default`. **At most five a student**
+  (`schemas/saved_filters.py` `MAX_SAVED_FILTERS`; the API answers 409 at
+  five), **names unique ignoring case** (`saved_filters_applicant_name_key`
+  on `lower(name)`, 1 to 60 characters, trimmed, a CHECK), and **one
+  default at most** (the partial unique index `saved_filters_one_default`).
+  The first a student saves is the default; deleting the default makes the
+  oldest one left the default. Every write that counts the five or moves
+  the default first locks the student's `applicant_profiles` row
+  (`queries/saved_filters.lock_student`, `SELECT ... FOR UPDATE`), so two
+  saves at once never make a sixth or two defaults.
+- **The picks are kept in GET /jobs' own values** (`remote`, `full_time`,
+  `summer-2027`...), so the API hands a saved set back in the query's names
+  and the frontend turns it into filters with no conversion. Lists are
+  `text[] NOT NULL DEFAULT '{}'`: no pick is an empty list, never NULL. Pay
+  is stored as entered, per `pay_per`, and converted to yearly only when
+  GET /jobs filters on it.
 - **Text with CHECKs, not Postgres enums.** Changing an enum's values is a
   coordinated deploy (KAN-233 took an expand and a contract step), while a
   CHECK changes in one migration.
   The CHECKs mirror the values `routers/jobs.py` accepts; seasons are
   checked by shape in the API only, as GET /jobs checks them. A new filter
   value changes both.
-- **Roles are `applicant_job_roles` rows**, not a column, for their foreign
+- **Roles are `saved_filter_roles` rows**, not a column, for their foreign
   key to `job_roles` (RESTRICT, as above). The API checks the slugs first so a
   bad one is a 422 that names it, not an `IntegrityError`.
-- **A role the student typed is text, `custom_roles`** (2026-11-16,
-  `8bf848bb95e5`): a role `job_roles` lacks ("UX Researcher"), at most 5
-  (`schemas/jobs.py` `MAX_CUSTOM_ROLES`, a CHECK too), each 2 to 60
-  characters holding a letter or digit, once ignoring case. Not
-  `applicant_job_roles` rows: those have a foreign key to `job_roles`, and
-  a custom role has no row there. GET /jobs takes them as `?custom_role=`
-  and keeps a job whose title says one's words in order
+- **A role the student typed is text, `custom_roles`** (KAN-270): a role
+  `job_roles` lacks ("UX Researcher"), at most 5 (`schemas/jobs.py`
+  `MAX_CUSTOM_ROLES`, a CHECK too), each 2 to 60 characters holding a
+  letter or digit, once ignoring case. GET /jobs takes them as
+  `?custom_role=` and keeps a job whose title says one's words in order
   (`queries/jobs/filters.py`, `title_says`), as one Role filter with
   `?role=`: a job matching either is kept. If students' custom roles start
   to repeat, that is the list of roles to add to `job_roles`.
-- **Places are `applicant_locations` rows, built like `job_locations`**: a
+- **Places are `saved_filter_places` rows, built like `job_locations`**: a
   country, and the state when one was picked, with the same foreign keys and
   `UNIQUE NULLS NOT DISTINCT`. `Place.from_code` (`services/location_resolver.py`)
   turns a filter code into that row for both the Jobs page's location filter
-  and the preferences route, so the two cannot read "US-CA" differently. An
+  and the saved filters routes, so the two cannot read "US-CA" differently. An
   unknown code is a 422, as for roles.
-- **The GET is one query**: the row plus an `ARRAY(subquery)` for the roles
+- **A read is one query**: the rows plus an `ARRAY(subquery)` for the roles
   and one for the places, each `'{}'` when none.
-- **Date Posted is never saved**: a fixed "past 24 hours" would empty the
-  feed within days.
-- **Saving is finishing onboarding.** `PUT /applicants/{id}/preferences` sets
-  `onboarding_completed_at` once, in the same transaction.
-- **Their migration is `4c59715d02db`** (RLS on all three tables), on top of
-  `027620538860` (KAN-233's expand). It must be on the database before the
-  API that maps them deploys.
+- **Date Posted and Auto Apply Supported are never saved** (the user's call,
+  2026-12-19): a fixed "past 24 hours" would empty the feed within days, and
+  picking a saved filter keeps the ones the row already has.
+- **The default is what one set meant before**: Home's Top Matches and
+  Excellent Matches read it (`queries/jobs/home.py`, with KAN-342's fallback
+  to every job), and the legacy `GET` and `PUT /applicants/{id}/preferences`
+  read and write it, for the extension's visa pick, WorkIt Auto Apply's Find
+  Jobs and onboarding. **Onboarding's save is finishing onboarding**: the
+  PUT writes the default (`save_default_values`; a new one is named after its
+  first role, else its first typed role, else "My Filters", `name_for`) and sets `onboarding_completed_at` once, in
+  the same transaction.
+- **Their migration is `0e7b3c9d5a21`** (RLS on all three tables). It copies
+  each `applicant_preferences` row as the student's first saved filter, the
+  default, named after its roles' first name in alphabetical order, else its
+  first typed role, else "My Filters". **It only adds**:
+  `applicant_preferences`, `applicant_job_roles` and `applicant_locations`
+  stay, unread, so the API before it keeps working while it deploys. Apply
+  it right before the deploy: a student who saves Job Preferences on the old
+  API between the two loses that save. A later migration drops the three
+  old tables, once this one has been live a while; `preferences.py` stays
+  until then.
 
 ## Application answers — `autofill_answers.py` (KAN-283)
 

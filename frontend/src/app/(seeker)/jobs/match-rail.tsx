@@ -142,6 +142,7 @@ export function MatchRail({
   score,
   highlights,
   standalone = false,
+  rowWhenWide = false,
   className,
 }: {
   /** Null draws the placeholder rail; see "WITH NO SCORE" above. */
@@ -152,6 +153,13 @@ export function MatchRail({
    *  card's edge. Default false keeps the recommendation feed's flush rail
    *  unchanged. */
   standalone?: boolean;
+  /** On a card wider than 1024px inside (`@5xl`), a 320px row: the 88px
+   *  ring beside the tier and the reasons. The Jobs page's wide cards
+   *  (2026-12-16), whose body is one row of facts, 201px tall: stacked, a
+   *  tile with three reasons needs 224px and made its card taller than the
+   *  rest. It turns before the facts do (at 800px of facts, about 1190px
+   *  of card), so a stacked tile never stands beside one row of facts. */
+  rowWhenWide?: boolean;
   /** Placement, or a different fill where a page needs one. */
   className?: string;
 }) {
@@ -160,6 +168,7 @@ export function MatchRail({
       aria-label="Why This Matches"
       className={cn(
         "bg-panel border-border-subtle flex shrink-0 flex-col @xl:w-60",
+        rowWhenWide && "@5xl:w-80",
         standalone
           ? "rounded-card items-center gap-2 border p-4"
           : // On a card, the score is a tile of its own, inset from the
@@ -180,6 +189,7 @@ export function MatchRail({
           // 650px tall.
           !standalone &&
             "bg-well rounded-card justify-center px-4 py-3 @max-xl:flex-row @max-xl:justify-start @max-xl:gap-4",
+          rowWhenWide && "@5xl:flex-row @5xl:gap-4",
         )}
       >
         {/* The ring over its tier, both centred: the score first, its band
@@ -189,6 +199,7 @@ export function MatchRail({
           className={cn(
             "flex flex-col items-center gap-2",
             !standalone && "@max-xl:min-w-0 @max-xl:items-start @max-xl:gap-1",
+            rowWhenWide && "@5xl:min-w-0 @5xl:items-start @5xl:gap-1",
           )}
         >
           {score === null ? (

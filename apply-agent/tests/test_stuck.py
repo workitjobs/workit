@@ -43,6 +43,11 @@ class WaitingClaude(FakeClaude):
             if stuck.pressed():  # as the live adapter's watcher hears it, and kills its claude -p
                 self.stopped += 1
                 raise stuck.Stopped("you pressed Resume while Apply waited on Claude")
+            try:  # written beside the fill (KAN-1055): Resume stopped the form's wait and dropped this call
+                stuck.check()
+            except stuck.Dropped:
+                self.stopped += 1
+                raise
             time.sleep(0.05)
         pytest.fail("Resume never came while Apply waited on Claude")
 

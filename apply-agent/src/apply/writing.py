@@ -115,7 +115,7 @@ def edit(claude, drafts: dict[str, str], sources: str, letters: frozenset[str] =
     model revising its own answer with no outside signal gets worse
     (research/sources/answer-types/g-quality.md); every pass here is
     triggered by a check. An answer a scripted check still flags
-    (flags) is edited again, at most twice. An edit that isn't usable (empty,
+    (flags) is edited once more, never twice. An edit that isn't usable (empty,
     holding a number neither the draft nor `sources` holds, or for a key in
     `letters` not the same letter) is dropped, and the answer stays as the last usable pass
     left it. `lengths` gives, by key, the length an answer keeps to when its
@@ -132,11 +132,9 @@ def edit(claude, drafts: dict[str, str], sources: str, letters: frozenset[str] =
     def take(given: dict[str, str]) -> None:  # each pass's edit, where usable; else the last usable one stays
         edited.update({key: text for key, text in given.items() if _usable(base[key], text, key in letters, sources)})
     take(_pass(claude, base, sources, _check(claude, base, sources) if check else {}, asked, lengths))
-    for _ in range(2):
-        flagged = {key: found for key, text in edited.items()
-                   if (found := [*flags(text), *(checks(key, dict(edited)) if checks else [])])}
-        if not flagged:
-            break
+    # One pass more, never two (KAN-774): each sends every source again, and the third rarely cleared a flag.
+    if flagged := {key: found for key, text in edited.items()
+                   if (found := [*flags(text), *(checks(key, dict(edited)) if checks else [])])}:
         take(_pass(claude, {key: edited[key] for key in flagged}, sources, flagged, asked, lengths))
     return edited
 

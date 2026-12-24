@@ -26,6 +26,12 @@ const CONFIG = JSON.parse(readFileSync(join(HERE, "postings.json"), "utf8"));
 const OUT = process.argv[2] ?? "canary-out";
 const FETCH_WAIT = 30_000;
 const PAGE_WAIT = 30_000;
+/** Rippling's public job board API. Since 2026-12 ats.rippling.com, its pages and the
+ * /api/v1 and /api/v2 board API there included, sits behind a Cloudflare challenge that no
+ * headless client passes (403 "Just a moment..."). This host serves the same posting document
+ * with no challenge, so the canary reads the engine's Rippling requests here. */
+const RIPPLING_API = "https://api.rippling.com/platform/api/ats/v1/board";
+const RIPPLING_BEHIND_CHALLENGE = "https://ats.rippling.com/api/v1/board";
 
 const ENGINE = readFileSync(ENGINE_FILE, "utf8");
 /** The engine as a host with no page holds it (as fill-engine's own specs do). */
@@ -37,6 +43,7 @@ const FillEngine = (() => {
 
 /** The engine's FetchText: a GET, or the JSON POST that only reads (Ashby's GraphQL query). */
 async function fetchText(url, init) {
+  if (url.startsWith(`${RIPPLING_BEHIND_CHALLENGE}/`)) url = RIPPLING_API + url.slice(RIPPLING_BEHIND_CHALLENGE.length);
   const response = await fetch(url, {
     method: init?.method ?? "GET", body: init?.body, signal: AbortSignal.timeout(FETCH_WAIT),
     headers: init ? { "content-type": "application/json" } : {},
@@ -52,8 +59,7 @@ const LISTINGS = {
     .map((j) => `https://job-boards.greenhouse.io/${board}/jobs/${j.id}`),
   lever: async (board) => (await getJson(`https://api.lever.co/v0/postings/${board}?mode=json`)).map((j) => j.hostedUrl),
   ashby: async (board) => (await getJson(`https://api.ashbyhq.com/posting-api/job-board/${board}`)).jobs.map((j) => j.jobUrl),
-  rippling: async (board) => (await getJson(`https://ats.rippling.com/api/v2/board/${board}/jobs?page=0&pageSize=1000`)).items
-    .map((j) => j.url),
+  rippling: async (board) => (await getJson(`${RIPPLING_API}/${board}/jobs`)).map((j) => j.url),
   workable: async (board) => (await getJson(`https://apply.workable.com/api/v1/widget/accounts/${board}`)).jobs
     .map((j) => `https://apply.workable.com/${board}/j/${j.shortcode}`),
 };
@@ -82,6 +88,7 @@ async function readPosting(browser, system, saved, url) {
     return { diff: [`the engine could not read the form: ${error.message}`] };
   }
   const diff = kindDiff(saved, questions);
+  if (!system.onPage.length && !system.readsPage) return { diff }; // a form page behind a bot check: Question set only
   const job = FillEngine.jobOf(url);
   const context = await browser.newContext({ bypassCSP: true, serviceWorkers: "block" });
   try {
@@ -118,7 +125,11 @@ async function checkSystem(browser, system) {
   if (!saved.length) return { system, error: `no saved form for ${system.site} under fill-engine/test/fixtures/forms` };
   let listed;
   try {
-    listed = await LISTINGS[system.site](system.board);
+    // A listing that times out or answers 5xx once is a blip, not a change: ask once more.
+    listed = await LISTINGS[system.site](system.board).catch((error) => {
+      if (error.status !== undefined && error.status < 500) throw error;
+      return LISTINGS[system.site](system.board);
+    });
   } catch (error) {
     return { system, error: `the board's postings could not be listed: ${error.message}` };
   }

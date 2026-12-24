@@ -19,7 +19,7 @@ import re
 from playwright.sync_api import Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from apply import fill_engine
+from apply import fill_engine, stuck
 from apply.accounts import Accounts
 from apply.adapters import JobSite
 from apply.model import (
@@ -56,6 +56,8 @@ def next_step(page: Page, step: str) -> str:
 class AmazonFiller:
     """A Filler for one amazon.jobs Application. Built per Application with its Accounts (unused: the sign-in is
     Lisul's), and the Rescue that fills a field the engine can't."""
+
+    by_step = True  # each step takes what WorkIt writes for it beside the fill before it leaves (stuck.written)
 
     def __init__(self, accounts: Accounts, rescue=None, **_options):
         self._accounts = accounts
@@ -136,6 +138,13 @@ class AmazonFiller:
             for q in fields:
                 if q.name in answers and q.name not in kept:
                     self._put_or_rescue(page, q, answers[q.name])
+            # What WorkIt writes for this step beside the fill (its essays, KAN-1055), waited for once the rest of the
+            # step is filled: Continue would save the step without it, or refuse it blank.
+            if (written := stuck.written([q.name for q in fields])) is not None:
+                for q in fields:
+                    if q.name in written and q.name not in kept and written[q.name] != answers.get(q.name):
+                        self._put_or_rescue(page, q, written[q.name])
+                answers = written
             page.wait_for_timeout(FOLLOW_UP_WAIT)
             if any(q.name not in known for q in self._shown(page)["questions"]):
                 continue  # an answer brought up a follow-up question

@@ -189,20 +189,30 @@ def read_site(
 # Database: what is stored, and publishing
 # ---------------------------------------------------------------------------
 
-_STORED = text("""\
+# Whether a job_sources row (as `js`) holds a stored posting: a JSON object.
+# Not `js.posting IS NOT NULL`: the first real worker cycle (2026-12-15) wrote
+# the JSON value null for each listed posting not kept, which IS NOT NULL lets
+# through, and `stored_job(None)` crashed phase 2's first batch and would have
+# crashed phase 1's next. The column now writes None as SQL NULL
+# (`Job_Source.posting`) and a migration clears the nulls written before
+# (a4c9e2f7d1b6); this test holds either way. Every query that reads
+# `posting` asks it.
+KEPT = "jsonb_typeof(js.posting) = 'object'"
+
+_STORED = text(f"""\
     SELECT js.posting, js.first_seen_at
     FROM job_sources js
-    WHERE js.schedule_id = ANY(:sids) AND js.posting IS NOT NULL
+    WHERE js.schedule_id = ANY(:sids) AND {KEPT}
 """)
 
 # The kept postings each board listed on its last read: a phase 2 page read
 # rebuilds every row of its board, as a run picks the whole board at once.
-_LISTED = text("""\
+_LISTED = text(f"""\
     SELECT js.posting, js.first_seen_at, ss.ats, ss.token, ss.site
     FROM job_sources js
     JOIN scraper_schedules ss ON ss.id = js.schedule_id
     WHERE js.schedule_id = ANY(:sids)
-      AND js.posting IS NOT NULL
+      AND {KEPT}
       AND ss.enabled
       AND (ss.last_read_at IS NULL OR js.last_seen_at >= ss.last_read_at)
 """)
@@ -210,13 +220,13 @@ _LISTED = text("""\
 
 # The kept postings listed on a Workday tenant's careers sites, for the
 # copies of a requisition on a site another batch writes.
-_TENANTS = text("""\
+_TENANTS = text(f"""\
     SELECT js.posting, js.first_seen_at, ss.ats, ss.token, ss.site
     FROM job_sources js
     JOIN scraper_schedules ss ON ss.id = js.schedule_id
     WHERE ss.ats = 'workday'
       AND split_part(ss.token, '/', 1) = ANY(:tenants)
-      AND js.posting IS NOT NULL
+      AND {KEPT}
       AND ss.enabled
       AND (ss.last_read_at IS NULL OR js.last_seen_at >= ss.last_read_at)
 """)

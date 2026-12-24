@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { ScrollEdges } from "@/components/scroll-edges";
 import {
   Dialog,
   DialogContent,
@@ -10,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/shadcn/dialog";
+import { cn } from "@/lib/cn";
 
 import { SECTIONS, SettingsNav, type SectionKey } from "./settings-nav";
 import { SettingsStepContext } from "./settings-step";
@@ -19,6 +21,13 @@ import {
   useLeaveGuard,
   usePendingLeave,
 } from "./unsaved-changes";
+
+/** A section's padding, on the inner box and not the scroller: a sticky Save
+ *  bar stops at the scroller's padding edge, and with 24px of padding there
+ *  the fields showed through under it. The right side leaves out the 8px the
+ *  scrollbar keeps. */
+const PANE =
+  "flex flex-col gap-4 px-(--dialog-pad) pt-1 pb-(--dialog-pad) pointer-fine:pr-[calc(var(--dialog-pad)-8px)] sm:pl-4";
 
 /** The section an address names, /settings/<key>; Personal Details for
  *  bare /settings or anything else. */
@@ -76,8 +85,8 @@ function sectionOf(pathname: string): SectionKey {
  * The tab's title while the modal is open, in the root layout's template
  * ("%s · WorkIt"). The tab shows the first <title> in <head>, and React puts
  * each one it mounts first. On a hard load Next's metadata streams in and
- * can mount after this one, which put "Personal Details" back over Job
- * Preferences, so a <title> put ahead of this one remounts it (`round`).
+ * can mount after this one, which put "Personal Details" back over another
+ * section's name, so a <title> put ahead of this one remounts it (`round`).
  */
 function SectionTitle({ label }: { label: string }) {
   const [round, setRound] = useState(0);
@@ -177,44 +186,42 @@ function ModalFrame({
       <DialogContent
         ref={popup}
         initialFocus={popup}
-        className="flex h-[min(46rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl"
+        className="h-[min(46rem,calc(100dvh-2rem))] overflow-hidden sm:max-w-4xl"
       >
         <SectionTitle label={SECTIONS.find((s) => s.key === active)?.label ?? "Settings"} />
-        <DialogHeader className="border-border-subtle border-b px-6 py-4">
+        <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription className="sr-only">
-            Your details, sign-in, notifications, integrations and job preferences.
+            Your details, sign-in, notifications, integrations and Auto Apply.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-          <div className="border-border-subtle shrink-0 border-b p-3 sm:w-60 sm:border-r sm:border-b-0">
+        {/* Out to the sheet's sides and foot: the section scrolls to them. */}
+        <div className="-mx-(--dialog-pad) -mb-(--dialog-pad) flex min-h-0 flex-1 flex-col gap-3 sm:flex-row sm:gap-2">
+          <div className="shrink-0 px-(--dialog-pad) sm:w-60 sm:pr-0 sm:pl-3">
             <SettingsNav active={active} onSelect={select} />
           </div>
-          {/* The padding sits on the inner box, not the scroller: a sticky
-              Save bar stops at the scroller's padding edge, and with 24px of
-              padding there the fields showed through under it. */}
-          <div
-            ref={scroller}
-            data-slot="dialog-scroller"
-            className="@container/main min-h-0 flex-1 overflow-y-auto overscroll-none"
-          >
-            <SettingsStepContext value={steps}>
-              {SECTIONS.map(({ key }) => (
-                <div
-                  key={key}
-                  hidden={step != null || key !== active}
-                  className="flex flex-col gap-4 p-4 sm:p-6"
-                >
-                  {sections[key]}
-                </div>
-              ))}
-              {step != null && (
-                <div ref={stepBox} className="flex flex-col gap-4 p-4 sm:p-6">
-                  {step}
-                </div>
-              )}
-            </SettingsStepContext>
-          </div>
+          {/* Its foot is the sheet's own edge, but while the question runs
+              across it. */}
+          <ScrollEdges className={cn("min-w-0 flex-1", !leave.asking && "after:hidden")}>
+            <div
+              ref={scroller}
+              data-slot="dialog-scroller"
+              className="@container/main min-h-0 flex-1 overflow-y-auto overscroll-none"
+            >
+              <SettingsStepContext value={steps}>
+                {SECTIONS.map(({ key }) => (
+                  <div key={key} hidden={step != null || key !== active} className={PANE}>
+                    {sections[key]}
+                  </div>
+                ))}
+                {step != null && (
+                  <div ref={stepBox} className={PANE}>
+                    {step}
+                  </div>
+                )}
+              </SettingsStepContext>
+            </div>
+          </ScrollEdges>
         </div>
         <DiscardBar />
       </DialogContent>
