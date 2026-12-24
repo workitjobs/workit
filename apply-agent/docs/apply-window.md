@@ -657,10 +657,14 @@ shows it in a window with a stand-in rail and bar.
     for its 5 seconds, the window's page would take every press meant for
     the website, so a toast over the website is hidden under it. Still
     open.
-  - **Still open:** the hand-over tried end to end against a live API with
-    its routes (before a publish: build the app from `main`, sign in and
-    press each rail row, `docs/app-build.md`, "Launch and test the built
-    app"); the website's `queue-changed`
+  - **Tried end to end against the live API** (2026-12-24, from a
+    Developer checkout, with this branch's website on localhost): the app
+    signed in, the hand-over signed the web view in, and Home, Jobs,
+    Application Tracker, Experiences, Documents and Application Info each
+    loaded. **Still open:** the same with the Student build on the live
+    website, once the merge deploys and before a publish (build the app
+    from `main`, sign in and press each rail row, `docs/app-build.md`,
+    "Launch and test the built app"); the website's `queue-changed`
     only logs, so a job queued on the website's Jobs during a run waits
     for the next Start; a toast over the website; the window's own copies
     of Jobs, Tracker and Application Info stay for Windows and Linux
@@ -886,14 +890,22 @@ shows it in a window with a stand-in rail and bar.
   **Still open:** that denial lasts, since the app hands over again only
   once the website's page moves to its sign-in, which a hostile page
   never does; and each refused post prints a line, thousands a second.
-  **Still open before this merges** (the adversarial review's second
-  round, 2026-12-22): a service worker on the website's origin answers the
-  app's hand-over load itself. It reads the code from the address, and its
-  page commits as the app's own load, so that page's post of another code
-  goes through. It needs a script the attacker controls at a root path of
-  the website, which serves none today and registers no service worker.
-  The fix under consideration: clear the web view's service workers before
-  each hand-over, with a hostile page in `tests/test_site_view_webkit.py`.
+  **The web view runs no service worker** (2026-12-24, fixing the
+  adversarial review's second round, 2026-12-22): one on the website's
+  origin answered the app's hand-over load on the Mac itself, before any
+  request left, read the code from the address, and its page committed as
+  the app's own load, so its post of another code went through.
+  `site_view` turns WebKit's private Service Workers switch off
+  (`SERVICE_WORKERS_OFF`, `_no_service_workers`), so `navigator.serviceWorker`
+  is gone; the website registers none, so its pages lose nothing.
+  Dropping the registrations before each hand-over was tried first and
+  failed: WebKit keeps a worker that controls the open page, and it
+  answered all the same. `tests/test_site_view_webkit.py`'s worker run
+  shows the page finds no workers and the server answers the hand-over;
+  its control run, with the switch left on, shows the worker reading the
+  code, so the test can fail. **Residual:** a WebKit without the switch
+  prints a warning and keeps workers on; the attack then still needs a
+  script the attacker controls at a root path of the website.
 
 ## Rehearsal records
 

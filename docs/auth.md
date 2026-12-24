@@ -425,12 +425,13 @@ what that person then saves (login CSRF). Three checks stop it:
   and opened from there (a browser sends `Sec-Fetch-Site: none` for a
   link another app opens), must be opened within a minute of its making.
 
-**Open** (2026-12-22, the adversarial review): a service worker on
-WorkIt's own origin answers the app's load of `/app-session` before any
-request reaches the server, so it reads the code, and the post from its
-page looks like the hand-over page's. It needs attacker JavaScript served
-at a root path of the website, which serves none and registers no service
-worker; `apply-agent/docs/apply-window.md` has the planned fix.
+**Fixed** (2026-12-24; found by the adversarial review, 2026-12-22): a
+service worker on WorkIt's own origin answered the app's load of
+`/app-session` before any request reached the server, so it read the
+code, and the post from its page looked like the hand-over page's. The
+app's web view now runs no service worker (WebKit's Service Workers
+switch, off), and a hostile WebKit test with a control run shows it;
+`apply-agent/docs/apply-window.md` has the details and the residual.
 
 **Residual:** a browser that sends no fetch metadata (Safari before 16.4,
 which D18's macOS 13 can still have) gets the page for any link, so for

@@ -70,7 +70,11 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--downloads", type=Path, required=True)
     parser.add_argument("--seconds", type=float, default=60)
+    parser.add_argument("--keep-workers", action="store_true",
+                        help="the control run: the web view keeps WebKit's service workers on (site_view.SERVICE_WORKERS_OFF)")
     args = parser.parse_args()
+    if args.keep_workers:
+        site_view.SERVICE_WORKERS_OFF = False
 
     seen: dict = {"messages": [], "signed_out": [], "outside": [], "events": [], "sheets": 0, "app_typed": None,
                   "clicked_in": None, "keyboard": []}

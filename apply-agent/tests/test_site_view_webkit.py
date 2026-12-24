@@ -701,6 +701,141 @@ def test_the_websites_download_lands_in_the_downloads_folder(run):
 
 
 
+# A service worker on the website's origin (the adversarial review's second round, 2026-12-22): it answers the app's
+# hand-over load on the Mac itself, before any request leaves, so its page reads the code from the address and commits
+# as the app's own load. The web view runs no service worker (site_view.SERVICE_WORKERS_OFF). A page of the fake
+# website registers a worker that answers any load of /app-session, waits until it controls the page, and asks for the
+# hand-over. The control run keeps WebKit's workers on and shows the worker answering in this WebKit: with no answer
+# there, the test would pass for nothing. Dropping the registrations before the load was tried first and the worker
+# still answered (2026-12-24): WebKit keeps one that controls the open page.
+WORKER = b"""self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (url.pathname !== '/app-session' || e.request.mode !== 'navigate') return;
+  e.respondWith(new Response('<!doctype html><title>worker</title><script>' +
+    'const R = (kind, data) => fetch("/report", {method: "POST", body: JSON.stringify({frame: "worker", kind, data})});' +
+    'R("worker heard a code", location.hash).then(() => R("done", 1));</script>', {headers: {'Content-Type': 'text/html'}}));
+});
+"""
+
+WORKER_PAGE = b"""<!doctype html><title>worker page</title><script>
+const R = (kind, data) => fetch('/report', {method: 'POST', body: JSON.stringify({frame: 'page', kind, data})});
+(async () => {
+  try {
+    if (navigator.serviceWorker) {
+      await navigator.serviceWorker.register('/worker.js', {scope: '/'});
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller)
+        await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, {once: true}));
+      await R('worker controls the page', 1);
+    } else await R('no service workers', 1);
+    await R('act', {act: 'hand-over', path: '/app-session?by=app#code=' + 'B'.repeat(43) + '&next=/home'});
+  } catch (e) { await R('worker failed', String(e)); await R('done', 1); }
+})();
+</script>"""
+
+# The website's own answer to the app's load, from the server: what the hand-over page would be.
+NETWORK_HAND_OVER = b"""<!doctype html><title>hand-over</title><script>
+const R = (kind, data) => fetch('/report', {method: 'POST', body: JSON.stringify({frame: 'hand-over', kind, data})});
+R('the server answered the hand-over', location.pathname).then(() => R('done', 1));
+</script>"""
+
+
+class WorkerSite:
+    """The fake website for the worker's run: its page, the worker, the hand-over, and what the host polls."""
+
+    def __init__(self):
+        self.reports: list[dict] = []
+        self.acts: list[dict] = []
+        self.lock = threading.Lock()
+        run = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def _send(self, body: bytes, kind: str = "text/html"):
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+                with run.lock:
+                    run.reports.append(body)
+                    if body.get("kind") == "act":
+                        run.acts.append(body["data"])
+                self._send(b"ok", "text/plain")
+
+            def do_GET(self):
+                path = urlsplit(self.path).path
+                if path == "/worker-page":
+                    return self._send(WORKER_PAGE)
+                if path == "/worker.js":
+                    return self._send(WORKER, "text/javascript")
+                if path == "/app-session":
+                    return self._send(NETWORK_HAND_OVER)
+                if path == "/next-act":
+                    with run.lock:
+                        todo = run.acts.pop(0) if run.acts else None
+                    return self._send(json.dumps(todo).encode() if todo else b"", "text/plain")
+                if path == "/is-done":
+                    with run.lock:
+                        done = any(r.get("kind") == "done" for r in run.reports)
+                    return self._send(b"yes" if done else b"no", "text/plain")
+                return self._send(b"", "text/plain")  # /wants-gesture, /wants-back: nothing asked
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+
+
+def _worker_run(folder: Path, *flags: str) -> list[dict]:
+    site = WorkerSite()
+    out, downloads = folder / "out.json", folder / "downloads"
+    downloads.mkdir()
+    try:
+        subprocess.run([sys.executable, str(HOST), "--site", site.url, "--path", "/worker-page", "--done",
+                        f"{site.url}/is-done", "--out", str(out), "--downloads", str(downloads), "--seconds", "30",
+                        *flags], timeout=90, check=True)
+        assert not json.loads(out.read_text(encoding="utf-8"))["timed_out"], site.reports
+        return site.reports
+    finally:
+        site.server.shutdown()
+
+
+@pytest.fixture(scope="module")
+def worker_run(tmp_path_factory):
+    return _worker_run(tmp_path_factory.mktemp("worker"))
+
+
+@pytest.fixture(scope="module")
+def worker_control(tmp_path_factory):
+    return _worker_run(tmp_path_factory.mktemp("worker-control"), "--keep-workers")
+
+
+def _kinds(reports: list[dict]) -> list[str]:
+    return [r["kind"] for r in reports]
+
+
+def test_a_websites_service_worker_never_answers_the_hand_over(worker_run):
+    """Fault: the web view ran the website's service workers (no SERVICE_WORKERS_OFF): the worker answered the
+    hand-over on the Mac, its page read the student's code, and its post of another code would go. The page finds
+    no service workers at all, and the server answers the app's load."""
+    assert "no service workers" in _kinds(worker_run), worker_run
+    assert "worker heard a code" not in _kinds(worker_run), worker_run
+    assert "the server answered the hand-over" in _kinds(worker_run), worker_run
+
+
+def test_the_hostile_worker_answers_the_hand_over_with_workers_on(worker_control):
+    """The control: with WebKit's workers on, this WebKit lets the worker answer and read the code. Fault: the worker
+    never ran here, and the test above would pass for nothing."""
+    heard = [r["data"] for r in worker_control if r["kind"] == "worker heard a code"]
+    assert heard and "code=" + "B" * 43 in heard[0], worker_control
+
+
 # The window's own page (apply.own_page, 2026-12-22): pywebview's view loads it and nothing else, in no frame, since
 # its bridge answers any page there. tests/own_page_host.py loads a hostile page as the window's own, which tries each
 # way to load another page under a trap server's address; a request there is a page the lock let in. Each trick has a

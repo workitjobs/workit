@@ -233,14 +233,63 @@ def test_a_hand_over_after_the_web_view_was_hidden_shows_the_page(monkeypatch):
 
     from apply import site_view
 
+    steps: list = []
     monkeypatch.setattr(site_view, "_main", lambda go: go())
-    monkeypatch.setattr(site_view, "_load", lambda web, url: "a navigation")
-    hidden: list[bool] = []
+    monkeypatch.setattr(site_view, "_load", lambda web, url: steps.append(("load", url)) or "a navigation")
     view = site_view.SiteView(site_view.Site.of("http://localhost:3000"))
-    view.web = SimpleNamespace(setHidden_=hidden.append, window=lambda: None)
+    view.web = SimpleNamespace(setHidden_=lambda hidden: steps.append(("hidden", hidden)), window=lambda: None)
     view.hide()
     view.load_hand_over("http://localhost:3000/app-session#code=c&next=/jobs")
-    assert hidden == [True, False]
+    assert [step[0] for step in steps] == ["hidden", "hidden", "load"] and steps[1] == ("hidden", False)
+
+
+class _Feature:
+    def __init__(self, key: str):
+        self._key = key
+
+    def key(self) -> str:
+        return self._key
+
+
+def _prefs(listed: str | None, setter: str | None):
+    """WebKit's preferences as one macOS has them: its feature list (`listed`) and the setter it answers to."""
+    turned: list = []
+    features = [_Feature("SharedWorkerEnabled"), _Feature("ServiceWorkersEnabled")]
+
+    class Prefs:
+        def respondsToSelector_(self, selector: str) -> bool:
+            return selector == setter
+
+        def _setEnabled_forFeature_(self, on, feature):
+            turned.append((on, feature.key()))
+
+        _setEnabled_forExperimentalFeature_ = _setEnabled_forFeature_
+
+    if listed:
+        setattr(Prefs, listed, classmethod(lambda cls: features))
+    return Prefs(), turned
+
+
+def test_the_web_view_turns_service_workers_off_through_either_list():
+    """Fault: a website service worker ran in the web view and answered the hand-over load on the Mac (2026-12-22,
+    the adversarial review; tests/test_site_view_webkit.py's worker run). Newer WebKit lists the switch in
+    _features, older in _experimentalFeatures; only Service Workers is turned, and only off."""
+    from apply import site_view
+
+    for listed, setter in (("_features", "_setEnabled:forFeature:"),
+                           ("_experimentalFeatures", "_setEnabled:forExperimentalFeature:")):
+        prefs, turned = _prefs(listed, setter)
+        assert site_view._no_service_workers(prefs) and turned == [(False, "ServiceWorkersEnabled")], listed
+
+
+def test_a_webkit_with_no_switch_says_so():
+    """Fault: a WebKit without the private switch taken for one with it, so no warning said the workers stay on."""
+    from apply import site_view
+
+    prefs, turned = _prefs(None, None)
+    assert not site_view._no_service_workers(prefs) and turned == []
+    prefs, turned = _prefs("_features", None)  # listed, but no setter to call
+    assert not site_view._no_service_workers(prefs) and turned == []
 
 
 def test_each_hand_over_load_has_an_address_no_page_knows():

@@ -82,6 +82,30 @@ class NotTaken(ValueError):
 
 
 
+# The web view runs no service worker (2026-12-24): one on the website's origin answered the app's hand-over load on the
+# Mac itself, before any request left, so its page read the student's code from the address, committed as the app's own
+# load, and its post of another code went through (the adversarial review's second round, 2026-12-22;
+# tests/test_site_view_webkit.py's worker run, where the worker answers when this is off). Dropping the registrations
+# before the load did not help: WebKit keeps a worker that controls the open page. The website registers none, so its
+# pages lose nothing. WebKit's switch is private (WKPreferences' features); False when it isn't there.
+SERVICE_WORKERS = "ServiceWorkersEnabled"
+SERVICE_WORKERS_OFF = True  # tests/site_view_host.py's --keep-workers sets False: the control run
+
+
+def _no_service_workers(prefs) -> bool:
+    """Turn WebKit's service workers off in `prefs`; whether it could."""
+    for listed, setter in (("_features", "_setEnabled:forFeature:"),
+                           ("_experimentalFeatures", "_setEnabled:forExperimentalFeature:")):
+        try:
+            found = [f for f in getattr(type(prefs), listed)() if str(f.key()) == SERVICE_WORKERS]
+            if found and prefs.respondsToSelector_(setter):
+                getattr(prefs, setter.replace(":", "_"))(False, found[0])
+                return True
+        except Exception:  # a WebKit without the list: the next, else none
+            continue
+    return False
+
+
 def fresh_hand_over(url: str) -> str:
     """The hand-over's address with a new random `LOAD_KEY` in its query, so that the app's load of it is always a load
     of a new page: never a move inside a page that set its own address to the hand-over's, which kept the page and gave
@@ -548,6 +572,8 @@ def _build(window, view: SiteView, left: float, top: float) -> None:
         prefs.setValue_forKey_(False, "backspaceKeyNavigationEnabled")
     except KeyError:
         pass
+    if SERVICE_WORKERS_OFF and not _no_service_workers(prefs):
+        view._say("warning", "this WebKit has no switch for service workers: they stay on")
     delegate = Delegate.alloc().init()
     delegate.view = view
     config.userContentController().addScriptMessageHandler_name_(delegate, HANDLER)
