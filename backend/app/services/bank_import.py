@@ -20,6 +20,8 @@ import functools
 import logging
 import re
 import unicodedata
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -29,6 +31,7 @@ from workit_scout.llm import LLM, Answered, InvalidReply
 
 from app.models.dto import Experience, ParsedResume, bank_section, entry_end_kind
 from app.schemas.bank import (
+    MAX_MINORS,
     SECTION_FIELDS,
     YEAR_DATES,
     DraftEntry,
@@ -42,15 +45,21 @@ from app.utils.resume_parser import (
     DEGREE_HONOR_RE,
     ROLE_KEYWORDS,
     US_STATES,
+    TextLink,
     display_heading,
     fix_symbols,
     gpa_matches,
+    header_links,
     is_tools_line,
     major_gpas,
     parse_resume,
     section_of,
+    split_organization_note,
+    split_study,
     split_tools,
+    title_address,
     tool_items,
+    url_key,
 )
 
 _SHORT, _LONG, _NAME = 200, 500, 60
@@ -59,11 +68,8 @@ _COURSEWORK_RE = re.compile(r"^(?:Relevant\s+)?(?:Coursework|Courses)\s*:?\s*", 
 _GPA_LINE_RE = re.compile(r"^(?:(?:cumulative|overall|major|in-major|departmental)\s+)?GPA\b", re.IGNORECASE)
 _YEAR_ALONE_RE = re.compile(r"\d{4}")
 _LINK_TAIL_RE = re.compile(r"[\s,;:|–—-]*\[link\]\s*$")
-_MINOR_JOIN_RE = re.compile(r"\s*[|;,–—-]?\s*\b(minors?)\s*(?:in\b|:)\s*", re.IGNORECASE)
-# A minor in a phrase of its own, kept as written: "with a Minor in X",
-# "(Minor in X)", "Double Minor in X". Joined, they read "with a, minor in"
-_MINOR_AS_WRITTEN_RE = re.compile(r"\b(?:with|plus|and)\s+(?:an?\s+)?(?:double\s+)?minors?\b|\(\s*minors?\b|"
-                                  r"\bdouble\s+minors?\b", re.IGNORECASE)
+# The words a concentration is written with (KAN-891)
+_CONCENTRATION_WORD_RE = re.compile(r"\b(?:concentration|specialization|emphasis|track)\b", re.IGNORECASE)
 # How a degree is compared with the resume's text: case, spacing and the
 # apostrophe's form aside
 _DEGREE_FORM_RE = re.compile(r"\s+")
@@ -112,6 +118,38 @@ def _tools(items: list[str]) -> list[str]:
     return out[:30]
 
 
+def _minors(items: list[str]) -> list[str]:
+    """Each minor clipped and kept once (ignoring case), at most MAX_MINORS.
+    An item holding its word ("Minor in Economics", as the model may copy
+    it) is read as the name alone."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        study = split_study(item)
+        for name in (study.minors if study.major is None and study.minors else (item,)):
+            name = _clip(name)
+            if name and name.casefold() not in seen:
+                seen.add(name.casefold())
+                out.append(name)
+    return out[:MAX_MINORS]
+
+
+def _concentration(value: str | None, text: str | None) -> str | None:
+    """The model's concentration with the resume's word (KAN-891): "HCI"
+    from a resume that writes "Specialization in HCI" is "Specialization in
+    HCI", and "Concentration: HCI" is "Concentration in HCI", as the parser
+    writes it. A subject the resume gives no word for stays as it is; it
+    prints as "Concentration in ..." (`resume_render.fields`)."""
+    value = _clip(value)
+    if not value:
+        return None
+    if _CONCENTRATION_WORD_RE.search(value):
+        return split_study(f"x, {value}").concentration or value[0].upper() + value[1:]
+    said = text and re.search(
+        rf"\b(concentration|specialization|emphasis|track)\s*(?:in\b|:)\s*{re.escape(value)}", text, re.IGNORECASE)
+    return f"{said[1].capitalize()} in {value}" if said else value
+
+
 # The parser's names for a year-alone date (`dto` "start_date", "end_date",
 # an award's "date") as the bank's (KAN-808)
 _YEAR_FIELDS = {"start_date": "start_month", "end_date": "end_month", "date": "award_date"}
@@ -129,13 +167,21 @@ def _span(start: datetime.date | None, end: datetime.date | None, year_only: lis
     return {"start_month": start, "end_month": None, "end_kind": entry_end_kind.present if start else None, **years}
 
 
+def _organization(value: str | None) -> dict:
+    """An organization as its name and the description in brackets after
+    it (`split_organization_note`, KAN-893): "Lakeside Labs (Series A
+    Fintech Startup)" went to every form as the company's name."""
+    name, note = split_organization_note(_clip(value))
+    return {"organization": name, "organization_note": note}
+
+
 def _role(section: bank_section, role: Experience) -> dict:
     title = _clip(role.title) or _clip(role.company_name)
-    organization = _clip(role.company_name)
+    organization = _organization(role.company_name) if _clip(role.company_name) != title else {}
     return {
         "section": section,
         "title": title,
-        "organization": organization if organization != title else None,
+        **organization,
         "location": _clip(role.location),
         **_span(role.start_date, role.end_date, role.year_only),
         "bullets": _bullets(role.description),
@@ -206,6 +252,8 @@ def _raw_drafts(parsed: ParsedResume, today: datetime.date) -> list[dict]:
             "location": _clip(school.location),
             "degree": _clip(school.degree),
             "field_of_study": _clip(school.field_of_study),
+            "minors": _minors(school.minors),
+            "concentration": _clip(school.concentration),
             "gpa": school.gpa,
             "gpa_scale": school.gpa_scale,
             "coursework": coursework[:40],
@@ -231,7 +279,7 @@ def _raw_drafts(parsed: ParsedResume, today: datetime.date) -> list[dict]:
         drafts.append({
             "section": bank_section.awards,
             "title": _clip(award.title),
-            "organization": _clip(award.issuer),
+            **_organization(award.issuer),
             "award_date": award.date,
             "year_only": _years(award.year_only),
         })
@@ -581,7 +629,15 @@ def _split_fields(draft: DraftEntry) -> None:
         if draft.degree.casefold().endswith(tail.casefold()) and len(draft.degree) > len(tail):
             draft.degree = draft.degree[: -len(tail)].strip()
     if section == "projects" and not draft.organization and draft.title.count(" | ") == 1:
-        draft.title, draft.organization = (p.strip() for p in draft.title.split(" | "))
+        name, phrase = (p.strip() for p in draft.title.split(" | "))
+        # "Gitlytics | github.com/jd/gitlytics" with that address as its
+        # link: the phrase is the link's own words, which the PDF prints
+        # from the link, so it is no Context (WorkIt's own PDFs print a
+        # project this way, KAN-896)
+        if draft.link and _address_key(phrase) == _address_key(draft.link):
+            draft.title = name
+        else:
+            draft.title, draft.organization = name, phrase
     if role:
         draft.title = _TITLE_STOP_RE.sub("", draft.title)
         draft.organization = draft.organization and _TITLE_STOP_RE.sub("", draft.organization)
@@ -590,10 +646,13 @@ def _split_fields(draft: DraftEntry) -> None:
 def tidy_drafts(drafts: list[DraftEntry]) -> list[DraftEntry]:
     """Both readings' last step: a "|" in a title or organization spaced on
     both sides ("thinkwell (Pulp) |AI Communications Platform"), as the
-    resume beside it writes it, each field's text where it belongs
-    (`_split_fields`), and an entry the reading holds twice word for word
-    kept once (a PDF editor left a resume's whole text in it twice, and
-    every entry was saved twice)."""
+    resume beside it writes it, a project named by its address given that
+    link on its title (`with_title_link`), each field's text where it
+    belongs (`_split_fields`), and an entry the reading holds twice word for
+    word kept once (a PDF editor left a resume's whole text in it twice, and
+    every entry was saved twice). The link first: it reads the address at
+    the start of the title as the student wrote it, before the split moves
+    a project's "Name | phrase" apart."""
     kept: list[DraftEntry] = []
     seen: set[str] = set()
     for draft in drafts:
@@ -601,12 +660,42 @@ def tidy_drafts(drafts: list[DraftEntry]) -> list[DraftEntry]:
             value = getattr(draft, field)
             if value and "|" in value:
                 setattr(draft, field, _BAR_RE.sub(" | ", value).strip())
+        with_title_link(draft)
         _split_fields(draft)
         key = draft.model_dump_json()
         if key not in seen:
             seen.add(key)
             kept.append(draft)
     return kept
+
+
+def _address_key(url: str) -> str:
+    # A link as the resume prints it, to compare two: no scheme, "www." or
+    # trailing slash, in any case
+    return re.sub(r"^(?:https?://)?(?:www\.)?", "", url.strip(), flags=re.IGNORECASE).rstrip("/").lower()
+
+
+def with_title_link(draft: DraftEntry) -> DraftEntry:
+    """A project whose title starts with its web address ("budgetbuddy.app |
+    Personal Finance Tracker") takes the address as its link when it has
+    none, and puts the link on its title (KAN-892); `_split_fields` then
+    makes the phrase after the bar its Context, so the resume prints the
+    line as the student wrote it, the address clickable, with no second
+    address after the bar. Both readers kept the address in the
+    title and saved no link: the parser reads only a scheme or github.com as
+    a link, and the model sees a bare host as text. A project whose link is
+    another address keeps it after the bar, its title as written. A tool's
+    name is no address ("Socket.io | Chat", the skills catalog)."""
+    if draft.section is not bank_section.projects or draft.link_on_title:
+        return draft
+    link = title_address(draft.title)
+    if link is None or skill_catalog.is_skill(link.split("://", 1)[1]) or len(link) > _LONG:
+        return draft
+    if draft.link is None:
+        draft.link = link
+    if _address_key(draft.link) == _address_key(link):
+        draft.link_on_title = True
+    return draft
 
 
 # --- Model parsing (KAN-222) ---------------------------------------------------
@@ -638,14 +727,23 @@ skills in skills, and References is never a section.
 - title: the role, school, project, award or certification name. \
 organization: the company or group, and for an award the group that gives \
 it. Education: the school is the title.
+- organization_note: what the resume says about the organization in \
+brackets after its name, as written: "Acme Robotics (Seed-Stage Hardware \
+Startup)" is organization "Acme Robotics" and organization_note "Seed-Stage \
+Hardware Startup". A bracket that is part of the name, such as an acronym \
+("(ACM)"), stays in the organization.
 - Months are "YYYY-MM". end_kind is "month" (ended), "present" (still going, \
 no end_month) or "expected" (an expected end, such as graduation). Only a \
 school's end is "expected", unless the resume writes Expected before the date.
 - bullets: the resume's bullet lines for that entry, one per item, unchanged.
-- Education only: degree, field_of_study, gpa, gpa_scale, coursework, honors. \
-field_of_study is the major, with any minor after it as the resume writes it \
-("Computer Science, minor in Writing & Rhetoric"), and honors written after \
-the major stay in it as written ("Computer Science, Honors"). gpa and \
+- Education only: degree, field_of_study, minors, concentration, gpa, \
+gpa_scale, coursework, honors. field_of_study is the major alone, as written \
+("Computer Science"; a second major stays in it: "Computer Science and \
+Economics"), and honors written after the major stay in it as written \
+("Computer Science, Honors"). minors: each minor's name, never in \
+field_of_study ("Minor in Economics" is ["Economics"]). concentration: a \
+concentration, specialization, track or emphasis, with the resume's word \
+("Concentration in Human-Computer Interaction"), never in field_of_study. gpa and \
 gpa_scale are the overall GPA; a major's GPA stays a bullet as written. \
 Projects only: tools, the list of tools the resume names for the project, \
 after its name, in parentheses or on a line of their own under it \
@@ -662,6 +760,10 @@ privacy. Never copy it into an entry.
 
 # The model sees at most this much of the resume: two full pages and more.
 MAX_RESUME_CHARS = 20_000
+# A reading copies, so one resume should read the same each time (KAN-889):
+# at 0, Groq's gpt-oss saved the same reading 5 times in 5. Gemini 3.5
+# Flash-Lite varied as much at 0 as at its default (app/utils/CLAUDE.md).
+READING_TEMPERATURE = 0
 
 def _withheld(value: object) -> bool:
     return isinstance(value, str) and bool(placeholders_in(value))
@@ -679,8 +781,8 @@ async def read_with_model(
         {"role": "user", "content": raw_text[:MAX_RESUME_CHARS]},
     ]
     return await llm.complete_json(
-        prompt, ModelReading, identity=identity, wait=MODEL_TRY_SECONDS + extra_seconds(raw_text),
-        answered=answered, feature="parsing",
+        prompt, ModelReading, identity=identity, temperature=READING_TEMPERATURE,
+        wait=MODEL_TRY_SECONDS + extra_seconds(raw_text), answered=answered, feature="parsing",
     )
 
 
@@ -721,16 +823,24 @@ def checked_drafts(reading: ModelReading, text: str | None = None) -> tuple[list
         # link is the parser's (`with_links`); the title keeps the rest.
         raw["title"] = _LINK_TAIL_RE.sub("", raw["title"] or "")
         raw = {k: None if _withheld(v) else v for k, v in raw.items()}
-        for field in ("title", "organization", "location", "degree", "field_of_study", "issuer"):
+        for field in ("title", "organization", "organization_note", "location", "degree", "field_of_study", "issuer"):
             raw[field] = _clip(raw[field])
         # The school as its own organization ("Stony Brook University" twice):
         # the parser leaves out an organization that repeats the title.
         if raw["organization"] and raw["title"] and _title_key(raw["organization"]) == _title_key(raw["title"]):
             raw["organization"] = None
-        # "Computer Science | Minor in Writing & Rhetoric", copied as written,
-        # reads as the parser writes it: "Computer Science, minor in ...".
-        if raw["field_of_study"] and not _MINOR_AS_WRITTEN_RE.search(raw["field_of_study"]):
-            raw["field_of_study"] = _MINOR_JOIN_RE.sub(lambda m: f", {m[1].lower()} in ", raw["field_of_study"], count=1)
+        # A minor or a concentration the model left in the major ("Computer
+        # Science | Minor in Economics") goes to its own field, as the
+        # parser reads it (KAN-891): a form's Discipline gets the major alone
+        if raw["section"] is bank_section.education:
+            study = split_study(raw["field_of_study"])
+            raw["field_of_study"] = _clip(study.major)
+            raw["minors"] = _minors([m for m in raw["minors"] if not _withheld(m)] + list(study.minors))
+            raw["concentration"] = _concentration(raw["concentration"] or study.concentration, text)
+        else:
+            # Only a school holds them: a role's would fail the entry schema
+            # and drop the whole role, as its tools would
+            raw.update(minors=[], concentration=None)
         raw["honors"] = _clip(raw["honors"], _LONG)
         raw["coursework"] = [c for c in (_clip(x) for x in raw["coursework"] if not _withheld(x)) if c][:40]
         # Only a project holds tools (KAN-738): a role's would fail the
@@ -750,6 +860,14 @@ def checked_drafts(reading: ModelReading, text: str | None = None) -> tuple[list
                 raw[field] = f"{raw[field].strip()}-01"
                 # and it prints as the year, not as January of it (KAN-808)
                 raw["year_only"].append(field)
+        # One date sent as a start with an end that needs a month and none
+        # given ("2024", no end, "month"): the entry check dropped every
+        # date, and a project dated "2024" lost its year in 2 of 5 readings
+        # (KAN-890). It is the end, as the parser reads a date alone.
+        if raw["start_month"] and raw["end_month"] is None and raw["end_kind"] in (
+                entry_end_kind.month, entry_end_kind.expected):
+            raw.update(start_month=None, end_month=raw["start_month"])
+            raw["year_only"] = ["end_month" if f == "start_month" else f for f in raw["year_only"]]
         if raw["section"] is bank_section.education:
             raw["bullets"] = _gpa_kept(raw["bullets"])
             # "Honors" alone, or "magna cum laude", is the degree's: it goes
@@ -782,9 +900,29 @@ def checked_drafts(reading: ModelReading, text: str | None = None) -> tuple[list
         # reading of it fills the field, word for word.
         if text is not None and raw["degree"] and _degree_key(raw["degree"]) not in _degree_key(text):
             raw["degree"] = None
+        raw["organization"], raw["organization_note"] = _with_note(raw["organization"], raw["organization_note"])
         if draft := _valid(raw):
             drafts.append(draft)
     return drafts, dropped
+
+
+def _with_note(organization: str | None, note: str | None) -> tuple[str | None, str | None]:
+    """The model's organization and its description, as the parser splits
+    them (KAN-893). Before the field, five live readings of five kept the
+    description in the name, since the prompt copies names as written; with
+    it, Gemini 3.5 Flash-Lite gave it apart in five of five (2026-11-16). A
+    reply that still copies the name whole is split by the parser's rule.
+    One copied into both fields comes off the name. A description with no
+    organization left (the text did not back it) goes too: it describes
+    nothing."""
+    if not organization:
+        return organization, None
+    if not note:
+        return split_organization_note(organization)
+    tail = re.search(r"\s*\(([^()]*)\)\s*$", organization)
+    if tail and organization[:tail.start()].strip() and _title_key(tail[1]) == _title_key(note):
+        return organization[:tail.start()].strip(), note
+    return organization, note
 
 
 def role_tools(reading: ModelReading, text: str | None = None) -> list[str]:
@@ -863,7 +1001,8 @@ def extra_seconds(sent: str) -> float:
 _TOP_LINES = 12
 # Too common to show that a field is the resume's own words.
 _COMMON = frozenset({"a", "an", "and", "the", "of", "in", "on", "at", "for", "to", "with", "by", "as", "or", "from"})
-_TEXT_FIELDS = ("title", "organization", "location", "degree", "field_of_study", "issuer", "honors")
+_TEXT_FIELDS = ("title", "organization", "organization_note", "location", "degree", "field_of_study",
+                "concentration", "issuer", "honors")
 
 
 @dataclass
@@ -909,7 +1048,10 @@ def _failure(exc: Exception) -> str:
     return "model_unavailable"
 
 
-async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Identity | None = None) -> Reading:
+async def read_resume(
+    raw_text: str | None, llm: LLM | None = None, identity: Identity | None = None,
+    links: Sequence[TextLink] = (),
+) -> Reading:
     """An upload's reading: the model's, checked against the text, with the
     tools taken out of its titles, an award's giver in its organization and
     the parser's project links, combined with what the parser read that the
@@ -918,10 +1060,13 @@ async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Id
     model is given (no AI reading left today) or there is no text, and when
     the model fails, answers in the wrong shape, runs past
     its wait (MODEL_WAIT_SECONDS, more for a long resume) or keeps no entry
-    the text backs. Never raises: an
-    upload never fails because of its reading. The reading says why the
-    parser's was saved (`reason`), which changes nothing it saves."""
+    the text backs. Never raises: an upload never fails because of its
+    reading. Either way a project with no link takes the file's link on its
+    line (`links`, `with_page_links`). The reading says why the parser's
+    was saved (`reason`), which changes nothing it saves."""
     entries, skills = read(raw_text)
+    if beside := with_page_links(entries, links, raw_text):
+        skills = skill_pairs(skills + [(tool, None) for tool in beside])
     if not raw_text:
         return Reading(entries, skills, reason="no_text")
     if llm is None or identity is None:
@@ -947,6 +1092,7 @@ async def read_resume(raw_text: str | None, llm: LLM | None = None, identity: Id
         return Reading(entries, skills, reason="nothing_backed", fields_dropped=dropped, **_replied(answered))
     drafts, tools = with_tools_split(drafts)
     drafts = with_parsers_reading(with_links(with_award_givers(drafts), entries), entries)
+    with_page_links(drafts, links, raw_text)  # its tools reach the skills as every project's do
     # The model's skills first, so its groups win; then each project's
     # tools, and the parser's skills, which the catalog already passed, so
     # a skill the model left out is kept.
@@ -1025,6 +1171,8 @@ def with_parsers_reading(drafts: list[DraftEntry], parsed: list[DraftEntry]) -> 
     held = [_bullet_words(b) for d in drafts for b in d.bullets] + [_name_words(d) for d in drafts]
     headers = [_header_words(d) for d in drafts]
     said = set().union(*(_said_words(d) for d in drafts))
+    # A title the parser read once can name its twin by itself (KAN-888)
+    titles = Counter(_title_key(entry.title) for entry in parsed)
     for entry in parsed:
         # A section of the same heading is the same section: the model reads
         # extra sections too since 2026-12-01
@@ -1032,7 +1180,7 @@ def with_parsers_reading(drafts: list[DraftEntry], parsed: list[DraftEntry]) -> 
             # The model's lines win: the parser's are the same text wrapped
             # differently ("and s upervisor") more often than lines it lacks
             continue
-        twin = _twin(entry, drafts)
+        twin = _twin(entry, drafts, by_title=titles[_title_key(entry.title)] == 1)
         if twin is None:
             if _already_said(entry, said):
                 continue
@@ -1114,8 +1262,14 @@ _DATE_WORDS = frozenset(
     | {"sept", "present", "current", "now", "expected", "anticipated"})
 
 
+def _org_text(entry: DraftEntry) -> str:
+    # The organization with its description (KAN-893): one reading may split
+    # them and the other not, so both are compared as the resume wrote them
+    return f"{entry.organization or ''} {entry.organization_note or ''}"
+
+
 def _header_words(entry: DraftEntry) -> set[str]:
-    return set(_words(f"{entry.title} {entry.organization or ''} {entry.location or ''}")) - _COMMON
+    return set(_words(f"{entry.title} {_org_text(entry)} {entry.location or ''}")) - _COMMON
 
 
 def _is_header(bullet: str, headers: list[set[str]]) -> bool:
@@ -1128,7 +1282,7 @@ def _is_header(bullet: str, headers: list[set[str]]) -> bool:
 
 
 def _name_words(entry: DraftEntry) -> set[str]:
-    return set(_words(f"{entry.title} {entry.organization or ''}")) - _COMMON
+    return set(_words(f"{entry.title} {_org_text(entry)}")) - _COMMON
 
 
 # What an entry is, whatever its section: one role may be filed in two
@@ -1138,7 +1292,7 @@ _KINDS = {bank_section.experience: "role", bank_section.leadership: "role", bank
 
 
 def _role_words(entry: DraftEntry) -> set[str]:
-    return set(_words(entry.title)) - set(_words(entry.organization or "")) - _COMMON
+    return set(_words(entry.title)) - set(_words(_org_text(entry))) - _COMMON
 
 
 def _same_word(a: str, b: str) -> bool:
@@ -1155,7 +1309,7 @@ def _one_role(entry: DraftEntry, own: set[str], draft: DraftEntry, theirs: set[s
         sum(any(_same_word(w, t) for t in other) for w in role) * 4 >= len(role) * 3 for role, other in pairs)
 
 
-def _twin(entry: DraftEntry, drafts: list[DraftEntry]) -> DraftEntry | None:
+def _twin(entry: DraftEntry, drafts: list[DraftEntry], by_title: bool = True) -> DraftEntry | None:
     """The model's entry for the same thing as the parser's `entry`: at least
     two words of its title and organization shared, and three in four of the
     shorter one's. The shorter, since the parser's title can hold the whole
@@ -1165,13 +1319,23 @@ def _twin(entry: DraftEntry, drafts: list[DraftEntry]) -> DraftEntry | None:
     section. Never an entry of another kind (`_KINDS`), and never another
     role at the same organization (`_one_role`): a TA job matched the school
     it shared three name words with, and "Teaching Assistant" the model's
-    "Research Assistant" at one university, and the job was lost (KAN-805)."""
+    "Research Assistant" at one university, and the job was lost (KAN-805).
+
+    Before that, the same title word for word is the twin, whatever the
+    organization, when only one model entry of the kind has it and
+    `by_title` (the parser read that title once): on a WorkIt PDF the
+    parser gave a job the job above's title as its company, and a project
+    titled "Gitlytics" shares one word, so each was added a second time
+    beside the model's (KAN-888). Two jobs titled alike stay apart."""
+    kinds = [d for d in drafts if _KINDS.get(d.section, d.section) == _KINDS.get(entry.section, entry.section)]
+    if by_title:
+        same = [d for d in kinds if _title_key(d.title) == _title_key(entry.title)]
+        if len(same) == 1:
+            return same[0]
     own = _name_words(entry)
     best: tuple[int, bool] = (0, False)
     twin = None
-    for draft in drafts:
-        if _KINDS.get(draft.section, draft.section) != _KINDS.get(entry.section, entry.section):
-            continue
+    for draft in kinds:
         theirs = _name_words(draft)
         shared = len(own & theirs)
         if shared < 2 or shared * 4 < min(len(own), len(theirs)) * 3 or not _one_role(entry, own, draft, theirs):
@@ -1182,15 +1346,18 @@ def _twin(entry: DraftEntry, drafts: list[DraftEntry]) -> DraftEntry | None:
     return twin
 
 
-_BLANKS = ("location", "link", "degree", "field_of_study", "issuer", "honors")
+_BLANKS = ("location", "link", "degree", "field_of_study", "concentration", "issuer", "honors")
 _SECTION_ONLY = {f for fields in SECTION_FIELDS.values() for f in fields}
 
 
 def _fill_blanks(twin: DraftEntry, entry: DraftEntry) -> None:
     """The twin's empty fields from the parser's entry, never one the model
     filled: the dates when the model gave none (a paper's year), a start the
-    model left out of the same span, the award date, the location, link,
-    degree, field, GPA and courses. A fill that breaks the entry's rules (an
+    model left out of the same span, the whole span when the model's one
+    date is where it starts, the award date, the location, link,
+    degree, field, minors, concentration, GPA and courses, and the
+    organization's description when both name the same organization. A
+    fill that breaks the entry's rules (an
     end before the start) is skipped. Never the title or organization: on a
     layout the parser misreads, those are where its mistakes are."""
     fill: dict = {f: getattr(entry, f) for f in _BLANKS if not getattr(twin, f) and getattr(entry, f)}
@@ -1198,8 +1365,15 @@ def _fill_blanks(twin: DraftEntry, entry: DraftEntry) -> None:
         fill.update(gpa=entry.gpa, gpa_scale=entry.gpa_scale)
     if not twin.coursework and entry.coursework:
         fill["coursework"] = entry.coursework
+    if not twin.minors and entry.minors:
+        fill["minors"] = entry.minors
     if not twin.tools and entry.tools:
         fill["tools"] = entry.tools
+    # The description of the same organization (KAN-893), never of another:
+    # the organization itself is never filled
+    if (not twin.organization_note and entry.organization_note and twin.organization
+            and _title_key(twin.organization) == _title_key(entry.organization or "")):
+        fill["organization_note"] = entry.organization_note
     if twin.award_date is None and entry.award_date is not None:
         fill["award_date"] = entry.award_date
     if twin.start_month is None and twin.end_month is None and twin.end_kind is None:
@@ -1207,6 +1381,12 @@ def _fill_blanks(twin: DraftEntry, entry: DraftEntry) -> None:
             fill.update(start_month=entry.start_month, end_month=entry.end_month, end_kind=entry.end_kind)
     elif twin.start_month is None and entry.start_month and twin.end_month == entry.end_month:
         fill["start_month"] = entry.start_month
+    # The model's one date is where the parser's span starts: it sent the
+    # start of "Sept. 2025 – Present" with no end, which `model_drafts`
+    # reads as one date (KAN-890). The parser's span is the entry's.
+    elif twin.start_month is None and twin.end_month and twin.end_month == entry.start_month and (
+            entry.end_kind is entry_end_kind.present or (entry.end_month and entry.end_month > twin.end_month)):
+        fill.update(start_month=entry.start_month, end_month=entry.end_month, end_kind=entry.end_kind)
     # A date filled from the parser keeps its year-alone mark (KAN-808)
     if dated := {f for f in YEAR_DATES if f in fill}:
         fill["year_only"] = [f for f in YEAR_DATES
@@ -1325,17 +1505,17 @@ def _number_backed(value: float, words: set[str]) -> bool:
 
 def _backed_fields(raw: dict, words: set[str]) -> tuple[dict, int]:
     """The model's entry less what the resume's words do not back: a title,
-    organization, location, bullet or course, all of the entry's dates when
-    one names a year the resume lacks, and a GPA it lacks with its scale.
-    Also how many it dropped: each field, bullet, course and tool, each
-    date the entry had, and a GPA."""
+    organization, location, bullet, course or minor, all of the entry's
+    dates when one names a year the resume lacks, and a GPA it lacks with
+    its scale. Also how many it dropped: each field, bullet, course, minor
+    and tool, each date the entry had, and a GPA."""
     raw = {**raw}
     dropped = 0
     for field in _TEXT_FIELDS:
         if raw[field] and not _backed(raw[field], words):
             raw[field] = None
             dropped += 1
-    for field in ("bullets", "coursework", "tools"):
+    for field in ("bullets", "coursework", "minors", "tools"):
         kept = [item for item in raw[field] if _backed(item, words)]
         dropped += len(raw[field]) - len(kept)
         raw[field] = kept
@@ -1379,3 +1559,80 @@ def with_links(drafts: list[DraftEntry], parsed: list[DraftEntry]) -> list[Draft
             (link for k, link in links.items() if starts(k, key) or starts(key, k)), None
         )
     return drafts
+
+
+def with_page_links(drafts: list[DraftEntry], links: Sequence[TextLink], raw_text: str | None) -> list[str]:
+    """Each project with no link takes the file's link on its line (KAN-896):
+    a link whose line holds every word of the project's title (common words
+    aside), not one on a header line (`header_links`), and not an address a
+    draft already holds. Where several do, the line that starts with the
+    title wins, then a link whose words are the title's own ("Gitlytics"
+    over "Demo"), then the first. The model sees every URL as [link] and
+    `with_links` matches by title, so a project the resume shows only as a
+    linked name ("Gitlytics", no address printed) had no link.
+
+    A link's words at the title's end, after a "|", a dash or in brackets,
+    are its label, not the name: "Budget Buddy | TypeScript, Firebase |
+    Demo" keeps "Budget Buddy", and the tools the label hid come out as a
+    title's tools do (`title_and_tools`). A Context that is only the
+    label (the parser's reading, split before the links came) goes too.
+    Changes the drafts in place and returns those tools, for the skills."""
+    header = set(header_links(raw_text or "", links))
+    web = [link for link in links if link not in header and not link.url.lower().startswith("mailto:")]
+    if not web:
+        return []
+    held = {url_key(d.link) for d in drafts if d.link}
+    tools: list[str] = []
+    for draft in drafts:
+        if draft.section is not bank_section.projects:
+            continue
+        title = _own_words(draft.title)
+        on_line = [link for link in web if title and set(title) <= set(_own_words(link.line))]
+        if not draft.link and (free := [link for link in on_line if url_key(link.url) not in held]):
+            draft.link = max(free, key=lambda link: _link_score(link, title)).url
+            held.add(url_key(draft.link))
+        for link in on_line:
+            if url_key(link.url) != url_key(draft.link):
+                continue
+            if cut := _without_label(draft.title, link.words):
+                name, found = title_and_tools(cut)
+                draft.title = name or cut  # "| C++, Go" alone is no name
+                if name and found:
+                    draft.tools = draft.tools or _tools(found)
+                    tools += found
+                break
+            # The parser's reading is tidied before the links come, so its
+            # "Budget Buddy | Demo" is already "Budget Buddy" with the
+            # Context "Demo" (`_split_fields`): the label is that Context
+            if draft.organization and (label := _words(link.words)) and _words(draft.organization) == label:
+                draft.organization = None
+                break
+    return tools
+
+
+def _own_words(text: str) -> list[str]:
+    return [w for w in _words(text) if w not in _COMMON]
+
+
+def _link_score(link: TextLink, title: list[str]) -> tuple[bool, bool]:
+    """A line that starts with the title first, then a link on the title's
+    own words."""
+    return _own_words(link.line)[:len(title)] == title, set(_words(link.words)) <= set(title)
+
+
+_LABEL_SEPARATORS = ("|", "•", "·", " – ", " — ", " - ")
+_BRACKETED_RE = re.compile(r"(.*?\S)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]\s*")
+
+
+def _without_label(title: str, words: str) -> str | None:
+    """The title less a link's words at its end ("Gitlytics | GitHub",
+    "Gitlytics (Demo)"); None when they are not there."""
+    label = _words(words)
+    if not label:
+        return None
+    for separator in _LABEL_SEPARATORS:
+        head, found, tail = title.rpartition(separator)
+        if found and head.strip() and _words(tail) == label:
+            return head.strip()
+    bracketed = _BRACKETED_RE.fullmatch(title)
+    return bracketed.group(1) if bracketed and _words(bracketed.group(2)) == label else None

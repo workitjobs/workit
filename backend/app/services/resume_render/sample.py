@@ -52,7 +52,7 @@ VIEW = ResumeView(
     sections=(
         ViewSection("education", (
             ViewEntry(next(_ids), "education", "Southwestern University", location="Georgetown, TX",
-                      degree="Bachelor of Arts", field_of_study="Computer Science, Minor in Business",
+                      degree="Bachelor of Arts", field_of_study="Computer Science", minors=("Business",),
                       gpa=Decimal("3.80"), gpa_scale=Decimal("4.00"),
                       start_month=_month(2018, 8), end_month=_month(2021, 5), end_kind="month"),
             ViewEntry(next(_ids), "education", "Blinn College", location="Bryan, TX",

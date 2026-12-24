@@ -382,6 +382,19 @@ def test_requests_carry_a_json_schema_and_never_tool_choice():
     assert "tool_choice" not in structured and "tool_choice" not in streamed
     # No cap asked for, none sent: not every caller wants one.
     assert "max_tokens" not in structured
+    # No temperature asked for, none sent: the provider's default stays.
+    assert "temperature" not in structured and "temperature" not in streamed
+
+
+def test_a_temperature_asked_for_goes_to_every_endpoint_tried():
+    # Resume reading asks for 0 (KAN-889), which is falsy: it must still go.
+    sent = []
+    messages = [{"role": "user", "content": "copy it"}]
+    asyncio.run(mocked(sent).complete_json(messages, Entry, identity=Identity(), temperature=0))
+    assert sent[0]["temperature"] == 0
+    fake = ScriptedLLM(rate_limited(), ['{"title": "T", "bullets": []}'])
+    asyncio.run(fake.complete_json(messages, Entry, identity=Identity(), temperature=0))
+    assert fake.temperatures == [0, 0]
 
 
 def test_a_reply_cap_is_sent_and_a_reply_stopped_at_it_is_cut_off():
@@ -580,6 +593,18 @@ def test_settings_read_the_scout_prefix(monkeypatch):
 
 def _entry(section, title, **fields):
     return {"section": section, "title": title, "bullets": [], **fields}
+
+
+def test_a_schools_minors_and_concentration_follow_its_major():
+    # KAN-891: each has a field of its own, apart from the major
+    bank = {"entries": [_entry(
+        "education", "Riverside State University", degree="B.S.", field_of_study="Computer Science",
+        minors=["Economics"], concentration="Concentration in Human-Computer Interaction",
+        end_month="2027-05", end_kind="expected",
+    )]}
+    line = ("B.S. in Computer Science, minor in Economics, Concentration in Human-Computer Interaction"
+            " at Riverside State University (expected 2027)")
+    assert bank_facts(bank, has_upload=True).education == [line]
 
 
 def test_bank_facts_carry_every_section_and_the_original_bullets():

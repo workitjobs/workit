@@ -65,6 +65,13 @@ them). Notes the scripts don't say:
   nothing until `base.css` changed again. If a new class draws nothing,
   check the served CSS for it (`fetch` the stylesheet and search) before
   blaming the class; a real edit to a CSS file in the graph brings it in.
+- **`next.config.ts` sets `deprecated.looseRouteMatching`** (2026-12-22):
+  without it, `next dev` on Next 16.4 and later answered 404 for every page
+  outside `(seeker)`, `/login` and `/signup` among them, with "The following
+  page files do not match any complete route" in its log. It is a Next bug
+  (vercel/next.js#99830) set off by `(seeker)/@modal/[...catchAll]`; builds
+  and CI stayed green, so nothing but a dev server shows it. After a Next
+  upgrade, open `/login` in `npm run dev` as well as reading CI.
 - **Tests are Node's own runner** (`node --test`), for pure modules only:
   `npm test`, or one file with `node --experimental-strip-types --test
   src/lib/autofill-answers.test.ts`. `npm test` passes the flag itself:
@@ -342,13 +349,24 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   `opengraph-image` route: a crawler gets it from the assets with no Worker or
   proxy (`src/proxy.ts` skips `.jpg`), and it needs no image rendering on
   Cloudflare. It is the hero recomposed at 1200 x 630 (2x): the logo, the
-  headline on its widest phrase and the city, taken when a strong match shows,
-  since a red 67% was the wrong first impression. A change to the hero's look
-  means taking it again. The home page's tab title is short (`site.tabTitle`,
+  headline on two lines at 88px and the city at one moment of its loop: two
+  towers up, one on each side, each under its job card at 1.25 times its
+  size (Pfizer and Disney, both Excellent Match), with no subtitle or
+  buttons. Every tower up and no cards was tried first; the user wanted the
+  hero as the page shows it (2026-12-21). **A change to the
+  hero's headline or look means taking it again**, in the same PR: raise
+  `v` in `SHARE_IMAGE.url`, so chat apps fetch the new picture, and change
+  its `alt`. The redesign shipped on 2026-12-02 without it, and links
+  showed the old violet city and "Stop filling out applications by hand."
+  until 2026-12-21. The home page's tab title is short (`site.tabTitle`,
   a tab shows about 30 characters). Its description, in search results and
   the preview, is `homeDescription` in data.ts, in other words than the
   hero's line, which a preview showed beside the hero's own (the web review,
-  2026-11-20).
+  2026-11-20). **Every page's description leads with what the reader gains**
+  and uses no word of WorkIt's own ("experience bank") or count of forms
+  (the copy review, 2026-12-21). A signed-out link to an app page such as
+  `/jobs` unfurls as Sign In, so that page's description is written for it
+  too. A title that names WorkIt takes no " · WorkIt" (`publicPageMetadata`).
   After a deploy, check a link in a preview debugger: a platform caches the
   old card for days.
 - **Search engines read `app/sitemap.ts` and `app/robots.ts`** (KAN-1112),
@@ -1991,8 +2009,12 @@ selling line that says what the product does** and "See how", a
 - **The Mac app's offers wait for its build** (KAN-922).
   `DESKTOP_DOWNLOAD_URL` in `lib/auto-apply-desktop.ts` is the DMG's
   address, null until W8 of `../docs/desktop_application_auto_apply.md`
-  publishes one; setting it is the launch, and the only change it needs.
-  While it is null, nothing offers a file that does not exist: the home
+  published one; setting it was the launch, and the only change it
+  needed. **It is set since 2026-12-22** (KAN-1045), after the first
+  notarized build, to `https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg`,
+  which each run of `publish-app.yml` points at its newest build: a
+  release needs no change here. Set it back to null only to take the app
+  off the site. While it is null, nothing offers a file that does not exist: the home
   hero's Download for Mac and the Auto Apply feature page's Mac answer
   are hidden. **`/download` and the header's Download link
   are public before the build** (the user's call, 2026-11-19; the page
@@ -3268,7 +3290,11 @@ selling line that says what the product does** and "See how", a
   long form of 2026-11-11. **Save is a button, never each pick**: these
   answers go into real applications, and an open picker can change on a
   stray click. Self-Identification alone stays closed until Show
-  (KAN-550). **The layout draws every part, and a part shows by the
+  (KAN-550). **A screener fact's `note` is a claim about the Fill
+  engine** (`SCREENERS` in `lib/autofill-answers.ts`, KAN-1037): the
+  Non-Compete note says a No ticks a required box that certifies it,
+  which the engine's tick rule does (fill-engine `src/tick.ts`, FACTS).
+  Change the note with that rule. **The layout draws every part, and a part shows by the
   column's `data-part` in CSS** (`info-part.tsx`): the parts stay mounted,
   so the menu switches them with `history.replaceState` and an unsaved
   edit survives; a part that worked out its own `hidden` from the address
@@ -4870,12 +4896,40 @@ are in `docs/auth.md`.
   so every upload screen says so while it waits: "Reading your resume…" on
   the dropzone (`components/resume-upload.tsx`) and the Resumes view's
   pending card, "Reading Resume…" or "Reading…" on a button (intake, the
-  resume picker, the Resumes view, onboarding's Read Resume). The summary
-  line adds "read with AI" when `read_by` is "model". **Onboarding's Save
-  Resume sends the preview back** (`uploadResume`'s `reading`, the API's
-  `reading` form field): the save keeps what the student checked and asks
-  AI for nothing more, since the day's one AI reading went to the preview.
-  **The preview looks and works as Experiences does** (KAN-732): a card per
+  resume picker, the Resumes view, onboarding's Read Resume), and only
+  while the file is read (`useReadingReview`'s `reading`): once the review
+  is up it says the rest. The summary
+  line adds "read with AI" when `read_by` is "model". **Every upload screen
+  reads first and saves what the student checked** (KAN-372 for
+  onboarding, KAN-895 for the rest): `previewResume` saves nothing but the
+  day's AI reading, the student checks the reading in one shared review,
+  and the save sends it back (`uploadResume`'s or `replaceResume`'s
+  `reading`, the API's `reading` form field), so it asks AI for nothing
+  more. **The review is one component, `components/resume-reading/`**:
+  `ReadingCards` (the cards, which every screen shows and any part the
+  review gains joins), `preview-entry.ts` (a preview entry in the row's and
+  the editor's shapes), `reading-state.ts` (pure, tested: what the preview
+  and the save answered, the edits), and `reading-review.tsx`
+  (`useReadingReview`, whose `start(file, replacing?)` reads, opens the
+  review and answers once it ends: saved, a duplicate, an error or
+  cancelled). Onboarding keeps its own state and draws `ReadingCards` in
+  its step with its own `EntryDialog`; every other screen draws the
+  review in the bank's dialog: a dialog of its own on a page
+  (`ReadingDialog`: the Resumes page, Tailor's Pick a Resume) and a step
+  of the dialog it opens in (`ReadingStep`, Did You Apply?), whose head
+  replaces the dialog's own and whose close hides the dialog's
+  (`dialog-step` in `globals.css`). A dialog that holds the step routes
+  Escape, its × and a press outside through the step's `guard`, which
+  asks "Discard This Reading?" (ApplyDialog and Tailor's Your Resume Is
+  Ready do); without it they would drop the reading unasked. An entry's
+  pencil opens the entry form as a step with Back, never a dialog over the
+  review. Only onboarding marks Replaces Earlier Copy, since only its save
+  sends `replaceMatching`. Import Updated Resume warns twice before it
+  saves (the picker's replace panel, the review's foot) that the new
+  reading replaces the old upload's entries with the student's edits
+  (ADR 0005). Import Again has no review (`backend/CLAUDE.md`, Import
+  Again, says why).
+  **The review looks and works as Experiences does** (KAN-732): a card per
   section with the bank's heading (`SectionMark`, the name) and rows
   (`EntryRow`, `(seeker)/experiences/entry-row.tsx`, which takes an entry's
   fields and bullets, saved or not), each entry's pencil in view, which
@@ -4891,7 +4945,7 @@ are in `docs/auth.md`.
   Experiences: the student checks all of a reading here, so none of it
   waits behind a press. No intro line:
   the headline says what to do. Edits change only the reading in the
-  browser (`onboarding/applicant/preview-entry.ts` turns preview entries
+  browser (`components/resume-reading/preview-entry.ts` turns preview entries
   into the row's and editor's shapes), and Save Resume waits while an entry
   is open in the form, since saving then dropped the typing. Never give
   the preview a row, editor, chips or controls of its own: its own row hid
@@ -5263,9 +5317,11 @@ are in `docs/auth.md`.
   onboarding: the file is already there.
 - **Onboarding shows a resume's reading before saving it** (KAN-372, ADR
   0006): `previewResume` (saves nothing), then `uploadResume(fd, {
-  replaceMatching: true })` on the student's Save Resume, which replaces
-  the other uploads' copies of the same entries. Every other upload screen
-  calls `uploadResume` plain and keeps ADR 0005's one-owner rule. Its
+  replaceMatching: true, reading })` on the student's Save Resume, which
+  replaces the other uploads' copies of the same entries. Every other
+  upload screen reads first too (KAN-895, `useReadingReview`), saves with
+  `reading` but never `replaceMatching`, and keeps ADR 0005's one-owner
+  rule. Its
   Contact page then saves the home `location` and the links through
   `updateProfile`, checked with `webLink` first, the same fields Settings'
   Contact & Links edits. Screen: `docs/screens.md`, Applicant onboarding.

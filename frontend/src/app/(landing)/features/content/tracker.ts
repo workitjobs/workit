@@ -33,7 +33,7 @@ const content: FeatureContent = {
   meta: {
     title: "Application Tracker",
     description:
-      "Keep every job you save or apply to in one list, with its stage, its match score and the resume you sent.",
+      "The spreadsheet that fills itself in. See every job you save or apply to, its stage and the resume you sent.",
   },
   hero: {
     title: "The spreadsheet that fills itself in",

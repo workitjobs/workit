@@ -57,11 +57,13 @@ YES_NO_DECLINE = {"yes": True, "no": False, "declined": "decline"}
 YES_NO = {"yes": True, "no": False}
 CLASS_YEARS = ["4th Year Undergrad (Senior)", "3rd Year Undergrad (Junior)", "2nd Year Undergrad (Sophomore)",
                "1st Year Undergrad (Freshman)"]
-# How WorkIt answers what no student fact covers (the extension's POLICIES).
+# How WorkIt answers what no student fact covers (the extension's POLICIES). `tick` is the kinds of box the Fill engine
+# may tick (KAN-1037), WorkIt Auto Apply's defaults; the app keeps the student's own switches and drops these
+# (apply.student.profile_from_workit).
 POLICIES = {
     "how_heard": {"first": ["WorkIt", "LinkedIn"], "prefer": ["job board", "other"], "text": "WorkIt"},
-    "marketing_opt_in": False,
-    "sms_opt_in": False,
+    "tick": {"privacy": True, "truth": True, "policies": True, "texts": True, "job_alerts": True, "marketing": False,
+             "checks": False, "signatures": True},
     "high_stakes_job_systems": [],
     "us_roles_only": True,
 }

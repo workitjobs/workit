@@ -253,3 +253,15 @@ def test_an_essay_the_sources_tell_in_part_is_written_from_the_nearest_facts_wit
     assert "closest facts" in built.prompt and "never set needs_applicant for it" in built.system
     assert "give the nearest thing the sources state about that story" in built.system
     assert "never with an age or a year they don't give" in built.system
+
+
+def test_short_questions_asked_alone_are_answered_in_the_first_person():
+    # KAN-1072: with no essay on the form, nothing told the model to write as the applicant, and answers
+    # came back about them ("@NAME@ is interested in...").
+    data = essays.WriteData.model_validate({
+        "sources": "<story_bank>x</story_bank>", "posting": "<posting>p</posting>",
+        "short_questions": {"d1": {"label": "Why this role?", "kind": "text", "required": True}}})
+
+    system = said(essays.write(data), data).system
+
+    assert 'first person ("I"' in system

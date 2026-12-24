@@ -8,8 +8,9 @@ workflow writes. A copy can be lost; the value in Infisical cannot.
 and `publish-engine.yml` read its `API_*` secrets, as do the scrape, the
 purge and the job alerts. The `/github` sync is on and holds all 8 of its
 keys (2026-11-28)** (Syncs). Developers pull their `.env` files with `npm run env`. The
-`/web` sync is on since 2026-12-19 (KAN-1105). The Apple keys of the
-`auto-apply-desktop` environment are still open (end of this file).
+`/web` sync is on since 2026-12-19 (KAN-1105). The five Apple keys of
+the `auto-apply-desktop` environment are in since 2026-12-22 (KAN-1045),
+and the first notarized release ran on them.
 A key that no folder holds yet is still set with `gh secret set`.
 
 ## Rules
@@ -448,8 +449,12 @@ which the sync copies to the `auto-apply-desktop` environment. Only the
 Account Holder of WorkIt's Apple Developer account can make them. Make
 them on a Mac; at the end, nothing of them stays on it.
 
-**When someone else is the Account Holder** (Professor Mu's account, from
-2026-11-30), that person makes the five keys with steps 2 to 7, and each
+**The keys in use come from a team member's own Individual membership**
+(2026-12-22, KAN-1045), who is its Account Holder and made them with steps
+1 to 8.
+
+**When someone else is the Account Holder** (the plan from 2026-11-30,
+with Professor Mu's account), that person makes the five keys with steps 2 to 7, and each
 team member joins by an invite to their Apple Account email. Ask for the
 App Manager role with Access to Certificates, Identifiers & Profiles: it
 lets a member create the iPhone app's record, upload builds and submit
@@ -517,7 +522,7 @@ folder to one place:
 | `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked: GitHub holds the folder's 7 keys as `API_*` |
 | `workit-prod/github` | Repository | none | on, checked: all 11 keys, the three `NEXT_PUBLIC_*` synced 2026-11-29 (KAN-928) |
 | `workit-prod/web` | Repository | `WEB_{{secretKey}}` | on since 2026-12-19 (KAN-1105), checked: GitHub holds `WEB_GOOGLE_CLIENT_SECRET` |
-| `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 5 keys; the 5 `APPLE_*` keys are still to come (Still open) |
+| `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 10 keys, the 5 `APPLE_*` loaded on 2026-12-22 (KAN-1045) |
 
 **Every `/github` key is in Infisical since 2026-11-28.** Until then
 `FILL_ENGINE_TOKEN` and the four `CHROME_*` keys other than
@@ -595,9 +600,10 @@ a deploy for the first, the extension's next publish for the second.
    the old one on 2026-11-03 and have them revoke it.
 2. **Revoke the old Cloudflare token.** "Deploy to Cloudflare" passed with
    the new one on 2026-11-21.
-3. **Load the five `APPLE_*` keys** (W8 step 2, KAN-950), once the Apple
-   enrollment is done (Load the Apple keys). Until then, every run of
-   `publish-app.yml` stops at its first signing step.
+3. **Have Professor Mu's account revoke the Apple keys it made for
+   WorkIt** (a Developer ID Application certificate and an App Store
+   Connect API Team Key). Nothing uses them: the keys in use come from a
+   team member's own membership since 2026-12-22 (Load the Apple keys).
 4. **Rotate** every value that was sent over Slack.
 5. **Load `workit-logins`**: a folder per service, the team Gmail's first,
    each with `EMAIL`, `PASSWORD` and `RECOVERY_CODES`; then move the root

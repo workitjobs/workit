@@ -25,6 +25,10 @@ A named ability in the experience bank. Skills are one list per student, not tie
 A resume reading or Tailor adds only skills the **skills catalog** lists (`backend/data/skills.txt`): tools, languages, frameworks and hard skills, never soft skills or degrees. A skill the student types is not checked.
 _Avoid_: keyword, tag
 
+**Link on Title**:
+A project's choice to print its title as its link, with no address after the bar ("budgetbuddy.app | Personal Finance Tracker", clickable). Off, the resume prints the link's address after the title. An upload turns it on for a project titled by its own site (KAN-892).
+_Avoid_: title link, linked title
+
 **Tools**:
 A project's own list of the tools it was built with ("Next.js, TypeScript, FastAPI"), in the student's words and order. A built resume prints it on a line under the project's heading. Only a project has tools; the same names are also skills (KAN-738).
 _Avoid_: stack, technologies, tech stack

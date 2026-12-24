@@ -56,8 +56,11 @@ The app fills the forms. The student:
   window.
 
 **Apply presses Submit only on a form the student approved** (ADR 0006,
-2026-11-26; until then it never did). The Student build never
-auto-submits, `live_runs` is fixed off in it, and nothing in it can turn
+2026-11-26; until then it never did), **or, once the student turns on
+Auto-submit in Settings, on a form that needs nobody, after the wait
+they pick there (10 minutes until they pick another), which they can cancel** (KAN-1037, 2026-12-15: a switch any student can turn
+on, off by default; until then the Student build never auto-submitted).
+`live_runs` is fixed off in the Student build, and nothing in it can turn
 it on. W12 removes
 `live_runs` and Rehearsals from Apply altogether.
 
@@ -511,8 +514,9 @@ against `https://api.workitjobs.ai`.
    in a test.
 3. **As a real app.** A developer runs the build script on a Mac (W8)
    and opens the result; testers will get releases through Sparkle's
-   beta channel (not built). Testers outside the team need the Apple enrollment first,
-   because macOS blocks an app signed by no one. Both this way and the
+   beta channel (not built). Testers outside the team can open a release:
+   releases are signed and notarized since 2026-12-22 (KAN-1045), and
+   macOS blocks only an app signed by no one. Both this way and the
    first fill with the signed-in account's data on WorkIt (W11), so the
    account needs its profile filled in on the website first.
 
@@ -542,7 +546,7 @@ on a developer's Mac.
 | W5 | The app shell | W3, W4 (and W1 for sign-in and usage) | Yes | Built: sign-in (#609); the window with no port, first run, a run, Report a problem in Settings and on each Application's card, and the Student build's Tracker in the data folder (KAN-858), and a Student run's pause at the Usage cap (KAN-837), and the built app's sign-in link (KAN-833) |
 | W6 | The Worker extension on the store (spike first) | None | Yes | The spike passed; the store package is built (#570, #578). Blocked: the guards' per-run tokens (`worker-extension-todo.md`, item 0), then the first upload |
 | W7 | The engine download and its protection | W1 (sign-in) | Yes | Built (KAN-836): the two routes, the publish script, the app's download, decryption and signature check in memory, no engine file anywhere, and the pin. Each merge that moves the engine pointer publishes it (`publish-engine.yml`); the first publish passed on 2026-11-17. Open: the WorkIt extension's public copy of the engine |
-| W8 | Compile, sign, notarize, update, publish | W3, W4, W5 | Yes | Step 1 built (KAN-833): `scripts/build_app.py` compiles an app that opens on the Mac that built it, and its DMG. Sparkle and publishing are built (KAN-941, steps 3 and 4), and so are signing and notarizing (KAN-950, step 2), which wait on the Apple enrollment and its keys. Left: those keys, the first publish, a beta channel. The download page is built: `/download` on the marketing site, the one download page since KAN-1126 (2026-12-21) took away Auto Apply's Desktop App tab (`/auto-apply/desktop`, KAN-835, which linked the DMG from KAN-950's merge); Download for Mac waits on `DESKTOP_DOWNLOAD_URL` |
+| W8 | Compile, sign, notarize, update, publish | W3, W4, W5 | Yes | Step 1 built (KAN-833): `scripts/build_app.py` compiles an app that opens on the Mac that built it, and its DMG. Sparkle and publishing are built (KAN-941, steps 3 and 4), and so are signing and notarizing (KAN-950, step 2). The first notarized release, `202612220306`, went live on 2026-12-22 (KAN-1045), signed with the Developer ID of a team member's Individual Apple membership. Left: opening it on a Mac that never built the app (the Done when), a beta channel. The download page is built: `/download` on the marketing site, the one download page since KAN-1126 (2026-12-21) took away Auto Apply's Desktop App tab (`/auto-apply/desktop`, KAN-835, which linked the DMG from KAN-950's merge); its Download for Mac links the DMG since 2026-12-22 (`DESKTOP_DOWNLOAD_URL`) |
 | W9 | Company briefs in v1 | None | Yes | Not started. The Student build already does no research (#581) |
 | W10 | Legal | None | Yes | Text merged (#579; the WorkIt extension's license, #582). The license and complete notices are in W8's app, which shows both (Terms and Privacy, from sign-in and Settings): every hand entry's text is in `legal/licenses/` (KAN-833), so `build_app.py --release` passes. Left: a `/privacy` that is true of the app |
 | W11 | The student's data | None | Yes | The Answer bank on WorkIt (2026-11-18, redesigned 2026-11-20): steps 1 to 3 built (the backend: `answer_banks`, the whole-bank read with its version, PATCH with `job_id` and its `{version, kept_out}` reply, the one rule at each save with follow-ups and the content checks, `bank_version` on the usage reply), its migration applied (checked 2026-11-28: the shared database is at `c3f9a1d27b6e`, the head); `essays.write` version 2 (`needs_applicant`) built. Apply's step 4 built (2026-11-21): the bank read into memory, the sender and every write, the version checks, the old YAML file's upload in Developer commands, the Tracker's Answers tab removed, ADR 0007 (`apply-agent/docs/adr/`). Step 5 built (2026-11-24): `PATCH .../fill-answers` gone, `fill_answers` dropped (`c3f9a1d27b6e`). Also built 2026-11-24: the Answer Bank on the website and in the app's window, one design; the app's profile from WorkIt (`GET` and `PATCH /apply-app/profile`), so the app has no profile file and no Test Person. Built 2026-11-26: the Story bank and voice from WorkIt (an Essay fact's answer never saved), and a Developer checkout's `apply upload` (`POST /apply-app/profile/upload`, only what WorkIt lacks). The extension is unchanged. Left: the old route, once no Store extension calls it; company briefs are W9's |
@@ -1307,8 +1311,9 @@ window:
    Terms and Privacy holds both. With that screen went the app's one way
    to show a changed text again; the license's section 13 promises a
    notice in the app before an important change, so the first such change
-   needs one. The Safety level was a step of its own until then too: it is
-   Balanced now for everyone who hasn't changed it in Settings.)
+   needs one. The Safety level was a step of its own until then too; the
+   tick settings that replaced it (KAN-1037) keep their defaults until the
+   student changes them in Settings.)
 2. Screen Recording, on a Mac only: asked once (`Quartz`'s
    `CGRequestScreenCaptureAccess`, which pywebview's pyobjc brings), or
    Not Now. Without it, Fix here's view is about two frames a second (W2).
@@ -1318,8 +1323,8 @@ window:
    the Workers run on Chrome for Testing (`plain_chrome: testing`), which
    loads the worker extension itself.
 
-Chrome and the seed are looked at again at each launch; the Safety level,
-the Screen Recording ask and the Worker count are kept in the data
+Chrome and the seed are looked at again at each launch; the tick
+settings and Auto-submit, the Screen Recording ask and the Worker count are kept in the data
 folder's `app.json`. **The Student build's data folder is
 `home.APP_FOLDER`** (D25): `home.HOME` reads `build.STUDENT` once, at
 import, which the build script writes before it compiles.
@@ -1678,7 +1683,9 @@ itself (D17, D18, D20).
   signed-in Desktop App tab, KAN-835, on 2026-12-21; `frontend/docs/screens.md`,
   "WorkIt for Mac on the website"). Setting `DESKTOP_DOWNLOAD_URL` in
   `frontend/src/lib/auto-apply-desktop.ts` to the newest DMG's address
-  (`https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg`, KAN-950) is the launch.
+  (`https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg`, KAN-950) was
+  the launch: set on 2026-12-22 (KAN-1045), after the first notarized
+  build, `202612220306`.
 - **Build a release in one workflow** (D32):
   `.github/workflows/publish-app.yml`, by hand from `main`, on a
   GitHub-hosted Apple Silicon Mac: `scripts/build_app.py --release`, from
@@ -1704,16 +1711,16 @@ itself (D17, D18, D20).
    the sign-in link itself (W5's last step), and ships the plain
    Workers' window capture helper, built by `swiftc` in the build, since a
    student's Mac has no `swiftc`. Step 1 is done.
-2. Sign with Developer ID and notarize. Built (KAN-950, 2026-11-27), never
-   run: every build signs each program with the hardened runtime and
+2. Sign with Developer ID and notarize. Built (KAN-950, 2026-11-27), first
+   run on 2026-12-22 (KAN-1045, release `202612220306`): every build signs each program with the hardened runtime and
    only its own entitlements (Node's JIT, the app's Apple events), a test
    build ad hoc; `publish-app.yml` signs with the Developer ID from a
    keychain it makes, `scripts/notarize_app.py` notarizes the DMG and
    staples its ticket, and a publish refuses a DMG with none
    (`apply-agent/CLAUDE.md`, "Building the app"). An ad-hoc build under
    the hardened runtime ran its window, Sparkle, the relay and Node.
-   Left: the Apple enrollment, its five keys in Infisical, and the first
-   notarized build opened on a Mac that never built the app.
+   Left: the first notarized build opened on a Mac that never built the
+   app.
 3. Sparkle: the framework in the bundle, the key, the feed on R2. Sparkle
    is in the build (KAN-941, 2026-11-24): the pinned 2.10.1, the feed at
    `https://downloads.workitjobs.ai/appcast.xml`, checks and installs with

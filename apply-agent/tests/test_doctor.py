@@ -81,7 +81,7 @@ def worker(profiles, name, account=None, busy=None, web=None):
     if web:
         preferences["gaia_cookie"] = {"last_list_accounts_binary_data": list_accounts(web)}
     (folder / "Preferences").write_text(json.dumps(preferences))
-    if busy:
+    if busy and os.name == "posix":  # Windows' Chrome makes no lock (P3): its busy process's arguments are enough
         os.symlink(f"host.local-{busy}", profiles / name / "SingletonLock")
     return profiles
 
