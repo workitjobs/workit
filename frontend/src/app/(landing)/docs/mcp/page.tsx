@@ -6,7 +6,7 @@ import { publicPageMetadata } from "@/lib/share-card";
 export const metadata: Metadata = publicPageMetadata({
   title: "WorkIt Connector for Claude",
   description:
-    "Add WorkIt to your Claude, so your own Claude writes the answers to your applications' written questions.",
+    "Let your own Claude draft the written answers on your job applications. You review each one before you submit.",
   path: "/docs/mcp",
 });
 

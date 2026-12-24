@@ -6,8 +6,8 @@ import { cn } from "@/lib/cn";
 /**
  * A brand-coloured link inside running text.
  *
- * Distinct from <Button variant="ghost">, which is an action affordance in a
- * card header: this one inherits its type size from the sentence around it and
+ * Distinct from <Button variant="ghost">, which is a small action in
+ * muted ink (Clear All, Skip): this one inherits its type size from the sentence around it and
  * uses the softer focus radius that suits a target the height of one line.
  */
 export function TextLink({ className, ...props }: ComponentProps<typeof Link>) {

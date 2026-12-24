@@ -4,6 +4,12 @@ import { PRICING_LIVE } from "./src/app/(landing)/pricing/live";
 import { ICON_WEIGHTS } from "./src/components/icon-weights";
 
 const nextConfig: NextConfig = {
+  // Next 16.4 and later match routes strictly, and `next dev` then answered
+  // 404 for every page outside (seeker) (/login, /signup, /pricing, /admin):
+  // it counts (seeker)/@modal's catch-all against pages of other groups
+  // (vercel/next.js#99830). Builds were not affected. Take this out once
+  // that is fixed and /login opens in `next dev` without it.
+  deprecated: { looseRouteMatching: true },
   // Phosphor's glyphs keep only the weights the app draws (KAN-801): each
   // shipped all six, in the browser's bundle and copied into every route's
   // server chunk that draws it, and the Worker's size is its cold start
@@ -37,9 +43,14 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/bank", destination: "/experiences", permanent: true },
-      // The desktop app's page was a rail row of its own (KAN-835) until it
-      // became Auto Apply's Desktop App tab (2026-11-23).
-      { source: "/auto-apply-desktop", destination: "/auto-apply/desktop", permanent: true },
+      // The desktop app's page was a rail row of its own (KAN-835), then
+      // Auto Apply's Desktop App tab (2026-11-23), and since 2026-12-21 the
+      // marketing site's /download is its one download page (KAN-1126).
+      // The tab's own redirect is not permanent, since a browser keeps a
+      // permanent one and the call may be reversed; a browser that kept the
+      // old row's permanent one to the tab follows this one on from there.
+      { source: "/auto-apply-desktop", destination: "/download", permanent: true },
+      { source: "/auto-apply/desktop", destination: "/download", permanent: false },
       // The redesigned home page was at /new beside the old one until it
       // became the home page (KAN-933, 2026-12-02); links to it were shared.
       { source: "/new", destination: "/", permanent: true },

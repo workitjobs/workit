@@ -50,6 +50,7 @@ the app's own page loads in this web view; the website's pages load in apply.sit
 import atexit
 import base64
 import html
+import itertools
 import json
 import os
 import re
@@ -70,8 +71,8 @@ from apply import (
     first_run,
     queued_names,
     report,
-    safety,
     sign_in_link,
+    tick_settings,
     title_bar,
     updates,
     workit,
@@ -86,7 +87,7 @@ from apply.home import HOME
 from apply.model import Status, job_title
 from apply.tracker import FileTracker, Row
 
-TITLE = "WorkIt Auto Apply"
+TITLE = "WorkIt"  # WorkIt Auto Apply until 2026-12-21 (KAN-1126); its identifiers kept their old names
 # The student page, built from window/ by Vite (`npm run build`) into one file: CI checks it matches its source.
 STUDENT_PAGE = Path(__file__).with_name("student_page") / "index.html"
 # WorkIt's logo, the built app's icon (scripts/build_app.py's ICON): a checkout's window shows it in the Dock too.
@@ -208,7 +209,7 @@ FIRST_RUN_SCREEN = '<script>window.APPLY_SCREEN = "first-run";</script>'
 
 # What Remove All My Data leaves when it names submits WorkIt never got: nothing but that, since nothing else remembers
 # them. In Settings a click on another tab lost them.
-REMOVED = """<!doctype html><meta charset="utf-8"><title>WorkIt Auto Apply</title>
+REMOVED = """<!doctype html><meta charset="utf-8"><title>WorkIt</title>
 <meta name="color-scheme" content="light"><style>{style}
   main.removed { max-width: 34rem; margin: 18vh auto; display: flex; flex-direction: column; gap: 0.9rem; }
 </style>
@@ -378,7 +379,7 @@ class Bridge:
         except workit.WorkItError as error:
             # The code is spent at its first trade, right or not, so a new try needs a new sign-in. The student
             # reads plain words; the host and status ("api.workitjobs.ai: 500") go to the log (KAN-934).
-            print(f"WorkIt Auto Apply: the sign-in's trade failed: {error}", file=sys.stderr)
+            print(f"WorkIt: the sign-in's trade failed: {error}", file=sys.stderr)
             self._verifier = None
             return {"error": "WorkIt couldn't finish connecting. Press Connect in Browser to try again."}
         self._verifier = None
@@ -390,7 +391,7 @@ class Bridge:
     def take_link(self) -> dict:
         """The sign-in page's link, if the helper was handed it, traded as a pasted code is: {email} or {error};
         {} while there is none (the page asks again each second). The window then comes in front of the browser the
-        student pressed Open WorkIt Auto Apply in, signed in or saying why not."""
+        student pressed Open WorkIt for Mac in, signed in or saying why not."""
         if self._verifier is None:
             return {}
         link = self._link.take()
@@ -440,7 +441,7 @@ class Bridge:
         try:
             rows = self._applications("queued")
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't read your queue ({error}). Paste a link instead."}
+            return {"error": f"The app couldn't read your queue ({error}). Paste a link instead."}
         rows = [row for row in reversed(rows) if row.get("open")]
         queued = company_site.fill([_job(row["job"]) for row in rows])
         self._queued |= {job["url"]: {key: job[key] for key in QUEUED_JOB} for job in queued}
@@ -459,7 +460,7 @@ class Bridge:
                 "GET", f"/applicants/{self._client.applicant_id()}/applications?stage=queued&scored=true",
                 timeout=MATCHES_WAIT)  # scoring takes WorkIt a while, as for Find jobs
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't read your queue ({error}). Paste a link instead."}
+            return {"error": f"The app couldn't read your queue ({error}). Paste a link instead."}
         rows = list(reversed(rows))
         jobs = company_site.fill([_job(row["job"]) for row in rows])
         for job, row in zip(jobs, rows, strict=True):  # as queue() keeps them, for Start and Answer bank drafts
@@ -523,7 +524,7 @@ class Bridge:
         try:
             rows = self._applications("applied")
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't read what you applied to ({error})."}
+            return {"error": f"The app couldn't read what you applied to ({error})."}
         # A job WorkIt no longer lists keeps no logo source there: its board names the company's (KAN-871).
         return company_site.fill([self._named_again(_job(row["job"])) | {"applied_at": row.get("applied_at")}
                                   for row in rows])
@@ -799,7 +800,7 @@ class Bridge:
         try:
             who = self._client.account()
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't read your account ({error})."}
+            return {"error": f"The app couldn't read your account ({error})."}
         return {"name": who.full_name, "email": who.email}
 
     def photo(self) -> str | None:
@@ -811,15 +812,20 @@ class Bridge:
     # Settings (W5 step 5).
 
     def settings_state(self) -> dict:
-        """What the student page's Settings shows: the Worker count, and the Safety level with what each one does
-        (`differences`: what a form asks, its examples, then each of `levels`' cell). With `apply app --max-plan` in a
-        Developer checkout, `claude` too: the Best model's switch, which login `claude -p` uses, and why the Best model
-        last paused."""
-        submits = safety.SUBMITS if build.STUDENT else (*safety.SUBMITS[:-1], safety.AUTO_SUBMITS)  # a checkout's only
+        """What the student page's Settings shows: the Worker count, each tick setting (`tick`, a category on or off,
+        and `categories`, its words), what no switch changes (`facts`, `never`), Auto-submit's switch, and its wait in
+        minutes (`auto_submit_wait`, one of `waits`). With
+        `apply app --max-plan` in a Developer checkout, `claude` too: the Best model's switch, which login `claude -p`
+        uses, and why the Best model last paused."""
+        chosen = first_run.tick_choices()
         state = {"workers": first_run.chosen_workers() or 0, "automatic": first_run.automatic_workers(),
-                 "safety": first_run.safety_level(), "levels": safety.NAMES, "summaries": safety.SUMMARIES,
-                 "always": list(safety.ALWAYS),
-                 "differences": [list(row) for row in (*safety.DIFFERENCES, submits)]}
+                 "tick": chosen["tick"], "auto_submit": chosen["auto_submit"],
+                 # A developer's own wait (policies.yaml) is listed too, so the list shows it.
+                 "auto_submit_wait": chosen["auto_submit_wait"],
+                 "waits": sorted({*tick_settings.WAITS, chosen["auto_submit_wait"]}),
+                 "categories": [{"name": name, "label": label, "example": example}
+                                for name, label, example in tick_settings.CATEGORIES],
+                 "facts": tick_settings.FACTS, "never": tick_settings.NEVER, "off": tick_settings.OFF}
         from apply import student
 
         if not build.STUDENT and os.environ.get(student.MAX_PLAN):
@@ -835,10 +841,27 @@ class Bridge:
         """0 is Settings' Automatic: the count from the computer's memory."""
         return {"workers": first_run.set_workers(int(count) or None)}
 
-    def set_safety_level(self, level: str) -> dict:
+    def set_tick(self, name: str, on: bool) -> dict:
         try:
-            return {"safety": first_run.set_safety_level(level)}
+            return {"tick": first_run.set_tick(name, on)}
         except ValueError as error:
+            return {"error": str(error)}
+
+    def set_auto_submit(self, on: bool) -> dict:
+        """Auto-submit on or off. Off ends every countdown at once (Dashboard.cancel_every_auto); a run going reads the
+        switch again before each press too (rehearsal._Auto)."""
+        try:
+            kept = first_run.set_auto_submit(on)
+        except ValueError as error:
+            return {"error": str(error)}
+        if not kept:
+            self._dashboard.cancel_every_auto()
+        return {"auto_submit": kept}
+
+    def set_auto_submit_wait(self, minutes: int) -> dict:
+        try:
+            return {"auto_submit_wait": first_run.set_auto_submit_wait(int(minutes))}
+        except (TypeError, ValueError) as error:
             return {"error": str(error)}
 
     def cover_letters(self) -> dict:
@@ -985,7 +1008,7 @@ class Bridge:
         try:
             self._client.sign_out()
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't sign out ({error})."}
+            return {"error": f"The app couldn't sign out ({error})."}
         if self._window is not None:
             self._load(sign_in_page())
         return {}
@@ -1079,13 +1102,13 @@ class Bridge:
             return {"error": "Write what happened first."}
         row = self._application(str(application_id)) if application_id else None
         if application_id and row is None:
-            return {"error": "WorkIt Auto Apply has nothing of that application on this computer."}
+            return {"error": "The app has nothing of that application on this computer."}
         # A log goes masked with the student's profile, which is WorkIt's (W11): read only when one goes.
         profile = lambda: self._client.applicant_profile()["profile"]
         try:
             self._report = report.build(str(category), str(note), profile, row, bool(include), bool(contact_ok))
         except workit.WorkItError as error:
-            return {"error": f"WorkIt Auto Apply couldn't read your profile to hide your details in the log ({error}). "
+            return {"error": f"The app couldn't read your profile to hide your details in the log ({error}). "
                              "Try again in a minute."}
         except ValueError as error:  # a category the server doesn't take, or no profile file to mask the log with
             return {"error": f"The report can't go as it is: {error}."}
@@ -1254,11 +1277,15 @@ def links_given(arguments: list[str]) -> tuple[list[str], list[str]]:
     return [w for w in words if LINK.match(w)], [w for w in words if not LINK.match(w)]
 
 
+_SENT = itertools.count()
+
+
 def send_links(links: list[str], inbox: Path = INBOX) -> Path:
     """Hand `links` to the running window (Bridge._take_inbox): one file in `inbox`, only the user's to read, written
     whole before it is named .json so the window never reads half of it."""
     inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = inbox / f"{time.time_ns()}-{os.getpid()}.json"
+    # The count: Windows' clock moves in 15.6 ms steps, so two sends from one process named one file (KAN-956)
+    path = inbox / f"{time.time_ns()}-{os.getpid()}-{next(_SENT):06d}.json"
     part = path.with_suffix(".part")
     part.write_text(json.dumps({"links": list(links)}), encoding="utf-8")
     part.chmod(0o600)
@@ -1451,7 +1478,7 @@ def late_replies(window) -> None:
 def close_words(held: int) -> str:
     """The question before the app quits with `held` forms open and waiting for the student: quitting closes them."""
     forms = "Your filled form" if held == 1 else f"Your {held} filled forms"
-    return f"Quit WorkIt Auto Apply? {forms} waiting for you will close. Nothing gets submitted."
+    return f"Quit WorkIt? {forms} waiting for you will close. Nothing gets submitted."
 
 
 def guard_close(window, bridge: Bridge) -> None:

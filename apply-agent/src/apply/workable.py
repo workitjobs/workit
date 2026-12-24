@@ -40,6 +40,15 @@ class WorkableFiller:
         _fresh(page)
         return fill_engine.fill(page, "workable", questions, answers, {"uploadWait": SHOWN_WAIT})
 
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Readback) -> Readback:
+        """`answers` more into the form `fill` filled, as it stands (KAN-1055: never fresh, which would lose that
+        fill). The engine gets only their questions: given the whole Question set, it blanks each text field it isn't
+        given whose value changed since it typed it, so a fix the student typed while WorkIt wrote went. The first
+        fill's fields aren't read again, since the engine reads an entry's field only as it fills it: `before`
+        stands."""
+        return fill_engine.fill_more(page, "workable", questions, answers, before, {"uploadWait": SHOWN_WAIT},
+                                     read_again=False, only_given=True)
+
     def submit(self, page: Page) -> None:
         """Press Submit and wait for Workable's confirmation. Its toast "Something went wrong. We are working on
         this, please try again later." (Digital Control, Infleqtion, live 2026-11-27) is its refusal: nothing went

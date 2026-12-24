@@ -1,11 +1,20 @@
 import { CheckIcon } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 
+import { DESKTOP_DOWNLOAD_URL, DESKTOP_PAGE } from "@/lib/auto-apply-desktop";
 import { cn } from "@/lib/cn";
 
 import { ClosingCta } from "../closing-cta";
 import { FaqList } from "../faq-list";
-import { CONTAINER, HERO_PILL, PANEL, PANEL_INSET, SectionHeading, TYPE } from "../layout-parts";
+import {
+  CONTAINER,
+  HERO_PILL,
+  PANEL,
+  PANEL_INSET,
+  SectionHeading,
+  StudioBox,
+  TYPE,
+} from "../layout-parts";
 import { EmailSignUpLink, SocialSignUpButton } from "../social-sign-up";
 import { backdrop, deepDiveAnchor, featurePages, type Feature } from "./catalog";
 import { featureContent } from "./content";
@@ -17,8 +26,9 @@ import type { FeatureSection } from "./types";
  * The one template every feature page draws with, from its entry in
  * catalog.ts (name, icon, colour) and its own file in content/ (the copy
  * and visuals). Top to bottom: the hero and the feature's animation from
- * the home tour, the deep dives, How it works, the other feature pages,
- * the FAQ and a closing call to action. Every visual sits on the feature's
+ * the home tour, the deep dives, the feature on WorkIt for Mac where the
+ * page has one (`onMac`), How it works, the other feature pages, the FAQ
+ * and a closing call to action. Every visual sits on the feature's
  * own ground, the tour's backdrop in its colour.
  */
 export function FeaturePage({ feature }: { feature: Feature }) {
@@ -26,6 +36,8 @@ export function FeaturePage({ feature }: { feature: Feature }) {
   const ground = backdrop(feature);
   const Animation = content.animation;
   const steps = content.howItWorks.steps;
+  const onMac = content.onMac;
+  const MacScene = onMac?.scene;
 
   return (
     <FeatureMotion>
@@ -69,6 +81,38 @@ export function FeaturePage({ feature }: { feature: Feature }) {
             ))}
           </div>
         </section>
+
+        {onMac && MacScene && (
+          <section className="pb-20 sm:pb-28">
+            <div className={CONTAINER}>
+              <SectionHeading title={onMac.title} subtitle={onMac.body} />
+              <StudioBox
+                ground={ground}
+                className="mt-12 flex min-h-[22rem] items-center justify-center px-3 py-10 sm:mt-16 sm:min-h-[28rem] sm:px-8"
+              >
+                <MacScene />
+              </StudioBox>
+              {/* The Download page offers the app, or says it is coming
+                  while there is no build (lib/auto-apply-desktop.ts). */}
+              <p className="mt-8 text-center">
+                <Link
+                  href={DESKTOP_PAGE}
+                  className="group text-ink inline-flex items-center gap-1.5 font-medium"
+                >
+                  {DESKTOP_DOWNLOAD_URL
+                    ? "Download WorkIt for Mac"
+                    : "WorkIt for Mac is coming soon"}
+                  <span
+                    aria-hidden="true"
+                    className="transition-transform duration-200 group-hover:translate-x-0.5"
+                  >
+                    →
+                  </span>
+                </Link>
+              </p>
+            </div>
+          </section>
+        )}
 
         <section className={PANEL_INSET}>
           <div className={cn(PANEL, "bg-surface py-20 sm:py-28")}>

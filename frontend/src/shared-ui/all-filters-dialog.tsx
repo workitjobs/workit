@@ -2,10 +2,16 @@
 
 import type { ComponentType, ReactNode } from "react";
 
-import { Dialog, DialogContent, DialogTitle } from "./dialog.tsx";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./dialog.tsx";
 import { Skeleton } from "./skeleton.tsx";
 import { Button } from "./button.tsx";
-import { cn } from "./cn.ts";
 
 /**
  * The All Filters panel (2026-11-11), one frame for every page that has
@@ -34,15 +40,18 @@ export function AllFiltersDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(44rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-        <div className="border-border-subtle flex items-center border-b px-5 py-3.5 pr-12">
+      <DialogContent className="max-h-[min(44rem,calc(100dvh-2rem))] sm:max-w-2xl">
+        <DialogHeader>
           <DialogTitle>All Filters</DialogTitle>
-        </div>
+        </DialogHeader>
         {open && children}
       </DialogContent>
     </Dialog>
   );
 }
+
+/** Clear All at the left and Show at the right, on a phone too. */
+const FOOT = "flex-row items-center justify-between sm:justify-between";
 
 /** The panel's sections, then its foot: Clear All on the left, Show on the
  *  right with the draft's count ("Show 4 Jobs"). */
@@ -59,19 +68,15 @@ export function AllFiltersBody({
 }) {
   return (
     <>
-      {/* overscroll-none: a fling past the end stops here instead of
-          scrolling the page behind. */}
-      <div data-panel-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-none px-5">
+      <DialogBody data-panel-scroll className="gap-6">
         {children}
-      </div>
-      <div className="border-border-subtle flex items-center justify-between gap-3 border-t px-5 py-3">
-        <Button variant="ghost" size="sm" onClick={onClear}>
+      </DialogBody>
+      <DialogFooter className={FOOT}>
+        <Button variant="ghost" onClick={onClear}>
           Clear All
         </Button>
-        <Button size="sm" onClick={onShow}>
-          {showLabel}
-        </Button>
-      </div>
+        <Button onClick={onShow}>{showLabel}</Button>
+      </DialogFooter>
     </>
   );
 }
@@ -82,11 +87,11 @@ export function AllFiltersBody({
  *  what replaces them. The dialog's title stays real. */
 export function AllFiltersSkeleton({ sections }: { sections: number }) {
   return (
-    <div role="status" className="flex min-h-0 flex-1 flex-col">
+    <div role="status" className="flex min-h-0 flex-auto flex-col gap-5">
       <span className="sr-only">Loading the filters</span>
-      <div aria-hidden="true" className="min-h-0 flex-1 overflow-hidden px-5">
+      <DialogBody aria-hidden="true" className="gap-6 overflow-hidden">
         {Array.from({ length: sections }, (_, i) => (
-          <div key={i} className={cn("py-4", i > 0 && "border-border-subtle border-t")}>
+          <div key={i}>
             <div className="mb-2.5 flex h-5 items-center gap-2">
               <Skeleton className="size-4 shrink-0" />
               <Skeleton className="h-3.5 w-28" />
@@ -98,33 +103,29 @@ export function AllFiltersSkeleton({ sections }: { sections: number }) {
             </div>
           </div>
         ))}
-      </div>
-      <div
-        aria-hidden="true"
-        className="border-border-subtle flex items-center justify-between gap-3 border-t px-5 py-3"
-      >
-        <Skeleton className="h-9 w-20" />
-        <Skeleton className="h-9 w-28" />
-      </div>
+      </DialogBody>
+      <DialogFooter aria-hidden="true" className={FOOT}>
+        <Skeleton className="h-[2.625rem] w-20" />
+        <Skeleton className="h-[2.625rem] w-28" />
+      </DialogFooter>
     </div>
   );
 }
 
 /** One field's section: its glyph and name over its options (chips or a
- *  search picker), ruled from the one before. */
+ *  search picker). Space sets it apart from the next (KAN-1138), not a rule:
+ *  sections side by side go in a grid with the body's own `gap-6`. */
 export function FilterSection({
   Icon,
   label,
-  first = false,
   children,
 }: {
   Icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   label: string;
-  first?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className={cn("py-4", !first && "border-border-subtle border-t")}>
+    <section>
       <h3 className="text-body text-ink mb-2.5 flex items-center gap-2 font-semibold">
         <Icon aria-hidden className="text-ink-meta size-4 shrink-0" />
         {label}

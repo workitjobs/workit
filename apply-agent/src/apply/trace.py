@@ -34,6 +34,7 @@ import threading
 import time
 import traceback
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -43,7 +44,35 @@ TRACES = HOME / "traces"
 KEEP_DAYS = 14
 CUT = 2000  # characters kept of a long value: a page snapshot, a console line
 
-_current = threading.local()  # each Worker's thread carries one Application at a time
+class Trace:
+    """A Worker's trace: the file of the Application it carries now, None between Applications. One object for the
+    Worker's thread and everything that works for its Application elsewhere: the helper threads that start in a copy
+    of its context (stuck.beside, KAN-1055), and its browser's listeners, which Playwright runs in greenlets of their
+    own that see none of that context, so each holds the object it was attached with (`watch`)."""
+
+    def __init__(self):
+        self.file = None
+        self.started = 0.0
+        self.lock = threading.Lock()  # one line at a time, from any thread
+
+
+# Each Worker's thread carries one Application at a time. A ContextVar, not a thread's own: a helper that starts in a
+# copy of the thread's context writes to the same trace.
+# Workers stay apart only because a new thread starts with an empty context (Python 3.12, which the app ships). A
+# Python whose threads copy their parent's (3.14's thread_inherit_context, on in free-threaded builds) would give
+# every Worker the one the main thread made first: then each Worker's thread must set its own.
+_TRACE: ContextVar[Trace] = ContextVar("trace")
+
+
+def held() -> Trace:
+    """This context's Trace, made on first use: a browser's listeners attached before its first Application is traced
+    (`watch`) hold the same object `tracing` gives a file later."""
+    try:
+        return _TRACE.get()
+    except LookupError:
+        made = Trace()
+        _TRACE.set(made)
+        return made
 
 
 @contextmanager
@@ -54,8 +83,9 @@ def tracing(application_id: str, url: str, folder: Path | None = None, today: da
     _prune(folder, today)
     path = folder / today.isoformat() / f"{_safe(application_id)}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
+    ours = held()
     with open(path, "a", buffering=1, encoding="utf-8") as file:  # line-buffered: a stuck run's trace is readable as it goes
-        _current.file, _current.started = file, time.monotonic()
+        ours.file, ours.started = file, time.monotonic()
         try:
             event("start", application_id=application_id, url=url)
             yield path
@@ -63,30 +93,30 @@ def tracing(application_id: str, url: str, folder: Path | None = None, today: da
             event("error", error=f"{type(error).__name__}: {error}", traceback="".join(traceback.format_exception(error)))
             raise
         finally:
-            _current.file = None
+            ours.file = None
 
 
 def event(kind: str, **fields) -> None:
-    """Add one event to this thread's trace; outside `tracing`, nothing."""
-    to(here(), kind, **fields)
+    """Add one event to this context's trace; outside `tracing`, nothing."""
+    to(_TRACE.get(None), kind, **fields)
 
 
-def here() -> tuple | None:
-    """This thread's trace, for another thread to add to (`to`); None outside `tracing`."""
-    file = getattr(_current, "file", None)
-    return None if file is None else (file, _current.started)
+def here() -> Trace | None:
+    """This context's trace, for another thread to add to (`to`); None outside `tracing`."""
+    traced = _TRACE.get(None)
+    return traced if traced is not None and traced.file is not None else None
 
 
-def to(trace: tuple | None, kind: str, **fields) -> None:
-    """Add one event to `trace` (`here()` on its own thread); for None, nothing."""
-    if trace is None:
+def to(trace: Trace | None, kind: str, **fields) -> None:
+    """Add one event to `trace` (`here()` on its own thread); for None, or between Applications, nothing."""
+    if trace is None or (file := trace.file) is None:
         return
-    file, started = trace
-    line = {"t": round(time.monotonic() - started, 3), "kind": kind, **{k: _cut(v) for k, v in fields.items()}}
+    line = {"t": round(time.monotonic() - trace.started, 3), "kind": kind, **{k: _cut(v) for k, v in fields.items()}}
     try:
-        file.write(json.dumps(line, default=str) + "\n")
+        with trace.lock:
+            file.write(json.dumps(line, default=str) + "\n")
     except (OSError, ValueError):
-        pass  # a trace must never fail the Application it watches
+        pass  # a trace must never fail the Application it watches; its file may have closed as the line came
 
 
 def result(result) -> None:
@@ -95,16 +125,19 @@ def result(result) -> None:
 
 def watch(context) -> None:
     """Trace what a Worker's browser context does: every page it has or
-    opens. Its listeners write only while an Application is traced."""
-    context.on("console", lambda message: event("console", type=message.type, text=message.text))
-    context.on("weberror", lambda error: event("pageerror", error=str(error.error)))
-    context.on("request", _request)
-    context.on("response", _response)
-    context.on("requestfailed", lambda request: event(
-        "failed", method=request.method, url=request.url, failure=request.failure))
-    context.on("page", _page)
+    opens. Its listeners write only while an Application is traced. Each holds
+    this thread's Trace: Playwright calls them in greenlets that see none of
+    the thread's context, where `event` would find no trace and write nothing."""
+    ours = held()
+    context.on("console", lambda message: to(ours, "console", type=message.type, text=message.text))
+    context.on("weberror", lambda error: to(ours, "pageerror", error=str(error.error)))
+    context.on("request", lambda request: _request(ours, request))
+    context.on("response", lambda response: _response(ours, response))
+    context.on("requestfailed", lambda request: to(
+        ours, "failed", method=request.method, url=request.url, failure=request.failure))
+    context.on("page", lambda page: _page(ours, page))
     for page in context.pages:
-        _page(page)
+        _page(ours, page)
 
 
 def claude(stream_event: dict) -> None:
@@ -123,18 +156,18 @@ def claude(stream_event: dict) -> None:
         event("claude", block="stderr", text=stream_event.get("text"))
 
 
-def _page(page) -> None:
-    page.on("framenavigated", lambda frame: frame == page.main_frame and event("nav", url=frame.url))
+def _page(held: Trace, page) -> None:
+    page.on("framenavigated", lambda frame: frame == page.main_frame and to(held, "nav", url=frame.url))
 
 
-def _request(request) -> None:
+def _request(held: Trace, request) -> None:
     if request.method not in ("GET", "HEAD", "OPTIONS"):
-        event("request", method=request.method, url=request.url, type=request.resource_type)
+        to(held, "request", method=request.method, url=request.url, type=request.resource_type)
 
 
-def _response(response) -> None:
+def _response(held: Trace, response) -> None:
     if response.status >= 400:
-        event("response", status=response.status, method=response.request.method, url=response.url)
+        to(held, "response", status=response.status, method=response.request.method, url=response.url)
 
 
 def _cut(value):

@@ -23,10 +23,14 @@ applicant_profiles
   skill is its own row (`bank_skills`), so the `bank_section` enum has six
   values.
 - **One entry shape for every section.** Title (required), organization,
-  location, start month, and an end that is a month, Present or expected.
+  the organization's description (what the resume writes in brackets after
+  its name, kept apart so a form gets the name alone, KAN-893), location,
+  start month, and an end that is a month, Present or expected.
   The few fields one section needs are columns on the same row and stay null
-  elsewhere: Education's degree, field of study, GPA and scale, coursework
-  and honors; Projects' link and tools (the project's stack, KAN-738);
+  elsewhere: Education's degree, field of study (the major alone), minors,
+  concentration (KAN-891), GPA and scale, coursework and honors; Projects'
+  link, whether the link goes on the title (`link_on_title`, KAN-892), and
+  tools (the project's stack, KAN-738);
   Certifications' issuer; Awards' one date.
   `backend/app/schemas/bank.py` decides which section owns which field.
 - **Months are dates on the first of the month**, sent as `YYYY-MM`: a

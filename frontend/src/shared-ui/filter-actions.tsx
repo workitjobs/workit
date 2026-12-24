@@ -69,7 +69,7 @@ export function ClearFiltersButton({
   className?: string;
 }) {
   return (
-    <Button variant="section" onClick={onClick} className={className}>
+    <Button variant="ghost" onClick={onClick} className={className}>
       <CloseIcon className="size-4" />
       Clear
     </Button>

@@ -2,11 +2,12 @@
 import { ArrowSquareOutIcon, CaretDownIcon, CheckIcon, CursorClickIcon, InfoIcon, UploadSimpleIcon, WarningIcon } from "@phosphor-icons/react";
 import { createContext, type ReactNode, type RefObject, use, useEffect, useRef, useState } from "react";
 
+import type { Filled } from "./apply.ts";
 import type { App, Bridge, Upload } from "./bridge.ts";
 import { Report } from "./report.tsx";
 import { said } from "./words.ts";
 import { Button, Logo, Select, cx, pressed } from "./ui.tsx";
-import { type Asked, autoLeft, FIX_IN_FORM, FROM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Job, type Row, type Sent, AI_OFF, answerOf, asking, checks, clip, fileIn, filledIn, openLabel, reuse, sends, submitNotes, toCheck, wantedFields } from "./view.ts";
+import { type Asked, autoLeft, FIX_IN_FORM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Group, type Job, type Sent, AI_OFF, answerOf, asking, checks, clip, fileIn, filledIn, openLabel, reuse, sends, submitNotes, toCheck, wantedFields } from "./view.ts";
 
 // `look` opens a form's live view (live.tsx), in a window that has one: Fix here, over a form held for the student.
 type Props = { job: Job; bridge: Bridge; app: App; at: number; of: number; skip?: () => void; look?: (job: Job) => void; fail: (message: string) => void };
@@ -570,7 +571,7 @@ function Decide({ fix, ...props }: Props & { fix?: boolean }) {
   );
 }
 
-// Auto-submit (ADR 0006, a Developer checkout's policy): Apply presses Submit by itself when the wait is over, unless
+// Auto-submit (ADR 0006, the student's switch in Settings): Apply presses Submit by itself when the wait is over, unless
 // the student cancels first, or submits it now.
 // `refused`: why Submit now was refused (Decide's press).
 function Countdown({ when, submit, refused, ...props }: Props & { when: number; submit: () => void; refused: string }) {
@@ -671,29 +672,29 @@ function Check(props: Props) {
   );
 }
 
-// "What we filled": every answer on the form and where it came from, the ones worth a glance first and marked. Open
-// at first, so the student sees it before they submit; the rest of the answers are one press away.
+// "What we filled": every answer on the form, the ones worth a glance first, in groups under what they are. Only the
+// answers: where each came from is not the student's to sort through (the user's call, 2026-12-16). Open at first, so
+// the student sees it before they submit; the rest of the answers are one press away, as a group of their own.
 function WhatWeFilled({ job }: Props) {
   const { look, rest } = filledIn(job.source);
   const [open, setOpen] = useState(true);
   const [all, setAll] = useState(false);
-  if (!look.length && !rest.length) return null;
+  const count = look.reduce((n, g) => n + g.rows.length, 0) + rest.length;
+  if (!count) return null;
+  const groups: Group[] = all && rest.length ? [...look, { name: look.length ? "Other answers" : "", rows: rest }] : look;
   return (
-    <section className="mt-5 border-t border-border pt-4">
+    <section className="@container/filled mt-5 border-t border-border pt-4">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full cursor-pointer items-center gap-2 rounded-control py-1.5 text-left">
         <span className="text-subtitle">What we filled</span>
-        <span className="text-detail text-ink-meta">{look.length + rest.length} answers</span>
+        <span className="text-detail text-ink-meta">{count} answers</span>
         <CaretDownIcon className={cx("ml-auto size-4 text-ink-meta transition", !open && "-rotate-90")} />
       </button>
       {open && (
         <>
           {look.length > 0 && <p className="mt-1 text-ink-meta">Worth a look before you submit:</p>}
-          <ul className="mt-2 grid gap-2">
-            {look.map((row, i) => (
-              <Answer key={`look-${i}`} row={row} files={job.files} />
-            ))}
-            {all && rest.map((row, i) => <Answer key={`rest-${i}`} row={row} files={job.files} />)}
-          </ul>
+          {groups.map((group, i) => (
+            <Answers key={`${i}-${group.name}`} group={group} files={job.files} />
+          ))}
           {rest.length > 0 && (
             <Button tone="quiet" size="sm" className="mt-2 -ml-3" onClick={() => setAll(!all)}>
               {all ? "Show fewer" : `Show the other ${rest.length} answers`}
@@ -705,27 +706,44 @@ function WhatWeFilled({ job }: Props) {
   );
 }
 
-// An answer that is a file (kind or topic "file") gets the button that opens the very file the form was given.
-function Answer({ row, files }: { row: Row; files?: Sent[] }) {
+// One group of answers under its name, a hairline between each two, so the eye runs down the answers alone.
+function Answers({ group, files }: { group: Group; files?: Sent[] }) {
+  return (
+    <div className="mt-4">
+      {group.name && <h3 className="text-note font-semibold text-ink-meta">{group.name}</h3>}
+      <dl className="mt-1 divide-y divide-border-subtle">
+        {group.rows.map((row, i) => (
+          <Answer key={i} row={row} files={files} />
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+// One answer: the question in meta grey, the answer beside it in ink at 600, the column the student checks. A long one
+// (an essay; one cut at a word gets Show more) runs under its question, at the body's weight, as prose reads best. An
+// answer that is a file (kind or topic "file") gets the button that opens the very file the form was given.
+function Answer({ row, files }: { row: Filled; files?: Sent[] }) {
   const [more, setMore] = useState(false);
   const short = clip(row.answer);
+  const long = short.cut || row.answer.length > 80;
   const file = row.kind === "file" || row.topic === "file" ? fileIn(files, `${row.question} ${row.answer}`) : undefined;
   return (
-    <li className={cx("rounded-card px-3.5 py-2.5", row.glance ? "border border-brand-pale bg-brand-tint" : "bg-surface")}>
-      <div className="flex items-baseline gap-2">
-        <div className="min-w-0 text-label font-semibold">{row.question}</div>
-        {row.glance && <span className="ml-auto shrink-0 text-note font-medium text-brand-ink">{row.glance}</span>}
-      </div>
-      <p className="mt-0.5 text-body whitespace-pre-line text-ink-muted">{more ? row.answer : short.text}</p>
-      {short.cut && (
-        <Button type="button" tone="link" size="sm" className="-ml-3" onClick={() => setMore(!more)}>
-          {more ? "Show less" : "Show more"}
-        </Button>
-      )}
-      <div className="mt-0.5 flex items-baseline gap-3 text-note">
-        <span className="text-ink-meta">{FROM[row.from]}</span>
-        {file && <OpenFile file={file} />}
-      </div>
-    </li>
+    <div className={cx("grid gap-x-6 gap-y-1 py-2.5", !long && "@xl/filled:grid-cols-5")}>
+      <dt className="col-span-3 text-ink-meta">{row.question}</dt>
+      <dd className="col-span-2 min-w-0">
+        <p className={cx("text-ink", long ? "whitespace-pre-line" : "font-semibold break-words")}>{more ? row.answer : short.text}</p>
+        {short.cut && (
+          <Button type="button" tone="link" size="sm" className="-ml-3" onClick={() => setMore(!more)}>
+            {more ? "Show less" : "Show more"}
+          </Button>
+        )}
+        {file && (
+          <div className="mt-0.5">
+            <OpenFile file={file} />
+          </div>
+        )}
+      </dd>
+    </div>
   );
 }

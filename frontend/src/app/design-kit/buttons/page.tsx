@@ -58,7 +58,10 @@ export default function ButtonsPage() {
         </Row>
       </Group>
 
-      <Group title="Variants" note="Shown at each variant's own default size.">
+      <Group
+        title="Four Looks"
+        note="Pick the look by what the button does (KAN-1138). A view has at most one filled button. Violet text is a link, never a button. There are no others: the type check refuses the names left out."
+      >
         {BUTTON_VARIANTS.map(({ variant, note }) => (
           <Row key={variant} name={`variant="${variant}"`} role={note}>
             <Button variant={variant}>Apply Now</Button>
@@ -83,7 +86,7 @@ export default function ButtonsPage() {
 
       <Group
         title="Button States"
-        note="Hover and Focus are forced from the app's own stylesheet, so each is what the pointer or the Tab key draws. A disabled filled button (default, positive, destructive) turns grey with ink-subtle text; the bordered and text-only ones fade to half. Busy is disabled with a label that says what is happening (Saving…), and there is no spinner."
+        note="Hover and Focus are forced from the app's own stylesheet, so each is what the pointer or the Tab key draws. A disabled filled button (default, destructive) turns grey with ink-subtle text; the bordered and text-only ones fade to half. Busy is disabled with a label that says what is happening (Saving…), and there is no spinner."
       >
         {BUTTON_VARIANTS.map(({ variant }) => (
           <Row key={variant} name={`variant="${variant}"`}>
@@ -113,17 +116,26 @@ export default function ButtonsPage() {
       </Group>
 
       <Group
-        title="Sizes"
-        note="Pick a size by where the button sits, never by how big it should look. Every variant at a size is the same box, a text-only one included. An icon with no size class is 16px (14px at inline, xs and section)."
+        title="Three Heights"
+        note="Pass no size: a button is 36px. The other two answer where it sits, never how big it should look. Every look at a height is the same box, a text-only one included. An icon with no size class is 16px (14px at inline)."
       >
         {BUTTON_SIZES.map(({ size, note }) => (
           <Row key={size} name={`size="${size}"`} role={note}>
-            <Button size={size}>Apply Now</Button>
-            {/* inline has no box, and no screen draws a bordered one. */}
-            {size !== "inline" && (
-              <Button size={size} variant="secondary">
-                <SparkleIcon /> Ask Scout
+            {/* inline has no box, so only the text look wears it. */}
+            {size === "inline" ? (
+              <Button variant="ghost">
+                <PlusIcon /> Add
               </Button>
+            ) : (
+              <>
+                <Button size={size}>Apply Now</Button>
+                <Button size={size} variant="secondary">
+                  <SparkleIcon /> Ask Scout
+                </Button>
+                <Button size={size} variant="ghost">
+                  Skip
+                </Button>
+              </>
             )}
           </Row>
         ))}
@@ -304,12 +316,9 @@ export default function ButtonsPage() {
       >
         <Row
           name="<ConfirmButtons>"
-          role="In a dialog, a bar or a Settings step: Keep It, then the red act"
+          role="In a dialog, a popover, a bar or a Settings step: Keep It, then the red act"
         >
           <ConfirmSpecimen act="Delete Resumes" />
-        </Row>
-        <Row name={'<ConfirmButtons size="sm">'} role="In a popover">
-          <ConfirmSpecimen size="sm" act="Delete Resume" />
         </Row>
         <Row name={'<ConfirmButtons keep="Keep Editing">'} role="Discard Your Changes? only">
           <ConfirmSpecimen keep="Keep Editing" act="Discard Changes" />

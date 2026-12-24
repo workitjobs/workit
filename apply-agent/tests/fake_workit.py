@@ -188,7 +188,7 @@ def _trade(seen: Seen, fake: FakeWorkIt) -> Reply:
         challenge = fake._codes.pop(body.get("code", ""), None)
     digest = hashlib.sha256(str(body.get("verifier", "")).encode()).digest()
     if challenge is None or base64.urlsafe_b64encode(digest).rstrip(b"=").decode() != challenge:
-        return Reply(400, {"detail": "That sign-in is over. Sign in again from WorkIt Auto Apply."})
+        return Reply(400, {"detail": "That sign-in is over. Sign in again from the app."})
     session = fake.session()
     return Reply(200, {key: session[key] for key in ("access_token", "refresh_token", "expires_at")})
 

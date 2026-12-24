@@ -28,7 +28,7 @@ const content: FeatureContent = {
   meta: {
     title: "Job Matching",
     description:
-      "WorkIt scores internship and new-grad job postings against your experience bank and puts the best fits first.",
+      "Know your fit before you apply. WorkIt scores internships and new-grad jobs on your experience and puts the best fits first.",
   },
   hero: {
     title: "Know your fit before you apply",

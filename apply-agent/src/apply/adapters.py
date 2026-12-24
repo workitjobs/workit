@@ -196,9 +196,10 @@ class Keychain(Protocol):
         ...
 
 
-class ClaudeError(Exception):
-    """A model call failed for a reason other than the usage limit (`claude -p`, a hosted model, or a call the
-    Student build doesn't make). Here, not in claude_cli, so the Student build has it (apply.build)."""
+class AIModelError(Exception):
+    """A model call failed for a reason other than the usage limit: WorkIt's Model route, a hosted model, a
+    Developer checkout's `claude -p`, or a call the Student build doesn't make. Here, not in claude_cli, so the
+    Student build has it (apply.build)."""
 
 
 @dataclass(frozen=True)

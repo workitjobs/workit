@@ -131,7 +131,9 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   (`DRIVE_AT_OPEN`), in a live run and in a rehearsal, and `guard()` puts it on before its reload. That
   copy starts lifted, as no guard, so a Filler's own submit in a live run goes on as ever, and it takes no
   lift until it is armed (a rehearsal's `rearm()` of a page no `DriveGuard` drove leaves it as it was).
-  `DriveGuard` arms it (`arm`), with Lisul's opt-ins (`optSms`, `optMarketing`), by the control in the open
+  `DriveGuard` arms it (`arm`), with Lisul's opt-ins (`optSms`, `optMarketing`, from his tick settings by
+  `tick_settings.opt_ins`: `optSms` is `texts`, and `optMarketing` needs `marketing` and `job_alerts` both, since
+  the guard's marketing words take in job alerts; KAN-1037), by the control in the open
   document and in every other page of the context (a pop-up the page opened before), and by an init script
   for each document after. A page that `lift()` or a `DriveGuard` set already keeps what it has, so Lisul's
   held page stays his. Only Apply's control changes it. So a rehearsal's page never gets the drive guard's

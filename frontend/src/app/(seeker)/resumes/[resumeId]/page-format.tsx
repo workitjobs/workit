@@ -188,7 +188,13 @@ export const sizeOf = (role: TextRole, page: PageSettings) => page[role.key] ?? 
 export const degreeLeads = (entry: BankEntry, page: PageSettings) =>
   page.education_first === "degree" &&
   entry.section === "education" &&
-  Boolean(entry.degree || entry.field_of_study || entry.organization);
+  Boolean(
+    entry.degree ||
+    entry.field_of_study ||
+    entry.minors?.length ||
+    entry.concentration ||
+    entry.organization,
+  );
 
 /** Whether a job or a club role prints its company over its role, as the
  *  API's `company_leads` decides: with no company, the role stays on top. */

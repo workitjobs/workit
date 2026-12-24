@@ -1555,7 +1555,7 @@ def test_a_notification_is_titled_for_the_app_and_names_each_company_and_what_it
         board.update(2, company="Arc", status="submitted")
         time.sleep(0.6)
 
-    assert sent == [("WorkIt Auto Apply", "Amazon: sign in needed"), ("WorkIt Auto Apply", "Stripe: ready to submit")]
+    assert sent == [("WorkIt", "Amazon: sign in needed"), ("WorkIt", "Stripe: ready to submit")]
 
 
 def test_a_long_notification_names_three_forms_and_counts_the_rest():

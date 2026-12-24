@@ -14,6 +14,7 @@ the row with its bank writes, so a failed save counts and logs nothing.
 
 import time
 import uuid
+from collections.abc import Sequence
 from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +25,9 @@ from app.schemas.auth import AuthenticatedAccount
 from app.services.bank_import import Reading, read_resume
 from app.services.identity import load_identity
 from app.services.usage import Feature, count_use, uses_left
+from app.utils.resume_parser import TextLink
+
+Route = Literal["upload", "preview", "update", "import_again"]
 
 Route = Literal["upload", "preview", "update", "import_again"]
 
@@ -34,16 +38,19 @@ async def read_upload(
     account: AuthenticatedAccount,
     raw_text: str | None,
     llm: LLM,
+    links: Sequence[TextLink] = (),
     *,
     route: Route,
 ) -> tuple[Reading, int]:
-    """The reading, and the AI readings the student has left after it."""
+    """The reading, and the AI readings the student has left after it.
+    `links` are the file's links behind its words (KAN-896), which give a
+    project with no link its link."""
     left = await uses_left(session, applicant_id, Feature.PARSING)
     # No model when no AI reading is left today: read_resume names why
     ask = left > 0 and bool(raw_text)
     identity = await load_identity(session, account) if ask else None
     started = time.monotonic()
-    reading = await read_resume(raw_text, llm if ask else None, identity)
+    reading = await read_resume(raw_text, llm if ask else None, identity, links)
     duration_ms = round((time.monotonic() - started) * 1000)
     if reading.read_by == "model":
         await count_use(session, applicant_id, Feature.PARSING)

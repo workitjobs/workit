@@ -17,6 +17,11 @@ import type { BankResume } from "@/lib/bank-actions";
 import { ALL, filterChoices, type Pick } from "./holdings";
 
 /**
+ * UNMOUNTED SINCE KAN-1129 (2026-12-21, the user's call): the page shows
+ * All Experiences only (the repo's `docs/bank_by_resume.md`). To bring the
+ * filter back, git history has the pick in ./bank-screen.tsx (its state,
+ * the `?resume=` sync, Open Resume, Clear All and the old-upload prompt).
+ *
  * The Experiences page's resume filter (the design review of 2026-12-03): a
  * dropdown in the filter row, drawn as every page's filters are
  * (`facetClasses`, the Tracker's Company dropdown with its search, KAN-823),

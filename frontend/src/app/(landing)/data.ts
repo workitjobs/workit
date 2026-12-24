@@ -137,10 +137,12 @@ export const whyExists = {
  * hero's line, which a preview showed beside the hero's own words (the web
  * review, 2026-11-20). Each clause is a claim the app keeps; no promise of
  * replies or interviews. It opened "WorkIt is one place for your whole job
- * search", the features heading the user found off (2026-11-20).
+ * search", the features heading the user found off (2026-11-20). It said
+ * "five at a time" until 2026-12-21: no count of forms on the site, since
+ * one reads as a limit (features/content/auto-apply.ts).
  */
 export const homeDescription =
-  "One app for applying to jobs: tailor your resume to each posting, see the jobs that fit you, fill in applications five at a time and track every one.";
+  "Tailor your resume to each job, see which jobs fit you, fill in applications and track every one. Free to start.";
 
 /**
  * The home page's hiring-systems section: the job pipeline
