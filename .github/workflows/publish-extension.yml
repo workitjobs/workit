@@ -68,7 +68,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -91,7 +91,7 @@ jobs:
     steps:
       # fill-engine is private: the default GITHUB_TOKEN can't read it, so this checkout's submodule
       # step fails without FILL_ENGINE_TOKEN (same secret ci.yml's extension-store-build job uses).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0
@@ -105,7 +105,7 @@ jobs:
           git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
           echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
