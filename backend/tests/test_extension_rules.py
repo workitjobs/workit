@@ -137,29 +137,6 @@ async def test_each_call_is_capped_per_account_a_day(accounts, monkeypatch):
     assert (await _token()).status_code == 200
 
 
-async def test_a_store_extension_before_1_0_12_gets_the_table_its_engine_takes(accounts, monkeypatch):
-    """Fault (KAN-1037): engine 0.4.0's table served to a Store extension that still runs engine 0.3.58, whose
-    loadRules refuses it, so every posting gets a basic fill; or 0.3.58's table served to 1.0.12 or a checkout's
-    unpacked extension (0.x), whose engine refuses that one."""
-    old = {**TABLE, "answers": [{"pattern": {"source": "^email$"}, "value": "fact", "args": ["identity.email"]}]}
-    monkeypatch.setattr(rules_table, "_before", old)
-    me = accounts(0)
-    token = (await _token()).json()["token"]
-    for version, table in (("1.0.11", old), ("1.0.0", old), ("1.0.12", TABLE), ("1.1", TABLE), ("0.1.0", TABLE),
-                           (None, TABLE)):
-        async with _api() as api:
-            got = await api.get("/extension/rules", headers={"X-WorkIt-Site-Token": token}
-                                | ({"X-WorkIt-Extension": version} if version else {}))
-        assert got.json()["answers"] == watermark(table, me)["answers"], version
-
-
-def test_the_kept_0_3_58_table_loads(monkeypatch):
-    """Fault: the old table's copy missing beside the served one, or unreadable, so a Store extension before 1.0.12
-    gets a 503 where it got rules. Its job systems may lag the engine's: an old extension asks only for its own."""
-    monkeypatch.setattr(rules_table, "_before", None)
-    assert rules_table.before_0_4_0()["version"] == 2
-
-
 async def test_without_the_engines_table_both_calls_answer_503(accounts, monkeypatch, tmp_path):
     monkeypatch.setattr(rules_table, "_table", None)
     monkeypatch.setattr(get_settings(), "rules_table_path", tmp_path / "none.json")

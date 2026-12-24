@@ -17,8 +17,6 @@ GET  /extension/rules   X-WorkIt-Site-Token: <token>
      system's data, watermarked for the account (services/rules_watermark.py).
      Logs the fetch (rules_fetches). 401 for a missing, unknown, expired or
      other account's token; 429 past RULES_FETCH_DAILY_CAP; 503 with no table.
-     A Store extension before 1.0.12 (X-WorkIt-Extension) gets engine 0.3.58's
-     table, the one its engine takes (services/rules_table.py, KAN-1037).
 
 Plain data only (the Chrome Web Store's line for fetched data): strings,
 regex sources and names of functions the engine bundles, never steps,
@@ -89,7 +87,6 @@ async def site_token(
 @router.get("/extension/rules")
 async def site_rules(
     x_workit_site_token: str | None = Header(default=None, max_length=256),
-    x_workit_extension: str | None = Header(default=None, max_length=64),
     account: AuthenticatedAccount = Depends(get_current_account),
     db: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
@@ -101,8 +98,4 @@ async def site_rules(
     await take_daily(db, account.id, Capped.RULES_FETCH)
     await queries.log_fetch(db, account.id, job_system)
     await db.commit()
-    try:
-        table = rules_table.for_site(job_system, x_workit_extension)  # a Store extension before 1.0.12: 0.3.58's
-    except rules_table.NoRulesTable:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "WorkIt can't fill right now. Try again soon.") from None
-    return JSONResponse(watermark(table, account.id), headers=NO_STORE)
+    return JSONResponse(watermark(rules_table.for_site(job_system), account.id), headers=NO_STORE)

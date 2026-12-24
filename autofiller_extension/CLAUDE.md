@@ -410,15 +410,21 @@ PR moves it for all three. Nothing moves it for you: a merge in
      (`../.github/CLAUDE.md`, "Publish extension to Chrome Web Store").
    - **Can the Store's engine still read the new Rules table?** The API
      serves the pointer's `dist/rules-table.json` from the merge, but a Store
-     user runs the engine of their Store version until Chrome updates it,
-     hours to days later. An engine refuses a table that names a value
-     function it lacks, and a refused table is a basic fill on every
-     posting. Check it: load the new table into the old
-     `dist/engine.store.js` with `loadRules`, and the old table into the new
-     one. When either refuses, keep the old table for the old Store versions
-     in the engine's own `dist/`, beside the new one, never in this public
-     repo (`backend/app/services/rules_table.py`, as KAN-1037 did for 1.0.11
-     and engine 0.3.58).
+     user runs the engine of the version live in the Store until Chrome
+     updates it, hours to days later. An engine refuses a table that names a
+     value function it lacks, and a refused table is a basic fill on every
+     posting. Check it: load the new table into the live version's
+     `dist/engine.store.js` with `loadRules`. When it refuses, publish a
+     Store version that takes it first, or serve the old table to the old
+     versions by the `X-WorkIt-Extension` header (#939 built that and
+     reverted it unused). **Take the live version from the Developer
+     Dashboard or Chrome's update service**
+     (`https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx3&prodversion=131.0&x=id%3Dnejadaaigpkenldhafhhogbmhlfhabda%26uc`
+     answers `version="…"`), never from `store/store.json`: a merge raises
+     that file whether the upload lands or not. On 2026-12-23 it said 1.0.12
+     while the Store served 1.0.1, its uploads failing since November, and
+     #939 nearly shipped a fix for Store users who did not exist. 1.0.1
+     (engine 0.3.5) fetches no table at all.
 5. **Try it on your Mac.** Reload the unpacked extension in
    `chrome://extensions` and fill a posting that the change touches. For
    Apply, run `uv run apply rehearse <url>` from `apply-agent/`: a

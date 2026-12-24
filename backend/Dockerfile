@@ -42,8 +42,6 @@ COPY backend/app ./app
 # backend/ as in the repo. The deploy checks the submodule out; without it
 # this COPY fails the build, so production never runs without the table.
 COPY autofiller_extension/fill-engine/dist/rules-table.json /app/autofiller_extension/fill-engine/dist/rules-table.json
-# Engine 0.3.58's table, for Store extensions before 1.0.12 (KAN-1037): rules_table.py reads it beside the one above.
-COPY autofiller_extension/fill-engine/dist/rules-table-0.3.58.json /app/autofiller_extension/fill-engine/dist/rules-table-0.3.58.json
 # Pinned Tectonic and its warm cache into vendor/tectonic/. Owned by the
 # runtime user: Tectonic writes into its cache even offline, so a writable
 # cache is used in place (no copy to /tmp)
