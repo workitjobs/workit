@@ -1165,6 +1165,16 @@ ecosystem's `directories`, or Dependabot still alerts on it but opens one
 PR per advisory. Dependabot's PRs read Dependabot secrets, not Actions
 secrets, so the jobs that need `FILL_ENGINE_TOKEN` skip on them.
 
+**Its npm PR can break the lockfile** (2026-12-24): one dropped
+`@opennextjs/cloudflare`'s own `diff`, and `npm ci` failed with "Missing:
+diff@9.0.0 from lock file". Start from `main`'s lockfile, change only the
+bumped package's entry, and check it with `npm ci`. **It also can't update a
+package whose parent pins an exact version**: its run fails with
+`security_update_not_possible`. `terser` is one (`@node-minify/terser`, under
+OpenNext, pins 5.46.0), so `frontend/package.json` sets it in `overrides`;
+drop that line once OpenNext brings 5.51.3 or later. CI never runs
+`cf:build`, so run it before merging a change to anything OpenNext uses.
+
 ## Main is protected (ruleset "Protect main", KAN-1106)
 
 `main` takes changes only through a PR: no direct push, force-push or
