@@ -148,7 +148,8 @@ The fill-engine repo has its own CI (its `.github/workflows/ci.yml`):
 typecheck, the same stale-`dist/` check, and its tests, on every PR.
 
 **Apply (`apply-agent/`, KAN-535) is three jobs side by side: `apply-fast`
-on Ubuntu, `apply` and `apply-hostile` on macOS** (KAN-837, 2026-11-17).
+on Ubuntu and Windows, `apply` and `apply-hostile` on macOS** (KAN-837, 2026-11-17;
+Windows since KAN-956, 2026-12-23).
 **Only what needs a Mac runs on one.** The organization (GitHub Free) runs
 at most 5 macOS jobs at once, shared by every PR and the nightly runs, which
 GitHub starts hours late, into the working day. On 2026-11-17 PRs' `apply`
@@ -173,6 +174,19 @@ and twice GitHub cancelled them after 15 minutes with no step run. So:
   2026-11-26 `test_profile.py`'s save loop starved the threads it waited
   for and took 140 s instead of 8 s, and once past the 5 minutes. A test
   that loops until other threads finish pauses between turns.
+- **`apply-fast` runs on Windows too** (KAN-956, 2026-12-23): a matrix of
+  `ubuntu-latest` and `windows-2025` (the image `publish-app.yml`'s
+  `build-windows` uses), so both run **the same two lists**. A test that
+  can't run on Windows skips itself there with its reason (a POSIX signal,
+  the Mac's Dock or capture, Unix file modes); one that only assumed a POSIX
+  computer was fixed to run on both, never skipped. So a new file joins
+  both OS's at once, and the next Mac-only change turns Windows red before
+  a publish finds it. Its steps run in bash (Windows' default is
+  PowerShell), with `PYTHONUTF8=1` (P13 of `../docs/windows_desktop.md`)
+  and longer limits; ruff runs on Linux only; `fail-fast: false`, so a red
+  Windows run never cancels the Linux one. **Not a required check yet:**
+  it becomes one in the ruleset after a week of green PR runs, since a
+  test timed in real seconds may be flaky on the slower runner.
 - **`apply` (macOS)** runs `test_plain_focus.py`, `test_plain_guards.py`,
   `test_plain_routing.py` and `test_upload_origin.py`, the last three on a
   real plain Worker (KAN-667; `test_upload_origin.py`'s hostile upload pages

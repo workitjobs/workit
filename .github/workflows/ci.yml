@@ -223,13 +223,34 @@ jobs:
   #
   # Each step has its own limit, and the job's is their sum, so a hang fails in its own step and the
   # job's limit never stops a run whose every step is inside its own (KAN-780).
+  #
+  # Windows runs the same lists (KAN-956): a test that can't run there skips itself with its reason, so a new file
+  # joins both OS's at once. Its runner is slower, so its steps have their own limits; PYTHONUTF8 is the checks'
+  # (P13 of docs/windows_desktop.md), and lint runs once, on Linux. fail-fast is off: a red Windows run never
+  # cancels the Linux one.
   apply-fast:
     needs: [changes, engine]
     if: needs.changes.outputs.apply == 'true' && needs.engine.outputs.set == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            fast: 5
+            tile: 3
+            job: 18
+          - os: windows-2025
+            fast: 12
+            tile: 6
+            job: 26
+            utf8: "1"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.job }}
+    env:
+      PYTHONUTF8: ${{ matrix.utf8 }}
     defaults:
       run:
+        shell: bash  # Windows' default is PowerShell, which can't read the lists' "\" line ends
         working-directory: apply-agent
     steps:
       - uses: actions/checkout@v4
@@ -248,7 +269,7 @@ jobs:
       # each has its own limit, so a hang fails that step (KAN-780). `nightly`
       # tests run in apply-nightly.yml instead.
       - name: Fast tests
-        timeout-minutes: 5
+        timeout-minutes: ${{ matrix.fast }}
         run: |
           uv run pytest -q -n auto --durations=15 -m "not nightly" \
             tests/test_accounts.py \
@@ -368,7 +389,7 @@ jobs:
       # process, as beside other test processes they missed their timing (KAN-780).
       - name: Tile tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 3
+        timeout-minutes: ${{ matrix.tile }}
         run: |
           uv run pytest -q --durations=10 -m "not nightly" \
             tests/test_plain_tile_identity.py \
@@ -379,7 +400,7 @@ jobs:
       # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
       # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
       - run: uv run ruff check .
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && runner.os == 'Linux' }}
         timeout-minutes: 2
       # No apply-browsers here: the fast tests' and the tile's files have browser cases that skip without one, and
       # with the browsers installed first they ran in parallel and hung the fast tests (2026-11-15).
