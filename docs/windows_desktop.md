@@ -521,6 +521,10 @@ CLAUDE.md`, "Every test earns its place"). The built fixes' tests are in
     it picked the tab shown last by `time.monotonic()`, which moves in
     15.6 ms steps on Windows, so a pop-up whose first frame came in its
     opener's step tied with it. It orders by the frame's number now.
+  - **Two link sends from one process named one inbox file**
+    (`app_window.send_links`, found by the first CI run): its name was
+    `time.time_ns()`, which moves in the same 15.6 ms steps, and Windows'
+    rename refuses a file that is there. A count in the name now.
   Not looked into: `test_review_kan717_hostile.py`'s real-Worker press
   fails with "Failed to fetch" on a Windows laptop with Chrome for
   Testing; CI installs no browser there, so it skips. Next, after M2: the

@@ -50,6 +50,7 @@ the app's own page loads in this web view; the website's pages load in apply.sit
 import atexit
 import base64
 import html
+import itertools
 import json
 import os
 import re
@@ -1254,11 +1255,15 @@ def links_given(arguments: list[str]) -> tuple[list[str], list[str]]:
     return [w for w in words if LINK.match(w)], [w for w in words if not LINK.match(w)]
 
 
+_SENT = itertools.count()
+
+
 def send_links(links: list[str], inbox: Path = INBOX) -> Path:
     """Hand `links` to the running window (Bridge._take_inbox): one file in `inbox`, only the user's to read, written
     whole before it is named .json so the window never reads half of it."""
     inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = inbox / f"{time.time_ns()}-{os.getpid()}.json"
+    # The count: Windows' clock moves in 15.6 ms steps, so two sends from one process named one file (KAN-956)
+    path = inbox / f"{time.time_ns()}-{os.getpid()}-{next(_SENT):06d}.json"
     part = path.with_suffix(".part")
     part.write_text(json.dumps({"links": list(links)}), encoding="utf-8")
     part.chmod(0o600)
