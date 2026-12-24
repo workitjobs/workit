@@ -227,7 +227,8 @@ def may_save(url: str, site: Site) -> bool:
 
 def file_name(suggested: str | None, folder: Path) -> Path:
     """Where a download goes: its suggested name, made safe (no folder, no hidden file), never over a file there."""
-    name = Path(str(suggested or "")).name.strip().lstrip(".")
+    # ":" goes first: Windows reads "a:" as a drive, and Path.name dropped it there, so each OS named it apart
+    name = Path(str(suggested or "").replace(":", "_")).name.strip().lstrip(".")
     name = re.sub(r"[\x00-\x1f\x7f/:]", "_", name)[:200] or "download"
     stem, dot, ext = name.rpartition(".")
     stem, ext = (stem, dot + ext) if stem else (name, "")
