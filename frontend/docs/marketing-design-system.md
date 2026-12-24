@@ -133,8 +133,14 @@ section heading; a hero line may keep one.
 | On a fill | `OnFillButton` | White, ink label, `--mk-shadow-float`, no border |
 
 Two heights only: `md` 44px, `lg` 48px. The header's Get started and Open
-WorkIt are primary; Log in is secondary. No glass, no gradient, no
-outline.
+WorkIt are primary; Log in is plain text, as the links are, and secondary
+in the phone menu. No glass, no gradient, no outline.
+
+**A hero has one call to action** (`GetStartedButton`, KAN-1126): Get
+started for free, `lg`, or Open WorkIt for a signed-in student. Another
+offer is a quiet line under it (the home hero's Also available for Mac),
+never a second button. `/download` is the one exception: its two buttons
+are the two versions it offers.
 
 ### The header (`header.tsx`, `floating-header.tsx`)
 
@@ -150,19 +156,20 @@ hairline edge and a deep, close shadow, and hang 8px under the foot line:
 at 90% white with a blur and a 5% edge, made for a coloured hero, a panel
 was white on white over the white page (the user's catch, 2026-11-21).
 
-### The sign-up pair (`social-sign-up.tsx`)
+### The Google sign-up button (`social-sign-up.tsx`)
 
 Google's own neutral theme: #F2F2F2 fill, no stroke, #1F1F1F Google Sans
-Medium, the full-colour G. LinkedIn takes the same treatment, its tile
-with a white "in". Always followed by "Or sign up with email". It is the
+Medium, the full-colour G. LinkedIn's takes the same treatment, its tile
+with a white "in", but no screen draws it since 2026-12-24
+(`docs/auth.md`). Always followed by "Or sign up with email". It is the
 guidelines' only theme with no border: the light theme (white with a
 #747775 stroke) read as a bordered button, and the dark theme was too
-heavy. The soft grey matches `SecondaryButton`, so Download for Mac
-(KAN-922) sits in the same row as a `SecondaryButton`.
+heavy. It is on the closing call to action, /login and /signup; the
+heroes have one Get started instead (KAN-1126).
 
 ### The pipeline (`hero-pipeline.tsx`, under That's why WorkIt exists since 2026-11-23)
 
-The first screen: the headline, its line and the sign-up pair centred on
+The first screen: the headline, its line and its call to action centred on
 the white page, in the drafting grid's frame, and under them the whole
 pipeline as four cells of that grid, one per product in the order a
 search meets them (Resume Builder, Job Matching, Auto Apply, Application

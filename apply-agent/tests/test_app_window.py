@@ -1029,8 +1029,9 @@ def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatc
     assert did == []  # not in the window yet
     for refused in ("@example.com/", "https://example.com", "//example.com", "home", "", None):
         assert not bridge.show_site(refused)
-    assert bridge.show_site("/resumes") and attached == [("/resumes", app_window.SITE_LEFT, app_window.SITE_TOP)]
-    assert bridge.show_site("/profile") and attached == [("/resumes", 88, 64)] and did == [("show", "/profile")]
+    assert bridge.show_site("/resumes") and attached == [("/resumes", app_window.site_left, app_window.SITE_TOP)]
+    assert bridge.show_site("/profile") and attached == [("/resumes", app_window.site_left, 64)]
+    assert did == [("show", "/profile")]
     bridge.cover_site(1)
     bridge._load("<p>signed out</p>")
     assert did[1:] == [("cover", True), ("hide",), ("load",)]
@@ -1685,3 +1686,28 @@ def test_job_reads_the_job_page_s_three_routes_and_says_a_refusal_in_plain_words
     gone, down = bridge.job("gone")["error"], bridge.job("down")["error"]
     assert "open any more" in gone and "Try again" in down
     assert not any(word in gone + down for word in ("404", "500", "/jobs", "api."))
+
+
+def test_the_website_starts_where_the_rail_ends_at_each_window_width():
+    """Fault: the web view sat at a fixed 88px, so from a 1280px window, where the rail is a 224px panel (KAN-1133),
+    the website covered the panel's names ("Hom", "Appli"; 2026-12-24)."""
+    from apply import site_view
+
+    assert [app_window.site_left(w) for w in (900, 1279, 1280, 1512, 1728)] == [88, 88, 224, 224, 224]
+    assert site_view.page_area(1512, 949, app_window.site_left, 64) == (224, 64, 1288, 885)
+    assert site_view.page_area(1100, 700, app_window.site_left, 64) == (88, 64, 1012, 636)
+    assert site_view.page_area(60, 40, app_window.site_left, 64) == (88, 64, 0, 0)  # never less than nothing
+    assert site_view.page_area(1512, 949, 88, 52) == (88, 52, 1424, 897)  # a fixed edge, as before
+
+
+def test_the_rail_widths_the_page_draws_are_the_ones_the_web_view_follows():
+    """Fault: shared-ui's RAIL_WIDTH changed (a width, or the breakpoint it turns at) and the web view kept the old
+    place, leaving a strip of the website under the rail or a gap beside it. The built page says 5.5rem, and 14rem
+    from 80rem, which site_left must match."""
+    from pathlib import Path
+
+    page = (Path(app_window.__file__).parent / "student_page" / "index.html").read_text(encoding="utf-8")
+    assert "[--rail-width:5.5rem] xl:[--rail-width:14rem]" in page
+    rule = page.index(".xl\\:\\[--rail-width\\:14rem\\]")
+    assert page[page.rindex("@media", 0, rule):].startswith("@media (width>=80rem)")
+    assert (app_window.RAIL, app_window.PANEL, app_window.PANEL_FROM) == (5.5 * 16, 14 * 16, 80 * 16)

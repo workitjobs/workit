@@ -11,9 +11,9 @@
  * (KAN-1045), after the first notarized build, 202612220306.
  *
  * Set it back to null only to take the app off the website. While it is
- * null, nothing offers a file that does not exist: the home
- * hero's Download for Mac, the Auto Apply page's Mac answer, the app's top
- * bar button and the Auto Apply queue's offer stay hidden, and the public
+ * null, nothing offers a file that does not exist: the home hero's Also
+ * available for Mac, /login's download link and the Auto Apply feature
+ * page's Mac answer stay hidden, and the public
  * `/download` page and the header's Download link, which stay public (the
  * user's call, 2026-11-19), draw the page's Mac buttons faded with Coming
  * soon on them, with no link. The beta's

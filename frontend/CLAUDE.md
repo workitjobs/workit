@@ -404,8 +404,8 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   section leading into the next, is `page.tsx`: the hero (a fixed
   headline, `hero.title`, "Your whole job search, in one place.", and a
   line that names the steps and ends on why: the time saved goes into
-  making each application better; the sign-up pair, which a Download for
-  Mac button from KAN-922 joins in the same wrapping row), the logo strip
+  making each application better; **one Get started for free**, with a
+  quiet Also available for Mac link under it), the logo strip
   (`logo-strip.tsx`, real employers from `logoStrip` in data.ts), where
   applications get lost (`problems.tsx`, **a light grey band, the page's
   one panel between the hero and the footer**, which zooms in as it
@@ -549,7 +549,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     stays inside the rails and its own box: at 72px in a 64rem box its
     last words ran past the box and were cut off until the entrance
     ended, the user's catch; `load-rise`'s clip is open 2em each side
-    now), three lines of subtitle, the sign-up pair and the email link,
+    now), three lines of subtitle, Get started and the Mac link,
     96px below the header. A change to that text, its sizes or its
     padding means measuring them again, signed out, where the text is
     tallest. From lg up the section is the first screen (45rem to 54rem)
@@ -569,7 +569,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     start right below. **Never put a placeholder in the page's largest
     picture**: a page is judged by its biggest thing. The hero keeps its
     frame (`DraftLines first`, which now draws its own two foot squares),
-    the headline, its line and the sign-up pair, as tall as its words,
+    the headline, its line and its call to action, as tall as its words,
     for a day, until the city came back (above). In why-exists.tsx the frame holds the heading and the
     cells, as the hero's held its words and the cells, with the 1.5rem
     gap the cells' own lines expect, and the cells are drawn as the
@@ -650,7 +650,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     to 12.6px). **Each cell is a link to its product's section**
     (`/#resumes` and so on, as `FeatureJumps` links them): a visitor who
     sees a product in the hero tries to click it. **A signed-in student
-    sees one Open WorkIt in place of the sign-up pair** (`SessionSwap`,
+    sees Open WorkIt in place of Get started** (`SessionSwap`,
     as the header: the hero offered "Sign up" under a header that said
     Open WorkIt). The
     section fills the screen's height under the header (58rem at most),
@@ -663,7 +663,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     load; then the first version's fades read as AI-made). The header
     drops down from above the window as one bar (a plain move, the user's
     call: a wipe from the centre was more than the bar needed); the
-    headline, its line and the sign-up pair rise from behind their
+    headline, its line and the call to action rise from behind their
     own foot, as from a slot (`.hero-reveal`); the rails draw and the ink
     squares pop as lines reach them; **the four cells are drawn, left to
     right**: each is dragged out from its top left corner like a frame in
@@ -1957,18 +1957,28 @@ selling line that says what the product does** and "See how", a
   heading, button or link. A scene is `shrink-0`: as a flex item it
   otherwise shrank to its content's width on a phone before `Fit` scaled
   it, and its text was cut off. Scout's hero (`visuals/scout-animation.tsx`)
-  plays its exchange once and holds, so it needs no pause control. The hero uses
-  `SocialSignUpButton` (`social-sign-up.tsx`, shared with the home hero;
-  its form is `oauth-form.tsx`, disabled and "Opening Google…" while the
-  action runs, so a second click cannot post again, and a failure lands on
-  `/login`, which says so in words: KAN-581),
-  the closing call to action is `ClosingCta` (`closing-cta.tsx`, shared
-  with the home page; its own file so the client scenes that import
-  `layout-parts.tsx` do not pull the sign-up's server action in), and the
-  FAQ is `FaqList` (`faq-list.tsx`). **Every pair of social buttons has
+  plays its exchange once and holds, so it needs no pause control. **A
+  hero has one call to action** (KAN-1126, the user's pick, 2026-12-24):
+  `GetStartedButton` (`get-started-button.tsx`, shared with the home hero),
+  Get started for free to /signup, or Open WorkIt for a signed-in student.
+  The heroes held the Google and LinkedIn pair and its email link; when the
+  Mac app launched, its button joined the home hero's row, so with the
+  header's two a visitor met four ways to sign up and two to download, all
+  in one grey, and none read as the main one. Of ten consumer sites looked
+  at, none had more than two hero buttons and none put a download beside a
+  sign-up. **Never add a second button to a hero**: another offer is a
+  quiet line under it (the home hero's Also available for Mac) or a header
+  link. The closing call to action is `ClosingCta` (`closing-cta.tsx`,
+  shared with the home page; its own file so the client scenes that import
+  `layout-parts.tsx` do not pull the sign-up's server action in), which
+  keeps Google's button: `SocialSignUpButton` (`social-sign-up.tsx`; its form is
+  `oauth-form.tsx`, disabled and "Opening Google…" while the action runs,
+  so a second click cannot post again, and a failure lands on `/login`,
+  which says so in words: KAN-581). The
+  FAQ is `FaqList` (`faq-list.tsx`). **Google's sign-up button always has
   "Or sign up with email" under it** (`EmailSignUpLink`, to /signup), and
   below sm the header shows a short "Get started" beside the menu button
-  (KAN-368): with Google and LinkedIn alone, a student with neither found
+  (KAN-368): with only Google and LinkedIn then, a student with neither found
   the way in only inside the phone menu. **Tap targets reach 32 to 48px
   without changing the look**: an FAQ row's padding is its summary's, so
   the whole row opens it (on the `<details>` only a 28px strip did), and
@@ -2015,7 +2025,7 @@ selling line that says what the product does** and "See how", a
   which each run of `publish-app.yml` points at its newest build: a
   release needs no change here. Set it back to null only to take the app
   off the site. While it is null, nothing offers a file that does not exist: the home
-  hero's Download for Mac and the Auto Apply feature page's Mac answer
+  hero's Also available for Mac and the Auto Apply feature page's Mac answer
   are hidden. **`/download` and the header's Download link
   are public before the build** (the user's call, 2026-11-19; the page
   was a 404), and read as the launch page before the build too (the
@@ -2023,8 +2033,9 @@ selling line that says what the product does** and "See how", a
   the hero's two buttons are Download for Mac and Add to Chrome, and with
   no build each Mac button is drawn faded with Coming soon on it and no
   link. Once set, those buttons become links to the file, so
-  the app is hard to miss, after claude.com and chatgpt.com: a header
-  link, a hero button beside the sign-up and a public `/download` page.
+  the app is easy to find: a header link, the home hero's quiet Also
+  available for Mac (a third hero button until 2026-12-24, KAN-1126),
+  /login's Download desktop app button and a public `/download` page.
   A page gives no limit on who may download: a public link reaches
   anyone, so a tester list for the beta, if one is needed, belongs at the
   app's sign-in. **`/download` is the one download page, and it sells
@@ -2503,8 +2514,9 @@ selling line that says what the product does** and "See how", a
   `SecondaryButton` (slate at 6%, no border) and `OnFillButton` (white with
   `--mk-shadow-float`, on a coloured or grey panel, the plan cards), all
   in one shape (`rounded-control`, the app's) and two heights, `md` 44px
-  and `lg` 48px. The header's Get started and Open WorkIt are primary,
-  Log in secondary. **A primary button ends in an arrow on a small square
+  and `lg` 48px. The header's Get started and Open WorkIt are primary;
+  Log in is plain text there, as the links are (`NAV_ITEM`, KAN-1126), and
+  secondary in the phone menu. **A primary button ends in an arrow on a small square
   tile** (2026-11-21, the user found the plain button boring beside the
   grid): the grid's square, flat white at 16%; on hover the arrow leaves
   to the right as a second comes in from the left (`.primary-btn-arrow`,
@@ -2518,9 +2530,7 @@ selling line that says what the product does** and "See how", a
   text; LinkedIn matched, its tile with a white "in"), the guidelines'
   only theme with no border: the light theme's grey border read as a
   bordered AI-made button, and the dark theme, tried first, was too heavy
-  for the user. It matches `SecondaryButton`'s soft grey, so KAN-922's
-  Download for Mac joins the row as a `SecondaryButton` (merged in; it
-  shows only while `DESKTOP_DOWNLOAD_URL` is set). It takes the same shape and `md` height
+  for the user. It matches `SecondaryButton`'s soft grey. It takes the same shape and `md` height
   (`BUTTON_SHAPE`, `BUTTON_SIZES`).
 - **A signed-in visitor's header says "Open WorkIt"** (KAN-581), to
   `/go-home`, in place of Log in and Get started, in the bar and the phone
@@ -2740,7 +2750,19 @@ selling line that says what the product does** and "See how", a
   bar on the page takes `bg-app`, and a control on the page takes
   `bg-panel`, never `bg-well`. Each
   rail tile is an icon over its name, and below md the rail is a sheet of
-  rows with the same names. **Each section has one name in the panel**
+  rows with the same names. **From xl (1280px windows) the rail is a 224px
+  panel** (KAN-1133, 2026-12-21; from xl, not 2xl, since 2026-12-24, the
+  user's call): each section a 40px row, its 20px icon beside its whole
+  name on one line, the full logo in the top cell and the Auto Apply count
+  at its row's end, all by xl classes (`RAIL_WIDTH`, `RAIL_BUTTON` in
+  `shared-ui/app-sidebar.tsx`), so the server's HTML is already right and
+  nothing flashes on load. The panel is the sidebar on every laptop at its
+  full width; the 88px rail is only for a window made narrower than 1280px.
+  From 2xl no 13" or 14" MacBook (1470px, 1512px) ever showed the panel.
+  The cost, accepted: the panel takes 136px more from the page, so under
+  about 1500px a Card View job card falls under the 1190px where its facts
+  keep one row (241px tall, 295px with two). It never opens over the page. WorkIt Auto
+  Apply's window draws the same panel, its Mode and Usage tiles as rows. **Each section has one name in the panel**
   (Application Tracker, Experiences, Documents), short enough for a tile: a
   `short` for the tile beside a longer name in the sheet ("Applications
   Tracker") read as two sets of names for one app (2026-11-05). A name may
@@ -2783,7 +2805,8 @@ selling line that says what the product does** and "See how", a
   stopped at 86rem, centred), a posting's own page keeps its 1008px column
   (`max-w-feed`) but starts it at the page's left edge, under the title,
   with the spare room on the right, and the Cards view fills the width
-  since 2026-12-16 (below). **A job's page is the
+  since 2026-12-16 until a right column fits beside it (KAN-1132,
+  below). **A job's page is the
   exception: it takes the 1008px column the Cards view had until 2026-12-16, and its card's shape**
   (`max-w-feed`, `JOB_PAGE_WIDTH` in `jobs/[jobId]/job-view.tsx`,
   2026-11-10), shared with the application's own page: the action bar and
@@ -2832,13 +2855,13 @@ selling line that says what the product does** and "See how", a
   **The mode only hides and reroutes; it never grants anything.** A user
   agent can be faked, so no read, write or access check may depend on it;
   the API authorizes as everywhere. In the mode: the Chrome
-  extension's parts go (Add to Chrome, the Written Answers and Workday
-  Sign-Up cards, through `OutsideApp`); `/auto-apply` reads nothing, since
-  the app draws its own queue over it; Auto Apply's tabs gain a third,
-  Job-Site Accounts (`/auto-apply/accounts`, 2026-12-22), a stand-in the app
-  covers with its own tab, where it keeps each job site's password on the
-  Mac and the general job-site password a run needs (not found outside the
-  app); and an Auto Apply button, Top
+  extension's parts go (the ask for the extension, the Written Answers and
+  Workday Sign-Up cards, through `OutsideApp`); `/auto-apply` reads nothing, since
+  the app draws its own queue over it; Auto Apply's tabs gain Job-Site
+  Accounts (`/auto-apply/accounts`, 2026-12-22), the one tab beside the
+  Queue there, a stand-in the app covers with its own tab, where it keeps
+  each job site's password on the Mac and the general job-site password a
+  run needs (not found outside the app); and an Auto Apply button, Top
   Matches' Add to Queue and a removal or an Undo change the queue through
   the API as ever, then tell the app (`queue-changed`) where they would ask
   the extension to open tabs. **The messages only tell the app what
@@ -3267,25 +3290,36 @@ selling line that says what the product does** and "See how", a
   bar to those two actions. Auto Apply sends the
   picked ids with no tab open with `run/open`, so the extension
   opens them first and nothing else in a new batch. A select box's click
-  stops in its cell, or the row opens the job posting. **Auto Apply is one section with two tabs** (2026-11-23,
-  `auto-apply/layout.tsx`, `auto-apply-tabs.tsx`, `docs/screens.md`;
-  Desktop App, the third, went on 2026-12-21, KAN-1126):
-  Queue and Application Info, Documents' own tabs
-  (`ui/tabs.tsx`). The layout draws the frame and the tabs, so a page
-  under `auto-apply/` draws neither, and a tab has no Back to Auto Apply
-  and the bar title "Auto Apply" (`isAutoApplyTab` in `bar-title.tsx`,
-  which a new tab joins). A new page of the section is a tab, never a card
-  or a button over the queue: three link cards there (the setup row,
-  2026-11-10) read as three required steps. **The queue is where a student
+  stops in its cell, or the row opens the job posting. **Auto Apply is the
+  queue alone, with no tabs** (2026-12-21, the user's call: the page had
+  too much on it). It had three tabs from 2026-11-23, Queue, Application
+  Info and Desktop App: Application Info moved into Settings (below) and
+  Desktop App's page went for the marketing site's `/download`, the one
+  download page (KAN-1126), so a row of one tab said nothing and
+  `AutoApplyTabs` draws none (`auto-apply-tabs.tsx`, which draws them again
+  when a second page joins its `TABS`). The layout draws the frame, so a
+  page under `auto-apply/` draws none; a second tab also needs the bar title
+  "Auto Apply" (`bar-title.tsx`). A new page of the section is a
+  tab, never a card or a button over the queue: three link cards there
+  (the setup row, 2026-11-10) read as three required steps. **The queue is where a student
   manages each job**, so work a job asks for is a row's status or a notice
   over the queue, never a tab: Written Answers was a tab with a count for
   a few hours and the user took it out. It is a page under the queue, with
   its own bar title and Back, and the tabs are not drawn on it. **Application
-  Info works as Settings does** (2026-11-24, `auto-apply/info/`,
-  `sections.ts` says why): a side menu beside one part at a time, each
-  part at `/auto-apply/info/<part>`, each card an open form with Settings'
-  Save row (`save-row.tsx`: Save off until a change, then Discard beside
-  it) and Settings' unsaved-changes guard (`unsaved.tsx`). **The form and
+  Info is in Settings** (2026-12-21, the user's call; `settings/application-info/`,
+  `sections.ts` says why): its five parts are Settings sections under an
+  "Application Info" heading in Settings' menu, each at `/settings/<part>`
+  (`settings/[part]/page.tsx`, which a section's own folder wins over),
+  each card an open form with Settings' Save row (`save-row.tsx`: Save off
+  until a change, then Discard beside it) and Settings' own unsaved-changes
+  guard, which asks before the modal closes or a link in it leaves
+  Settings (`useLinkGuard` in `settings-modal.tsx`: following one unmounts
+  the modal with every edit in it). Its old addresses forward:
+  `/auto-apply/info/<part>` on the server, and the bare `/auto-apply/info`
+  by its hash in the browser (`hashHref`), since the Chrome extension still
+  opens `/auto-apply/info#writing-samples`. It worked as Settings does
+  since 2026-11-24, as a tab of Auto Apply with its own menu and guard.
+  **The form and
   the page go together**: a card that reads first is short and fits one
   page with the others (2026-11-23, for a day); a card that is an open
   form is tall and gets a page. Application Info sets WorkIt up, so its
@@ -3298,23 +3332,29 @@ selling line that says what the product does** and "See how", a
   engine** (`SCREENERS` in `lib/autofill-answers.ts`, KAN-1037): the
   Non-Compete note says a No ticks a required box that certifies it,
   which the engine's tick rule does (fill-engine `src/tick.ts`, FACTS).
-  Change the note with that rule. **The layout draws every part, and a part shows by the
-  column's `data-part` in CSS** (`info-part.tsx`): the parts stay mounted,
-  so the menu switches them with `history.replaceState` and an unsaved
-  edit survives; a part that worked out its own `hidden` from the address
+  Change the note with that rule. **Settings draws every part in one block, and a part shows
+  by the column's `data-part` in CSS** (`application-info.tsx`,
+  `info-part.tsx`): the three answer parts share one copy of the answer
+  bank, so the block is not three sections; the parts stay mounted, so
+  the menu switches them with `history.replaceState` and an unsaved edit
+  survives; a part that worked out its own `hidden` from the address
   hydrated wrong when it streamed in after the address had moved, and the
   page was empty. The part's `page.tsx` draws nothing. Three short cards
   (Transcript, Writing Samples, Workday Sign-Up) share the Files & Sign-Up
-  part, since a page each was a card over an empty screen. **A page has no
-  one door to guard**, so the guard catches a click on any link that
-  leaves Application Info while something is unsaved; the browser's Back
-  is not caught. **Every card there has one head** (`info/card-head.tsx`):
+  part, since a page each was a card over an empty screen. **Every card
+  there has one head** (`application-info/card-head.tsx`):
   the card's glyph on the option row's grey tile, the title over its
   description, the card's actions at the right, and the body starting
   where the title does (`INFO_CARD`). A card keeps that head in every
   state: an empty one puts a bordered button in its body, never a centred
-  empty state in the card's place, which made two looks in one stack. The setup banner shows only what Auto Apply can't run
-  without (the Chrome extension, `auto-apply/extension-notice.tsx`) and hides once it is there; an optional
+  empty state in the card's place, which made two looks in one stack.
+  **The Chrome extension is asked for when a student presses Auto Apply
+  without it** (`auto-apply/extension-dialog.tsx`, 2026-12-21, the user's
+  call): a dialog with Add to Chrome, once a tab for a job's own Auto
+  Apply and Add Jobs (the job is queued either way) and every time for Up
+  Next's Auto Apply. It was a yellow notice over the queue while the
+  extension was missing (`ExtensionNotice`, 2026-11-23), which the user
+  found cluttered the page. An optional
   step (a default resume, the Claude MCP) shows on the rows it helps,
   never as a banner step or a header button that stays. A table row that opens
   nothing carries no `group/row`, or its frozen cell tints alone on hover.
@@ -3331,7 +3371,7 @@ selling line that says what the product does** and "See how", a
   Claude could not answer (KAN-566); then only the notice did, so with
   nothing waiting the saved answers and their Delete were out of reach.
   **Application Info's Written Answers card closes that gap** (2026-11-27,
-  `auto-apply/info/written-answers-link.tsx`, in the Answer Bank part): it
+  `settings/application-info/written-answers-link.tsx`, in the Answer Bank part): it
   always links here, so the saved answers and their Remove are reachable
   with no question waiting. **The page says it is the Chrome extension's**
   (a quiet line under Back, with the extension's puzzle-piece glyph, as the
@@ -3565,6 +3605,20 @@ selling line that says what the product does** and "See how", a
   `RememberShownList` adds to the first page: written alone, the first page
   cut the list short on Back. It scrolls to the open job only when the job
   changes or the list lands, never on Load More.
+- **The Card View is archived; the split view is the only view**
+  (`CARD_VIEW_LIVE` in `jobs/view.ts`, false; the user's call,
+  2026-12-21). The large cards never got a width that held across
+  screens: they ran to 1,700px on a wide window, and a column beside
+  them (KAN-1132, built and not merged) or the 224px sidebar (KAN-1133)
+  only moved the stretch to another band of widths. Off, `readJobsView`
+  returns the split view whatever the cookie says, so an old `cards`
+  cookie opens the split view, and `ViewSwitch` draws nothing on /jobs
+  and /search. Below `@4xl/main` the split view is the list of compact
+  cards, as it was. The Card View's code, its frames
+  (`JobsListFrame`'s cards branch, `search/search-list-frame.tsx`), its
+  fallback and the cookie stay, and the notes below on the Cards view
+  describe it as it draws when shown. Set the constant to true to bring
+  it all back at once.
 - **The Jobs page's Split view is the job page's frame** (KAN-519,
   `docs/screens.md`, Jobs page): the layout draws the header and rail, /jobs
   draws only the first job, and a click opens that job's page, so Best Match
@@ -3661,7 +3715,27 @@ selling line that says what the product does** and "See how", a
   cookie and the `new-look` variant are gone.
 - **The Cards view fills the page's column** (`max-w-dashboard`,
   2026-12-16, as /search's does), and a wide card is shorter, not
-  emptier. From 2026-11-09 it stopped at 1008px (`max-w-feed`), since a
+  emptier. **From 102rem of page it stops at 80rem beside a right
+  column** (KAN-1132, 2026-12-21, `jobs/feed-columns.tsx`, on /jobs and
+  /search alike): 1632px of page, a 1728px window less the 88px rail and
+  the page's 8px scroll bar. The column is 21rem, Home's, sticky level
+  with the search row, and holds the student's search
+  (`jobs/feed-aside.tsx`): the Auto Apply queue (how many wait, how many
+  need the student, the newest three, read once a request with the
+  sidebar's count through React's `cache`, `getQueuePreview`, and again
+  on a stage change, as the badge is) and Recently Viewed (KAN-1070's
+  five, from this browser). The breakpoint is where the cards keep one
+  row of facts beside it (1208px, 241px tall); narrower, the column
+  would squeeze them to two rows (295px), which took out the 2026-11-09
+  column (below), so below it there is no column and the cards fill the
+  page. With it, a 1920px window's card was 1760px wide, its title and
+  match tile about 1,500px apart; with the cap it is 1280px, and the
+  room past both columns stays on the right (KAN-1069). The feed's
+  sticky header bleeds only into the 24px gap on its right
+  (`BESIDE_ASIDE`), or its white band and rule crossed the column. The
+  split view has no column. Measured 2026-12-21: 1280 x 241 at 1800 and
+  1920, 1208 x 241 at 1728, the column hidden and cards full width
+  (241px) from 1366 to 1720. From 2026-11-09 it stopped at 1008px (`max-w-feed`), since a
   card 1376px wide set its two rows of facts about 1,000px apart; that
   left 448px of bare ground on the right of a 1512px window, which the
   user disliked. Now, on a card wider than about 1190px, the six facts
@@ -3751,7 +3825,9 @@ selling line that says what the product does** and "See how", a
   cards was tried the same day and taken out: it took no width from a card
   on a wide window and squeezed one to two button rows on a 1280px one,
   and the split view had no room for it. The queue's status is the count on
-  the sidebar's Auto Apply row instead (`(seeker)/queue-badge.tsx`).
+  the sidebar's Auto Apply row instead (`(seeker)/queue-badge.tsx`). A
+  right column came back on 2026-12-21 (KAN-1132, above) only from the
+  page width where it takes no row of facts from a card.
 - **The feed's loading state is its last first page** (KAN-287,
   `jobs/feed-fallback.tsx`): `FeedList` keeps the first page it drew as a
   snapshot (`jobs/feed-pages.ts`), and the Suspense fallback draws it while
@@ -4832,7 +4908,7 @@ are in `docs/auth.md`.
 - **Secure cookie flag** (KAN-293): `sessionCookieOptions` sets
   `secure: process.env.NODE_ENV === "production"`.
 - **Signup asks the minimum** (KAN-372): first and last name, email and
-  password, or Google or LinkedIn. Middle Name and Confirm Password were
+  password, or Google. Middle Name and Confirm Password were
   removed: Settings adds a middle name, and a mistyped password is reset
   through Forgot Password (`/login/reset-password`). A fact a later step needs
   (location, links, work authorization) is asked in onboarding, never here.
@@ -4870,8 +4946,8 @@ are in `docs/auth.md`.
   location and the four links). Contact & Links had been edited only on
   My Profile, and Auto Apply, the extension and the resume header read
   it, so it moved before the page went. `/profile` is a client page that
-  forwards to Home, and `/profile#writing-samples` to Application Info
-  (Writing samples, below): a hash never reaches the server, so
+  forwards to Home, and `/profile#writing-samples` to Writing Samples in
+  Settings' Files & Sign-Up (below): a hash never reaches the server, so
   `next.config.ts` cannot do it. The page's cache (`profile-cache.tsx`)
   and its one server action (`getProfilePage`) went with it. **No account
   data in a module variable**: it outlives a sign-out and shows one
@@ -4880,10 +4956,12 @@ are in `docs/auth.md`.
 - **Application Info is what the autofiller reads** (KAN-550,
   `docs/screens.md`, Auto Apply): the work authorization and
   self-identification answers, Application Answers, the Answer Bank
-  (W11), the Transcript and Writing Samples (`/auto-apply/info`,
-  `(seeker)/auto-apply/info/`), one white card each, under the feature
-  that uses them: on My Profile they made a long form the student
-  scrolled past to find their own name. A new fact that only forms ask
+  (W11), the Transcript and Writing Samples (`/settings/<part>`,
+  `(seeker)/settings/application-info/`), one white card each: on My
+  Profile they made a long form the student scrolled past to find their
+  own name, and under Auto Apply (2026-11-24 to 2026-12-21) they were a
+  tab beside the queue. In Settings since, beside Personal Details, which
+  holds the contact details the extension fills too. A new fact that only forms ask
   goes in Application Info. **The self-identification card is closed
   while reading** (`concealed`): it says how many are answered, and Show
   Answers opens it, since race and disability in plain view showed on
@@ -5230,7 +5308,8 @@ are in `docs/auth.md`.
   as far as the search stands above it: with none, the stuck menu sat on
   the line itself (the user's catch, 2026-12-21), while a jumped-to card
   landed 16px below it. Beside the cards, the shared side menu
-  (`components/side-nav.tsx`, Settings' and Application Info's, with each
+  (`components/side-nav.tsx`, Settings', whose Application Info items sit
+  under a group name from `sm` up (`group`, 2026-12-21), with each
   section's count under the pick) stands under the toolbar, lights the
   section in view and glides to a card on a click (`useSectionSpy` in
   `section-nav.tsx`); only the cards move. Its column is 15rem, for
@@ -5488,13 +5567,14 @@ are in `docs/auth.md`.
   (the Applications list's column layout, KAN-282): one key prefix, cleared by Sign Out in
   `account-menu.tsx` and in Settings, by Delete Account, and on the login
   page, which an expired session also reaches. A draft stored under any other key outlives sign-out.
-- **The Last Used badge on the Google and LinkedIn buttons** (KAN-1114,
-  `lib/last-sign-in.ts`) is the one per-browser value kept outside that
+- **The Last Used badge on /login's Google button** (KAN-1114,
+  `lib/last-sign-in.ts`; `markLastUsed`, which only /login passes since
+  KAN-1126: beside "Sign up" it contradicted the button) is the one per-browser value kept outside that
   prefix on purpose: it helps the next sign-in, so Sign Out must not clear
   it. It holds only the method's name (`google`, `linkedin_oidc` or
   `email`), written when the button or the email form's Sign In is pressed.
-  `OAuthSubmit` reads it after hydration with `useSyncExternalStore`, so the
-  prerendered marketing pages stay static and the server draws no badge.
+  `OAuthSubmit` reads it after hydration with `useSyncExternalStore`, so
+  the server draws no badge.
 - **To test a page behind sign-in, use the shared test account**:
   `TEST_ACCOUNT_EMAIL` / `TEST_ACCOUNT_PASSWORD` in the root `.env`. It is a
   normal applicant with test data only, on the one shared Supabase project, so

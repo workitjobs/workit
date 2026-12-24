@@ -1159,3 +1159,27 @@ def test_a_page_saves_no_file_that_runs(tmp_path):
     takes any blob of the website's origin; file_name keeps the extension). Only site_view.KEEPS' kinds are kept."""
     run = _probe_run(tmp_path, ProbeSite({"/command": (200, COMMAND)}), "/command")
     assert run["downloads"] == [], run["downloads"]
+
+
+def test_the_frame_keeps_the_website_right_of_the_rail_on_each_resize():
+    """Fault: the frame's resize override read a wrong ivar or raised, which only a live resize of the window showed,
+    or the website's web view kept an autoresizing mask that fought it (KAN-1133, the adversarial review of
+    2026-12-24). Plain views in the real frame class, with no window: the frame moves the website to the rail's edge,
+    88px and 224px from 1280px, on each resize, and a resize before the web view is set raises nothing."""
+    import AppKit
+
+    from apply import app_window, site_view
+
+    frame = site_view._classes()[0].alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, 1280, 820))
+    frame.setFrameSize_((1300, 820))
+    site = AppKit.NSView.alloc().initWithFrame_(
+        AppKit.NSMakeRect(*site_view.page_area(1300, 820, app_window.site_left, app_window.SITE_TOP))
+    )
+    site.setAutoresizingMask_(AppKit.NSViewNotSizable)
+    frame.addSubview_(site)
+    frame.site, frame.site_left, frame.site_top = site, app_window.site_left, app_window.SITE_TOP
+    for width, height in [(1279, 820), (1280, 820), (900, 600), (60, 40), (1512, 949)]:
+        frame.setFrameSize_((width, height))
+        r = site.frame()
+        place = (r.origin.x, r.origin.y, r.size.width, r.size.height)
+        assert place == site_view.page_area(width, height, app_window.site_left, app_window.SITE_TOP), (width, place)
