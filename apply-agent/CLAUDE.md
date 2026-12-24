@@ -783,7 +783,10 @@ release still built); it is `PIP_LICENSES` now. The notices' tests use sample ro
 the tool. Any teammate's Mac builds the same app: it needs only Xcode's Command Line
 Tools, uv and the network, and any `python3` runs the script, macOS's own
 3.9 too (standard library only; checked 2026-11-21 in an empty environment
-with only the system folders and uv on the `PATH`).
+with only the system folders and uv on the `PATH`). So the build scripts use
+nothing newer than 3.9.6 has: `tarfile`'s `filter="data"` (3.9.17 and up)
+stopped a 3.9.6 release build until `committed` passed it only where it
+exists (found in review, 2026-12-23).
 A developer's Mac makes test builds, signed ad hoc, so each opens on the
 Mac that built it and nowhere else. Releases come only from
 `../.github/workflows/publish-app.yml` on a GitHub Mac (steps 2 and 4,

@@ -3,7 +3,9 @@
 **Status (KAN-929):** being built. P1 to P5, P7 to P9, P12, P13 and
 P11's keep awake, notices and temp folder are built and tested on the Mac. The Windows checks began on 2026-11-29:
 P6 was measured and fixed there (KAN-973), and section 7's check list goes on.
-P10, the package, is being built (KAN-859): Velopack, decided 2026-12-16. This note takes F4 and W4's "Found on the way" list
+P10, the package, is built (KAN-859, PR #935): Velopack, decided 2026-12-16; its
+steps 1 to 5 are in, step 6 (the download page's link) is a later PR, and
+the first publish runs after the merge. This note takes F4 and W4's "Found on the way" list
 (`desktop_application_auto_apply.md`) one problem at a time. Paths
 without a folder are under `apply-agent/src/apply/`.
 
@@ -361,7 +363,7 @@ reads `chrome_kind()`, and the Seed step comes only for Google Chrome
 - **Still open (Windows):** `uv run apply app` with `plain_chrome:
   testing` gets past first run with no seed.
 
-### P10. The Windows package: being built (KAN-859)
+### P10. The Windows package: built, not yet published (KAN-859)
 
 What a user downloads. The Mac's is a notarized DMG with Sparkle updates
 (D17), for Apple Silicon only (D18). Windows needs a Nuitka build (W8),
@@ -371,8 +373,8 @@ an installer, updates, pywebview on WebView2, and a signature.
 
 - **Velopack installs and updates,** not Inno Setup with WinSparkle, nor
   MSIX. One tool: a `Setup.exe` that installs for the one Windows user
-  with no admin prompt and no wizard, and opens the app at once; delta
-  updates from a static feed on R2. Its setup has no pages to configure:
+  with no admin prompt and no wizard, and opens the app at once; updates
+  from a static feed on R2 (full packages for now, step 5b). Its setup has no pages to configure:
   what it does beyond copying files is Apply's own code, in Velopack's
   hooks. MSIX is out: it moves an app's `HKCU` writes into its container,
   so Chrome would never see the native host key (P5).
@@ -382,14 +384,15 @@ an installer, updates, pywebview on WebView2, and a signature.
   host's `.bat` names the program in Velopack's `current\` folder, whose
   path stays the same across updates.
 - **Shortcuts:** the Start menu and the Desktop.
-- **Unsigned at first.** SmartScreen warns at the download ("Windows
+- **Unsigned at first** (no Authenticode; the update feed is signed
+  with a key of our own, step 2). SmartScreen warns at the download ("Windows
   protected your PC", then More info, Run anyway). The publish leaves a
   place for a signature: Azure Trusted Signing is the likely one, since a
   workflow can sign with it, as with the Mac's keys.
 - **Uninstall removes the student's data, but not the job-site
   passwords unless the student says so.** Velopack's uninstall hook may
   show no window, must end within 30 s, and can't stop the uninstall. So:
-  - **In the app,** Settings has Uninstall WorkIt Auto Apply beside
+  - **In the app,** Settings has Uninstall the App beside
     Remove All My Data: a warning and a tick box, "Also delete my saved
     job-site passwords". Ticked, it runs Remove All My Data first, which
     sends the waiting writes and deletes `secrets.bin` and its key;
@@ -505,16 +508,16 @@ an installer, updates, pywebview on WebView2, and a signature.
    `downloads.workitjobs.ai` only).
 4. Settings' Uninstall, with its tick box.
    **Built (2026-12-22):** `settings_state` says `uninstall` only in
-   the Windows app (`updates.WINDOWS_APP`), and Settings' Account and
-   data then shows Uninstall WorkIt Auto Apply under Remove All My
+   the Windows app (`build.WINDOWS_APP`) that Setup installed, and Settings'
+   Account and data then shows Uninstall the App under Remove All My
    Data, with the tick box "Also delete my saved job-site passwords",
    off at each ask. `Bridge.uninstall` refuses during a run; ticked, it
    runs Remove All My Data first (the waiting writes sent, signed out,
    `secrets.bin` and its key deleted) and stops there when that names
    submits WorkIt never got, so the student reads them and presses
-   again; then `windows_setup.uninstall` starts `Update.exe --uninstall
-   --silent` from the install folder, whose hook deletes the rest, and
-   the window closes.
+   again; then the window closes, and `windows_setup.on_quit` starts
+   `Update.exe --uninstall --silent` from the install folder once the
+   app has shut down, whose hook deletes the rest (revised 2026-12-23).
    Tested on the installed app (2026-12-22): signed in through the
    link's hand-off, then Uninstall with the box ticked removed the
    install folder, both shortcuts, the Apps list's entry, both registry
@@ -540,8 +543,9 @@ an installer, updates, pywebview on WebView2, and a signature.
    **5b, the workflow (2026-12-22):** `publish-app.yml` builds both
    OS's from one commit and one build number, and publishes both or
    neither (`../.github/CLAUDE.md`, Publish WorkIt Auto Apply): full
-   packages, no deltas, unsigned, to `windows/` on R2 (the `.nupkg`,
-   `WorkIt-Auto-Apply-Setup.exe`, `releases.win.json`). Not run yet: a
+   packages, no deltas, with no Authenticode, to `windows/` on R2 (the
+   `.nupkg`, `WorkIt-Auto-Apply-Setup.exe`, `releases.win.json` and its
+   signature `releases.win.json.sig`). Not run yet: a
    workflow runs only from `main`. The first two runs after the merge
    are the update test: install from the first, and the second updates
    it when the app quits.
@@ -552,7 +556,18 @@ an installer, updates, pywebview on WebView2, and a signature.
    Setup saves as "WorkIt Setup.exe". The identifiers keep the old name:
    the pack ID `WorkItAutoApply` (so its install folder), the data
    folder, the link scheme and the Setup's address on R2.
-6. The download page: a Windows link beside the Mac's.
+6. The download page: a Windows link beside the Mac's. **Moved to a
+   later PR** (2026-12-23): KAN-1126 removed the signed-in Desktop App
+   tab, so the link goes on the public `/download` page once the first
+   publish has put a Setup on R2.
+
+**Left before the first Windows release** (2026-12-23):
+`WINDOWS_FEED_SIGNING_KEY` is in Infisical and synced to the
+`auto-apply-desktop` environment. A Mac runs `scripts/build_mac.py` (and
+`--release`) on this branch before the merge, since the shared build
+code moved and no Mac has built it. After the merge: test `main`'s Mac
+app, run `publish-app.yml`, install from the Setup's address, and publish
+again to test an update.
 
 **To find out early:**
 

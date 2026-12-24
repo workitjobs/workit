@@ -485,8 +485,8 @@ docstring first.
   button is red, and one press only opens a confirmation that lists what
   goes (the Worker windows and their sign-ins, the job-site passwords, the
   WorkIt sign-in, any open form) with Remove Everything and Cancel.
-- Uninstall WorkIt Auto Apply is under it, only in the Windows app
-  (`settings_state`'s `uninstall`): the same red confirmation, with the
+- Uninstall the App is under it, only in a Windows app that Setup
+  installed (`settings_state`'s `uninstall`): the same red confirmation, with the
   tick box "Also delete my saved job-site passwords", off at each ask.
   Ticked, it is Remove All My Data first; then Velopack's uninstall
   (`Bridge.uninstall`, `../docs/windows_desktop.md` P10 step 4).

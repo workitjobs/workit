@@ -1008,14 +1008,15 @@ give each step's mechanism; these are its rules.
   the run's one build number and refuses a commit that isn't `main`'s
   newest; `build-mac` and `build-windows` build side by side from it and
   upload nothing, only the files for `publish` (artifacts kept a day);
-  `publish`, on Ubuntu with the R2 keys only, starts once both pass, runs
+  `publish`, on Ubuntu with the R2 keys and the Windows feed key only, starts once both pass, runs
   every check for both, then uploads. So one run never gives Mac and
   Windows students different commits, and one release has one number
   (Mac build `202612221530` is Windows `0.1.0-b202612221530`). There is
   no way to publish one OS alone, on purpose: fix or revert what broke
   the other, then publish both. The two feeds go up seconds apart, so a
   feed upload that fails all its tries leaves them apart until a new run.
-- **Windows releases are full packages, unsigned** (for now): no deltas,
+- **Windows releases are full packages, with no Authenticode** (for now;
+  the feed itself is signed, below): no deltas,
   each update about 70 MB, while releases come once or twice a month (add
   `vpk download` before the pack when they come weekly). Signing comes
   as `vpk pack`'s own options and one secret of the environment, which
