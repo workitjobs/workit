@@ -1,6 +1,6 @@
 [project]
 name = "apply"
-version = "0.1.0"
+version = "0.2.0"
 description = "Finds Summer 2027 internship Matches and submits Applications to them."
 requires-python = ">=3.12"
 dependencies = [

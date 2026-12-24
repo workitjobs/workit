@@ -75,6 +75,7 @@ from apply.dashboard_page import (
 )
 from apply.focus import KEEPER
 from apply.model import one_line
+from apply.reasons import Kind, Reason, joined
 from apply.tracker import cell_options
 
 if TYPE_CHECKING:
@@ -187,10 +188,16 @@ SENT = WORDS["submitted"][0]
 IDLE = "Waiting for the next job"
 # Parts of a rehearsal's ready-to-submit reason that Lisul must look at; the
 # rest (Calibration run, Target company...) only say a run would hold it.
-TO_CHECK = ("Not filled", "Pre-submit check failed", "Pre-submit review", "Verify: ", "Yours to tick", "Attested from sources")
+# The kinds of reason a Check card lists (KAN-1082): what the Pre-submit check, its review or verifying found, a field
+# not filled, and each attestation (Lisul's to tick, or ticked from his facts).
+CHECKS = (Kind.NOT_FILLED, Kind.CHECK, Kind.REVIEW, Kind.VERIFY, Kind.TO_TICK, Kind.ATTESTED)
+# How each of their words begins, for words kept without their kinds: a Tracker row's, a handoff's, or words the
+# board took after the form's reasons (it keeps a caption's keys until the next form).
+TO_CHECK = {"Not filled": Kind.NOT_FILLED, "Pre-submit check failed": Kind.CHECK, "Pre-submit review": Kind.REVIEW,
+            "Verify: ": Kind.VERIFY, "Yours to tick": Kind.TO_TICK, "Attested from sources": Kind.ATTESTED}
 OPTIONAL_ASK = "Answer an optional question, or skip it"  # what no source holds, on a form that goes on without it
 TICK_YOURS = "Tick or sign what is yours before it's sent"  # an attestation Apply left for Lisul, his alone
-ATTESTED_CHECK = "Check what Apply attested from your facts before it's sent"  # attest_from_sources (KAN-761)
+ATTESTED_CHECK = "Check what Apply attested from your facts before it's sent"  # facts' boxes: listed, no hold (KAN-1037)
 # Each part of a Hold's reason in plain words.
 HOLD_WORDS = [
     (re.compile(r"^Target company: (.+)$"), r"\1 is on your check-first list"),
@@ -225,6 +232,15 @@ def failure(why: str) -> tuple[str, str]:
         return why.rstrip("."), ""
     cause = next((cause for pattern, cause in CAUSES if pattern.search(why)), "something on the page went wrong")
     return cause, why
+
+
+def to_check(caption: dict, why: str) -> list[Reason]:
+    """Each reason a tile's Check card lists: of a kind in CHECKS, from the reasons its caption keeps while its words
+    `why` are them joined (KAN-1082); else, as before, each part of the words by how it begins (TO_CHECK)."""
+    reasons = [Reason(Kind(r["kind"]), str(r["text"])) for r in caption.get("reasons") or []]
+    if joined(reasons) == why:
+        return [reason for reason in reasons if reason.kind in CHECKS]
+    return [Reason(kind, part) for part in why.split("; ") for start, kind in TO_CHECK.items() if part.startswith(start)]
 
 
 def plain(why: str) -> str:
@@ -296,7 +312,7 @@ def verdict(caption: dict) -> dict[str, str]:
     missing = "; ".join(q for q in caption.get("missing") or [] if required.get(q) is not False)
     optional = [q for q in caption.get("missing") or [] if required.get(q) is False]
     company, system = str(caption.get("company") or ""), job_system(caption.get("job_system"))
-    checks = [part for part in why.split("; ") if part.startswith(TO_CHECK)]
+    checks = to_check(caption, why)
     cause, error = failure(why or status)
     tone, label, detail, kind = "failed", f"{WORDS['failed'][0]}: {cause}", "", "failed"
     needs = {}
@@ -325,10 +341,10 @@ def verdict(caption: dict) -> dict[str, str]:
     elif checks:
         # Only attestations to tick (KAN-676): Lisul ticks or signs each himself; nothing of Apply's is wrong.
         # An attestation the plan answered from his facts (KAN-761) is Apply's tick for him to check.
-        do = TICK_YOURS if all(part.startswith("Yours to tick") for part in checks) \
-            else ATTESTED_CHECK if all(part.startswith(("Yours to tick", "Attested from sources")) for part in checks) \
+        kinds = {reason.kind for reason in checks}
+        do = TICK_YOURS if kinds == {Kind.TO_TICK} else ATTESTED_CHECK if kinds <= {Kind.TO_TICK, Kind.ATTESTED} \
             else "Fix an answer before it's sent"
-        needs = {"kind": "check", "do": do, "why": plain("; ".join(checks)),
+        needs = {"kind": "check", "do": do, "why": plain(joined(checks)),
                  "then": "Nothing has been sent. Fix it on the page, then press Submit yourself if you want it sent"
                  if status == "ready to submit" else "Apply checks every answer again before it sends"}
     elif optional:
@@ -1208,6 +1224,15 @@ class Dashboard:
             caption["auto_at"] = None
             self._cancelling.add(k)
         return "Cancelled. It waits for you to approve it."
+
+    def cancel_every_auto(self) -> None:
+        """Auto-submit turned off in Settings (app_window.Bridge.set_auto_submit): every countdown ends at once, as its
+        Cancel ends it, so no card counts down to a press that won't come."""
+        with self._lock:
+            for k in range(self._workers):
+                if self._captions[k].get("auto_at"):
+                    self._captions[k]["auto_at"] = None
+                    self._cancelling.add(k)
 
     def letting_go(self, worker: int) -> bool:
         """Whether the student is letting tile `worker`'s form go: let_go_asked, without taking the press."""

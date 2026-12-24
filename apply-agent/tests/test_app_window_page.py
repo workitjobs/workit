@@ -231,6 +231,11 @@ def settings(page):
     page.get_by_role("menuitem", name="Settings").click()
 
 
+def setting(page, label):
+    """A Settings row's switch, by its row's name: every on/off setting is the website's switch."""
+    return page.get_by_role("switch", name=label, exact=True)
+
+
 def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(monkeypatch):
     """Fault: the top bar's profile shows no photo or initials, or its menu another account, stays open past a press
     outside or Escape, Open WorkIt opens nothing, a Sign Out that was refused says nothing, or Sign Out can be pressed
@@ -326,7 +331,9 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
 def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
     """Fault: Settings loads a page of its own over the window, with its own Back; a control there shows a value other
     than the one kept, or saves another; Write optional cover letters keeps a change WorkIt refused, or takes a second
-    change while one saves (two saves at once can reach WorkIt in either order); or one press of Remove removes."""
+    change while one saves (two saves at once can reach WorkIt in either order); Auto-submit turns on with no warning,
+    its warning or info icon names another wait than the one chosen, or its Cancel turns it on; or one press of Remove
+    removes."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -338,7 +345,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
     answers = {
         "queue": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
         "review_report": {"parts": ["Your words"]}, "send_report": {"said": said},
-        "set_workers": {"workers": 4}, "set_safety_level": {"error": "That level couldn't be kept."},
+        "set_workers": {"workers": 4}, "set_tick": {"error": "That switch couldn't be kept."},
         "set_best_model": {"best": False}, "sign_out": {"error": "A run is going: close its forms first."},
         "cover_letters": {"on": True}, "set_cover_letters": {"error": "WorkIt couldn't save that setting."},
     }
@@ -371,45 +378,52 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         assert page.locator("#workers option").all_inner_texts() == ["Automatic (2 for this computer)", "1", "2", "3", "4"]
         page.select_option("#workers", "4")
         assert page.input_value("#workers") == "4"
-        # A level that couldn't be kept goes back to the one that is, and says so.
-        page.select_option("#safety", "full_auto")
-        page.wait_for_selector("text=That level couldn't be kept.", timeout=5000)
-        assert page.input_value("#safety") == "balanced"
+        # A switch that couldn't be kept goes back to the one that is, and says so.
+        setting(page, "Privacy and data").uncheck()
+        page.wait_for_selector("text=That switch couldn't be kept.", timeout=5000)
+        assert setting(page, "Privacy and data").is_checked() and not setting(page, "Marketing").is_checked()
         # Write optional cover letters shows WorkIt's choice (KAN-1075); one WorkIt refused goes back and says so.
-        page.wait_for_selector("#cover-letters:enabled", timeout=5000)
-        assert page.is_checked("#cover-letters")
+        letters = setting(page, "Write optional cover letters")
+        expect(letters).to_be_enabled(timeout=5000)
+        assert letters.is_checked()
         page.evaluate("""() => { const bridge = window.__bridge; window.__bridge = (name, args) => name !== 'set_cover_letters'
             ? bridge(name, args) : new Promise(done => setTimeout(() => done(bridge(name, args)), 300)); }""")
-        page.click("#cover-letters")
-        assert page.is_disabled("#cover-letters")  # no second save while this one runs
+        letters.click()
+        assert letters.is_disabled()  # no second save while this one runs
         page.wait_for_selector("text=WorkIt couldn't save that setting.", timeout=5000)
-        page.wait_for_selector("#cover-letters:enabled", timeout=5000)
-        assert page.is_checked("#cover-letters")
+        expect(letters).to_be_enabled(timeout=5000)
+        assert letters.is_checked()
         # One that fails late takes back only itself.
         page.evaluate("""() => { const bridge = window.__bridge; window.__bridge = (name, args) => name !== 'set_workers'
             ? bridge(name, args) : new Promise(done => setTimeout(() => done({error: 'Full disk.'}), 300)); }""")
         page.select_option("#workers", "1")
-        page.uncheck("#best")
+        best = setting(page, "Write essays, cover letters and the final check with Opus 5.5")
+        best.uncheck()
         page.wait_for_selector("text=Full disk.", timeout=5000)
-        assert page.input_value("#workers") == "4" and not page.is_checked("#best")
-        page.check("#best")
-        # The info icon opens what each level does; Escape or a click beside it closes it.
-        info = page.locator("main").get_by_role("button", name="What each level does")
-        info.click()
-        assert page.locator("thead th").all_inner_texts()[1:] == ["Careful", "Balanced", "Full auto"]
-        assert "10 minutes" in page.locator("tbody tr:last-child td").last.inner_text()  # a Developer checkout's Auto-submit
-        page.mouse.wheel(0, 300)  # its table scrolls under the header, never over it
-        page.wait_for_function("scrollY > 0", timeout=5000)
-        assert page.evaluate("!!document.elementFromPoint(640, 26).closest('header')")
-        page.evaluate("scrollTo(0, 0)")
-        page.keyboard.press("Escape")
-        assert not page.is_visible("table")
-        info.click()
-        page.click("h1")
-        assert not page.is_visible("table")
+        assert page.input_value("#workers") == "4" and not best.is_checked()
+        best.check()
+        # Auto-submit is the student's own switch, off until they turn it on (D2). Its info icon and its question
+        # give the wait chosen; Cancel turns nothing on, and only Turn On saves. What no switch changes is said.
+        toggle = setting(page, "Auto-submit")
+        assert toggle.get_attribute("aria-checked") == "false" and page.input_value("#auto-submit-wait") == "10"
+        page.select_option("#auto-submit-wait", "30")
+        warning = "This will submit applications for you automatically once a form is completed, after 30 minutes. " \
+                  "Make sure to review everything."
+        page.get_by_label("About Auto-submit").hover()
+        page.get_by_text(warning).wait_for(timeout=5000)  # the info icon's (no dialog is open yet)
+        toggle.click()
+        question = page.get_by_role("dialog", name="Turn On Auto-submit?")
+        assert question.get_by_text(warning).is_visible()
+        question.get_by_role("button", name="Cancel").click()
+        question.wait_for(state="detached", timeout=5000)
+        assert toggle.get_attribute("aria-checked") == "false"
+        toggle.click()
+        question.get_by_role("button", name="Turn On").click()
+        expect(toggle).to_be_checked(timeout=5000)
+        assert page.is_visible("text=you have no non-compete") and page.is_visible("text=confidentiality agreement")
         assert page.is_visible("text=Claude signs in with your setup token in Keychain.")
         assert page.is_visible("text=Opus paused: near the 5-hour limit.")
-        page.uncheck("#best")
+        best.uncheck()
         # Terms and Privacy opens in place too, and the website's pages in the browser.
         page.get_by_role("button", name="Show Privacy Notice").click()
         assert page.is_visible("dt:text-is('Job sites')")
@@ -437,11 +451,14 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.click("nav >> text=Tracker")
         page.wait_for_selector("h1:text-is('Settings')", state="detached", timeout=5000)
         browser.close()
-    changes = [c for c in calls if c[0] in ("set_workers", "set_safety_level", "set_cover_letters", "set_best_model",
-                                            "open_legal", "remove_data", "sign_out", "review_report", "send_report")]
-    assert changes == [["set_workers", 4], ["set_safety_level", "full_auto"], ["set_cover_letters", False],
+    changes = [c for c in calls if c[0] in ("set_workers", "set_tick", "set_auto_submit", "set_auto_submit_wait",
+                                            "set_cover_letters",
+                                            "set_best_model", "open_legal", "remove_data", "sign_out", "review_report",
+                                            "send_report")]
+    assert changes == [["set_workers", 4], ["set_tick", "privacy", False], ["set_cover_letters", False],
                        ["set_best_model", False],
-                       ["set_best_model", True], ["set_best_model", False],
+                       ["set_best_model", True], ["set_auto_submit_wait", 30], ["set_auto_submit", True],
+                       ["set_best_model", False],
                        ["open_legal", "notices"], ["sign_out"],
                        ["review_report", "app", "The window froze.", False, "", True],
                        ["review_report", "app", "The window froze twice.", False, "", True], ["send_report", ""]]
@@ -607,9 +624,9 @@ def test_the_job_site_accounts_tab_shows_copies_and_edits_a_password_only_when_p
         (asml.site, "lisul.old@example.com"), ("kla.wd1.myworkdayjobs.com", "kla@example.com")]
     assert errors == []
 
-def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkeypatch, tmp_path):
-    """Fault: the rail's Mode shows another level than the one kept or than Settings' (a change in one left the other
-    as it was), a level in its menu has no card that says what it does, or the bar runs past the smallest window."""
+def test_settings_switches_keep_what_they_show_and_the_bar_fits_the_smallest_window(monkeypatch, tmp_path):
+    """Fault: a tick switch in Settings shows another setting than the one kept, or its change isn't kept; a setting is
+    a checkbox, not the website's switch; or the bar runs past the smallest window."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -621,7 +638,7 @@ def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkey
         bridge = Bridge(board, WorkIt(workit.LIVE))
 
         def call(name, args):
-            real = name in ("request", "settings_state", "set_safety_level")
+            real = name in ("request", "settings_state", "set_tick", "set_auto_submit")
             return getattr(bridge, name)(*args) if real else answers.get(name, NOTHING.get(name, {}))
 
         browser = playwright.chromium.launch()
@@ -632,32 +649,22 @@ def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkey
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         page.wait_for_selector("nav >> text=To-dos", timeout=5000)
-        mode = page.get_by_role("button", name=re.compile(r"^Mode: "))
-        mode.wait_for(timeout=5000)
-        assert mode.get_attribute("aria-label") == "Mode: Balanced" and first_run.safety_level() == "balanced"
-        assert mode.bounding_box()["y"] + mode.bounding_box()["height"] <= 600  # at the rail's foot, on screen
         assert page.evaluate("[...document.querySelectorAll('header button')].at(-1).getBoundingClientRect().right <= innerWidth")
         # The bar's title (the website's, shared-ui/shell.tsx) stays on one line in the bar at the smallest window.
         title = page.locator("header h1, header p").first
         assert title.bounding_box()["height"] <= 40
-        mode.click()
-        levels = page.get_by_role("menuitemradio")
-        levels.first.wait_for(timeout=5000)
-        assert levels.all_inner_texts() == ["Careful", "Balanced", "Full auto"]
-        levels.first.hover()
-        page.get_by_text("You answer every consent").wait_for(timeout=5000)  # its card, beside it
-        levels.last.click()
-        page.wait_for_function("document.querySelector('[aria-label^=\"Mode: \"]').ariaLabel === 'Mode: Full auto'",
-                               timeout=5000)
-        page.keyboard.press("Escape")
-        page.get_by_role("menu").wait_for(state="detached", timeout=5000)
         settings(page)
-        page.wait_for_selector("#safety", timeout=5000)
-        assert page.input_value("#safety") == first_run.safety_level() == "full_auto"
-        page.select_option("#safety", "careful")
-        assert mode.get_attribute("aria-label") == "Mode: Careful"
+        setting(page, "Marketing").wait_for(timeout=5000)
+        assert [setting(page, name).is_checked() for name in ("Privacy and data", "Marketing")] == [True, False]
+        setting(page, "Marketing").check()
+        setting(page, "Texts about your application").uncheck()
+        for _ in range(100):  # each change is a call the page makes on its own; wait until the last one is kept
+            if first_run.tick_choices()["tick"]["texts"] is False:
+                break
+            page.wait_for_timeout(50)
         browser.close()
-    assert first_run.safety_level() == "careful" and errors == []
+    kept = first_run.tick_choices()["tick"]
+    assert (kept["marketing"], kept["texts"], kept["privacy"]) == (True, False, True) and errors == []
 
 
 def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypatch):

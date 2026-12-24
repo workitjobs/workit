@@ -203,8 +203,8 @@ SMS_YES = "Yes - I consent to receiving text messages"
 
 def test_every_rippling_form_asks_for_text_message_consent_and_lisul_gives_it(one_pager, data_folder):
     # Shown under the questions on Rippling's, Collier's and Tive's forms (seen live 2026-10-16), never in the API.
-    # Lisul says yes to texts (sms_opt_in in his policies); the default is no.
-    (data_folder / "policies.yaml").write_text("sms_opt_in: true\n")
+    # Lisul says yes to texts (tick.texts, on by default since KAN-1037).
+    (data_folder / "policies.yaml").write_text("tick: {texts: true}\n")
     filler = RipplingFiller()
     profile = ApplicantProfile.load(FIXTURES / "planner-profile.yaml")
     with FakeRipplingServer(RIPPLING_FORM) as server:
