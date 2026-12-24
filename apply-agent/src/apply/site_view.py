@@ -365,6 +365,10 @@ class SiteView:
 
         def go() -> None:
             self._forgot = False
+            # Shown, as show() shows its page: the window's sign-in, first run and Removed screens hide the web view,
+            # and the next rail press hands over, so the page loaded under a lit row and the page area stayed blank
+            # (2026-12-24, the user's report).
+            self.web.setHidden_(False)
             self._hand_over_nav = _load(self.web, url)
 
         _main(go)

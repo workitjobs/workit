@@ -586,7 +586,10 @@ shows it in a window with a stand-in rail and bar.
   in and opens the page pressed. Each load has a random query of its own
   (`fresh_hand_over`, 2026-12-22): at WorkIt's address as it was, a
   website page that had set its own address to `/app-session` got the
-  load as a move inside itself and read the code. `site_view` lets that load through once,
+  load as a move inside itself and read the code. The hand-over shows the
+  web view, as `show` does (2026-12-24, the user's report): after the
+  window's own sign-in, which hides it, the page loaded hidden and the page
+  area stayed blank under a lit row. `site_view` lets that load through once,
   and then its page's own post of the code to `/app-session`, once, and
   only after the app's own load of the hand-over page has committed: the
   post was refused as a page's move to `/app-session` until then, so the

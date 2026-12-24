@@ -225,6 +225,24 @@ def test_the_hand_over_loads_only_as_the_apps_own_load():
     assert decide("http://localhost:3000/app-sessions", SITE, True) == ALLOW  # only that page and below it
 
 
+def test_a_hand_over_after_the_web_view_was_hidden_shows_the_page(monkeypatch):
+    """Fault: a rail press after the window's own sign-in, first run or Removed screen (each hides the web view)
+    loaded the hand-over in the hidden web view: the page area stayed blank under a lit row (2026-12-24, the user's
+    report)."""
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    monkeypatch.setattr(site_view, "_main", lambda go: go())
+    monkeypatch.setattr(site_view, "_load", lambda web, url: "a navigation")
+    hidden: list[bool] = []
+    view = site_view.SiteView(site_view.Site.of("http://localhost:3000"))
+    view.web = SimpleNamespace(setHidden_=hidden.append, window=lambda: None)
+    view.hide()
+    view.load_hand_over("http://localhost:3000/app-session#code=c&next=/jobs")
+    assert hidden == [True, False]
+
+
 def test_each_hand_over_load_has_an_address_no_page_knows():
     """Fault: the hand-over loaded at WorkIt's address as it is, which a website page can take as its own address
     first (`history.replaceState`): the load was then a move inside that page, which read the code (2026-12-22)."""
