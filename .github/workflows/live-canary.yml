@@ -41,7 +41,7 @@ jobs:
         working-directory: autofiller_extension/test
     steps:
       # The engine is the private fill-engine submodule, which the default token can't read.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0

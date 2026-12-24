@@ -675,18 +675,18 @@ class OptingInDriver(BambooDriver):
         return done
 
 
-@pytest.mark.parametrize(("sms_opt_in", "status"), [(False, "handoff"), (True, "submitted")])
-def test_claude_ticking_a_texts_opt_in_follows_lisuls_sms_policy(tmp_path, sms_opt_in, status):
+@pytest.mark.parametrize(("texts", "status"), [(False, "handoff"), (True, "submitted")])
+def test_claude_ticking_a_texts_opt_in_follows_lisuls_texts_switch(tmp_path, texts, status):
     profile = profile_with(tmp_path, **{f"answered_questions.{q}": a for q, a in ANSWERED.items()},
                            **{f"answered_questions.{ESSAY}": "Lunar rovers are what I build in my spare time."})
     with (tmp_path / "policies.yaml").open("a") as policies:
-        policies.write(f"\nsms_opt_in: {str(sms_opt_in).lower()}\n")
+        policies.write(f"\ntick: {{texts: {str(texts).lower()}}}\n")
 
     with FakeBambooServer(LUNAR_FORM) as server:
         [row] = run(server, profile, lunar_match(), claude=FakeClaude(driver=OptingInDriver()))
 
-    assert row.status == status
-    if not sms_opt_in:
+    assert row.status == status, row.reason
+    if not texts:
         assert 'the "Text me (SMS) about my application" click' in row.reason
         assert server.submissions == []
 

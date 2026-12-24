@@ -118,6 +118,7 @@ def seen(frames: PortFrames, worker: int, seconds: float) -> list[bytes]:
     return shown
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="native capture is the Mac's (ScreenCaptureKit): off the Mac a tile is always the extension's frames (window_capture.mode)")
 def test_each_workers_tile_films_its_own_chromes_window(helper):
     nvidia, bofa = two_workers()
     with PortFrames(2, [nvidia, bofa].__getitem__, capture="native", chrome={0: 1000, 1: 2000}.get) as frames:
@@ -126,6 +127,7 @@ def test_each_workers_tile_films_its_own_chromes_window(helper):
     assert tiles == ([NVIDIA], [BOFA])
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="native capture is the Mac's (ScreenCaptureKit): off the Mac a tile is always the extension's frames (window_capture.mode)")
 def test_a_helper_that_films_another_workers_window_never_shows_it(helper):
     helper.setenv("FAKE_HELPER", "confused")
     nvidia, bofa = two_workers()
@@ -137,6 +139,7 @@ def test_a_helper_that_films_another_workers_window_never_shows_it(helper):
     assert nvidia.started[-1]["native"] is False
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="native capture is the Mac's (ScreenCaptureKit): off the Mac a tile is always the extension's frames (window_capture.mode)")
 def test_a_window_titled_as_another_tab_is_not_filmed_and_the_extension_frames_show(helper):
     nvidia, _ = two_workers()
     nvidia.title = "Log in - Bank of America"  # NVIDIA's Chrome lists no window with this title

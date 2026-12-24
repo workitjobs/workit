@@ -2,8 +2,11 @@
 no Mac and no disk image: hdiutil's answer is faked. In CI."""
 
 import plistlib
+import sys
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from apply import updates
 
@@ -19,6 +22,7 @@ def app_in(folder: Path, bundle_id: str, build: str = BUILT) -> Path:
     return app
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the DMG eject is the Mac's: Windows installs through Setup, with no disk")
 def test_the_app_ejects_its_installer_and_never_a_disk_it_runs_from_another_apps_or_a_newer_download(tmp_path,
                                                                                                     monkeypatch):
     # The faults: a disk ejected from under the running app, which runs from it or from macOS's moved-aside copy of

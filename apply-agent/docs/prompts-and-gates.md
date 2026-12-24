@@ -23,6 +23,10 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   they/them/theirs) to each system prompt. Without them, Claude guesses
   from the name, and a plan or a reason can call a they/them applicant
   "he". Wrap each Claude call that writes about the applicant with it.
+  The note also says an answer is never in the third person: on its own
+  it read as a request for one, and short questions, whose prompt
+  (`DRAFTS`) had no first-person rule, came back as "@NAME@ is..."
+  (KAN-1072). Every prompt that writes an answer says "I".
 - A hosted model (`ask_model`, `docs/ask-model.md`) gets lean essay
   prompts: the plan lists only the asked Question types, the writer gets
   the rules' leads and each guide's Order and Rules (no quoted readers,
