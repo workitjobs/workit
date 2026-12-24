@@ -1171,7 +1171,14 @@ Find files with a directory listing; these are the rules for where code goes.
   docstring is the contract. **Source of truth is the engine**: its build
   writes `bundledRules()` to the submodule's `dist/rules-table.json`, which
   this API reads at start (`RULES_TABLE_PATH`) and the image copies at the
-  same path; never a copy here, which would drift. Without the submodule the
+  same path; never a copy here, which would drift. **The one exception**
+  (KAN-1037): Store extensions before 1.0.12 run engine 0.3.58, which
+  refuses 0.4.0's table as 0.4.0 refuses its, so `for_site` serves them
+  0.3.58's own table (the engine's `dist/rules-table-0.3.58.json`, beside
+  the served one, in the engine's private repo and copied by the image),
+  chosen by the
+  `X-WorkIt-Extension` header every request sends; delete it once no
+  Store install is below 1.0.12 (the service's docstring). Without the submodule the
   app starts and both routes answer 503. Nothing here names the table's
   version or fields beyond `answers` and `systems`, so the engine's next
   schema version is a submodule bump. Since engine v0.3.35 (schema version 2,
