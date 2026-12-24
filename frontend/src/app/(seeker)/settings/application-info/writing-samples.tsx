@@ -36,9 +36,10 @@ const WRITING_SAMPLES_ID = "writing-samples";
  * page's one promise is that the student's name and contact details are
  * hidden before an AI reads them (2026-11-26, the team's call; it said only
  * the student's Claude reads them until then). The extension asks for them once, after a student's first
- * batch whose answers their Claude wrote, and opens /auto-apply/info#writing-samples
- * (Application Info; /profile#writing-samples forwards there for older
- * versions),
+ * batch whose answers their Claude wrote, and opens /auto-apply/info#writing-samples,
+ * Application Info's address until 2026-12-21, which forwards to
+ * /settings/files#writing-samples (as /profile#writing-samples does for
+ * older versions),
  * which opens Add Sample at once.
  *
  * Under the samples, while there are any, the style card their own Claude

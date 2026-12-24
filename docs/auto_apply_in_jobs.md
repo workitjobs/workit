@@ -35,7 +35,9 @@ Auto Apply is three pages today:
 | Application Info | `/auto-apply/info` | Work authorization, self-identification, application answers, transcript, writing samples, Workday sign-up | **Stays where it is** |
 | Written Answers | `/auto-apply/answers` | The questions a batch's forms ask, and the student's answers | **Stays where it is** |
 
-**Application Info does not go back to Profile.** KAN-550 moved it out of
+**Application Info does not go back to Profile.** (Since 2026-12-21 it is
+in Settings, `/settings/<part>`, and `/auto-apply/info` forwards there:
+`frontend/src/app/(seeker)/settings/application-info/sections.ts`.) KAN-550 moved it out of
 Profile on purpose: only the autofiller and the student's Claude read it,
 and it made Profile a long form the student scrolled past to find their
 own name (`profile/profile-screen.tsx`, "What is not here"). Profile's

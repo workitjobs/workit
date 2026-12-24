@@ -17,6 +17,7 @@ import { SeekerAccount } from "./account-status";
 import { BarTitle } from "./bar-title";
 import { Greeting } from "./greeting";
 import { getQueueCount } from "./auto-apply/applications";
+import { ExtensionDialog } from "./auto-apply/extension-dialog";
 import { QueueBadge } from "./queue-badge";
 import { ScrollMemory } from "./scroll-memory";
 import { SeekerNotificationsBell } from "./seeker-notifications-bell";
@@ -316,7 +317,12 @@ export default async function AppLayout({
           <ScrollMemory />
           <ScoutPanel />
         </div>
-        <AppModeProvider mode={mode}>{modal}</AppModeProvider>
+        <AppModeProvider mode={mode}>
+          {modal}
+          {/* Auto Apply's ask for the extension, opened by any page's Auto
+              Apply (./auto-apply/extension-dialog.tsx). */}
+          <ExtensionDialog />
+        </AppModeProvider>
       </div>
     </RailSidebarProvider>
   );
