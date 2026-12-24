@@ -58,22 +58,16 @@ export function BarTitle({ home }: { home: ReactNode }) {
   const found = TITLES.find(([path]) => pathname === path || pathname.startsWith(`${path}/`));
   if (!found) return null;
   const [path, title] = found;
-  const Tag = pathname === path || isAutoApplyTab(pathname) ? "h1" : "p";
+  // The bar's title is the h1 on its own page only. Auto Apply has no tab
+  // pages since 2026-12-21: Application Info moved into Settings
+  // (./settings/application-info/sections.ts) and Desktop App's page went
+  // for /download (KAN-1126). A tab page that comes back is under the
+  // section's tabs and draws h2s, so it takes "Auto Apply" as its h1 here,
+  // as Documents' tabs do. Written Answers is a page under the queue, with
+  // its own title; an unknown address under the section is a 404, its own h1.
+  const Tag = pathname === path ? "h1" : "p";
   return <Tag className={BAR_TITLE}>{title}</Tag>;
 }
-
-/**
- * Auto Apply's tabs are pages of one section (./auto-apply/layout.tsx):
- * each is under the section's tabs and draws h2s, so the bar's "Auto Apply"
- * is the h1 on each, as on Documents' two tabs. Only Desktop App is one
- * besides the queue, and it is archived (./auto-apply/desktop/live.ts);
- * Application Info's parts were pages of a tab until they moved into
- * Settings (2026-12-21, ./settings/application-info/sections.ts).
- * Written Answers is a page under the queue, not a tab, so it keeps its
- * own title. An unknown address under the section is a 404, which is its
- * own h1.
- */
-const isAutoApplyTab = (pathname: string) => pathname === "/auto-apply/desktop";
 
 /** Apart from the rest because useSearchParams suspends on a prerendered route
  *  (./search/query-field.tsx). */

@@ -1,6 +1,8 @@
 import itertools
 import json
 import re
+import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -50,8 +52,6 @@ _MONTH_NAME = (r'(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|J
 _SAME_YEAR_RANGE_RE = re.compile(rf'\b({_MONTH_NAME})\s*[–\-—]\s*({_MONTH_NAME})\s+(\d{{4}})\b', re.IGNORECASE)
 # " - " between fields: "Company - Title - Dates" on one line
 DASH_FIELDS_RE = re.compile(r'\s+[–—-]\s+')
-# "Minor in Writing & Rhetoric", "Minor: Mathematics", ending at a field's end
-MINOR_RE = re.compile(r'\bMinors?\s*(?:in\b|:)\s*(.+?)(?=\s{2,}|\s*\||\s*;|\s+[–—-]\s|\s*\bGPA\b|\n|$)', re.IGNORECASE)
 
 # Section headings, from career-center guides (KAN-348). One term is one
 # section's name; a heading is terms joined by "&" or "and", and may end in
@@ -137,6 +137,80 @@ DEGREE_HONOR_RE = re.compile(
 _HONOR_AFTER_FIELD_RE = re.compile(rf",\s*({DEGREE_HONOR_RE.pattern})\b(?!\s*:)", re.IGNORECASE)
 
 
+# A minor or a concentration written beside the major (KAN-891): "Minor in
+# Economics", "Minors: Art and Music", "Double Minor in X", "Concentration in
+# HCI", "Specialization: AI/ML", "Emphasis in X", "Track: Systems". A part
+# starts at its word with "in" or ":", and takes what joins it to the text
+# before it (", ", " | ", "(", "with a", "and a"). Migration d0f6c68dae1d
+# holds a copy in Postgres's syntax (`_PART`): change the two together.
+_STUDY_PART_RE = re.compile(
+    r'\s*(?:[,;|–—-]\s*|\(\s*|\b(?:with|plus|and)\s+(?:an?\s+)?)?'
+    r'\b(?P<kind>(?:double\s+)?minors?|specialization|concentration|emphasis|track)\b\s*(?:in\b|:)\s*',
+    re.IGNORECASE,
+)
+# Where an education line's fields end, for finding a minor or concentration
+# written on its own: a PDF gap, "|", ";", a spaced dash, a line's end, "GPA"
+_STUDY_FIELDS_RE = re.compile(r'\s{2,}|\s*[|;\n]\s*|\s+[–—-]\s+|\s*\bGPA\b', re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Study:
+    """A field of study read apart (`split_study`)."""
+
+    major: str | None
+    minors: tuple[str, ...] = ()
+    concentration: str | None = None
+
+
+def _minor_items(value: str, plural: bool) -> list[str]:
+    # "Minors in Art and Music" names two; "Minor in Science and Society" one
+    parts = re.split(r'\s*,\s*(?:and\s+)?|\s+and\s+' if plural else r'\s*,\s*', value)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def split_study(text: str | None) -> Study:
+    """The major, the minors and the concentration a field of study holds
+    (KAN-891). Each has a field of its own, so the field of study keeps the
+    major alone, which a form's Discipline asks for; a second major stays
+    in it ("Computer Science and Economics"). The concentration keeps the
+    resume's word, capitalized ("Specialization in AI/ML"). Honors written
+    after a part stay with the major ("Computer Science, magna cum laude",
+    KAN-813). "Computer Science, minor in Economics" gives ("Computer
+    Science", ("Economics",), None)."""
+    if not text or not text.strip():
+        return Study(None)
+    parts = list(_STUDY_PART_RE.finditer(text))
+    if not parts:
+        return Study(text.strip())
+    honors: list[str] = []
+    minors: list[str] = []
+    concentrations: list[str] = []
+    for i, part in enumerate(parts):
+        value = text[part.end():parts[i + 1].start() if i + 1 < len(parts) else len(text)]
+        if honor := _HONOR_AFTER_FIELD_RE.search(value):
+            honors.append(honor.group(1))
+            value = value[:honor.start()]
+        value = value.strip(" \t,;|")
+        # "(Minor in Economics)": the bracket the part opened
+        if value.endswith(")") and value.count(")") > value.count("("):
+            value = value[:-1].rstrip(" ,;")
+        if not value:
+            continue
+        kind = " ".join(part["kind"].lower().split())
+        if "minor" in kind:
+            minors += _minor_items(value, plural=kind.endswith("s") or kind.startswith("double"))
+        else:
+            concentrations.append(f"{kind.capitalize()} in {value}")
+    major = text[:parts[0].start()].strip(" \t,;|–—-(")
+    major = ", ".join(x for x in (major, *honors) if x) or None
+    return Study(major, _once(minors), ", ".join(concentrations) or None)
+
+
+def _once(items: list[str]) -> tuple[str, ...]:
+    seen: set[str] = set()
+    return tuple(x for x in items if not (x.casefold() in seen or seen.add(x.casefold())))
+
+
 # A degree said only by its level ("Bachelor's", "a master's degree"): it
 # names no subject (Bachelor of Science, of Arts), so no resume prints it as
 # the degree. The Apply import leaves such a degree empty, and intake asks
@@ -179,12 +253,6 @@ DEGREE_FIELD_RE = re.compile(
     # "B.S. in X", "B.S., X", "Bachelor's in X", and after an abbreviation
     # the field with nothing between: "B.S. Computer Science"
     r'(?:\s+in\s+|,\s*|(?(abbr)\s+(?=[A-Z])|(?!)))(?P<field>[^|;,\n]+)',
-    re.IGNORECASE,
-)
-# "Specialization in AI/ML", "Concentration: Finance": kept after the major,
-# as a minor is
-SPECIALIZATION_RE = re.compile(
-    r'\b(Specialization|Concentration|Emphasis)\s*(?:in\b|:)\s*(.+?)(?=\s{2,}|\s*\||\s*;|\s+[–—-]\s|\s*\bGPA\b|\n|$)',
     re.IGNORECASE,
 )
 # catch bullet points; a hyphen before a digit is a minus sign ("-20%"), not one
@@ -250,14 +318,16 @@ def parse_resume(raw_text: str) -> ParsedResume | None:
     sections = _split_sections(text, headings)
     if not sections:
         return None
+    skills, listed_certs = _parse_skills(sections.get("skills", ""))
     return ParsedResume(
         education=_parse_education(sections.get("education", "")),
         experience=_parse_experience(sections.get("experience", "")),
-        skills=_parse_skills(sections.get("skills", "")),
+        skills=skills,
         # the bank has no Publications section: a paper is a project (KAN-348)
         projects=_parse_projects(sections.get("projects", ""))
         + _parse_publications(sections.get("publications", "")),
-        certifications=_parse_certifications(sections.get("certifications", "")),
+        # and a "Certificates:" line under Skills lists certifications (KAN-890)
+        certifications=_parse_certifications(sections.get("certifications", "")) + listed_certs,
         # club roles read like jobs: organization, role, dates, bullets
         leadership=_parse_experience(sections.get("leadership", "")),
         awards=_parse_awards(sections.get("awards", "")),
@@ -575,6 +645,50 @@ def split_tools(text: str) -> tuple[str, list[str]]:
     return text, []
 
 
+# "Lakeside Labs (Series A Fintech Startup)": a name, then one pair of round
+# brackets that ends the text, with no other bracket in either part
+_NOTE_RE = re.compile(r"^(?P<name>[^()]*?\w[^()]*?)\s*\((?P<note>[^()]*\w[^()]*)\)$")
+# Words that say what kind of organization it is, so a two-word bracket that
+# holds one describes it: "(Series A)", "(Stealth Startup)", "(Fortune 500)"
+_KIND_WORDS = frozenset({
+    "startup", "startups", "company", "firm", "agency", "nonprofit", "series", "seed", "stealth", "fortune",
+    "subsidiary", "acquired", "formerly", "consultancy", "incubator", "accelerator",
+})
+
+
+def split_organization_note(text: str | None) -> tuple[str | None, str | None]:
+    """An organization's name and the description the resume writes in
+    brackets after it (KAN-893): "Lakeside Labs (Series A Fintech Startup)"
+    is "Lakeside Labs" and "Series A Fintech Startup". Conservative, since a
+    bracket can be part of a name; the bracket is a description only when
+    all of these hold, and otherwise the text stays the name, whole:
+
+    - it ends the text, with a name before it, and neither part holds
+      another bracket;
+    - it holds no comma or semicolon: a list in brackets is tools ("(React,
+      Firebase)", `split_tools`) or a place ("(Riverside, CA)");
+    - it holds two words or more: one word is an acronym, a parent company
+      or an old name, part of the name ("brightwell (Lakeside)", "Association
+      for Computing Machinery (ACM)");
+    - two words that are both capitalized and plain read as a name
+      ("(Riverside State)"), unless one says what kind of organization it
+      is ("(Series A)", "(Stealth Startup)"); three words or more, a word
+      in lower case ("acquired by Initech") or a number ("YC W24") make it
+      a description.
+
+    A wrong split costs little: the page prints the two together again, and
+    only a form gets the shorter name."""
+    if not text or not (m := _NOTE_RE.match(text.strip())):
+        return text, None
+    name, note = m["name"].strip(), " ".join(m["note"].split())
+    words = re.findall(r"[^\W_]+", note)
+    if re.search(r"[,;]", note) or len(words) < 2:
+        return text, None
+    described = (len(words) >= 3 or any(w[0].islower() or re.search(r"\d", w) for w in words)
+                 or any(w.casefold() in _KIND_WORDS for w in words))
+    return (name, note) if described else (text, None)
+
+
 def _split_title_company(text: str) -> tuple[str, str] | None:
     """'Title | Company' or 'Company | Title' — the role keyword decides
     which side is the title; with no keyword on either side, title first."""
@@ -823,17 +937,19 @@ def _parse_education(text: str) -> list[Education]:
                 # ended the field, and the honors were dropped (KAN-813)
                 if field and (honor := _HONOR_AFTER_FIELD_RE.match(degree_text, m.end("field"))):
                     field = f"{field}, {honor.group(1)}"
-        # "B.S. in Computer Science | Minor in Writing & Rhetoric": the minor goes
-        # after the major, since an entry has no field of its own for it, and it
-        # was dropped
-        minor = MINOR_RE.search(all_text)
-        if field and minor and "minor" not in field.lower():
-            field = f"{field}, minor in {minor.group(1).strip()}"
-        # a specialization the same way: "Computer Science, specialization in
-        # AI/ML" (the comma ended the field, and it was dropped)
-        special = SPECIALIZATION_RE.search(all_text)
-        if field and special and special.group(1).lower() not in field.lower():
-            field = f"{field}, {special.group(1).lower()} in {special.group(2).strip()}"
+        # The minors and the concentration go to fields of their own
+        # (KAN-891): "B.S. in Computer Science | Minor in Economics |
+        # Concentration in HCI" keeps "Computer Science" as the major. Until
+        # then a minor joined the major ("Computer Science, minor in
+        # Economics"), which a form's Discipline got whole. Each is read from
+        # the major's own text ("... with a Minor in X") and from any field of
+        # the entry's lines, a bullet's too ("• Minor in Economics").
+        study = split_study(field)
+        field, minors, concentration = study.major, list(study.minors), study.concentration
+        for piece in _STUDY_FIELDS_RE.split(all_text):
+            found = split_study(BULLET_RE.sub("", piece))
+            minors += found.minors
+            concentration = concentration or found.concentration
 
         # Description: coursework + other non-header lines
         desc_parts: list[str] = []
@@ -842,7 +958,11 @@ def _parse_education(text: str) -> list[Education]:
             if COURSEWORK_RE.match(stripped):
                 desc_parts.append(stripped)
             elif BULLET_RE.match(stripped):
-                desc_parts.append(BULLET_RE.sub("", stripped).strip())
+                line = BULLET_RE.sub("", stripped).strip()
+                # "• Minor in Economics" prints in the degree line now
+                if (only := split_study(line)).major is None and (only.minors or only.concentration):
+                    continue
+                desc_parts.append(line)
             elif desc_parts and (desc_parts[-1].endswith((",", ":")) or stripped[0].islower()
                                  or (COURSEWORK_RE.match(desc_parts[-1]) and len(desc_parts[-1]) >= 60
                                      and not desc_parts[-1].endswith("."))):
@@ -858,7 +978,8 @@ def _parse_education(text: str) -> list[Education]:
         desc = "\n".join(re.sub(r'\s{2,}', ' ', d) for d in desc_parts) if desc_parts else None
 
         results.append(Education(
-            institution=inst, degree=degree, field_of_study=field, location=location,
+            institution=inst, degree=degree, field_of_study=field, minors=list(_once(minors)),
+            concentration=concentration, location=location,
             gpa=gpa, gpa_scale=gpa_scale, start_date=start, end_date=end, year_only=years, description=desc,
         ))
     return results
@@ -968,12 +1089,9 @@ def _parse_experience(text: str) -> list[Experience]:
     return results
 
 
-def _skill_items(text: str) -> list[str]:
-    """The names in a skills list: split at commas, semicolons, bars and
-    bullets, never inside brackets, and a name with a list in brackets is
-    the name and each item ("React (Next.js, Redux)" is three). Split at
-    commas alone, "Python | Java | C++" and "Python; Java" read as one
-    unknown name each, and "React (Next.js" and "Redux)" both fell out."""
+def _list_items(text: str) -> list[str]:
+    """A list's items as written: split at commas, semicolons, bars and
+    bullets, never inside brackets."""
     items, current, depth = [], [], 0
     for ch in text:
         if ch in "([":
@@ -986,8 +1104,17 @@ def _skill_items(text: str) -> list[str]:
         else:
             current.append(ch)
     items.append("".join(current))
+    return [i for i in (i.strip() for i in items) if i]
+
+
+def _skill_items(text: str) -> list[str]:
+    """The names in a skills list: split at commas, semicolons, bars and
+    bullets, never inside brackets, and a name with a list in brackets is
+    the name and each item ("React (Next.js, Redux)" is three). Split at
+    commas alone, "Python | Java | C++" and "Python; Java" read as one
+    unknown name each, and "React (Next.js" and "Redux)" both fell out."""
     names: list[str] = []
-    for item in (i.strip() for i in items):
+    for item in _list_items(text):
         listed = re.fullmatch(r'(.*?)\s*\((.*[,;].*)\)', item)
         if listed:
             names += [listed[1].strip(), *(x.strip() for x in re.split(r'[,;]', listed[2]))]
@@ -998,12 +1125,21 @@ def _skill_items(text: str) -> list[str]:
 
 # "Languages – Python, Java": a short label before a spaced dash, then a list
 _DASH_LABEL_RE = re.compile(r'^([A-Za-z][A-Za-z &/+]{1,30}?)\s+[–—-]\s+(.*[,;|].*)$')
+# A skills line that lists certifications, not skills (KAN-890):
+# "Certificates:", "Certifications:", "Licenses & Certifications:"
+_CERT_WORD = r'(?:certificat(?:es?|ions?)|certs?|licen[cs]es?)'
+_CERT_LABEL_RE = re.compile(rf'(?:professional\s+)?{_CERT_WORD}(?:\s*(?:&|and|/|,)\s*{_CERT_WORD})*', re.IGNORECASE)
 
 
-def _parse_skills(text: str) -> list[Skill]:
+def _parse_skills(text: str) -> tuple[list[Skill], list[Certification]]:
+    """The skills, and the certifications a skills line lists under its own
+    label ("Certificates: AWS Certified Cloud Practitioner, ..."), one per
+    item as written. Read as skills, the catalog dropped every one of them,
+    so a certificate the model missed was saved nowhere (KAN-890)."""
     if not text.strip():
-        return []
+        return [], []
     results: list[Skill] = []
+    certs: list[Certification] = []
     category: str | None = None
     wrapped = False  # the line above ended in a comma: this line continues its list
     for line in text.splitlines():
@@ -1020,6 +1156,11 @@ def _parse_skills(text: str) -> list[Skill]:
             else:
                 rest = line
             wrapped = line.endswith(",")
+            if _CERT_LABEL_RE.fullmatch(category):
+                # each item as written: "NSF I-Corps (Customer Discovery)"
+                # keeps its brackets, which name the certificate
+                certs += [Certification(cert_name=name) for name in _list_items(rest)]
+                continue
             for name in _skill_items(rest):
                 results.append(Skill(skill_name=name, category=category))
         else:
@@ -1028,7 +1169,12 @@ def _parse_skills(text: str) -> list[Skill]:
             # two-column skill lists put several bullets on one line
             for name in _skill_items(line):
                 results.append(Skill(skill_name=name))
-    return results
+    return results, certs
+
+
+# "Signal Lab Website | Research Group Site  2024": a year alone after a PDF
+# gap ends a project's line (KAN-890)
+_GAP_YEAR_RE = re.compile(r'\s{2,}((?:19|20)\d{2})\s*$')
 
 
 def _parse_projects(text: str) -> list[Project]:
@@ -1044,7 +1190,11 @@ def _parse_projects(text: str) -> list[Project]:
         first = lines[0]
         start, end = _parse_date_range(first)
         years = _years_only(first)
-        name = BARE_DATE_RE.sub("", DATE_RANGE_RE.sub("", first)).strip().rstrip(",").rstrip("–—-").strip()
+        # A year alone is the date, as a month and year alone is: the end.
+        # It stayed in the name ("... Research Group Site 2024").
+        if start is None and end is None and (gap_year := _GAP_YEAR_RE.search(first)):
+            end, years, first = date(int(gap_year[1]), 1, 1), ["end_date"], first[:gap_year.start()]
+        name =BARE_DATE_RE.sub("", DATE_RANGE_RE.sub("", first)).strip().rstrip(",").rstrip("–—-").strip()
         technologies: list[str] = []
         name, technologies = split_tools(name)
         # "Name (C++, Python)"
@@ -1184,14 +1334,27 @@ def _parse_awards(text: str) -> list[Award]:
 # the resume opens with text that is no header
 HEADER_LINES = 12
 _HEADER_EMAIL_RE = re.compile(r'(?:mailto:)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)', re.IGNORECASE)
+# A site's usual endings: a bare host ("janedoe.dev") is a link only on one
+SITE_ENDINGS = "com|dev|io|me|net|org|edu|co|ai|app|site|tech|xyz|page|info"
 # A link: a scheme or "www.", or a host with a path, or a bare host on a
 # site's usual ending ("janedoe.dev"); the email went first, so no "@" is left
 _HEADER_URL_RE = re.compile(
     r'(?:https?://|www\.)[^\s|,;]+'
     r'|(?<![\w@.])[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}/[^\s|,;]*'
-    r'|(?<![\w@.])[\w-]+(?:\.[\w-]+)*\.(?:com|dev|io|me|net|org|edu|co|ai|app|site|tech|xyz|page|info)\b(?!\.\w)',
+    rf'|(?<![\w@.])[\w-]+(?:\.[\w-]+)*\.(?:{SITE_ENDINGS})\b(?!\.\w)',
     re.IGNORECASE,
 )
+# A title that starts with a web address, the header's kinds of link
+# (KAN-892): "budgetbuddy.app | Personal Finance Tracker". The address ends
+# the title or a separator or bracket follows it ("signallab.dev (Signal Lab) | ..."),
+# so "Socket.io Chat App" names a tool
+_TITLE_ADDRESS_RE = re.compile(
+    r'(?:https?://|www\.)[^\s|,;]+'
+    r'|[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}/[^\s|,;]*'
+    rf'|[\w-]+(?:\.[\w-]+)*\.(?:{SITE_ENDINGS})(?![\w.])',
+    re.IGNORECASE,
+)
+_AFTER_ADDRESS_RE = re.compile(r'\s*(?:$|[|:–—·•,(]|-\s)')
 # A phone: ten digits in the usual groups, with an optional country code
 _HEADER_PHONE_RE = re.compile(
     r'(?<![\w+])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)')
@@ -1230,6 +1393,71 @@ class HeaderReading:
     text: tuple[str, ...] = ()
 
 
+# A link's address WorkIt keeps: a web page, or an email behind "mailto:"
+_LINK_URL_RE = re.compile(r'(?:https?://|mailto:)[^\s<>"]+', re.IGNORECASE)
+_LINK_URL_MAX = 500  # a project's link field holds this much
+
+
+@dataclass(frozen=True)
+class TextLink:
+    """A link a resume's file holds behind its words (KAN-896): the address,
+    the words it covers ("GitHub", a project's name) and the whole line they
+    sit on. Extraction finds them beside the text (`services/pdf_links.py`,
+    a Word file's hyperlinks), never in it: the text and its hash stay as
+    they were. Readers match them to the text by words, since the text keeps
+    no positions."""
+
+    url: str
+    words: str
+    line: str
+
+    @classmethod
+    def of(cls, url: object, words: str, line: str) -> "TextLink | None":
+        """A link whose address WorkIt can keep: http, https or mailto, with
+        "https://" put before a bare "www." address. None for any other (an
+        internal jump, "tel:", "javascript:") or one too long to store whole."""
+        if isinstance(url, bytes):
+            url = url.decode("utf-8", "replace")
+        url = str(url or "").strip()
+        if url.lower().startswith("www."):
+            url = f"https://{url}"
+        if len(url) > _LINK_URL_MAX or not _LINK_URL_RE.fullmatch(url):
+            return None
+        return cls(url, " ".join(words.split()), " ".join(line.split()))
+
+
+def link_words(text: str) -> list[str]:
+    """Lower-case words and numbers, which is how a link's words and line
+    are matched to the text: "|", spacing and case aside."""
+    return re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold())
+
+
+def url_key(url: str | None) -> str:
+    """What two addresses are compared by: no scheme, "www." or trailing
+    slash, in any case."""
+    return re.sub(r'^(?:https?://)?(?:www\.)?', "", (url or "").strip(), flags=re.IGNORECASE).rstrip("/").casefold()
+
+
+def header_links(raw_text: str, links: Sequence[TextLink]) -> list[TextLink]:
+    """The links on the resume's header lines (`header_lines`): a link whose
+    words are on a header line, and whose own line shares three in four of
+    the shorter one's words with it, since plain mode can split one line of
+    the page into two. A link with no words (an icon) needs the line alone.
+    A project's "GitHub" link is on its own line, which shares only that
+    word with the header's."""
+    if not links:
+        return []
+    lines = [link_words(line) for line in header_lines(raw_text)]
+
+    def on(link: TextLink, words: list[str]) -> bool:
+        anchor, own, theirs = link_words(link.words), set(link_words(link.line)), set(words)
+        if anchor and not any(words[i:i + len(anchor)] == anchor for i in range(len(words))):
+            return False
+        return bool(own and theirs) and len(own & theirs) * 4 >= min(len(own), len(theirs)) * 3
+
+    return [link for link in links if any(on(link, words) for words in lines)]
+
+
 def header_lines(raw_text: str) -> list[str]:
     """The lines above the first heading, when it is in the first
     HEADER_LINES lines; none when no heading is there."""
@@ -1243,6 +1471,26 @@ def header_lines(raw_text: str) -> list[str]:
 def _link(url: str) -> str:
     url = url.rstrip(".)")
     return url if re.match(r'https?://', url, re.IGNORECASE) else f"https://{url}"
+
+
+def title_address(title: str) -> str | None:
+    """The web address a title starts with, as a link
+    ("budgetbuddy.app | Personal Finance Tracker" -> "https://budgetbuddy.app"),
+    or None. A project named by its site kept the address in its title and
+    saved no link (KAN-892); the import puts the link on that title.
+    A tool's name can look like one ("Socket.io | Chat"): the caller checks
+    the skills catalog, which this pure module does not read."""
+    title = title.strip()
+    match = _TITLE_ADDRESS_RE.match(title)
+    while match:
+        # Backed off to where a separator or the end follows: "x.dev:" ends at "x.dev"
+        if _AFTER_ADDRESS_RE.match(title, match.end()):
+            return _link(match.group(0))
+        shorter = match.group(0).rstrip(".):;")
+        if shorter == match.group(0):
+            return None
+        match = _TITLE_ADDRESS_RE.match(shorter)
+    return None
 
 
 def _phrase(piece: str) -> str | None:
@@ -1260,15 +1508,28 @@ def _phrase(piece: str) -> str | None:
     return piece
 
 
-def read_header(raw_text: str) -> HeaderReading:
+def _link_kind(url: str) -> str | None:
+    host = re.sub(r'^https?://(?:www\.)?', "", url, flags=re.IGNORECASE).lower()
+    return "linkedin" if host.startswith("linkedin.com") else ("github" if host.startswith("github.com") else None)
+
+
+def read_header(raw_text: str, file_links: Sequence[TextLink] = ()) -> HeaderReading:
     """The resume's header read by rules: the first email and phone, a
     "City, ST" place, the LinkedIn and GitHub links, the other links, and
     the short phrases left (a clearance, "Open to relocation"). The first
     line is the name and is skipped unless it holds a contact detail; a
-    sentence (an objective written above the first heading) is never kept."""
+    sentence (an objective written above the first heading) is never kept.
+
+    `file_links` are the links the file holds behind its words (KAN-896).
+    Those on a header line (`header_links`) count after the text's own: a
+    "GitHub" link is the GitHub link, and the words it covers are no free
+    text, which put "LinkedIn | GitHub" on the Additional line. A "mailto:"
+    link gives the email when the text shows none."""
     found: dict[str, str] = {}
     links: list[str] = []
     text: list[str] = []
+    in_header = header_links(raw_text, file_links)
+    anchors = {tuple(link_words(link.words)) for link in in_header} - {()}
     for at, line in enumerate(header_lines(raw_text)):
         # A line that reads as a sentence is an objective or a summary
         if len(line.split()) > 2 * _HEADER_TEXT_WORDS and not _HEADER_SPLIT_RE.search(line):
@@ -1282,9 +1543,7 @@ def read_header(raw_text: str) -> HeaderReading:
             piece = _HEADER_EMAIL_RE.sub(" ", piece)
             for match in _HEADER_URL_RE.finditer(piece):
                 url = _link(match.group(0))
-                host = re.sub(r'^https?://(?:www\.)?', "", url, flags=re.IGNORECASE).lower()
-                kind = "linkedin" if host.startswith("linkedin.com") else (
-                    "github" if host.startswith("github.com") else None)
+                kind = _link_kind(url)
                 if kind and kind not in found:
                     found[kind] = url
                 elif url not in links:
@@ -1301,8 +1560,23 @@ def read_header(raw_text: str) -> HeaderReading:
                 continue
             if name_line or _HEADER_STREET_RE.match(piece):
                 continue
+            if tuple(link_words(piece)) in anchors:
+                continue  # a link's words: the link is read below
             if (phrase := _phrase(piece)) and phrase not in text:
                 text.append(phrase)
+    for link in in_header:
+        if link.url.lower().startswith("mailto:"):
+            email = _HEADER_EMAIL_RE.match(link.url)
+            if email and "email" not in found:
+                found["email"] = email.group(1)
+            continue
+        if url_key(link.url) in {url_key(u) for u in (found.get("linkedin"), found.get("github"), *links) if u}:
+            continue
+        kind = _link_kind(link.url)
+        if kind and kind not in found:
+            found[kind] = link.url
+        else:
+            links.append(link.url)
     return HeaderReading(
         email=found.get("email"), phone=found.get("phone"), location=found.get("location"),
         linkedin=found.get("linkedin"), github=found.get("github"),

@@ -44,7 +44,7 @@ export const INFO_SECTIONS = [
   // W11: what WorkIt Auto Apply's Needs You kept, a card under the Answer Bank in its part.
   {
     key: "app-answers",
-    label: "Answers From WorkIt Auto Apply",
+    label: "Answers From WorkIt for Mac",
     Icon: SealQuestionIcon,
     hash: "#section-app-answers",
   },

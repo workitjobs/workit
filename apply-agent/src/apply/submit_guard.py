@@ -1839,8 +1839,8 @@ _TEMPLATE = r"""
 # What else the drive guard blocks, while Claude drives: an account step's button on a page that carries a
 # captcha (apply.captcha.CARRIED), a sign-in other than Google's, a payment,
 # a withdraw or delete of the application, account or profile, and ticking an opt-in to texts or
-# marketing while Lisul's sms_opt_in or marketing_opt_in policy says no (the planner's questions
-# of those policies; unticking one goes on).
+# marketing while Lisul's tick settings say no (its two flags: apply.tick_settings.opt_ins; unticking one
+# goes on).
 _CONTROLS = r"""
   const CONTROLS = new RegExp([
     String.raw`\b(?:sign\s*in|log\s*in|login|sign\s*up|register|continue|apply|connect)\s+(?:with|using|via|through)\s+`
@@ -2605,7 +2605,7 @@ class DriveGuard:
     or gate led to stays as it is. It's lifted only for Claude fill's own
     submit click, and put back on before Claude drives again; a rehearsal's
     own guard is never lifted. Ticking an opt-in to texts or marketing goes
-    on only where Lisul's sms_opt_in or marketing_opt_in policy says yes.
+    on only where its flag says yes (apply.tick_settings.opt_ins).
     On a plain Worker's page it is apply.plain.guards.PlainDriveGuard."""
 
     def __new__(cls, page: Page, *args, **kwargs):

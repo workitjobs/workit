@@ -5,9 +5,9 @@ duplicate check, bullet order) live in `app/services/bank.py`.
 
 Months are "YYYY-MM". An entry's `end_kind` is "month", "present" or
 "expected"; present has no `end_month`, the others need one. Section fields
-(Education: degree, field_of_study, gpa, gpa_scale, coursework, honors;
-Projects: link, tools; Certifications: issuer; Awards: award_date) must be empty on
-entries of other sections, or the request answers 422.
+(Education: degree, field_of_study, minors, concentration, gpa, gpa_scale, coursework, honors;
+Projects: link, link_on_title, tools; Certifications: issuer; Awards: award_date) must
+be empty (false for link_on_title) on entries of other sections, or the request answers 422.
 
 GET    /applicants/{id}/bank                     -> BankResponse
 POST   /applicants/{id}/bank/entries             EntryCreate -> 201 EntryResponse
@@ -121,7 +121,7 @@ from app.services import built_resumes, header_fill, stored_files
 from app.services.bank import bank_response, entry_response
 from app.services.models import get_llm
 from app.services.resume_reading import read_upload
-from app.services.text_extraction import extract
+from app.services.text_extraction import Extracted, extract
 
 router = APIRouter(prefix="/applicants/{applicant_id}/bank", tags=["bank"])
 logger = logging.getLogger(__name__)
@@ -409,23 +409,24 @@ async def _resume_to_import(session: AsyncSession, applicant_id: uuid.UUID, resu
     return resume
 
 
-async def _text_again(resume: Resume) -> str | None:
+async def _text_again(resume: Resume) -> Extracted:
     """The upload's text extracted again from its file, so Import Again
     reads it as an upload is read today (KAN-809): an upload from before a
     fix to text extraction kept its old text (words with no space between
     them before KAN-303's `pdf_spaces`, 2026-11-05), and Import Again read
-    that again. The stored text when the file cannot be read or holds none:
-    Import Again never fails over Storage."""
+    that again. The file's links come with it (KAN-896), since nothing
+    stores them. The stored text, with no links, when the file cannot be
+    read or holds none: Import Again never fails over Storage."""
     if not resume.storage_path:
-        return resume.raw_text
+        return Extracted(resume.raw_text)
     try:
         contents = await stored_files.read(get_supabase, resume.storage_path)
         again = await extract(contents, PurePosixPath(resume.storage_path).suffix.lower()) if contents else None
     # Storage down, or the file refused by extraction: the stored text stands
     except Exception as exc:
         logger.warning("Import Again read the stored text: the file could not be read again: %r", exc)
-        return resume.raw_text
-    return again or resume.raw_text
+        return Extracted(resume.raw_text)
+    return again if again is not None and again.text else Extracted(resume.raw_text)
 
 
 async def _keep_text(session: AsyncSession, applicant_id: uuid.UUID, resume: Resume, raw_text: str | None) -> None:
@@ -456,14 +457,16 @@ async def import_resume(
     # commits with the bank writes below. The parser's custom sections
     # (KAN-498) come through the combined reading: the AI reads only the
     # fixed sections, so they have no twin there.
-    raw_text = await _text_again(resume)
-    reading, left = await read_upload(session, applicant_id, account, raw_text, llm, route="import_again")
+    again = await _text_again(resume)
+    raw_text = again.text
+    reading, left = await read_upload(
+        session, applicant_id, account, raw_text, llm, again.links, route="import_again")
     async with _writing(session):
         await _keep_text(session, applicant_id, resume, raw_text)
         imported = await service.import_upload(session, applicant_id, resume.id, reading.entries, reading.skills)
         # Import Again reads the header too (KAN-436), filling only the
         # profile's empty fields, as an upload does
-        header = await header_fill.fill_from_header(session, applicant_id, raw_text)
+        header = await header_fill.fill_from_header(session, applicant_id, raw_text, again.links)
     return ImportResponse(
         resume_id=resume.id,
         filename=resume.original_filename,

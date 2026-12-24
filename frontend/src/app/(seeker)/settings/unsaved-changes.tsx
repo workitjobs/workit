@@ -137,7 +137,7 @@ export function DiscardBar() {
     <div
       role="alertdialog"
       aria-labelledby={title}
-      className="border-border-subtle bg-panel animate-fade flex shrink-0 flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:px-6"
+      className="animate-fade mt-[calc(var(--dialog-pad)-0.25rem)] flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center"
     >
       <p className="text-body text-ink-meta min-w-0 flex-1">
         <span id={title} className="text-ink font-semibold">

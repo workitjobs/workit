@@ -221,7 +221,7 @@ function PanelBody({ rows, filters, onApply }: { rows: Row[]; filters: Filters; 
       onShow={() => onApply(draft)}
       showLabel={`Show ${count} ${count === 1 ? "Job" : "Jobs"}`}
     >
-      <FilterSection Icon={RadioButtonIcon} label="Status" first>
+      <FilterSection Icon={RadioButtonIcon} label="Status">
         {STATUS_OPTIONS.map((option) => (
           <Chip key={option.value} Icon={option.Icon} iconClassName={option.iconClassName} pressed={draft.kinds.includes(option.value as Kind)} onClick={() => toggle("kinds", option.value, STATUS_OPTIONS.map((o) => o.value))}>
             {option.label}
@@ -355,7 +355,7 @@ export function QueueTable({ rows, groupBy, picked, setPicked, acts, loading }: 
                   onToggle={() => fold(key)}
                   action={
                     key === "closed" && (
-                      <Button variant="section" onClick={() => acts.remove(members)}>
+                      <Button variant="ghost" onClick={() => acts.remove(members)}>
                         Remove All
                       </Button>
                     )

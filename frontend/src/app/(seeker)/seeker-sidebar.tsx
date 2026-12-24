@@ -31,11 +31,11 @@ import { INBOX_LIVE } from "./inbox/live";
  * find the jobs, apply to them, track what was sent. It carries the queue's
  * count (./queue-badge.tsx, 2026-11-09), the queue's one status outside its
  * page; the Inbox's count was taken out as out of place, but a queue's is a
- * count of work waiting on the seeker's own pipeline. The desktop app's
- * download page was a tab of Auto Apply (/auto-apply/desktop, 2026-11-23),
- * not a row, and is archived since 2026-12-21 (auto-apply/desktop/live.ts):
- * it was the Auto Apply Desktop row right under this one (KAN-835), a page
- * read one time among the places a student works in.
+ * count of work waiting on the seeker's own pipeline. The desktop app has
+ * no row: it was the Auto Apply Desktop row right under this one (KAN-835),
+ * a page read one time among the places a student works in, then a tab of
+ * Auto Apply (2026-11-23), and since 2026-12-21 the marketing site's
+ * /download is its one download page (KAN-1126).
  *
  * Applications' glyph is ListChecks, what the page is for (tracking what was
  * sent), not how it is laid out. It was SquareKanban, the board's shape, and

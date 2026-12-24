@@ -26,6 +26,12 @@ export type FeatureContent = {
   animation: ComponentType;
   /** Three or four deep dives, text beside a visual, sides alternating. */
   sections: FeatureSection[];
+  /** The feature on WorkIt for Mac, the desktop app, after the deep dives:
+   *  a centred heading and line over a scene of the app's own window, and
+   *  a link to the Download page. Only Auto Apply has one (KAN-1126). Its
+   *  claims are the app's, so its words name the app. `scene` is a client
+   *  component from `../animations`, as `animation` is. */
+  onMac?: { title: string; body: string; scene: ComponentType };
   /** "How it works": three or four steps, in order. */
   howItWorks: { title: string; steps: { title: string; body: string }[] };
   faqs: { question: string; answer: string }[];

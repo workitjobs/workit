@@ -162,10 +162,10 @@ export function DownloadNotes({ download }: { download: ResumeDownload }) {
             Word file.
           </p>
           <div className="mt-1.5 flex gap-3">
-            <Button variant="ghost" size="inline" onClick={keep}>
+            <Button variant="ghost" onClick={keep}>
               Download Anyway
             </Button>
-            <Button variant="ghost" size="inline" onClick={cancel}>
+            <Button variant="ghost" onClick={cancel}>
               Cancel
             </Button>
           </div>

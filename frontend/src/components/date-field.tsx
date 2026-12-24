@@ -116,9 +116,8 @@ export function DateField({
               else if (clearable) onValueChange("");
               setOpen(false);
             }}
-            /* WorkIt's `ghost` button reads as brand link text, not "no
-               chrome, inherit colour" as shadcn's Calendar assumes: the long
-               note on company/range-picker.tsx. */
+            /* A day is a pick, in full ink: Button's `ghost` turns brand under
+               the pointer at an icon's size. */
             components={{
               DayButton: (dayProps) => <CalendarDayButton {...dayProps} className="text-ink" />,
             }}

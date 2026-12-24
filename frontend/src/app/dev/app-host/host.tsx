@@ -159,7 +159,7 @@ export function FakeAppHost() {
     <div className="bg-app flex h-svh flex-col">
       <header className="bg-panel border-border-surface flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-4 py-3">
         <div className="min-w-0">
-          <h1 className="text-subtitle text-ink font-semibold">Fake WorkIt Auto Apply</h1>
+          <h1 className="text-subtitle text-ink font-semibold">Fake WorkIt for Mac</h1>
           <p className="text-note text-ink-meta">
             Development only. The website runs in its app mode, and its messages show on the right.
           </p>
@@ -222,7 +222,7 @@ export function FakeAppHost() {
                 The App&apos;s Queue
               </h2>
               <p className="text-body text-ink-meta max-w-prose">
-                WorkIt Auto Apply draws this screen itself, from WorkIt&apos;s queue, over the web
+                WorkIt for Mac draws this screen itself, from WorkIt&apos;s queue, over the web
                 view: the website said it shows <code>/auto-apply</code>.
               </p>
               <p className="text-body text-ink">

@@ -41,7 +41,7 @@ SETS_FROM = 3  # the first level that reads Apply's files from the vendor set it
 PACKAGED = "vendor"  # the root a package's own generated files are at (extension.package, KAN-839)
 STORE_STALE = ("the worker extension from the Chrome Web Store holds other guard and page files than this Apply "
                "({has}, Apply's {want}), and Apply can't change a store copy's files. Chrome updates it from the store "
-               "within hours: then restart the Worker. Or update WorkIt Auto Apply if it is the older one")
+               "within hours: then restart the Worker. Or update the app if it is the older one")
 RELOAD_WAIT = 10.0  # s a reloading extension may take to close its port
 OUT_OF_DATE = "Worker extension is out of date: quit Apply and start it again"
 # How to bring a folder of other code up to date (KAN-764): Apply updates it before a Worker starts, once no Chrome loads it.

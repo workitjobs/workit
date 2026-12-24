@@ -1,0 +1,145 @@
+/* The Queue scene (queue-scene.tsx). Its timer flips `data-on` from state
+ * to state; these transitions do every swap. Opacity and transform only.
+ *
+ * A swap: the old state goes at once and the new one comes 0.1 s later,
+ * never both at once, since two words cross-faded in one place ("Filling"
+ * over "Filled") read as garbled. A word rises into place, a dot pops in
+ * with a small overshoot, a rail fills to the right.
+ *
+ * Reduced motion: the scene holds its finished frame (no timer), and
+ * globals.css cuts every transition to 1 ms. `data-paused` holds the
+ * turning rings while the scene is off screen or its tab is hidden. */
+
+/* Every size in the scene is in em, and the card's em is a share of the
+ * box's width (`.qs` is the container), so a smaller box draws the same
+ * picture smaller. These rules sit outside any layer, so they win over the
+ * card's Tailwind sizes; a size class added only in the .tsx can draw
+ * nothing on the dev server (frontend/CLAUDE.md, Commands). */
+.qs {
+  container-type: inline-size;
+}
+
+/* From 35rem: one line a job, the button with its words. 44em wide, 15px
+ * at most: 660px in a 665px box at 1440 × 900, and 569px at 12.9px in the
+ * 572px box of 1280 × 800, whose step names are then 9.7px. At 36rem that
+ * box drew the phone layout, a 330px card alone in the box. */
+.qs-card {
+  width: 44em;
+  font-size: min(15px, 2.26cqw);
+}
+
+/* Under 35rem: each job's steps go under its role and the button keeps its
+ * icon only. Scaled down whole, a 375px phone drew the step names 6px tall
+ * (measured, 2026-12-21); this way they are 10 to 11px. */
+@container (max-width: 35rem) {
+  .qs-card {
+    width: 22em;
+    font-size: min(15px, 4.4cqw);
+  }
+  .qs-row {
+    flex-wrap: wrap;
+    row-gap: 0.5em;
+  }
+  /* A whole line of its own, under the role (the logo and its gap are
+   * 3em). */
+  .qs-steps {
+    order: 3;
+    flex-basis: 100%;
+    max-width: 13em;
+    margin-left: 3em;
+  }
+  .qs-label {
+    display: none;
+  }
+  .qs-act {
+    width: 2.25em;
+    padding-inline: 0;
+  }
+}
+
+/* --- The swaps --------------------------------------------------------- */
+
+.qs-word,
+.qs-dot,
+.qs-act {
+  opacity: 0;
+  transition:
+    opacity 0.14s ease-out,
+    transform 0.14s ease-out;
+}
+.qs-word {
+  transform: translateY(0.45em);
+}
+.qs-dot {
+  transform: scale(0.55);
+}
+.qs-act {
+  transform: translateY(0.35em) scale(0.96);
+}
+.qs-word[data-on],
+.qs-dot[data-on],
+.qs-act[data-on] {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.1s;
+  transition-duration: 0.22s, 0.32s;
+}
+.qs-dot[data-on] {
+  transition-timing-function: ease-out, cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* The student's press: the button gives under the pointer. */
+.qs-act[data-pressed] {
+  transform: scale(0.94);
+  transition-delay: 0s;
+  transition-duration: 0.08s;
+}
+
+.qs-rail {
+  transform: scaleX(0);
+  transition: transform 0.45s ease-out;
+}
+.qs-rail[data-on] {
+  transform: scaleX(1);
+  transition-delay: 0.1s;
+}
+
+/* The reset: every job's steps and button fade while their states go back
+ * to the start, then fade in on the loop's first frame. */
+.qs-fade {
+  transition: opacity 0.4s ease-in-out;
+}
+.qs-list[data-fading] .qs-fade {
+  opacity: 0;
+}
+
+.qs[data-paused] .animate-spin {
+  animation-play-state: paused;
+}
+
+/* --- The pointer ------------------------------------------------------- */
+
+/* Placed by the scene in px (`--x`, `--y`), its tip on the button. */
+.qs-pointer-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+  transform: translate(var(--x, 0px), var(--y, 0px));
+  transition: transform 0.55s cubic-bezier(0.45, 0, 0.2, 1);
+}
+.qs-pointer {
+  display: block;
+  opacity: 0;
+  filter: drop-shadow(0 0.15em 0.2em rgb(15 23 42 / 0.3));
+  transform-origin: top left;
+  transition:
+    opacity 0.3s ease-out,
+    transform 0.1s ease-out;
+}
+.qs-pointer[data-shown] {
+  opacity: 1;
+}
+.qs-pointer[data-down] {
+  transform: scale(0.82);
+}

@@ -313,6 +313,39 @@ change here must keep:
   section: a list's empty value is `[]`, never NULL, and a PATCH that sends
   null clears it to `[]`. A project's tools are the student's words for its
   stack, in order, kept beside the skills, never in place of them.
+- **A school's minors and concentration are apart from its major**
+  (KAN-891, `d0f6c68dae1d`): `minors` is a `text[]` of names (`'{}'` by
+  default, at most `schemas/bank.py`'s `MAX_MINORS`), `concentration` is
+  text with the resume's own word ("Concentration in Human-Computer
+  Interaction", "Specialization in AI/ML"), and `field_of_study` holds the
+  major alone, which a form's Discipline gets as it is. A second major
+  stays in `field_of_study` ("Computer Science and Economics"); Majors as a
+  list is out of scope. Only a school holds them, and the database checks
+  it too (`bank_entries_study_check`), as the model's `__table_args__`
+  says. The migration moved every minor and specialization the parser and
+  the AI reading had joined into `field_of_study` by the parser's rule
+  (`resume_parser.split_study`, `../utils/CLAUDE.md`). An empty `minors`
+  and `concentration` stay out of a sent resume's hash
+  (`sent_resumes._ONLY_SET`), so one sent before them still repeats.
+- **`link_on_title` puts a project's link on its title** (KAN-892,
+  `e4bac6ea0c32`): `boolean NOT NULL DEFAULT false`, a projects-only
+  section field whose empty value is false (`schemas/bank.py`'s `_filled`:
+  any section may send false, only a project true; a PATCH null is
+  false). It stays when the link is cleared, and prints nothing without
+  one (`resume_render/CLAUDE.md`). The model has `default=False` beside the
+  server default, as `job_alerts_enabled` needed (notifications, below).
+  Apply the migration before the deploy: every entry INSERT names it.
+- **`organization_note` is what the resume says about the organization**
+  (KAN-893, `a9d4c2e7f893`): the description written in brackets after its
+  name ("Series A Fintech Startup"), nullable text. `organization` holds
+  the name alone, so every reader that sends a company somewhere (the
+  Fill engine's employer, the connector's headings, `find_duplicate`,
+  `copy_key`) reads the name as before. Not a section field: any section
+  that has an organization may hold one, and a resume prints it after the
+  name only when the name is there (`resume_render/fields.organization`).
+  An upload read before it keeps the description in its organization until
+  it is read again. Apply the migration before the deploy: the model maps
+  it, so every entry insert names it.
 - **`bank_skills.position` is the student's order of their skills**
   (KAN-816, `e6a2c8f4b015`): nullable, null for a skill never ordered (a
   reading's, and every row before the migration), which lists after the

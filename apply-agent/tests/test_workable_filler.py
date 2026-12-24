@@ -103,6 +103,27 @@ def test_blanks_what_workable_prefilled_and_nothing_answers():
     assert address == ""
 
 
+def test_fill_more_fills_the_filled_form_and_leaves_what_the_student_fixed_meanwhile(perry):
+    """Fault (KAN-1055: the essays, filled once WorkIt wrote them): fill_more gives the engine the whole Question set,
+    and it blanks each text field it isn't given that changed since it typed it, so the student's fix during the wait
+    goes; or it reads the first fill again, and the entries, which the engine reads only as it fills them, drop out of
+    the readback; or it opens the form fresh, and the first fill goes."""
+    filler = WorkableFiller()
+    questions = filler.question_set(PERRY_URL, perry)
+    first = {"firstname": "Test", "lastname": "Person", "education": "1",
+             "education.1.school": "Suffolk County Community College"}
+    more = {"cover_letter": "I would like to intern at Perry Homes."}
+
+    with perry.open(PERRY_URL) as page:
+        before = filler.fill(page, questions, first)
+        page.locator("#lastname").fill("Person-Smith")  # the student's fix, while WorkIt writes
+        readback = filler.fill_more(page, questions, more, before)
+        lastname = page.locator("#lastname").input_value()
+
+    assert lastname == "Person-Smith"
+    assert readback == {**first, **more}  # the first fill's read stands
+
+
 def test_asks_the_address_with_the_parts_workable_says_it_must_include():
     with FakeWorkableServer(SCOUT_FORM) as scout:
         filler = WorkableFiller()

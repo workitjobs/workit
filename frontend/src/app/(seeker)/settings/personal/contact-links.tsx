@@ -187,7 +187,6 @@ export function ContactLinks({ profile }: { profile: ApplicantProfile }) {
               <Button
                 type="button"
                 variant="ghost"
-                size="section"
                 className="self-start"
                 onClick={() => set("contact_email", profile.email)}
               >

@@ -136,7 +136,7 @@ export function RemoveClosedButton({ apps }: { apps: Pick<Application, "id" | "r
   return (
     <>
       <Button
-        variant="section"
+        variant="ghost"
         disabled={pending}
         onClick={() => setAsking(true)}
         className="hover:text-danger"
@@ -195,7 +195,7 @@ export function ClosedNotice({ apps }: { apps: Pick<Application, "id" | "role">[
           <Link
             href={applicationsHref(query, { closed: !query.closed })}
             scroll={false}
-            className={buttonClasses({ variant: "section" })}
+            className={buttonClasses({ variant: "ghost" })}
           >
             {query.closed ? "Show All" : "Show Them"}
           </Link>

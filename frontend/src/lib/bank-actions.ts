@@ -40,17 +40,34 @@ export type EntryFields<S extends EntrySection = EntrySection> = {
   custom_section_id: string | null;
   title: string;
   organization: string | null;
+  /** What the resume says about the organization in brackets after its
+   *  name ("Series A Fintech Startup", KAN-893). A resume prints it after
+   *  the name; a form gets the name alone. Optional, so a bank read from
+   *  an API before the field still types. */
+  organization_note?: string | null;
   location: string | null;
   start_month: string | null;
   end_month: string | null;
   end_kind: EndKind | null;
   degree: string | null;
+  /** The major alone (KAN-891): a form's Discipline gets it as it is. A
+   *  second major stays in it ("Computer Science and Economics"). */
   field_of_study: string | null;
+  /** Each minor's name ("Economics"), in the resume's order. */
+  minors: string[];
+  /** With the resume's word: "Concentration in Human-Computer Interaction",
+   *  "Specialization in AI/ML". The subject alone prints as "Concentration
+   *  in ..." (`concentrationText`). */
+  concentration: string | null;
   gpa: number | null;
   gpa_scale: number | null;
   coursework: string[];
   honors: string | null;
   link: string | null;
+  /** A project's link on its title in place of its address after the bar
+   *  (KAN-892): the resume prints the title clickable. Optional, as
+   *  `year_only`: a web live before the API that sends it reads it as off. */
+  link_on_title?: boolean;
   tools: string[];
   issuer: string | null;
   award_date: string | null;

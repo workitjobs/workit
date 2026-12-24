@@ -71,6 +71,12 @@ def _cases() -> dict[str, str]:
     return cases
 
 
+def names() -> tuple[str, ...]:
+    """Every skill by its line's first name, in the file's order (the
+    languages first), for the entry editor's Tools list (KAN-894)."""
+    return tuple(_spellings())
+
+
 def spelled(name: str) -> str | None:
     """The catalog's own spelling of exactly this name, case aside ("numpy"
     -> "NumPy", "grpc" -> "gRPC"), or None. Never another name for it."""

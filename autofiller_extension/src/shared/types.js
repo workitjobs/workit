@@ -31,7 +31,9 @@
  * @property {string | null} end_month  "YYYY-MM"
  * @property {"month"|"present"|"expected" | null} end_kind
  * @property {string | null} degree
- * @property {string | null} field_of_study
+ * @property {string | null} field_of_study  the major alone (KAN-891)
+ * @property {string[]} [minors]  each minor's name
+ * @property {string | null} [concentration]  with its word: "Concentration in HCI"
  * @property {number | null} gpa
  * @property {number | null} gpa_scale
  * @property {string[]} coursework
