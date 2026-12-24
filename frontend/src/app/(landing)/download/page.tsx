@@ -108,7 +108,7 @@ const FAQS = [
 
 /**
  * /download — the one page that offers WorkIt for Mac, the desktop app
- * (KAN-922): the header's Download link, the home hero's Download for Mac
+ * (KAN-922): the header's Download link, the home hero's Also available for Mac
  * and the Auto Apply feature page's `onMac` link lead here, and the
  * signed-in Desktop App tab's old address forwards here (next.config.ts).
  *

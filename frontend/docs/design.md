@@ -559,6 +559,10 @@ open choices (Settled choices, near the end).
   **A form with a required field marks one way**: a red * on each required
   one (`RequiredMark`) and nothing on the rest, never "Optional" beside a *
   (KAN-829; Settings' old Job Preferences and onboarding's Role step did both).
+  **The auth screens mark nothing** (KAN-1126, the user's call, 2026-12-24):
+  every field there is required, so the * told nobody anything. Pass
+  `requiredMark={false}` to `<TextField>` and keep `required`. The hidden
+  company sign-up (KAN-239) has optional fields, so it keeps its marks.
   On the Jobs screens a posting is a "job" or "job posting", never a
   "role", tooltips and counts included. Labels are Title Case, tooltips
   too, in US spelling. A public page that looks like the app (a marketing
@@ -947,7 +951,20 @@ file's:
 - **The top row** is the marketing header's box: the logo alone, a link to
   the home page. The foot row has the year, Privacy and Terms. A screen's
   line of links ("Don't have an account? Create Account") is under its
-  form, in the form's half.
+  form, in the form's half. /login has a "Download
+  desktop app" button under it, to `/download` (KAN-1126, 2026-12-24, the
+  user's pick after Claude's sign-in, name and sentence case included, over
+  a grey text link): the marketing secondary, only as wide as its words,
+  centred, 32px under the account line and in the sign-in pair's weight,
+  so it reads as an aside. Full width and semibold, it read as one more way
+  to sign in (the user's correction, the same day). The line of links under
+  every form is centred with it; with no form above it (Check Your Inbox)
+  it stays left. Only Apple's mark says it is for Macs. It offers the desktop app only:
+  Chrome's mark beside Apple's was confusing, since Chrome is the extension
+  (the user's call, the same day). Windows joins it when its build ships.
+  It is hidden on phones, which can't run the app, and with a `next`, since
+  the Mac app sends its own students here to sign in. The column's own
+  padding is smaller from lg up so that /login fits a 1024 × 768 window.
 - **Type**: the h1 is Plus Jakarta Sans 500 at `TYPE.card` (28px), left
   aligned with the fields, its line in meta grey.
 - **Buttons are the marketing pages'.** The submit is `AuthSubmit`
@@ -990,7 +1007,7 @@ file's:
   not load the whole marketing sheet.
 - **Still open:** Title Case ("Welcome Back", the app's rule) or sentence
   case (the marketing pages'). /signup is taller than a 1024 × 768 window
-  and scrolls there (about 60px), the frame's lines growing with it. With
+  and scrolls there (about 10px), the frame's lines growing with it. With
   Turnstile on (production), its box loads into the form after the rows
   have risen and moves the button down, as it did in the card; not seen
   locally, where the site key is unset.

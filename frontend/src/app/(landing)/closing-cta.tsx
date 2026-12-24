@@ -7,7 +7,8 @@ import { EmailSignUpLink, SocialSignUpButton } from "./social-sign-up";
 
 /**
  * The closing call to action a marketing page ends on, just above the
- * footer: a headline, a line and the hero's sign-up pair, on a rounded panel
+ * footer: a headline, a line and the Google and LinkedIn sign-up pair (the
+ * heroes have one Get started instead, get-started-button.tsx), on a rounded panel
  * in the page's own colour. Every feature page draws it, and the home page
  * again since 2026-11-23 (the user's ask: a get started section above the
  * footer), on WorkIt's violet blend, the page's one box that stands for

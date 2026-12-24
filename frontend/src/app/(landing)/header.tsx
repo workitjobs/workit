@@ -110,8 +110,12 @@ export function Header() {
             <SessionSwap
               signedOut={
                 <>
+                  {/* Plain text, as the links beside it: in a grey box it
+                      competed with Get started (KAN-1126). */}
                   <div className="hidden md:block">
-                    <SecondaryButton href={site.login.href}>{site.login.label}</SecondaryButton>
+                    <Link href={site.login.href} className={NAV_ITEM}>
+                      {site.login.label}
+                    </Link>
                   </div>
                   <div className="hidden sm:block">
                     <PrimaryButton href={site.primaryCta.href}>

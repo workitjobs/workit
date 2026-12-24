@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 
 import { ClosingCta } from "../closing-cta";
 import { FaqList } from "../faq-list";
+import { GetStartedButton } from "../get-started-button";
 import {
   CONTAINER,
   HERO_PILL,
@@ -15,7 +16,6 @@ import {
   StudioBox,
   TYPE,
 } from "../layout-parts";
-import { EmailSignUpLink, SocialSignUpButton } from "../social-sign-up";
 import { backdrop, deepDiveAnchor, featurePages, type Feature } from "./catalog";
 import { featureContent } from "./content";
 import { FeatureIcon } from "./feature-icon";
@@ -55,7 +55,9 @@ export function FeaturePage({ feature }: { feature: Feature }) {
               <p className={cn(TYPE.lead, "text-ink-muted mx-auto mt-6 max-w-2xl")}>
                 {content.hero.subtitle}
               </p>
-              <SignUpButtons className="mt-8" />
+              <div className="mt-8">
+                <GetStartedButton />
+              </div>
             </div>
 
             <div className="mx-auto mt-10 max-w-5xl px-2 pb-2 sm:mt-14 sm:px-6 sm:pb-6">
@@ -229,24 +231,6 @@ function DeepDive({
       <DeepDiveStage background={ground}>
         <Visual />
       </DeepDiveStage>
-    </div>
-  );
-}
-
-/** The hero's sign-up pair, the same as the home page's. */
-function SignUpButtons({ className }: { className?: string }) {
-  return (
-    <div
-      className={cn(
-        "flex flex-col flex-wrap items-center justify-center gap-3 sm:flex-row",
-        className,
-      )}
-    >
-      <SocialSignUpButton provider="google" />
-      <SocialSignUpButton provider="linkedin_oidc" />
-      <div className="w-full text-center sm:basis-full">
-        <EmailSignUpLink />
-      </div>
     </div>
   );
 }

@@ -1,23 +1,21 @@
-import { DownloadSimpleIcon } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
+import Link from "next/link";
 import type { CSSProperties } from "react";
 
 import { DESKTOP_DOWNLOAD_URL } from "@/lib/auto-apply-desktop";
 import { cn } from "@/lib/cn";
 import { SHARE_DEFAULTS, SHARE_IMAGE } from "@/lib/share-card";
 
-import { PrimaryButton, SecondaryButton } from "./buttons";
 import { ClosingCta } from "./closing-cta";
 import { getStarted, hero, homeDescription, site, testimonial } from "./data";
 import { DraftLines } from "./draft-lines";
+import { GetStartedButton } from "./get-started-button";
 import { GrowIn } from "./grow-in";
 import { CONTAINER, PANEL, PANEL_INSET, studioGround, TYPE } from "./layout-parts";
 import { HeroCity } from "./hero-city";
 import { LogoStrip } from "./logo-strip";
 import { Problems } from "./problems";
 import { ProductSections } from "./product-sections";
-import { SessionSwap } from "./session-swap";
-import { EmailSignUpLink, SocialSignUpButton } from "./social-sign-up";
 import { Testimonial } from "./testimonial";
 import { WhyExists } from "./why-exists";
 
@@ -60,8 +58,8 @@ export default function LandingPage() {
       {/* Hero (redrawn 2026-11-21; its pipeline moved down on 2026-11-23):
           the first screen, on the page's own white ground, in the drafting
           grid's frame, the page's first, so its side lines start the rail
-          every section below continues. The headline, its line and the
-          sign-up pair are centred. The frame hangs from the header: its top
+          every section below continues. The headline, its line and one
+          call to action are centred. The frame hangs from the header: its top
           edge is the header's foot line (header.tsx draws it), so the
           section has no padding above. It is as tall as its words for now:
           the four pipeline cells under them moved to That's why WorkIt
@@ -113,47 +111,25 @@ export default function LandingPage() {
               >
                 {hero.subtitle}
               </p>
-              {/* The sign-up pair for a visitor, or one Open WorkIt for a
-                  signed-in student, as the header does (`SessionSwap`:
-                  both are drawn, and landing.css shows one by <html
-                  data-signed-in>, so the page stays prerendered). The hero
-                  offered "Sign up" to a student the header already greeted
-                  with Open WorkIt (2026-11-21). Then Download for Mac
-                  (KAN-922) as a `SecondaryButton`, only while there is a
-                  build. The row wraps, so a third button needs no other
-                  change. */}
+              {/* One call to action (get-started-button.tsx), then a quiet
+                  link to the Mac app's page, only while there is a build
+                  (lib/auto-apply-desktop.ts). The app was a third button
+                  here, for one kind of computer, as loud as signing up and
+                  on phones too (KAN-1126). */}
               <div
                 data-hero-box
-                className="hero-reveal mt-7 flex w-full flex-col flex-wrap items-center justify-center gap-3 sm:flex-row"
+                className="hero-reveal mt-7 flex w-full flex-col items-center gap-3"
                 style={{ "--rd": ".4s" } as CSSProperties}
               >
-                <SessionSwap
-                  signedOut={
-                    <>
-                      <SocialSignUpButton provider="google" />
-                      <SocialSignUpButton provider="linkedin_oidc" />
-                    </>
-                  }
-                  signedIn={
-                    <PrimaryButton href="/go-home" prefetch={false} size="lg">
-                      Open WorkIt
-                    </PrimaryButton>
-                  }
-                />
+                <GetStartedButton />
                 {DESKTOP_DOWNLOAD_URL && (
-                  <SecondaryButton href={site.download.href}>
-                    <DownloadSimpleIcon aria-hidden className="size-5" />
-                    Download for Mac
-                  </SecondaryButton>
+                  <Link
+                    href={site.download.href}
+                    className="text-ink-meta hover:text-ink relative text-sm underline decoration-slate-300 underline-offset-4 transition-colors after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:decoration-current"
+                  >
+                    Also available for Mac
+                  </Link>
                 )}
-                <SessionSwap
-                  signedOut={
-                    <div className="w-full text-center sm:basis-full">
-                      <EmailSignUpLink />
-                    </div>
-                  }
-                  signedIn={null}
-                />
               </div>
             </div>
             {/* The city's room under the text: it is scaled to the panel's

@@ -404,8 +404,8 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   section leading into the next, is `page.tsx`: the hero (a fixed
   headline, `hero.title`, "Your whole job search, in one place.", and a
   line that names the steps and ends on why: the time saved goes into
-  making each application better; the sign-up pair, which a Download for
-  Mac button from KAN-922 joins in the same wrapping row), the logo strip
+  making each application better; **one Get started for free**, with a
+  quiet Also available for Mac link under it), the logo strip
   (`logo-strip.tsx`, real employers from `logoStrip` in data.ts), where
   applications get lost (`problems.tsx`, **a light grey band, the page's
   one panel between the hero and the footer**, which zooms in as it
@@ -549,7 +549,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     stays inside the rails and its own box: at 72px in a 64rem box its
     last words ran past the box and were cut off until the entrance
     ended, the user's catch; `load-rise`'s clip is open 2em each side
-    now), three lines of subtitle, the sign-up pair and the email link,
+    now), three lines of subtitle, Get started and the Mac link,
     96px below the header. A change to that text, its sizes or its
     padding means measuring them again, signed out, where the text is
     tallest. From lg up the section is the first screen (45rem to 54rem)
@@ -569,7 +569,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     start right below. **Never put a placeholder in the page's largest
     picture**: a page is judged by its biggest thing. The hero keeps its
     frame (`DraftLines first`, which now draws its own two foot squares),
-    the headline, its line and the sign-up pair, as tall as its words,
+    the headline, its line and its call to action, as tall as its words,
     for a day, until the city came back (above). In why-exists.tsx the frame holds the heading and the
     cells, as the hero's held its words and the cells, with the 1.5rem
     gap the cells' own lines expect, and the cells are drawn as the
@@ -650,7 +650,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     to 12.6px). **Each cell is a link to its product's section**
     (`/#resumes` and so on, as `FeatureJumps` links them): a visitor who
     sees a product in the hero tries to click it. **A signed-in student
-    sees one Open WorkIt in place of the sign-up pair** (`SessionSwap`,
+    sees Open WorkIt in place of Get started** (`SessionSwap`,
     as the header: the hero offered "Sign up" under a header that said
     Open WorkIt). The
     section fills the screen's height under the header (58rem at most),
@@ -663,7 +663,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
     load; then the first version's fades read as AI-made). The header
     drops down from above the window as one bar (a plain move, the user's
     call: a wipe from the centre was more than the bar needed); the
-    headline, its line and the sign-up pair rise from behind their
+    headline, its line and the call to action rise from behind their
     own foot, as from a slot (`.hero-reveal`); the rails draw and the ink
     squares pop as lines reach them; **the four cells are drawn, left to
     right**: each is dragged out from its top left corner like a frame in
@@ -1957,14 +1957,24 @@ selling line that says what the product does** and "See how", a
   heading, button or link. A scene is `shrink-0`: as a flex item it
   otherwise shrank to its content's width on a phone before `Fit` scaled
   it, and its text was cut off. Scout's hero (`visuals/scout-animation.tsx`)
-  plays its exchange once and holds, so it needs no pause control. The hero uses
-  `SocialSignUpButton` (`social-sign-up.tsx`, shared with the home hero;
-  its form is `oauth-form.tsx`, disabled and "Opening Google…" while the
-  action runs, so a second click cannot post again, and a failure lands on
-  `/login`, which says so in words: KAN-581),
-  the closing call to action is `ClosingCta` (`closing-cta.tsx`, shared
-  with the home page; its own file so the client scenes that import
-  `layout-parts.tsx` do not pull the sign-up's server action in), and the
+  plays its exchange once and holds, so it needs no pause control. **A
+  hero has one call to action** (KAN-1126, the user's pick, 2026-12-24):
+  `GetStartedButton` (`get-started-button.tsx`, shared with the home hero),
+  Get started for free to /signup, or Open WorkIt for a signed-in student.
+  The heroes held the Google and LinkedIn pair and its email link; when the
+  Mac app launched, its button joined the home hero's row, so with the
+  header's two a visitor met four ways to sign up and two to download, all
+  in one grey, and none read as the main one. Of ten consumer sites looked
+  at, none had more than two hero buttons and none put a download beside a
+  sign-up. **Never add a second button to a hero**: another offer is a
+  quiet line under it (the home hero's Also available for Mac) or a header
+  link. The closing call to action is `ClosingCta` (`closing-cta.tsx`,
+  shared with the home page; its own file so the client scenes that import
+  `layout-parts.tsx` do not pull the sign-up's server action in), which
+  keeps the pair: `SocialSignUpButton` (`social-sign-up.tsx`; its form is
+  `oauth-form.tsx`, disabled and "Opening Google…" while the action runs,
+  so a second click cannot post again, and a failure lands on `/login`,
+  which says so in words: KAN-581). The
   FAQ is `FaqList` (`faq-list.tsx`). **Every pair of social buttons has
   "Or sign up with email" under it** (`EmailSignUpLink`, to /signup), and
   below sm the header shows a short "Get started" beside the menu button
@@ -2015,7 +2025,7 @@ selling line that says what the product does** and "See how", a
   which each run of `publish-app.yml` points at its newest build: a
   release needs no change here. Set it back to null only to take the app
   off the site. While it is null, nothing offers a file that does not exist: the home
-  hero's Download for Mac and the Auto Apply feature page's Mac answer
+  hero's Also available for Mac and the Auto Apply feature page's Mac answer
   are hidden. **`/download` and the header's Download link
   are public before the build** (the user's call, 2026-11-19; the page
   was a 404), and read as the launch page before the build too (the
@@ -2023,8 +2033,9 @@ selling line that says what the product does** and "See how", a
   the hero's two buttons are Download for Mac and Add to Chrome, and with
   no build each Mac button is drawn faded with Coming soon on it and no
   link. Once set, those buttons become links to the file, so
-  the app is hard to miss, after claude.com and chatgpt.com: a header
-  link, a hero button beside the sign-up and a public `/download` page.
+  the app is easy to find: a header link, the home hero's quiet Also
+  available for Mac (a third hero button until 2026-12-24, KAN-1126),
+  /login's Download desktop app button and a public `/download` page.
   A page gives no limit on who may download: a public link reaches
   anyone, so a tester list for the beta, if one is needed, belongs at the
   app's sign-in. **`/download` is the one download page, and it sells
@@ -2503,8 +2514,9 @@ selling line that says what the product does** and "See how", a
   `SecondaryButton` (slate at 6%, no border) and `OnFillButton` (white with
   `--mk-shadow-float`, on a coloured or grey panel, the plan cards), all
   in one shape (`rounded-control`, the app's) and two heights, `md` 44px
-  and `lg` 48px. The header's Get started and Open WorkIt are primary,
-  Log in secondary. **A primary button ends in an arrow on a small square
+  and `lg` 48px. The header's Get started and Open WorkIt are primary;
+  Log in is plain text there, as the links are (`NAV_ITEM`, KAN-1126), and
+  secondary in the phone menu. **A primary button ends in an arrow on a small square
   tile** (2026-11-21, the user found the plain button boring beside the
   grid): the grid's square, flat white at 16%; on hover the arrow leaves
   to the right as a second comes in from the left (`.primary-btn-arrow`,
@@ -2518,9 +2530,7 @@ selling line that says what the product does** and "See how", a
   text; LinkedIn matched, its tile with a white "in"), the guidelines'
   only theme with no border: the light theme's grey border read as a
   bordered AI-made button, and the dark theme, tried first, was too heavy
-  for the user. It matches `SecondaryButton`'s soft grey, so KAN-922's
-  Download for Mac joins the row as a `SecondaryButton` (merged in; it
-  shows only while `DESKTOP_DOWNLOAD_URL` is set). It takes the same shape and `md` height
+  for the user. It matches `SecondaryButton`'s soft grey. It takes the same shape and `md` height
   (`BUTTON_SHAPE`, `BUTTON_SIZES`).
 - **A signed-in visitor's header says "Open WorkIt"** (KAN-581), to
   `/go-home`, in place of Log in and Get started, in the bar and the phone
@@ -5478,13 +5488,14 @@ are in `docs/auth.md`.
   (the Applications list's column layout, KAN-282): one key prefix, cleared by Sign Out in
   `account-menu.tsx` and in Settings, by Delete Account, and on the login
   page, which an expired session also reaches. A draft stored under any other key outlives sign-out.
-- **The Last Used badge on the Google and LinkedIn buttons** (KAN-1114,
-  `lib/last-sign-in.ts`) is the one per-browser value kept outside that
+- **The Last Used badge on /login's Google and LinkedIn buttons** (KAN-1114,
+  `lib/last-sign-in.ts`; `markLastUsed`, which only /login passes since
+  KAN-1126: beside "Sign up" it contradicted the button) is the one per-browser value kept outside that
   prefix on purpose: it helps the next sign-in, so Sign Out must not clear
   it. It holds only the method's name (`google`, `linkedin_oidc` or
   `email`), written when the button or the email form's Sign In is pressed.
-  `OAuthSubmit` reads it after hydration with `useSyncExternalStore`, so the
-  prerendered marketing pages stay static and the server draws no badge.
+  `OAuthSubmit` reads it after hydration with `useSyncExternalStore`, so
+  the server draws no badge.
 - **To test a page behind sign-in, use the shared test account**:
   `TEST_ACCOUNT_EMAIL` / `TEST_ACCOUNT_PASSWORD` in the root `.env`. It is a
   normal applicant with test data only, on the one shared Supabase project, so
