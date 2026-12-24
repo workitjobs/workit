@@ -24,7 +24,7 @@ const FORM_ID = "sign-in";
 
 /**
  * Sign In, in the auth screens' frame (layout.tsx, components/auth-frame.tsx):
- * Google and LinkedIn first, then the email form with its password (the
+ * Google first, then the email form with its password (the
  * user's pick over an emailed code, 2026-12-24).
  */
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -91,8 +91,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           className="text-label text-danger bg-danger-tint rounded-control mt-4 flex items-start gap-2 px-3 py-2"
         >
           <WarningCircleIcon className="mt-px size-4 shrink-0" aria-hidden />
-          We couldn&apos;t sign you in with Google or LinkedIn. Try again, or sign in with your
-          email.
+          We couldn&apos;t sign you in with Google. Try again, or sign in with your email.
         </p>
       )}
 

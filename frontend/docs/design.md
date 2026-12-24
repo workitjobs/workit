@@ -972,11 +972,10 @@ file's:
   square tile, and while the form's action runs the tile's arrows keep
   passing through it. A second action beside it is the marketing
   secondary, a soft grey fill with no border (the consent page's Deny).
-  Google and LinkedIn are the marketing sign-up pair
-  (`SocialSignUpButton`, "Continue with ..."), stacked, **above** the email
-  form, over a hairline with "Or sign in with email"
-  (`components/auth-alternatives.tsx`). They were two white bordered
-  buttons under the form.
+  Google is the marketing sign-up button (`SocialSignUpButton`, "Continue
+  with Google"), **above** the email form, over a hairline with "Or sign in
+  with email" (`components/auth-alternatives.tsx`). LinkedIn stood under it
+  until 2026-12-24 (`frontend/docs/auth.md`).
 - **Fields stay the app's `TextField`**, with no leading icon: the mail and
   lock glyphs read as a template.
 - **The entrance is the home hero's, move for move** (the timeline is in
@@ -1006,8 +1005,9 @@ file's:
   move those shared rules to a file of their own, so an auth screen does
   not load the whole marketing sheet.
 - **Still open:** Title Case ("Welcome Back", the app's rule) or sentence
-  case (the marketing pages'). /signup is taller than a 1024 × 768 window
-  and scrolls there (about 10px), the frame's lines growing with it. With
+  case (the marketing pages'). /signup fits a 1024 × 768 window since
+  LinkedIn's button left it; a CAPTCHA box makes either page scroll there,
+  the frame's lines growing with it. With
   Turnstile on (production), its box loads into the form after the rows
   have risen and moves the button down, as it did in the card; not seen
   locally, where the site key is unset.

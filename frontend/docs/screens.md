@@ -5857,8 +5857,9 @@ not it scrolls.
   only: two cards of rows, Sign Out, then Delete Account:
   Sign-In (Email with Change, Password with Change Password or, for a
   Google- or LinkedIn-only account, Set Password; each opens a step),
-  Sign-In Methods (Google and LinkedIn, each Connected with Disconnect, or
-  Connect; no Disconnect on the last method), and Sign Out, a line and its
+  Sign-In Methods (Google, Connected with Disconnect, or Connect; LinkedIn
+  only for an account that already has it, to disconnect it; no Disconnect
+  on the last method), and Sign Out, a line and its
   button with no heading (one said "Sign Out" twice), which does what
   the menu's does (local drafts first, then the session, on every device).
   Claude moved to Integrations and Workday Sign-Up to Application Info
