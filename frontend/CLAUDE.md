@@ -1971,14 +1971,14 @@ selling line that says what the product does** and "See how", a
   link. The closing call to action is `ClosingCta` (`closing-cta.tsx`,
   shared with the home page; its own file so the client scenes that import
   `layout-parts.tsx` do not pull the sign-up's server action in), which
-  keeps the pair: `SocialSignUpButton` (`social-sign-up.tsx`; its form is
+  keeps Google's button: `SocialSignUpButton` (`social-sign-up.tsx`; its form is
   `oauth-form.tsx`, disabled and "Opening Google…" while the action runs,
   so a second click cannot post again, and a failure lands on `/login`,
   which says so in words: KAN-581). The
-  FAQ is `FaqList` (`faq-list.tsx`). **Every pair of social buttons has
+  FAQ is `FaqList` (`faq-list.tsx`). **Google's sign-up button always has
   "Or sign up with email" under it** (`EmailSignUpLink`, to /signup), and
   below sm the header shows a short "Get started" beside the menu button
-  (KAN-368): with Google and LinkedIn alone, a student with neither found
+  (KAN-368): with only Google and LinkedIn then, a student with neither found
   the way in only inside the phone menu. **Tap targets reach 32 to 48px
   without changing the look**: an FAQ row's padding is its summary's, so
   the whole row opens it (on the `<details>` only a 28px strip did), and
@@ -4832,7 +4832,7 @@ are in `docs/auth.md`.
 - **Secure cookie flag** (KAN-293): `sessionCookieOptions` sets
   `secure: process.env.NODE_ENV === "production"`.
 - **Signup asks the minimum** (KAN-372): first and last name, email and
-  password, or Google or LinkedIn. Middle Name and Confirm Password were
+  password, or Google. Middle Name and Confirm Password were
   removed: Settings adds a middle name, and a mistyped password is reset
   through Forgot Password (`/login/reset-password`). A fact a later step needs
   (location, links, work authorization) is asked in onboarding, never here.
@@ -5488,7 +5488,7 @@ are in `docs/auth.md`.
   (the Applications list's column layout, KAN-282): one key prefix, cleared by Sign Out in
   `account-menu.tsx` and in Settings, by Delete Account, and on the login
   page, which an expired session also reaches. A draft stored under any other key outlives sign-out.
-- **The Last Used badge on /login's Google and LinkedIn buttons** (KAN-1114,
+- **The Last Used badge on /login's Google button** (KAN-1114,
   `lib/last-sign-in.ts`; `markLastUsed`, which only /login passes since
   KAN-1126: beside "Sign up" it contradicted the button) is the one per-browser value kept outside that
   prefix on purpose: it helps the next sign-in, so Sign Out must not clear

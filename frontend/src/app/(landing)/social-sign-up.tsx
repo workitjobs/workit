@@ -39,8 +39,11 @@ export function EmailSignUpLink() {
  * both take the marketing buttons' shape and height (buttons.tsx). Each
  * posts to the same OAuth action as the buttons on /signup, and says
  * "Opening Google…" while it runs (oauth-form.tsx). The closing call to
- * action of the home page and every feature page draws the pair; the heroes
+ * action of the home page and every feature page draws Google's; the heroes
  * have one Get started (get-started-button.tsx).
+ * **No screen draws LinkedIn's** since 2026-12-24 (the user's call: three
+ * accounts had used it). It stays here so it is easy to bring back;
+ * frontend/docs/auth.md lists the places.
  * 44px tall at every width (KAN-580), the marketing buttons' `md` height:
  * Google's rules set a least height, not a most.
  * https://developers.google.com/identity/branding-guidelines
@@ -62,7 +65,7 @@ export function SocialSignUpButton({
    *  Beside "Sign up" it contradicted the button: who used it before has
    *  an account (KAN-1126). */
   markLastUsed?: boolean;
-  /** The button fills its column: the auth screens stack the pair. */
+  /** The button fills its column, as on the auth screens. */
   wide?: boolean;
 }) {
   const google = provider === "google";

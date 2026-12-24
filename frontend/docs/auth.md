@@ -44,9 +44,18 @@ signup or OAuth path.
 - **Google and LinkedIn sign-in** go through Supabase's native OAuth
   providers (`google`, `linkedin_oidc` — backend/CLAUDE.md's Auth section has
   the dashboard setup). `src/lib/oauth-actions.ts`'s `signInWithOAuth` server
-  action, bound to each provider, backs the Google/LinkedIn buttons on both
+  action, bound to each provider, backs the Google button on both
   `/login` and `/signup` (one shared row, `components/auth-alternatives.tsx`,
-  so the two cards cannot drift apart); it calls Supabase's own `signInWithOAuth()` with
+  so the two cards cannot drift apart).
+  **No screen offers LinkedIn since 2026-12-24** (the user's call): three
+  accounts had used it, the last on 2026-11-16, and none had it as their
+  only way in. The provider stays on in Supabase and the code below still
+  handles it, so bringing it back is a button in `auth-alternatives.tsx`
+  and `(landing)/closing-cta.tsx`, the words on `/login`'s error and
+  `/extension-setup`, and Settings' row, which until then shows only to an
+  account that has LinkedIn, to disconnect it. The privacy page still names
+  it, which is true of those accounts.
+  `signInWithOAuth` calls Supabase's own `signInWithOAuth()` with
   `skipBrowserRedirect: true` and redirects to the URL it returns, since a
   Server Action can't navigate the browser itself. The provider sends the
   browser back to `src/app/auth/callback/route.ts`, which exchanges the code

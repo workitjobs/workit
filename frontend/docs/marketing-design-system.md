@@ -156,11 +156,12 @@ hairline edge and a deep, close shadow, and hang 8px under the foot line:
 at 90% white with a blur and a 5% edge, made for a coloured hero, a panel
 was white on white over the white page (the user's catch, 2026-11-21).
 
-### The sign-up pair (`social-sign-up.tsx`)
+### The Google sign-up button (`social-sign-up.tsx`)
 
 Google's own neutral theme: #F2F2F2 fill, no stroke, #1F1F1F Google Sans
-Medium, the full-colour G. LinkedIn takes the same treatment, its tile
-with a white "in". Always followed by "Or sign up with email". It is the
+Medium, the full-colour G. LinkedIn's takes the same treatment, its tile
+with a white "in", but no screen draws it since 2026-12-24
+(`docs/auth.md`). Always followed by "Or sign up with email". It is the
 guidelines' only theme with no border: the light theme (white with a
 #747775 stroke) read as a bordered button, and the dark theme was too
 heavy. It is on the closing call to action, /login and /signup; the
