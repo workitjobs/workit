@@ -226,6 +226,8 @@ def main() -> int:
             view.load_hand_over(args.site + todo["path"])
         elif kind == "keys":
             threading.Thread(target=keys, daemon=True).start()
+        elif kind == "forget":  # the window's sign-out, or another student's sign-in (Bridge._forget_site)
+            view.forget()
 
     def watch() -> None:
         end = time.monotonic() + args.seconds

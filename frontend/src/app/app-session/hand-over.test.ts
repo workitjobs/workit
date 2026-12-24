@@ -1,17 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  CODE,
-  HOME,
-  PAGE,
-  PAGE_SCRIPT,
-  REFERRER_POLICY,
-  inAppNext,
-  loadNoPageStarted,
-  pagePolicy,
-  postedByThePage,
-} from "./hand-over.ts";
+import { CODE, HOME, inAppNext, postedByTheApp } from "./hand-over.ts";
 
 test("a hand-over goes to the page the app names on this site", () => {
   assert.equal(inAppNext("/home"), "/home");
@@ -63,83 +53,36 @@ test("a hand-over never lands on a page that signs in or out", () => {
   assert.equal(inAppNext("/login-help"), "/login-help");
 });
 
-test("the page runs only for a load no page started", () => {
+test("only the app's own load posts a code", () => {
   const headers = (entries: Record<string, string>) => new Headers(entries);
-  // The app's own load of its web view, and a browser that sends no fetch metadata.
+  // The app's post, as WebKit sends it (apply-agent's tests/test_site_view_webkit.py).
+  const app = {
+    origin: "null",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-dest": "document",
+  };
+  assert.equal(postedByTheApp(headers(app)), true);
+  // A form on another site, on WorkIt itself (a page in the web view), or on a sibling site.
+  for (const site of ["cross-site", "same-origin", "same-site"]) {
+    assert.equal(postedByTheApp(headers({ ...app, "sec-fetch-site": site })), false, site);
+  }
+  // A script's fetch(), or a form in a frame: no page load of the window.
   assert.equal(
-    loadNoPageStarted(headers({ "sec-fetch-site": "none", "sec-fetch-dest": "document" })),
-    true,
-  );
-  assert.equal(loadNoPageStarted(headers({})), true);
-  // A link or script on another site, on WorkIt itself, or a frame.
-  assert.equal(loadNoPageStarted(headers({ "sec-fetch-site": "cross-site" })), false);
-  assert.equal(loadNoPageStarted(headers({ "sec-fetch-site": "same-origin" })), false);
-  assert.equal(loadNoPageStarted(headers({ "sec-fetch-site": "same-site" })), false);
-  assert.equal(
-    loadNoPageStarted(headers({ "sec-fetch-site": "none", "sec-fetch-dest": "iframe" })),
+    postedByTheApp(headers({ ...app, "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" })),
     false,
   );
-});
-
-test("only the page itself posts a code", () => {
-  const origin = "https://workitjobs.ai";
-  const headers = (entries: Record<string, string>) => new Headers(entries);
-  assert.equal(postedByThePage(headers({ origin, "sec-fetch-site": "same-origin" }), origin), true);
-  assert.equal(postedByThePage(headers({ origin }), origin), true);
-  assert.equal(postedByThePage(headers({ origin: "https://evil.example" }), origin), false);
-  assert.equal(postedByThePage(headers({ origin: "null" }), origin), false);
-  assert.equal(postedByThePage(headers({}), origin), false);
-  assert.equal(postedByThePage(headers({ origin, "sec-fetch-site": "cross-site" }), origin), false);
-  // The page's form post loads the next page; a script's fetch() on this site's own page does not.
-  const form = { origin, "sec-fetch-site": "same-origin" };
-  assert.equal(
-    postedByThePage(
-      headers({ ...form, "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" }),
-      origin,
-    ),
-    true,
-  );
-  assert.equal(
-    postedByThePage(
-      headers({ ...form, "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" }),
-      origin,
-    ),
-    false,
-  );
-  assert.equal(postedByThePage(headers({ ...form, "sec-fetch-mode": "no-cors" }), origin), false);
-  assert.equal(
-    postedByThePage(
-      headers({ ...form, "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" }),
-      origin,
-    ),
-    false,
-  );
+  assert.equal(postedByTheApp(headers({ ...app, "sec-fetch-dest": "iframe" })), false);
+  assert.equal(postedByTheApp(headers({ "sec-fetch-site": "none" })), false);
+  // A browser with no fetch metadata: let through with no Origin or a null one, never another site's.
+  assert.equal(postedByTheApp(headers({})), true);
+  assert.equal(postedByTheApp(headers({ origin: "null" })), true);
+  assert.equal(postedByTheApp(headers({ origin: "https://evil.example" })), false);
+  assert.equal(postedByTheApp(headers({ origin: "https://workitjobs.ai" })), false);
 });
 
 test("a code is the API's shape and nothing else", () => {
   assert.equal(CODE.test("A".repeat(43)), true);
   assert.equal(CODE.test("A".repeat(42)), false);
   assert.equal(CODE.test("A".repeat(42) + "/"), false);
-});
-
-test("the page writes no given value into itself and runs only its own script", async () => {
-  // The fragment's values go only into the form's fields, never into the page's markup.
-  assert.doesNotMatch(
-    PAGE_SCRIPT,
-    /innerHTML|outerHTML|document\.write|insertAdjacentHTML|location\s*=|href\s*=/,
-  );
-  // It takes the code off the address before anything else.
-  assert.ok(PAGE_SCRIPT.indexOf("replaceState") < PAGE_SCRIPT.indexOf("submit"));
-  assert.ok(PAGE.includes(`<script>${PAGE_SCRIPT}</script>`));
-  const policy = await pagePolicy();
-  assert.match(policy, /default-src 'none'/);
-  assert.match(policy, /script-src 'sha256-[A-Za-z0-9+/]+=*'/);
-  assert.match(policy, /frame-ancestors 'none'/);
-  assert.match(policy, /form-action 'self'/);
-});
-
-test("the page's own post keeps its Origin", () => {
-  // Under no-referrer a browser sends "Origin: null" on a form's POST, and postedByThePage refuses it.
-  assert.notEqual(REFERRER_POLICY, "no-referrer");
-  assert.doesNotMatch(PAGE, /name="referrer"/);
 });

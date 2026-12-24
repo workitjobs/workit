@@ -43,96 +43,31 @@ export function inAppNext(next: unknown): string {
 }
 
 /**
- * Whether the hand-over page may run for this GET: a load no page started.
- * The app's own load of its web view sends `Sec-Fetch-Site: none`, as a
- * typed address does; a link or a script on any page, another site's or
- * WorkIt's own, sends `cross-site`, `same-site` or `same-origin`, and a
- * frame another `Sec-Fetch-Dest`. A browser that sends neither header
- * (Safari before 16.4) is let through: the residual docs/auth.md names.
- * This is what keeps another site from signing a visitor's browser in to
- * the account its code names (login CSRF).
+ * Whether this POST is WorkIt for Mac's own load of its web view (D36): the
+ * app posts the code in the body of a load no page started, which WebKit
+ * sends as `Sec-Fetch-Site: none` (as a typed address), with
+ * `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document` and `Origin: null`
+ * (tests/test_site_view_webkit.py in apply-agent). A form on any page,
+ * another site's or WorkIt's own, sends `cross-site`, `same-site` or
+ * `same-origin`, and a script's fetch() another mode and destination: each
+ * signed the web view in to the account its code named (login CSRF,
+ * 2026-12-03 and 2026-12-22, the adversarial review). A browser that sends
+ * no Sec-Fetch headers (Safari before 16.4) is let through only with no
+ * Origin or `Origin: null`: another site's form there names its own origin.
+ *
+ * The code was in the address's fragment before 2026-12-24, moved into a
+ * post by a page this route served; the page the hand-over replaced read
+ * it from the new address as it unloaded, and an error answer kept it in
+ * the web view's history (the adversarial review's third round). No
+ * address holds it now, and this route serves no page.
  */
-export function loadNoPageStarted(headers: Headers): boolean {
-  const site = headers.get("sec-fetch-site");
-  const dest = headers.get("sec-fetch-dest");
-  return (site === null || site === "none") && (dest === null || dest === "document");
-}
-
-/**
- * Whether this POST came from the hand-over page itself: the browser names
- * this site as its Origin, and it is a form's post that loads the next page
- * in the window. Another site's form can't name this site, and a script's
- * fetch() on one of this site's own pages is no page load
- * (`Sec-Fetch-Mode: cors`, `Sec-Fetch-Dest: empty`): it signed WorkIt for
- * Mac's web view in to the account its code named, since the app sees only
- * page loads (2026-12-22, the adversarial review). So only the page, which
- * ran under loadNoPageStarted, trades a code. A browser that sends no
- * Sec-Fetch headers (Safari before 16.4) is let through, as above.
- */
-export function postedByThePage(headers: Headers, origin: string): boolean {
+export function postedByTheApp(headers: Headers): boolean {
   const site = headers.get("sec-fetch-site");
   const mode = headers.get("sec-fetch-mode");
   const dest = headers.get("sec-fetch-dest");
-  return (
-    headers.get("origin") === origin &&
-    (site === null || site === "same-origin") &&
-    (mode === null || mode === "navigate") &&
-    (dest === null || dest === "document")
-  );
-}
-
-/**
- * The page's one script. The app puts the code in the address's fragment,
- * which no browser sends to a server, so no server, Cloudflare's request
- * log or Referer holds it. The script takes the fragment off the address
- * (and the web view's history) before it does anything else, then posts
- * the code and the page asked for in a body. It writes nothing into the
- * page: the values go only into the form's own fields.
- */
-export const PAGE_SCRIPT = `(function () {
-  var given = new URLSearchParams(location.hash.slice(1));
-  history.replaceState(null, "", location.pathname);
-  var form = document.getElementById("hand-over");
-  form.elements.code.value = given.get("code") || "";
-  form.elements.next.value = given.get("next") || "";
-  form.submit();
-})();`;
-
-/**
- * The page's referrer policy. Never `no-referrer`: under it a browser sends
- * `Origin: null` on a form's POST (the Fetch standard), so postedByThePage
- * refused the page's own post (found in the browser, 2026-12-02). A Referer
- * never holds a fragment, and the script has taken it off the address
- * before it posts, so `same-origin` gives away nothing.
- */
-export const REFERRER_POLICY = "same-origin";
-
-/** The hand-over page: a form the script posts at once, and nothing else. */
-export const PAGE = `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><title>WorkIt</title></head>
-<body>
-<p>Opening WorkIt…</p>
-<form id="hand-over" method="post" action="/app-session">
-<input type="hidden" name="code"><input type="hidden" name="next">
-</form>
-<script>${PAGE_SCRIPT}</script>
-</body>
-</html>
-`;
-
-/**
- * The page's Content-Security-Policy: no source of any kind but its one
- * script, by its hash, a form that posts only to this site, and no frame.
- */
-export async function pagePolicy(): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PAGE_SCRIPT));
-  const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
-  return [
-    "default-src 'none'",
-    `script-src 'sha256-${hash}'`,
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-    "base-uri 'none'",
-  ].join("; ");
+  if (site === null) {
+    const origin = headers.get("origin");
+    return mode === null && dest === null && (origin === null || origin === "null");
+  }
+  return site === "none" && mode === "navigate" && dest === "document";
 }

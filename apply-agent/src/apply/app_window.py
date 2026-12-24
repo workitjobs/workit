@@ -935,23 +935,37 @@ class Bridge:
     def _load(self, page: str) -> None:
         """Load the window's own `page`, the website's web view hidden first: a sign-in, first run or Removed screen
         fills the window, and the Apply window shows the website again only on the student's next rail press."""
-        self.hide_site()
-        self._site_signed = False  # a sign-in, first run or Removed: the next account may be another one
-        self._on_sign_in = SIGN_IN_SCREEN in page
+        # Under the rail press's lock, the mark first: a press either ends before the web view is hidden, or sees the
+        # sign-in screen and shows nothing (show_site). Set after the press's check, a press that waited on WorkIt for
+        # a code showed the website over the sign-in screen (2026-12-24, the review's third round).
+        with self._site_lock:
+            self._on_sign_in = SIGN_IN_SCREEN in page
+            self._site_signed = False  # a sign-in, first run or Removed: the next account may be another one
+            self.hide_site()
         self._window.load_html(page)
 
     def show_site(self, path: str) -> bool:
         """The website's page `path` (a path on its own origin) in the page area, beside the rail and under the bar
-        (D36). False: the window has no web view (SITE_VIEW), or `path` is no path; the page then opens it in the
-        browser. The web view goes in at the first call, when the window's own page has long loaded."""
+        (D36). False: the window has no web view (SITE_VIEW, or this Mac can't build one: site_view.NotBuilt), or
+        `path` is no path; the page then opens it in the browser. The web view goes in at the first call, when the
+        window's own page has long loaded. On the sign-in screen it shows nothing: a press that went out just before
+        the screen loaded drew the website over it, signed in as the student who had just signed out (2026-12-24, the
+        review's third round)."""
         from apply import site_view
 
         if self._site is None or self._window is None or not isinstance(path, str) or not site_view.is_path(path):
             return False
         with self._site_lock:  # the window's first page and the student's first press both attached (the review)
+            if self._on_sign_in:
+                return True  # handled: the sign-in screen stays, and nothing opens in the browser either
             link = None if self._site_signed else self._site_link(path)
             if not self._site_in:
-                site_view.attach(self._window, self._site, path, left=SITE_LEFT, top=SITE_TOP, hand_over=link)
+                try:
+                    site_view.attach(self._window, self._site, path, left=SITE_LEFT, top=SITE_TOP, hand_over=link)
+                except site_view.NotBuilt as error:
+                    print(f"site view: {error}", flush=True)
+                    self._site = None  # each press from now on opens the browser
+                    return False
                 self._site_in = True
             elif link:
                 self._site.load_hand_over(link)
@@ -986,6 +1000,7 @@ class Bridge:
         or with no code from WorkIt the next student saw the last one's pages (2026-12-03, the adversarial review)."""
         with self._site_lock:
             self._site_signed = False
+            self._site_failed = 0.0  # the next student's first press asks WorkIt for a code at once
             if self._site is not None and self._site_in:
                 self._site.forget()
 

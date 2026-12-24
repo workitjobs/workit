@@ -4730,6 +4730,12 @@ issues the session; the Python API verifies the token and authorizes.
 auth or adding an API call.** The login, signup and OAuth flows on this side
 are in `docs/auth.md`.
 
+- **Every sign-out here is local scope** (`signOut({ scope: "local" })`):
+  it ends this browser's session at Supabase and no other. Sign Out's
+  default global scope ended every session of the account, so a Sign Out
+  in WorkIt for Mac's web view signed the app itself out (2026-12-24, the
+  adversarial review). `/app-session` takes only the app's own POST of its
+  code and serves no page (`docs/auth.md`, "WorkIt Auto Apply's web view").
 - **The token travels server-side.** The browser holds only Supabase's `sb-*`
   cookies; server code reads the access token and forwards it to `apiFetch()`
   as a Bearer header, so the API never sees cookies and needs no CORS. Use

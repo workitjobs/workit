@@ -588,30 +588,43 @@ shows it in a window with a stand-in rail and bar.
   sign-out (the website's move to its sign-in, or the window's own sign-in,
   first run or Removed screen), `Bridge.show_site` asks WorkIt for a
   one-time code (`WorkIt.web_view_link`, `POST /apply-app/web-view-code`)
-  and loads the website's `/app-session` with it, which signs the web view
-  in and opens the page pressed. Each load has a random query of its own
+  and posts it to the website's `/app-session` as the web view's own load
+  (`load_hand_over`, the code and the page in the body:
+  `hand_over_request`), which signs the web view in and redirects to the
+  page pressed. **The code is in no address** (2026-12-24, the adversarial
+  review's third round): in the address's fragment, the page the
+  hand-over replaced read it as it unloaded (`pageswap`), and an error
+  answer kept it in the history for the next page to read. **An answer
+  from `/app-session` that is no redirect never shows**: the response
+  policy cancels it and the web view counts as signed out. Each load has a
+  random query of its own
   (`fresh_hand_over`, 2026-12-22): at WorkIt's address as it was, a
   website page that had set its own address to `/app-session` got the
   load as a move inside itself and read the code. The hand-over shows the
   web view, as `show` does (2026-12-24, the user's report): after the
   window's own sign-in, which hides it, the page loaded hidden and the page
-  area stayed blank under a lit row. `site_view` lets that load through once,
-  and then its page's own post of the code to `/app-session`, once, and
-  only after the app's own load of the hand-over page has committed: the
-  post was refused as a page's move to `/app-session` until then, so the
-  hand-over could never finish, and armed at that load's policy decision
-  instead, the page still in the web view posted its own code into the gap
-  and signed the web view in to its account (the adversarial review,
-  2026-12-03; `tests/test_site_view_webkit.py` floods that gap). Any other
-  move of the page disarms it. A sign-out or a new sign-in of the window
-  drops everything the web view keeps (`SiteView.forget`), so the next
-  student never sees the last one's pages, and the rail presses take turns
+  area stayed blank under a lit row. `site_view` lets that one POST
+  through, once, and no page's move to `/app-session`, a post included.
+  Until 2026-12-24 a page the website served posted the code on, through a
+  gate the app opened once the hand-over committed: a page in the web view
+  posted its own code into the gap before that (2026-12-03), and an error
+  answer opened the gate too (2026-12-24); `tests/test_site_view_webkit.py`
+  still floods the gap. **A sign-out or a new sign-in of the window closes
+  the web view and builds a new one** (`SiteView.forget`, `_replace_web`,
+  2026-12-24), hidden, with a data store of its own: emptying the old
+  one's store left its page running, which planted a cookie and storage
+  for the next student and came back on Back from WebKit's cache. A press
+  on the sign-in screen shows nothing (`Bridge.show_site`), and the
+  window's own screens set that mark under the presses' lock
+  (`Bridge._load`): a press that waited on WorkIt for a code drew the
+  website over the sign-in screen. The rail presses take turns
   (`_site_lock`), so two at once never attach two web views. When
   WorkIt gives no code (an API without the web view routes, WorkIt down, a
   login from before WorkIt kept Apply's sessions, which answers 401: sign in
   to the window again), the press loads the page as it is, says "site view:
-  no hand-over", and asks again only 30 seconds later (`HAND_OVER_AGAIN`),
-  so the rail is never slowed by a round trip each press. The routes need
+  no hand-over", and asks again only 30 seconds later (`HAND_OVER_AGAIN`;
+  a sign-out or sign-in clears it), so the rail is never slowed by a round
+  trip each press. The routes need
   the migration `a16dd9dcd8ee` (applied to the shared database
   2026-12-03) and an API with KAN-944's routes. **`site-sign-in`, the shared
   test account from a terminal, stays as the fallback** for an API without
@@ -738,8 +751,8 @@ shows it in a window with a stand-in rail and bar.
   session), as a move by the website's own router is (the address watcher:
   a rail press moves the page without a load, so a lost session's redirect
   never reached the load check, 2026-12-03); the hand-over
-  (`HAND_OVER_PATHS`, `/app-session`) loads only as the app's own load
-  (`load_hand_over`, once), never as a page's move or new window: a new
+  (`HAND_OVER_PATHS`, `/app-session`) loads only as the app's own POST
+  (`load_hand_over`, once), never as a page's move, post or new window: a new
   window the app loaded said `Sec-Fetch-Site: none`, which the hand-over
   takes for the app's, and signed the web view in to an attacker's account
   (the adversarial review, 2026-12-03); another site's `http`, `https` or
@@ -903,9 +916,16 @@ shows it in a window with a stand-in rail and bar.
   answered all the same. `tests/test_site_view_webkit.py`'s worker run
   shows the page finds no workers and the server answers the hand-over;
   its control run, with the switch left on, shows the worker reading the
-  code, so the test can fail. **Residual:** a WebKit without the switch
-  prints a warning and keeps workers on; the attack then still needs a
-  script the attacker controls at a root path of the website.
+  code, so the test can fail; with the code in the app's POST now, the
+  worker reads it from the body. **A WebKit without the switch gets no web
+  view** (`site_view.NotBuilt`, 2026-12-24): the rail opens the website in
+  the browser there, as with no web view at all. It printed a warning and
+  kept workers on before.
+  **Downloads keep only the website's kinds of file** (`KEEPS`: `.pdf`,
+  `.doc`, `.docx`, `.tex`, `.txt`, `.md`; 2026-12-24): a website page's
+  script saved a blob named "Open Me.command" with no press, which a
+  double-click in Downloads ran. Each file kept gets macOS's quarantine
+  mark (`_mark_downloaded`), as a browser's downloads do.
 
 ## Rehearsal records
 

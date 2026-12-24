@@ -1105,6 +1105,9 @@ def test_the_web_view_signs_in_as_the_window_s_student(board, monkeypatch):
     assert bridge.show_site("/jobs") and did[-1] == ("hand-over", "http://localhost:3100/app-session#code=c2&next=/jobs")
     monkeypatch.setattr(bridge._client, "sign_out", lambda: None)
     assert bridge.sign_out() == {} and ("forget",) in did  # the next student never gets this one's pages
+    shown = len(did)
+    assert bridge.show_site("/jobs") and len(did) == shown  # on the sign-in screen: no website, and no browser
+    bridge._load("<p>the next student's window</p>")  # their sign-in
     codes.append("fail")
     assert bridge.show_site("/resumes") and did[-1] == ("show", "/resumes")  # no code: the page, loaded fresh
     codes[-1] = "broken"
@@ -1114,6 +1117,28 @@ def test_the_web_view_signs_in_as_the_window_s_student(board, monkeypatch):
     assert bridge.show_site("/profile") and did[-1] == ("show", "/profile")  # not asked again so soon
     clock[0] += app_window.HAND_OVER_AGAIN
     assert bridge.show_site("/profile") and did[-1][0] == "hand-over" and codes == ["/home", "/jobs", "/profile"]
+
+
+def test_a_mac_that_cant_build_the_web_view_opens_the_browser(board, monkeypatch):
+    """Fault: a WebKit with no switch for service workers (site_view.NotBuilt) raised to the rail, or left the page
+    area blank under a lit row: each press opens the website in the browser instead (False), from then on."""
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    tries = []
+
+    def attach(window, v, path, left, top, hand_over=None):
+        tries.append(path)
+        raise site_view.NotBuilt("no switch")
+
+    monkeypatch.setattr(site_view, "attach", attach)
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "web_view_link", lambda page, web=None: None)
+    bridge = Bridge(board, client, lambda url: None)
+    bridge._window = SimpleNamespace(load_html=lambda page: None)
+    bridge._site = SimpleNamespace(site=site_view.Site.of("http://localhost:3100"))
+    assert bridge.show_site("/home") is False and bridge.show_site("/jobs") is False and tries == ["/home"]
 
 
 def test_the_web_view_link_takes_only_a_code_of_the_websites_shape(monkeypatch):

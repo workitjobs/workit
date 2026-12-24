@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -235,12 +236,24 @@ def test_a_hand_over_after_the_web_view_was_hidden_shows_the_page(monkeypatch):
 
     steps: list = []
     monkeypatch.setattr(site_view, "_main", lambda go: go())
-    monkeypatch.setattr(site_view, "_load", lambda web, url: steps.append(("load", url)) or "a navigation")
+    monkeypatch.setattr(site_view, "_post", lambda web, url, body: steps.append(("post", url, body)) or "a navigation")
     view = site_view.SiteView(site_view.Site.of("http://localhost:3000"))
     view.web = SimpleNamespace(setHidden_=lambda hidden: steps.append(("hidden", hidden)), window=lambda: None)
     view.hide()
     view.load_hand_over("http://localhost:3000/app-session#code=c&next=/jobs")
-    assert [step[0] for step in steps] == ["hidden", "hidden", "load"] and steps[1] == ("hidden", False)
+    assert [step[0] for step in steps] == ["hidden", "hidden", "post"] and steps[1] == ("hidden", False)
+
+
+def test_the_hand_over_posts_its_code_and_puts_it_in_no_address():
+    """Fault: the code in the address the web view loads (its fragment): the page the hand-over replaced read it as it
+    unloaded (pageswap), and an error answer kept it in the history for the next page (2026-12-24, the adversarial
+    review's third round). It goes in the form body, with the page, and the address has only a fresh LOAD_KEY."""
+    url, body = site_view.hand_over_request("http://localhost:3000/app-session#code=" + "C" * 43 + "&next=/jobs?q=a%26b")
+    parts = urlsplit(url)
+    assert parts.path == "/app-session" and not parts.fragment and "C" * 43 not in url
+    assert parse_qs(parts.query).keys() == {site_view.LOAD_KEY}
+    assert parse_qs(body.decode()) == {"code": ["C" * 43], "next": ["/jobs?q=a&b"]}
+    assert site_view.hand_over_request("http://localhost:3000/app-session")[1] == b""  # no code: an empty form
 
 
 class _Feature:
@@ -282,14 +295,32 @@ def test_the_web_view_turns_service_workers_off_through_either_list():
         assert site_view._no_service_workers(prefs) and turned == [(False, "ServiceWorkersEnabled")], listed
 
 
-def test_a_webkit_with_no_switch_says_so():
-    """Fault: a WebKit without the private switch taken for one with it, so no warning said the workers stay on."""
+def test_a_webkit_with_no_switch_gets_no_web_view(monkeypatch):
+    """Fault: a WebKit without the private switch taken for one with it, or built a web view all the same with a
+    warning, its workers on, so a worker could answer the hand-over (2026-12-24, the review's third round): the web view
+    must not be built (NotBuilt), and the window's rail then opens the browser (Bridge.show_site)."""
     from apply import site_view
 
     prefs, turned = _prefs(None, None)
     assert not site_view._no_service_workers(prefs) and turned == []
     prefs, turned = _prefs("_features", None)  # listed, but no setter to call
     assert not site_view._no_service_workers(prefs) and turned == []
+    monkeypatch.setattr(site_view, "_no_service_workers", lambda prefs: False)
+    with pytest.raises(site_view.NotBuilt):
+        site_view._configuration(site_view.SiteView(SITE))
+    monkeypatch.setattr(site_view, "SERVICE_WORKERS_OFF", False)  # the control run's (--keep-workers)
+    assert site_view._configuration(site_view.SiteView(SITE)) is not None
+
+
+def test_a_download_keeps_only_the_websites_kinds_of_file():
+    """Fault: any name kept: a website page's script saved "Open Me.command" with no press, which a double-click ran
+    (2026-12-24, the review's third round). The website's resumes and text stay."""
+    from apply import site_view
+
+    for name in ("Resume.pdf", "Resume.DOCX", "old.doc", "resume.tex", "notes.txt", "brief.md"):
+        assert site_view.may_keep(name), name
+    for name in ("Open Me.command", "x.app", "x.pkg", "x.dmg", "x.sh", "x.html", "x.pdf.command", "x.zip", "download"):
+        assert not site_view.may_keep(name), name
 
 
 def test_each_hand_over_load_has_an_address_no_page_knows():
