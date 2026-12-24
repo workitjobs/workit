@@ -64,13 +64,7 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
           {state.claude && (
             <Section title="Claude (Developer)">
               <Row label="Write essays, cover letters and the final check with Opus 5.5" id="best" note="Off, they run on Sonnet: slower to use up your plan, a little weaker.">
-                <input
-                  id="best"
-                  type="checkbox"
-                  checked={state.claude.best}
-                  onChange={(e) => change({ claude: { ...state.claude!, best: e.target.checked } }, () => app.set_best_model?.(e.target.checked))}
-                  className="size-4.5 accent-brand"
-                />
+                <Switch id="best" on={state.claude.best} set={(on) => change({ claude: { ...state.claude!, best: on } }, () => app.set_best_model?.(on))} />
               </Row>
               <div className="grid gap-1 px-4 py-3 text-detail text-ink-meta select-text">
                 {state.claude.dropped && (
@@ -130,7 +124,7 @@ function CoverLetters({ app, fail }: { app: App; fail: (message: string) => void
       id="cover-letters"
       note={on instanceof Error ? on.message : "When a form asks for one but doesn't require it. Each uses a large part of today's AI. A required one is always written."}
     >
-      <input id="cover-letters" type="checkbox" checked={on === true} disabled={saving || typeof on !== "boolean"} onChange={(e) => toggle(e.target.checked)} className="size-4.5 accent-brand" />
+      <Switch id="cover-letters" on={on === true} disabled={saving || typeof on !== "boolean"} set={toggle} />
     </Row>
   );
 }
@@ -155,7 +149,7 @@ function AutoSubmit({ app, state, change }: { app: App; state: SettingsState; ch
         info={<Info label="About Auto-submit">{warning}</Info>}
         note="Only a form with nothing left for you to check or tick. Turning it off, or Cancel on a form's card, stops its countdown at once."
       >
-        <Toggle id="auto-submit" checked={state.auto_submit} onCheckedChange={(on) => (on ? setAsking(true) : set(false))} />
+        <Switch id="auto-submit" on={state.auto_submit} set={(on) => (on ? setAsking(true) : set(false))} />
       </Row>
       <Row label="Wait before submitting" id="auto-submit-wait" note="How long a completed form waits for your review, or your Cancel.">
         <Select id="auto-submit-wait" value={state.auto_submit_wait} onChange={(e) => wait(Number(e.target.value))}>
@@ -260,9 +254,10 @@ function Ticks({ app, state, change }: { app: App; state: SettingsState; change:
   );
 }
 
-// A setting that is on or off, as the Claude section's.
-function Switch({ id, on, set }: { id: string; on: boolean; set: (on: boolean) => void }) {
-  return <input id={id} type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="size-4.5 shrink-0 accent-brand" />;
+// A setting that is on or off: the website's switch (shared-ui/switch.tsx), as its own Settings draws one, never a
+// checkbox (the user's call, 2026-12-23). `id` goes to its hidden input, so the row's label names it.
+function Switch({ id, on, set, disabled }: { id: string; on: boolean; set: (on: boolean) => void; disabled?: boolean }) {
+  return <Toggle id={id} checked={on} disabled={disabled} onCheckedChange={set} />;
 }
 
 // Report a problem with no Application: the same form each Application's card has (report.tsx).

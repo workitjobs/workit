@@ -270,7 +270,7 @@ docstring first.
   profile's GET and PATCH), never `settings_state`, which every page reads
   for the rail's Mode: a slow or down WorkIt would hold back or break it.
   The row reads as Settings opens, shows WorkIt's reason when it can't, and
-  takes back a change WorkIt refused. **Its box is off while a save runs,
+  takes back a change WorkIt refused. **Its switch is off while a save runs,
   and the row shows the value WorkIt's reply names**: pywebview runs each
   bridge call on a thread of its own, so two quick clicks sent two saves at
   once, and WorkIt could keep the first while the row showed the second (the
@@ -415,9 +415,16 @@ docstring first.
   (`apply/tick_settings.py`, KAN-1037): "What Auto Apply ticks for you",
   one switch for each kind of box, each with an example of its wording,
   then what no switch changes (`tick_settings.FACTS`, `NEVER`), and the
-  Auto-submit switch and its wait under Applying. Auto-submit's switch is
-  the website's (`frontend/src/shared-ui/switch.tsx`), with an info icon
-  beside its name: the icon gives the warning ("This will submit
+  Auto-submit switch and its wait under Applying. **Every on/off setting
+  is the website's switch** (`frontend/src/shared-ui/switch.tsx`, as the
+  website's own Settings draws one; settings.tsx's `Switch`): the tick
+  settings, Auto-submit, Write optional cover letters and the developer's
+  Opus row were checkboxes until 2026-12-23, and beside Auto-submit's
+  switch they read as two kinds of control for one kind of choice (the
+  user's call). Its `id` goes to Base UI's hidden input, so the row's
+  label names it, and a test finds it by role and name (`setting` in
+  `tests/test_app_window_page.py`). Auto-submit has an info icon beside
+  its name: the icon gives the warning ("This will submit
   applications for you automatically once a form is completed, after N
   minutes. Make sure to review everything.", the user's words,
   2026-12-22), and turning the switch on asks first in a dialog with the

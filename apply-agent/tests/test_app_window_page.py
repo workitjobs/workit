@@ -231,6 +231,11 @@ def settings(page):
     page.get_by_role("menuitem", name="Settings").click()
 
 
+def setting(page, label):
+    """A Settings row's switch, by its row's name: every on/off setting is the website's switch."""
+    return page.get_by_role("switch", name=label, exact=True)
+
+
 def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(monkeypatch):
     """Fault: the top bar's profile shows no photo or initials, or its menu another account, stays open past a press
     outside or Escape, Open WorkIt opens nothing, a Sign Out that was refused says nothing, or Sign Out can be pressed
@@ -374,30 +379,32 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.select_option("#workers", "4")
         assert page.input_value("#workers") == "4"
         # A switch that couldn't be kept goes back to the one that is, and says so.
-        page.uncheck("#tick-privacy")
+        setting(page, "Privacy and data").uncheck()
         page.wait_for_selector("text=That switch couldn't be kept.", timeout=5000)
-        assert page.is_checked("#tick-privacy") and not page.is_checked("#tick-marketing")
+        assert setting(page, "Privacy and data").is_checked() and not setting(page, "Marketing").is_checked()
         # Write optional cover letters shows WorkIt's choice (KAN-1075); one WorkIt refused goes back and says so.
-        page.wait_for_selector("#cover-letters:enabled", timeout=5000)
-        assert page.is_checked("#cover-letters")
+        letters = setting(page, "Write optional cover letters")
+        expect(letters).to_be_enabled(timeout=5000)
+        assert letters.is_checked()
         page.evaluate("""() => { const bridge = window.__bridge; window.__bridge = (name, args) => name !== 'set_cover_letters'
             ? bridge(name, args) : new Promise(done => setTimeout(() => done(bridge(name, args)), 300)); }""")
-        page.click("#cover-letters")
-        assert page.is_disabled("#cover-letters")  # no second save while this one runs
+        letters.click()
+        assert letters.is_disabled()  # no second save while this one runs
         page.wait_for_selector("text=WorkIt couldn't save that setting.", timeout=5000)
-        page.wait_for_selector("#cover-letters:enabled", timeout=5000)
-        assert page.is_checked("#cover-letters")
+        expect(letters).to_be_enabled(timeout=5000)
+        assert letters.is_checked()
         # One that fails late takes back only itself.
         page.evaluate("""() => { const bridge = window.__bridge; window.__bridge = (name, args) => name !== 'set_workers'
             ? bridge(name, args) : new Promise(done => setTimeout(() => done({error: 'Full disk.'}), 300)); }""")
         page.select_option("#workers", "1")
-        page.uncheck("#best")
+        best = setting(page, "Write essays, cover letters and the final check with Opus 5.5")
+        best.uncheck()
         page.wait_for_selector("text=Full disk.", timeout=5000)
-        assert page.input_value("#workers") == "4" and not page.is_checked("#best")
-        page.check("#best")
+        assert page.input_value("#workers") == "4" and not best.is_checked()
+        best.check()
         # Auto-submit is the student's own switch, off until they turn it on (D2). Its info icon and its question
         # give the wait chosen; Cancel turns nothing on, and only Turn On saves. What no switch changes is said.
-        toggle = page.get_by_role("switch", name="Auto-submit")
+        toggle = setting(page, "Auto-submit")
         assert toggle.get_attribute("aria-checked") == "false" and page.input_value("#auto-submit-wait") == "10"
         page.select_option("#auto-submit-wait", "30")
         warning = "This will submit applications for you automatically once a form is completed, after 30 minutes. " \
@@ -412,11 +419,11 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         assert toggle.get_attribute("aria-checked") == "false"
         toggle.click()
         question.get_by_role("button", name="Turn On").click()
-        page.wait_for_function("document.querySelector('[role=switch]').ariaChecked === 'true'", timeout=5000)
+        expect(toggle).to_be_checked(timeout=5000)
         assert page.is_visible("text=you have no non-compete") and page.is_visible("text=confidentiality agreement")
         assert page.is_visible("text=Claude signs in with your setup token in Keychain.")
         assert page.is_visible("text=Opus paused: near the 5-hour limit.")
-        page.uncheck("#best")
+        best.uncheck()
         # Terms and Privacy opens in place too, and the website's pages in the browser.
         page.get_by_role("button", name="Show Privacy Notice").click()
         assert page.is_visible("dt:text-is('Job sites')")
@@ -618,8 +625,8 @@ def test_the_job_site_accounts_tab_shows_copies_and_edits_a_password_only_when_p
     assert errors == []
 
 def test_settings_switches_keep_what_they_show_and_the_bar_fits_the_smallest_window(monkeypatch, tmp_path):
-    """Fault: a tick switch in Settings shows another setting than the one kept, or its change isn't kept; or the bar
-    runs past the smallest window."""
+    """Fault: a tick switch in Settings shows another setting than the one kept, or its change isn't kept; a setting is
+    a checkbox, not the website's switch; or the bar runs past the smallest window."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -647,10 +654,10 @@ def test_settings_switches_keep_what_they_show_and_the_bar_fits_the_smallest_win
         title = page.locator("header h1, header p").first
         assert title.bounding_box()["height"] <= 40
         settings(page)
-        page.wait_for_selector("#tick-marketing", timeout=5000)
-        assert [page.is_checked(f"#tick-{name}") for name in ("privacy", "marketing")] == [True, False]
-        page.check("#tick-marketing")
-        page.uncheck("#tick-texts")
+        setting(page, "Marketing").wait_for(timeout=5000)
+        assert [setting(page, name).is_checked() for name in ("Privacy and data", "Marketing")] == [True, False]
+        setting(page, "Marketing").check()
+        setting(page, "Texts about your application").uncheck()
         for _ in range(100):  # each change is a call the page makes on its own; wait until the last one is kept
             if first_run.tick_choices()["tick"]["texts"] is False:
                 break

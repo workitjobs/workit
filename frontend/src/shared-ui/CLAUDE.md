@@ -13,7 +13,7 @@ table's classes (`text-roles.ts`, `fill-page.ts`), and the parts that
 need only React: `Notice`, `EmptyState`, `Card`, `MatchBadge`, shadcn's
 table cells (`table.tsx`) and the group heading (`table-group.tsx`); and
 the parts on Base UI: `Button`, `Checkbox`, `Switch` (shadcn's, which
-the window's Settings draws for Auto-submit, 2026-12-22), `Tooltip` and
+the window's Settings draws for every on/off setting, 2026-12-23), `Tooltip` and
 `Tip`, the dropdown menu, the selection bar, `SegmentedToggle` and `TabButtons`; the
 icons (`icons.tsx`, `custom-icons.tsx`, `sparkle-icon.tsx`); and the
 filter controls: `SearchField`, `SortMenu`, `FieldFacet`, `SearchFacet`,
