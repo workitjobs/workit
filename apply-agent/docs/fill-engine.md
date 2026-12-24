@@ -190,15 +190,15 @@ with no `tick`, which would tick no permission box. Never lower it: apps
 at 0.2.0 would stay on the last build published for them. The Chrome
 extension sends the same eight defaults from Store version 1.0.12
 (`autofiller_extension/src/background/engine.js`, `POLICIES`). Engine
-0.4.1 (fill-engine#210, from 2026-12-24) closed most of the gaps that
+0.4.1 (fill-engine#210, from 2026-12-23) closed most of the gaps that
 KAN-1037's adversarial review found in 0.4.0, each now a plain case in
 `tests/test_attestation_hostile.py`: the option that said more than yes
 ("Yes, and I accept the offer terms"), "Applicant Certification" sent to
 a model to draft, and the name typed into "Type your full legal name to
 confirm" whatever `signatures` said. **Still open** (strict `xfail`
 there): a second claim joined to a fact's own sentence ("I am authorized
-to work in the US with an active security clearance") is ticked with the
-fact. It is the engine's to fix.
+to work in the US with an active security clearance", "I am at least 18
+years old (and a US citizen)") is ticked with the fact. It is the engine's to fix.
 
 A box that states a fact ("I have a valid driver's license") still follows
 the profile. A trap is never ticked, whatever the tick settings: a box

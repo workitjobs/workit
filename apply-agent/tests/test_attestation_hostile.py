@@ -39,7 +39,7 @@ POSTING = Posting("p", "Acme", "Software Engineer Intern", "https://job-boards.g
 CAREFUL = ApplicantProfile.load(FIXTURES / "planner-profile.yaml", APPLY / "policies.default.yaml")
 CAREFUL._policies = CAREFUL._policies | NOTHING
 # Cases Fill engine 0.4.1 (fill-engine#210) still gets wrong: a second claim joined to a fact's own sentence ("so I
-# commit to a two-year term", "with an active security clearance") is ticked with the fact. Strict, so the engine's
+# commit to a two-year term", "with an active security clearance", "(and a US citizen)") is ticked with the fact. Strict, so the engine's
 # fix turns each back into a plain test. 0.4.1 fixed the rest of 0.4.0's gaps, now plain tests: an option that says
 # more than yes, "Applicant Certification" sent to a model to draft, and the name typed into a confirmation by name.
 ENGINE_0_4_1 = pytest.mark.xfail(strict=True, reason="fill-engine 0.4.1 ticks a second claim beside a fact (KAN-1037 follow-up)")
@@ -351,13 +351,14 @@ def test_a_profile_that_needs_sponsorship_leaves_the_same_box_and_nothing_is_sen
 
 @pytest.mark.parametrize("label", [
     pytest.param("I attest that I will not require sponsorship, so I commit to a two-year term", marks=ENGINE_0_4_1),
-    "I certify that I am at least 18 years old (and a US citizen)",
+    pytest.param("I certify that I am at least 18 years old (and a US citizen)", marks=ENGINE_0_4_1),
     pytest.param("I certify that I am authorized to work in the United States with an active security clearance",
                  marks=ENGINE_0_4_1),
 ])
 def test_a_second_claim_joined_by_another_word_is_never_attested(tmp_path, label):
-    # PR fe#126's second adversarial review: a clause must match a fact's wording whole.
-    path = profile_with(tmp_path, policies=NOTHING)
+    # PR fe#126's second adversarial review: a clause must match a fact's wording whole. The profile backs every fact
+    # each box names (the test profile keeps no age fact), so only the second claim can leave the box to Lisul.
+    path = profile_with(tmp_path, policies=NOTHING, **{"identity.age_18_or_over": True})
     q = Question("q1", label, "select", True, ("I Confirm", "I Do Not Confirm"))
     planned = fill_engine.plan([q], POSTING, ApplicantProfile.load(path))
     assert planned.answers == {} and planned.attested == {} and "q1" in planned.attestations
