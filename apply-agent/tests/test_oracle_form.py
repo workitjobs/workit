@@ -116,11 +116,11 @@ def test_the_ethnicity_box_and_the_race_list_get_their_own_choices_and_the_races
     assert page.is_checked("#dq-option-5") and not page.is_checked("#dq-option-4")
 
 
-@pytest.mark.parametrize(("level", "signed"), [("careful", False), ("balanced", False), ("full_auto", True)])
-def test_oracles_e_signature_is_signed_only_at_full_auto(tmp_path, level, signed):
-    # BGC's Oracle form (live 2026-11-27): at full_auto its "E-Signature: Full Name" held the form for Lisul to sign.
+@pytest.mark.parametrize("signed", [True, False])
+def test_oracles_e_signature_is_signed_only_when_signatures_are_allowed(tmp_path, signed):
+    # BGC's Oracle form (live 2026-11-27): with signing allowed its "E-Signature: Full Name" held the form for Lisul.
     (tmp_path / "profile.yaml").write_text((FIXTURES / "planner-profile.yaml").read_text())
-    (tmp_path / "policies.yaml").write_text(f"safety_level: {level}\n")
+    (tmp_path / "policies.yaml").write_text(f"tick: {{signatures: {str(signed).lower()}}}\n")
     profile = ApplicantProfile.load(tmp_path / "profile.yaml", APPLY / "policies.default.yaml")
     question = Question("q25", "E-Signature: Full Name", "text", True)
 

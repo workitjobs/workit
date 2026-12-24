@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fake_workit import FakeWorkIt
 
-from apply import app_window, build, dashboard, first_run, workit
+from apply import app_window, auto_submit, build, dashboard, first_run, workit
 from apply.answer_bank import AnswerBank
 from apply.app_window import SHIM, Bridge, first_run_page
 from apply.dashboard import NO_PORT, Dashboard
@@ -946,6 +946,7 @@ def test_report_this_application_finds_the_record_of_a_form_the_run_held(board, 
     assert "error" in bridge.review_report("form", "It picked the wrong school.", application_id="gh-2")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="os.kill on Windows ends the process at once (TerminateProcess): no handler runs, and pytest itself ends. Windows closes the app through its window, not tested here")
 @pytest.mark.parametrize("quit_by", ["SIGTERM", "SIGINT", "SIGHUP"])
 def test_kill_closes_the_window_instead_of_raising_inside_cocoa(quit_by):
     """Fault: `kill <pid>` raised KeyboardInterrupt inside a Cocoa callback, and macOS showed "python quit
@@ -1357,30 +1358,40 @@ def test_settings_shows_the_claude_switch_only_to_a_max_plan_developer_window(mo
         assert bridge.settings_state()["claude"]["best"] is False
 
 
-def test_settings_shows_and_changes_the_safety_level():
-    """Fault: Settings showing another level than the one read, a level no policy knows kept, or a level the rail's
-    Mode menu has no line for."""
+def test_settings_shows_and_changes_each_tick_setting_and_auto_submit(monkeypatch):
+    """Fault: Settings showing another switch than the one read, a category no policy knows kept, a switch with no
+    words, or Auto-submit's switch or its wait missing from the Student build (D2); turned off, a countdown on screen
+    going on to a press (KAN-1082); or a developer's own wait (policies.yaml) not in the list, or one that isn't a
+    number of minutes shown as another than the countdown uses."""
     from apply import profile
 
     with Dashboard(1, OneFrame(), serve=False) as board:
         bridge = Bridge(board, WorkIt(workit.LIVE))
-        assert bridge.settings_state()["safety"] == "balanced"
         state = bridge.settings_state()
-        assert set(state["summaries"]) == set(state["levels"]) and all(state["summaries"].values())
-        assert bridge.set_safety_level("full_auto") == {"safety": "full_auto"}
-        assert bridge.settings_state()["safety"] == "full_auto"
-        assert profile.load_policies()["auto_submit"] is True
-        assert "error" in bridge.set_safety_level("yolo") and bridge.settings_state()["safety"] == "full_auto"
-        assert list(bridge.settings_state()["levels"]) == ["careful", "balanced", "full_auto"]
-
-
-def test_only_a_developer_checkouts_settings_says_full_auto_submits(monkeypatch):
-    """Fault: a student told that Full auto submits without them, which the Student build never does."""
-    with Dashboard(1, OneFrame(), serve=False) as board:
-        bridge = Bridge(board, WorkIt(workit.LIVE))
-        assert "10 minutes" in bridge.settings_state()["differences"][-1][-1]
+        assert state["tick"] == profile.load_policies()["tick"] and state["auto_submit"] is False
+        assert [c["name"] for c in state["categories"]] == list(state["tick"])
+        assert all(c["label"] and c["example"] for c in state["categories"]) and state["facts"] and state["never"]
+        assert bridge.set_tick("marketing", True)["tick"]["marketing"] is True
+        assert bridge.settings_state()["tick"]["marketing"] is True and profile.load_policies()["tick"]["marketing"]
+        assert "error" in bridge.set_tick("everything", True)
+        assert bridge.set_auto_submit(True) == {"auto_submit": True} and profile.load_policies()["auto_submit"] is True
+        board.update(0, auto_at=9e9)  # a form counting down
+        assert bridge.set_auto_submit(False) == {"auto_submit": False}
+        assert board.state()["tiles"][0]["auto_at"] is None and board.auto_cancel_asked(0)
+        mine = profile.OVERRIDE.read_text(encoding="utf-8")
+        profile.OVERRIDE.write_text(mine + "auto_submit_wait: 20\n", encoding="utf-8")
+        assert (bridge.settings_state()["auto_submit_wait"], bridge.settings_state()["waits"]) == (20, [5, 10, 15, 20, 30, 60])
+        profile.OVERRIDE.write_text(mine + "auto_submit_wait: 0\n", encoding="utf-8")
+        assert bridge.settings_state()["auto_submit_wait"] == 10
+        assert auto_submit.wait_s(profile.ApplicantProfile({}, profile.HOME)) == 600  # WorkIt's profile: no file
+        profile.OVERRIDE.write_text(mine, encoding="utf-8")
         monkeypatch.setattr(build, "STUDENT", True)
-        assert "10 minutes" not in str(bridge.settings_state())
+        assert bridge.settings_state()["auto_submit"] is False  # app.json's, which keeps none yet
+        assert bridge.set_auto_submit(True) == {"auto_submit": True} and bridge.settings_state()["auto_submit"] is True
+        # Auto-submit's wait: one Settings offers is kept, and another refused with words the page can show.
+        assert bridge.settings_state()["waits"] == [5, 10, 15, 30, 60] and bridge.settings_state()["auto_submit_wait"] == 10
+        assert bridge.set_auto_submit_wait(30) == {"auto_submit_wait": 30} and bridge.settings_state()["auto_submit_wait"] == 30
+        assert "not 7" in bridge.set_auto_submit_wait(7)["error"]
 
 
 def test_settings_offers_automatic_workers_until_the_student_picks_a_count(tmp_path, monkeypatch):
@@ -1442,6 +1453,7 @@ def test_links_sent_in_are_taken_once_per_posting(tmp_path):
                                             "https://jobs.lever.co/acme/2"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="os.kill on Windows ends the process at once (TerminateProcess): no handler runs, and pytest itself ends. Windows closes the app through its window, not tested here")
 def test_a_second_kill_while_it_closes_ends_the_app_after_its_chromes_stopped(monkeypatch):
     """Fault: every quit signal stayed a no-op once the first closed the window: a stuck close left only `kill -9`,
     which skips the exit sweep, and the Workers' Chromes stayed open."""

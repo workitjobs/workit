@@ -23,6 +23,8 @@ const BLANK: Omit<EntryFields, "section" | "title"> = {
   end_kind: null,
   degree: null,
   field_of_study: null,
+  minors: [],
+  concentration: null,
   gpa: null,
   gpa_scale: null,
   coursework: [],

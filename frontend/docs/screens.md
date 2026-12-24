@@ -173,7 +173,10 @@ minimum; a posting matches when its own range overlaps it, compared as yearly
 figures in USD.
 
 Location, Role and Start Date in the panel are one picker (SearchPicker in
-components/filter-controls.tsx, shared with onboarding; Role's specialties indented under their category, as a
+components/filter-controls.tsx, shared with onboarding and, in its `typed` mode,
+with the entry editor's Coursework and Tools, KAN-894, Experiences below; that
+mode changes nothing here: no add row, and a pick keeps the search; Role's
+specialties indented under their category, as a
 country's states are, and named whole, "Mechanical Engineering", since a search
 lists them alone): a search field whose checklist opens only from the field and
 floats over the panel like a dropdown (it never pushes the sections down; it
@@ -521,16 +524,26 @@ Pick a Resume would have picked (tailored, else the default). Yes, I
 Applied stays off, over the list's skeleton (`ResumeListsSkeleton`, the
 three dialogs' one, KAN-561), until that list is in:
 before it, the pick is only a guess. **Upload Resume**, in the list's row
-beside the search and the Type filter (KAN-406), uploads the file the
-student sent (`uploadResume`, which reads it into Experiences as any
-upload does): the new resume is picked once the list reloads, under
-Uploaded, with the search and the filter cleared so nothing hides it, and a duplicate picks the one
-it matched, saying "Duplicate Resume found: <name>". **At the 5-upload
-limit** (`lib/resume-limits.ts`, the API's own) a file waits under the
-row while the student picks an upload to replace, then Replace It runs Import Updated
-Resume (`replaceResume`) on that row: the old file's sent resumes keep a
-frozen copy, so past applications lose nothing. Yes, I Applied stays off
-while an upload runs or a file waits. The hidden
+beside the search and the Type filter (KAN-406), reads the file the
+student sent and shows its reading for them to check before anything is
+saved (KAN-895; Resumes, "Every upload is checked first"): here the
+review is a step of the dialog, its body swapped for the review's head,
+cards and foot, never a dialog over it. Save Resume saves the file with
+the reading they checked (`uploadResume`'s `reading`): the new resume is
+picked once the list reloads, under Uploaded, with the search and the
+filter cleared so nothing hides it, and a duplicate, caught before any
+reading, picks the one it matched, saying "Duplicate Resume found:
+<name>". **At the 5-upload limit** (`lib/resume-limits.ts`, the API's own)
+a file waits under the row while the student picks an upload to replace,
+and the line above the choices says first that the upload's entries and
+skills in Experiences, with any edits made to them, give way to what they
+check and save from the new file (ADR 0005). Replace It reads the file
+(`previewResume` with `replacing`), the review says the same over its
+Save Resume, and Save Resume runs Import Updated Resume (`replaceResume`
+with the reading) on that row: the old file's sent resumes keep a frozen
+copy, so past applications lose nothing. A cancelled review leaves the
+file waiting. Yes, I Applied stays off while an upload runs or a file
+waits. The hidden
 steps stay in `jobs/apply-button.tsx`, commented out, with how to bring
 them back. What follows describes them as they were.
 Apply Now (`jobs/apply-button.tsx`,
@@ -2389,8 +2402,9 @@ copy, so it is in sentence case. The rules it set:
   Mac app's offers wait for its build"). The tab had its own address,
   `https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg` (KAN-950), so a
   signed-in student could download the one build there; with the tab
-  gone, nothing on the site offers that file until the constant is set,
-  which is the launch.
+  gone, nothing on the site offered that file until the constant was
+  set, which was the launch: on 2026-12-22 (KAN-1045), to that same
+  address, after the first notarized build.
 
 **The Queue scene** (KAN-1126, 2026-12-21,
 `components/auto-apply-desktop/queue-scene.tsx` and its `.css`) is the
@@ -3487,18 +3501,71 @@ in Docs (suggested answers in the chat, not a banner).
   page). A school leads with its degree, dates and GPA and ends with its
   optional college, location, coursework and honors. In Scout's panel the
   form had been one column of up to thirteen boxes, with the college and
-  location ahead of the dates intake was asking about. Coursework is a
-  `TextAreaField` that grows with its text (`grow`) and turns a line break
-  into a comma (a one-line field cut the list off), and a GPA has no spin
+  location ahead of the dates intake was asking about. A GPA has no spin
   arrows.
-  **A project lists its tools** (KAN-738): Tools, under the dates, is a
-  comma list as Coursework is, saved as the entry's `tools` in the order
-  typed. A comma inside parentheses stays in its tool ("Supabase
-  (PostgreSQL, pgvector)"), as the API splits a tools line typed on a
-  resume. Which sections hold tools is `sections.ts`'s `holdsTools`, the
-  same list as the API's `SECTION_FIELDS`: the field shows only there, and
-  the API refuses tools on any other section (422). Each tool is at most 60
-  characters and an entry holds at most 30; the API checks both.
+  **A school has Minors and Concentration beside its major** (KAN-891):
+  under Degree and Field of Study, as a pair. Field of Study is the major
+  alone, which a form's Discipline gets; a second major stays in it
+  ("Computer Science and Economics"). Minors is picked as Coursework is
+  (below), each minor typed and added as a pill, since there is no list of
+  minors. Concentration keeps the resume's word ("Concentration in
+  Finance"); the subject alone prints as "Concentration in X". The bank
+  row's degree line and the onboarding review (the same row and form) show
+  both as the resume prints them (`sections.ts`'s `degreeLine`,
+  `minorsText`, `concentrationText`, the API's `resume_render/fields.py`).
+  **Coursework and Tools are picked from a search list, each pick a pill
+  with a ×** (KAN-894): the Jobs filters' `SearchPicker` in its `typed`
+  mode (`ListPicker` in `entry-editor.tsx`), drawn as the form's field
+  (`field`: a field label over a `TextField`'s box). Each was one box
+  typed with commas. The list suggests; it never limits what is saved:
+  - **Tools** offers WorkIt's skills list (`backend/data/skills.txt`,
+    `GET /skills/catalog` through `app/api/skills`, kept a day in the
+    browser, read once per page load by `skill-catalog.ts`, and only by a
+    form with Tools). **Coursework** offers the courses of the student's
+    other schools (`coursesOf`, every resume's on the bank page and in
+    the resume editor's form, the other read schools in onboarding's
+    review), since there is no course list.
+  - A name the list lacks is added as typed: "Add “…”" is the list's last
+    row, and Enter takes the active row, with the list shut too (after
+    Escape), so Enter in the field never submits the form. A search lists
+    the name typed whole first, then names that start with it ("go" leads
+    with Go, not Django). A typed name an option already is ignoring case
+    picks the option. A pick clears the search for the next name and keeps
+    the list open; a × hands the focus back to the field.
+  - **What is typed is never dropped**: a name typed and not added stays in
+    the box and is saved with the entry (`withTyped` in the editor,
+    `pendingNames`), as the comma box saved every word typed, and the
+    editor's `onChange` reports it (intake's card, Discard Your Changes?).
+    It is not made a pill when focus leaves: the pill row grew the dialog,
+    moved Save from under the pointer, and the click was lost.
+  - **The lists saved are the ones the comma box saved**: trimmed names in
+    the student's spelling and in the order picked, never checked against
+    the list (the API stores `bank_entries.tools` as sent). A pasted comma
+    list adds one pill per item, split as the box split it; a comma inside
+    parentheses stays in its tool ("Supabase (PostgreSQL, pgvector)"), as
+    the API splits a tools line typed on a resume. The rules are
+    `components/pick-list.ts`, tested.
+  **A project lists its tools** (KAN-738), under the dates, saved as the
+  entry's `tools`. Which sections hold tools is `sections.ts`'s
+  `holdsTools`, the same list as the API's `SECTION_FIELDS`: the field
+  shows only there, and the API refuses tools on any other section (422).
+  Each tool is at most 60 characters (the field stops typing there) and an
+  entry holds at most 30; the API checks both.
+  **A project's Link has Put Link on Title under it** (KAN-892), a check
+  box in the look of a school's On this resume switches: on, the resume
+  prints the title as the link, with no address after the bar. It is
+  disabled until there is a link, and clearing the link keeps it. An
+  upload turns it on for a project titled by its site ("budgetbuddy.app |
+  Personal Finance Tracker"), which gets that site as its link.
+  **A company or club has an optional description** (KAN-893): Company
+  Description (Organization Description on a club role) sits under the
+  organization, in the organization's column where the form is wide. It is
+  what the resume says in brackets after the name ("Series A Fintech
+  Startup"), saved as the entry's `organization_note`: the resume prints it
+  after the name in brackets, and a form gets the name alone. A job and a
+  club role always show it; any other section only when the entry has one
+  (an upload may read one), by `sections.ts`'s `offersOrganizationNote`.
+  The Experiences search finds an entry by it too.
   **Bullets read as the list they make** (KAN-249): each is a box with its
   bullet mark drawn in, and under them a dashed box of the same size, Add
   Bullet Point, whose + sits under the marks. The box it makes takes the
@@ -3743,7 +3810,8 @@ with no proposals to accept and no Done (2026-10-25).
 - **The screen picks through the shared resume list** (KAN-318, KAN-406):
   `ResumeLists` from `jobs/resume-picker.tsx`, as every resume dialog
   does, with its search, Type filter and Upload Resume (the same limit,
-  replace step and duplicate rule) and the Uploaded, Generated and
+  replace step, duplicate rule and review, KAN-895: here the review is a
+  dialog of its own over the page, `ReadingDialog`) and the Uploaded, Generated and
   Tailored groups. A dropdown and a dropzone under it stood here first;
   the dropzone took more room than the list. It starts on the resume
   tailored to this job, else the primary unless that is tailored to
@@ -4167,10 +4235,29 @@ upload's page.
   closed. Any failure closes it and shows the message over the list. Until then the
   button's label read "Generating…" for the whole wait, about 3.6 s from a
   laptop, and nothing else moved.
-- **Uploads** in Your Uploaded Resumes: picking a file uploads it at once
-  (`uploadResume`); the API reads it itself, and the client never sends
-  parsed content. **A file whose text the student already uploaded is
-  refused** (KAN-267): nothing is kept, whenever and however the file was
+- **Uploads** in Your Uploaded Resumes: picking a file reads it first and
+  saves nothing (`previewResume`); the API reads it itself, and the
+  client sends back only what the student checked, which the API checks
+  as an Add (below). **Every upload is checked first** (KAN-895): the
+  review every upload screen shows (`components/resume-reading/`) opens
+  over the page as the experience bank's dialog (`BankDialog`): the file's
+  name over the hint "Check that every detail from your resume is here",
+  then the reading as onboarding's resume step draws it (`ReadingCards`:
+  a card per section with Experiences' rows, every entry open with its
+  pencil, Skills with their edit mode), and a foot with Cancel and Save
+  Resume. An entry's pencil opens Experiences' entry form as a step of the
+  dialog, with Back; its Delete leaves the entry out. Escape, the × and a
+  press outside ask "Discard This Reading?" across the foot (Keep It,
+  Discard Reading), since the reading may hold edits and a second reading
+  the same day is the parser's; Cancel discards at once. Save Resume
+  uploads the file with the reading as the student left it and the skills
+  they took out, and the API saves that without reading the file again:
+  one AI reading per upload. While the file is read the list's first row
+  says "Reading your resume…", and once saved "Saved" until the list has
+  it. Until KAN-895 every upload here saved at once, so a misread reached
+  the bank unchecked. **A file whose text the student already uploaded is
+  refused** (KAN-267), by the preview before any reading, so it spends no
+  AI reading: nothing is kept, whenever and however the file was
   exported again, and the same modal opens: "You Already Have This
   Resume. Your upload <name> has the same text." with the upload's card,
   its first page and Close (OK until KAN-817)
@@ -4200,7 +4287,7 @@ upload's page.
   the same: deleting an upload deletes its entries and skills, and the new
   upload brings its own (ADR 0005). Only the primary star does not carry
   over. The resume picker's replace at the 5-upload limit (Job posting
-  page) still uses `replaceResume`. The `ResumeUpload` component
+  page) still uses `replaceResume`, after the same review (KAN-895). The `ResumeUpload` component
   (`src/components/resume-upload.tsx`) is a pure dropzone + file preview —
   it knows nothing about upload logic or limits.
 - **The list** (`resumes/resume-list.tsx`) is one card that scrolls
@@ -5522,12 +5609,24 @@ with a Remove; Read Resume is disabled until one is picked, and Decide Later
 is the way on without one. **The student sees the reading before it is saved
 (KAN-372, ADR 0006; `onboarding/applicant/resume-step.tsx`).** Read Resume
 sends the file to `POST .../resumes/preview`, which saves nothing, and the
-step shows what it found: each entry by section (title, organization and
-dates, bullets), then the skills, each a tag with a × (Remove <name>,
+step shows what it found under the file's name: the review every upload
+screen shows (`ReadingCards`, KAN-895; Resumes, "Every upload is checked
+first"), a card per section with Experiences' rows, each entry's pencil
+opening the entry form (a dialog of its own here, as onboarding is a
+page), then the skills, whose edit mode shows a × on each (Remove <name>,
 KAN-369). A skill taken out goes with the upload as `removed_skills`: it is
 not saved, and no later reading or Tailor adds it again. The skills shown
 are only those the skills catalog knows. An entry an earlier upload already holds
-carries Replaces Earlier Copy, and the note above counts them. Save Resume
+carries Replaces Earlier Copy, and the note above counts them. **Not Saved**
+(KAN-897) is the last card, drawn by `ReadingCards`, so every upload screen's
+review shows it: the resume's lines no field of the reading holds
+(the preview's `not_saved`; never the name and contact lines above the first
+heading, the headings, or a line of dates alone), as the resume writes them,
+under one line that says to add one to an entry with its pencil before the
+save, or as a new entry on Experiences after, since the step has no Add
+Entry. Its mark is amber, as the editor's Cut From Resume mark is. It is the
+API's list: an edit in the step takes no line off it. Without such a line
+the card is not drawn. Save Resume
 uploads the same file with `?replace=matching`, so the earlier copies are
 replaced, not doubled, then opens Authorization; Choose Another File drops the
 reading. A file already uploaded says so, and Next goes on. A file with
