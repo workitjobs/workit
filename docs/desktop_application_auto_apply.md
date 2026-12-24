@@ -2146,7 +2146,7 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
     - **Every answer WorkIt stores has a page** (decided and built
       2026-11-27). The Needs you answers in `fill_profile` (by question,
       and the facts the Fill engine read from them) show on Application
-      Info under the Answer Bank, as Answers From WorkIt for Mac, with
+      Info under the Answer Bank, as Answers From the WorkIt App, with
       Edit and Remove (`GET /apply-app/answered`, `PATCH
       /apply-app/profile` with `remove_answered` and `remove_facts`), and
       in the app's Answers page with the same Edit and Remove. The style

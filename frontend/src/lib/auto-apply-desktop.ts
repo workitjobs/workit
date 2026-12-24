@@ -23,6 +23,17 @@
 export const DESKTOP_DOWNLOAD_URL: string | null =
   "https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg";
 
+/**
+ * Where WorkIt for Windows' Setup comes from (KAN-1154), or null while
+ * there is none: the Download page then draws each Windows button faded
+ * with Coming soon on it and no link, as the Mac's were before their build.
+ * KAN-859's publish puts the Setup at
+ * `https://downloads.workitjobs.ai/windows/WorkIt-Auto-Apply-Setup.exe`
+ * (it saves as "WorkIt Setup.exe"), which answered 404 on 2026-12-23. Set
+ * this to that address after the first publish; nothing else changes.
+ */
+export const WINDOWS_DOWNLOAD_URL: string | null = null;
+
 /** The page that offers the app: the marketing site's Download
  *  (app/(landing)/download/, KAN-933). */
 export const DESKTOP_PAGE = "/download";
@@ -32,6 +43,9 @@ export const DESKTOP_PAGE = "/download";
 export const DESKTOP_NEEDS = {
   /** The Mac card's line ends on it; Google Chrome is the FAQ's. */
   mac: "Apple Silicon Macs on macOS 13 or later",
+  /** The Windows card's. Windows 11 is the one version the team ran the
+   *  app on (docs/windows_desktop.md), so no line claims Windows 10. */
+  windows: "Windows 11",
   /** The hero's line under its buttons. */
   price: "Free during the beta, with a daily usage limit",
 } as const;

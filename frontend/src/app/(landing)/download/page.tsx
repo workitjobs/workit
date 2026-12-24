@@ -4,14 +4,18 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { DESKTOP_DOWNLOAD_URL, DESKTOP_NEEDS } from "@/lib/auto-apply-desktop";
+import {
+  DESKTOP_DOWNLOAD_URL,
+  DESKTOP_NEEDS,
+  WINDOWS_DOWNLOAD_URL,
+} from "@/lib/auto-apply-desktop";
 import { EXTENSION_INSTALL_URL } from "@/lib/autofill-extension";
 import { cn } from "@/lib/cn";
 import { publicPageMetadata } from "@/lib/share-card";
 
 import { BUTTON_SHAPE, BUTTON_SIZES, SecondaryButton } from "../buttons";
 import { ClosingCta } from "../closing-cta";
-import { AppleMark, ChromeMark } from "./brand-marks";
+import { AppleMark, ChromeMark, WindowsMark } from "./brand-marks";
 import { FaqList } from "../faq-list";
 import { getStarted } from "../data";
 import { FEATURES } from "../features/catalog";
@@ -25,7 +29,7 @@ const WINDOW = { src: "/download/workit-for-mac.webp", width: 2560, height: 1540
 const APP_ICON = "/download/app-icon.webp";
 
 export const metadata: Metadata = publicPageMetadata({
-  title: "Download WorkIt for Mac",
+  title: "Download WorkIt for Mac and Windows",
   description:
     "Auto Apply works through your queue while you do other things, and sends only the applications you approve.",
   path: "/download",
@@ -76,11 +80,19 @@ const COMPARE: { feature: string; chrome: string }[] = [
   { feature: "Submits once you approve", chrome: "You press Submit" },
 ];
 
-/** The two columns' heads, each with its platform's mark; a phone shows
- *  the short name. */
+/** The two systems the app runs on (KAN-1154): each one's name on a page,
+ *  its mark and where its file comes from, null while there is none. */
+const SYSTEMS = {
+  mac: { name: "Mac", Mark: AppleMark, href: DESKTOP_DOWNLOAD_URL },
+  windows: { name: "Windows", Mark: WindowsMark, href: WINDOWS_DOWNLOAD_URL },
+} as const;
+
+/** The two columns' heads, each with its platforms' marks; a phone shows
+ *  the short name. The app's column speaks for both systems, so it is
+ *  "The WorkIt app" (the root GLOSSARY.md). */
 const WAYS = [
-  { key: "mac", name: "WorkIt for Mac", short: "Mac", Mark: AppleMark },
-  { key: "chrome", name: "WorkIt for Chrome", short: "Chrome", Mark: ChromeMark },
+  { key: "app", name: "The WorkIt app", short: "App", marks: [AppleMark, WindowsMark] },
+  { key: "chrome", name: "WorkIt for Chrome", short: "Chrome", marks: [ChromeMark] },
 ] as const;
 
 /** The questions the page above leaves open. Each fact on the page is said
@@ -152,14 +164,21 @@ const FAQS = [
  * submits a form only after the student approves it (ADR 0006), so the
  * page never says it applies or submits by itself.
  *
+ * MAC AND WINDOWS (KAN-1154, 2026-12-23). The page offers the app for
+ * both systems: the headline is Download WorkIt, the hero has Download for
+ * Mac and Download for Windows beside Add to Chrome, Pick your version has
+ * a card for each, and the comparison's column is "The WorkIt app" under
+ * both marks. Each system's buttons follow its own address (`SYSTEMS`), so
+ * Windows says Coming soon until its Setup is published. The notes above
+ * that say "Download WorkIt for Mac" or "the Mac buttons" describe the page
+ * before this.
+ *
  * It follows the marketing design system (docs/marketing-design-system.md):
  * `TYPE`, headings with no label above them and no full stop,
  * `.surface-card`s, Download for Mac in the primary button's solid violet
  * and Add to Chrome as a `SecondaryButton`.
  */
 export default function DownloadPage() {
-  const download = DESKTOP_DOWNLOAD_URL;
-
   return (
     <main id="main" className="flex-1">
       <section className={cn(CONTAINER, "pt-12 pb-16 text-center sm:pt-20 sm:pb-20")}>
@@ -171,13 +190,14 @@ export default function DownloadPage() {
           priority
           className="mx-auto mb-4 size-24 drop-shadow-[0_10px_18px_rgb(76_29_149/0.22)] sm:size-28"
         />
-        <h1 className={cn(TYPE.display, "text-ink mx-auto max-w-4xl")}>Download WorkIt for Mac</h1>
+        <h1 className={cn(TYPE.display, "text-ink mx-auto max-w-4xl")}>Download WorkIt</h1>
         <p className={cn(TYPE.lead, "text-ink-muted mx-auto mt-6 max-w-2xl")}>
-          WorkIt as a Mac app, with Auto Apply built in. It works through your queue while you do
-          other things, and sends only what you approve.
+          WorkIt as a desktop app for Mac and Windows, with Auto Apply built in. It works through
+          your queue while you do other things, and sends only what you approve.
         </p>
         <div className="mt-8 flex flex-col flex-wrap items-center justify-center gap-3 sm:flex-row">
-          <DownloadButton href={download} />
+          <DownloadButton os="mac" />
+          <DownloadButton os="windows" />
           <SecondaryButton href={EXTENSION_INSTALL_URL} size="lg">
             <ChromeMark className="size-5" />
             Add to Chrome
@@ -196,20 +216,27 @@ export default function DownloadPage() {
             height={WINDOW.height}
             sizes="(min-width: 72rem) 64rem, 90vw"
             priority
-            alt="WorkIt for Mac's window on the Auto Apply queue: a Nike job waits for one answer, a Spotify job is ready to submit, a Stripe job is filling and an Airbnb job waits its turn."
+            alt="The WorkIt app's window on the Auto Apply queue: a Nike job waits for one answer, a Spotify job is ready to submit, a Stripe job is filling and an Airbnb job waits its turn."
             className="mx-auto block h-auto w-full max-w-5xl rounded-t-[10px] shadow-[0_0_0_0.5px_rgb(15_23_42/0.18),0_24px_60px_-12px_rgb(46_16_101/0.35)]"
           />
         </StudioBox>
       </section>
 
       <Section title="Pick your version" line="Same profile, same queue, either way.">
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-3">
           <WayCard
             icon={<AppleMark className="size-6" />}
             title="WorkIt for Mac"
             body={`The desktop app, for ${DESKTOP_NEEDS.mac}.`}
           >
-            <DownloadButton href={download} size="md" label="Download" />
+            <DownloadButton os="mac" compact />
+          </WayCard>
+          <WayCard
+            icon={<WindowsMark className="size-6" />}
+            title="WorkIt for Windows"
+            body={`The desktop app, for ${DESKTOP_NEEDS.windows}.`}
+          >
+            <DownloadButton os="windows" compact />
           </WayCard>
           <WayCard
             icon={<ChromeMark className="size-6" />}
@@ -227,8 +254,8 @@ export default function DownloadPage() {
       </Section>
 
       <Section
-        title="Why Auto Apply is better on Mac"
-        line="What the Mac app takes off your hands."
+        title="Why Auto Apply is better in the app"
+        line="What the WorkIt app takes off your hands."
         more={
           <Link
             href={FEATURES["auto-apply"].href}
@@ -275,7 +302,7 @@ function Compare() {
     <div className="surface-card overflow-hidden rounded-2xl">
       <table className="w-full table-fixed border-collapse text-left">
         <caption className="sr-only">
-          What WorkIt for Mac does for you, and how you do it in WorkIt for Chrome
+          What the WorkIt app does for you, and how you do it in WorkIt for Chrome
         </caption>
         <colgroup>
           <col />
@@ -287,13 +314,17 @@ function Compare() {
             <th scope="col" className="px-4 py-5 sm:px-6">
               <span className="sr-only">Feature</span>
             </th>
-            {WAYS.map(({ key, name, short, Mark }) => (
+            {WAYS.map(({ key, name, short, marks }) => (
               <th
                 key={key}
                 scope="col"
                 className="text-ink px-2 py-5 text-center align-bottom text-sm font-medium sm:text-base"
               >
-                <Mark className="mx-auto mb-2 size-6" />
+                <span className="mb-2 flex justify-center gap-2">
+                  {marks.map((Mark, i) => (
+                    <Mark key={i} className="size-6" />
+                  ))}
+                </span>
                 <span aria-hidden className="sm:hidden">
                   {short}
                 </span>
@@ -389,29 +420,26 @@ function WayCard({
   );
 }
 
-/** Download for Mac: the primary button's look (`.primary-btn`, solid violet)
- *  on a plain link, since the file is not a page next/link can route to.
- *  With no build (`href` null) it is the same button, faded, with Coming
- *  soon on it and no link: the page reads as the launch page, and offers
- *  no file that does not exist. */
-function DownloadButton({
-  href,
-  size = "lg",
-  label = "Download for Mac",
-}: {
-  href: string | null;
-  size?: "md" | "lg";
-  label?: string;
-}) {
-  const parts = (
+/** Download for Mac, Download for Windows: the primary button's look
+ *  (`.primary-btn`, solid violet) on a plain link, since the file is not a
+ *  page next/link can route to. With no build (the system's `href` null) it
+ *  is the same button, faded, with Coming soon on it and no link: the page
+ *  reads as the launch page, and offers no file that does not exist.
+ *  `compact` is a card's button: the card names the system, so it says
+ *  Download, with the system in hidden words. */
+function DownloadButton({ os, compact = false }: { os: keyof typeof SYSTEMS; compact?: boolean }) {
+  const { name, Mark, href } = SYSTEMS[os];
+  const size = compact ? "md" : "lg";
+  const parts = compact ? (
     <>
-      {label === "Download for Mac" ? (
-        <AppleMark className="size-5" />
-      ) : (
-        <DownloadSimpleIcon aria-hidden className="size-5" />
-      )}
-      {label}
-      {label !== "Download for Mac" && <span className="sr-only"> WorkIt for Mac</span>}
+      <DownloadSimpleIcon aria-hidden className="size-5" />
+      Download
+      <span className="sr-only"> WorkIt for {name}</span>
+    </>
+  ) : (
+    <>
+      <Mark className="size-5" />
+      Download for {name}
     </>
   );
   if (!href) {
@@ -424,10 +452,21 @@ function DownloadButton({
           BUTTON_SIZES[size],
         )}
       >
-        {parts}
-        <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] leading-4 font-semibold">
-          Coming soon
-        </span>
+        {/* A card's button says Coming soon alone: with Download beside it,
+            it ran out of a card a third of the row wide (1024px). */}
+        {compact ? (
+          <>
+            Coming soon
+            <span className="sr-only">: WorkIt for {name}</span>
+          </>
+        ) : (
+          <>
+            {parts}
+            <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] leading-4 font-semibold">
+              Coming soon
+            </span>
+          </>
+        )}
       </span>
     );
   }

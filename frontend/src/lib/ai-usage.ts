@@ -110,7 +110,7 @@ const NAMES: Record<string, string> = {
   parsing: "Resume Upload",
   tailor: "Tailor",
   keywords: "Job Posting Keywords",
-  mac: "Mac App AI",
+  mac: "Desktop App AI",
   scout: "Scout",
   intake: "Intake",
   assistant: "Editor Assistant",

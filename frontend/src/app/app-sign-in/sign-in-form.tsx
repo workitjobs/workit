@@ -12,7 +12,7 @@ import { startAppSignIn, type AppSignInState } from "./actions";
 
 const INITIAL_STATE: AppSignInState = { code: null, paste: false, error: null };
 
-/** The app's own link, which macOS opens in WorkIt Auto Apply (D12). */
+/** The app's own link, which macOS or Windows opens in WorkIt Auto Apply (D12). */
 function appLink(code: string): string {
   return `workit-auto-apply://signed-in?code=${encodeURIComponent(code)}`;
 }
@@ -27,7 +27,7 @@ const SECONDARY = cn(
 /**
  * Connect asks for the code; then the page opens the app's link, with no
  * code on screen and no link to copy, so nobody can talk a student into
- * sending one (docs/auth.md). Open WorkIt for Mac opens it again, a click
+ * sending one (docs/auth.md). Open the WorkIt App opens it again, a click
  * of its own for a browser that wants one. Only for WorkIt's admins (the
  * API's `paste`) and only when the app asked for one (`wantsCode`: the
  * page's `code=1`, which the app sends where no link can reach it), the
@@ -61,7 +61,7 @@ export function SignInForm({
         className={SECONDARY}
         onClick={() => window.location.assign(appLink(code))}
       >
-        Open WorkIt for Mac
+        Open the WorkIt App
       </button>
     );
     // Connected: Connect's own click opened the app's link (a browser opens another app only from a click on
@@ -74,7 +74,7 @@ export function SignInForm({
       return (
         <div className="mt-6 flex flex-col gap-3">
           <Notice Icon={CheckCircleIcon} tone="done">
-            Connected. Go back to WorkIt for Mac.
+            Connected. Go back to the WorkIt app.
           </Notice>
           {open}
         </div>
@@ -83,7 +83,7 @@ export function SignInForm({
       <div className="mt-6 flex flex-col gap-2.5">
         {open}
         <p className="text-note text-ink-meta mt-2">
-          Paste this code into WorkIt for Mac on this computer. It works once, for 5 minutes.
+          Paste this code into the WorkIt app on this computer. It works once, for 5 minutes.
         </p>
         <code className="text-label text-ink bg-surface-tint rounded-control px-3 py-2 break-all">
           {code}

@@ -2226,6 +2226,31 @@ the statuses are `job_applications.stage` and the routes are in
 
 ## WorkIt for Mac on the website (KAN-835, KAN-922, KAN-1126)
 
+**The website offers Mac and Windows since KAN-1154** (2026-12-23; the
+notes below this one describe the Mac-only pages, kept for their reasons).
+- **Names** (the user's call): a page for both systems says "the WorkIt
+  app" (Application Info's Answers From the WorkIt App, Settings, the
+  Connect page, Privacy, Terms, the feature page, the admin's Desktop App
+  AI). "WorkIt for Mac" and "WorkIt for Windows" are only where a student
+  picks one: `/download`'s buttons and cards.
+- **`/download`**: the headline is "Download WorkIt"; the hero's buttons
+  are Download for Mac, Download for Windows and Add to Chrome; Pick your
+  version has three cards; the comparison's column is "The WorkIt app"
+  under Apple's and Windows' marks, and its heading is "Why Auto Apply is
+  better in the app". The picture is still the Mac window's screenshot.
+- **Each system has its own address** in `lib/auto-apply-desktop.ts`, and
+  a system with none shows Coming soon with no link.
+  `WINDOWS_DOWNLOAD_URL` is null: KAN-859's publish has not put a Setup on
+  R2 yet. Set it after the first publish.
+- **The home hero's button is "Download the app"**, shown while the Mac
+  has a build, as before.
+- **Not checked on Windows:** Privacy's and Terms' Windows facts (the key
+  in Credential Manager, Remove all my data) come from
+  `../../docs/windows_desktop.md`, not from a run of the Windows app.
+  **Still open:** the Windows card says "Windows 11", the one version the
+  team ran; the app's own window still says "your Mac" in places
+  (`apply-agent/window/`), which is KAN-859's.
+
 **One download page, `/download`, and no Desktop App tab** (KAN-1126,
 the user's call, 2026-12-21). From 2026-11-23 Auto Apply had a third tab,
 Desktop App at `/auto-apply/desktop` (before that the rail's Auto Apply
@@ -2712,7 +2737,7 @@ Info" and the setup row linked it.
 time, the shared side menu (`components/side-nav.tsx`), Settings' own, a
 glyph and a label per part at body size. The parts are Work Authorization,
 Self-Identification, Application Answers, Answer Bank (W11, its own
-section below, with Answers From WorkIt for Mac under it) and Files &
+section below, with Answers From the WorkIt App under it) and Files &
 Sign-Up (`auto-apply/info/sections.ts`), each
 at `/auto-apply/info/<part>`. A
 click in the menu switches the part in place, with no read, and one
@@ -2899,7 +2924,7 @@ goes into the other.
   an answer about one company) says the rule's reason under the box and
   keeps the text.
 - **An open box with a change counts as unsaved** (`useUnsavedChanges` and
-  `data-unsaved`), here and in Answers From WorkIt for Mac and the style
+  `data-unsaved`), here and in Answers From the WorkIt App and the style
   card, so leaving Application Info asks first, as the forms do.
 
 **Written Answers (2026-11-27)** (`written-answers-link.tsx`) is the
@@ -2909,7 +2934,7 @@ a question waits). Its glyph is the extension's puzzle piece, as the
 page's line is. It says "Read or remove": the page's saved answers have
 Remove with Undo and no edit.
 
-**Answers From WorkIt for Mac (W11, 2026-11-27)** (`app-answers.tsx`,
+**Answers From the WorkIt App (W11, 2026-11-27)** (`app-answers.tsx`,
 `lib/app-answers-actions.ts`, `lib/app-answers.ts`) is the second card of
 the Answer Bank part: what WorkIt Auto Apply's Needs You kept in the
 student's Fill engine profile on WorkIt (`fill_profile`), which the

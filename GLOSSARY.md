@@ -143,6 +143,10 @@ _Avoid_: demo, tutorial, test batch
 The desktop app a student downloads from `/download`: WorkIt in its own window, with Auto Apply built in, filling each queued application in a Chrome window of its own and submitting only what the student approves. Its bundle, window and menu bar say "WorkIt"; a page about it says "WorkIt for Mac", and the app's own text says "the app". It was named WorkIt Auto Apply until 2026-12-21 (KAN-1126): older docs and code comments still say so, and its identifiers keep that name (the data folder, the Keychain item, the `workit-auto-apply://` link, the `WorkItAutoApply` user agent token, the bundle id `ai.workitjobs.autoapply`, the DMG's address and the Worker extension, "WorkIt Auto Apply Worker", until its next store release).
 _Avoid_: WorkIt Auto Apply (the old name), Auto Apply for Mac, the desktop version
 
+**The WorkIt app**:
+What a page calls the desktop app when it speaks to Mac and Windows students at once (KAN-1154): Application Info, Settings, the Connect page, Privacy, Terms. "WorkIt for Mac" and "WorkIt for Windows" name one system's download, on `/download` only.
+_Avoid_: WorkIt for Desktop, WorkIt for Mac on a page a Windows student reads
+
 **Ready** / **Needs you**:
 The two tab groups a batch tab sits in once filled: Ready when every field the form needs shows an answer, Needs you when anything is left for the student. A tab moves between them as that changes.
 _Avoid_: done, failed, review

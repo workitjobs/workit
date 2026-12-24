@@ -118,8 +118,9 @@ export default function LandingPage() {
                   both are drawn, and landing.css shows one by <html
                   data-signed-in>, so the page stays prerendered). The hero
                   offered "Sign up" to a student the header already greeted
-                  with Open WorkIt (2026-11-21). Then Download for Mac
-                  (KAN-922) as a `SecondaryButton`, only while there is a
+                  with Open WorkIt (2026-11-21). Then Download the app
+                  (KAN-922; "Download for Mac" until KAN-1154, when Windows
+                  joined) as a `SecondaryButton`, only while there is a
                   build. The row wraps, so a third button needs no other
                   change. */}
               <div
@@ -143,7 +144,7 @@ export default function LandingPage() {
                 {DESKTOP_DOWNLOAD_URL && (
                   <SecondaryButton href={site.download.href}>
                     <DownloadSimpleIcon aria-hidden className="size-5" />
-                    Download for Mac
+                    Download the app
                   </SecondaryButton>
                 )}
                 <SessionSwap

@@ -43,7 +43,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       subtitle={
         // From the desktop app's connect page: say what this sign-in is for (KAN-934).
         typeof next === "string" && next.startsWith("/app-sign-in?")
-          ? "Sign in to connect WorkIt for Mac"
+          ? "Sign in to connect the WorkIt app"
           : "Sign in to find your next career move"
       }
       footer={

@@ -19,7 +19,8 @@
  * submits, so the row "You click Submit, every time" must stay under it.
  * No count of forms on the site (the user's call): "five" read as a limit.
  *
- * `onMac` is the one part about WorkIt for Mac, the desktop app, and its
+ * `onMac` is the one part about the WorkIt app, the desktop app for Mac
+ * and Windows (the field keeps its name from when it was Mac only), and its
  * claims are the app's (docs/desktop_application_auto_apply.md, section
  * 3): it fills each form in its own Chrome window, writes the essay
  * answers, asks what the profile doesn't answer, and submits a form only
@@ -55,8 +56,8 @@ const content: FeatureContent = {
   },
   animation: AutoApplyAnimation,
   onMac: {
-    title: "On a Mac, your queue fills while you work",
-    body: "WorkIt for Mac opens each job in its own Chrome window, fills out the form and writes the essay answers from your experiences. When a form needs you, it asks. Nothing is sent until you approve it.",
+    title: "In the WorkIt app, your queue fills while you work",
+    body: "The WorkIt app, for Mac and Windows, opens each job in its own Chrome window, fills out the form and writes the essay answers from your experiences. When a form needs you, it asks. Nothing is sent until you approve it.",
     scene: QueueSceneAnimation,
   },
   sections: [
@@ -146,7 +147,7 @@ const content: FeatureContent = {
       // The Mac app's answer only once there is a build to download
       // (lib/auto-apply-desktop.ts, KAN-922).
       answer: DESKTOP_DOWNLOAD_URL
-        ? "Not on a Mac. The WorkIt extension fills applications in your own Chrome. WorkIt for Mac, on the Download page, fills several at once in its own Chrome windows."
+        ? "Not with the WorkIt app. The WorkIt extension fills applications in your own Chrome. The WorkIt app, on the Download page, fills several at once in its own Chrome windows."
         : "Yes. Auto Apply fills applications in your own Chrome, through the WorkIt extension.",
     },
   ],

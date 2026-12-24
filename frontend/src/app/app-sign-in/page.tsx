@@ -9,8 +9,8 @@ import { switchAccount } from "./actions";
 import { SignInForm } from "./sign-in-form";
 
 export const metadata: Metadata = {
-  title: "Connect WorkIt for Mac",
-  description: "Connect WorkIt for Mac, the desktop app, to your WorkIt account.",
+  title: "Connect the WorkIt App",
+  description: "Connect the WorkIt desktop app to your WorkIt account.",
 };
 
 /** RFC 7636's S256 challenge: base64url with no padding, 43 characters. */
@@ -42,14 +42,14 @@ export default async function AppSignInPage({ searchParams }: PageProps<"/app-si
   if (!challenge || !user)
     return (
       <AuthCard
-        title="Connect WorkIt for Mac"
-        subtitle={<span role="alert">This link is broken. Start again from WorkIt for Mac.</span>}
+        title="Connect the WorkIt App"
+        subtitle={<span role="alert">This link is broken. Start again from the WorkIt app.</span>}
       />
     );
 
   return (
     <AuthCard
-      title="Connect WorkIt for Mac"
+      title="Connect the WorkIt App"
       subtitle={
         user.email ? (
           <>

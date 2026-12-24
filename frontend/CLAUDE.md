@@ -2006,6 +2006,14 @@ selling line that says what the product does** and "See how", a
   Sign up are in the header and the get started section) and Product's
   Overview, a second link home beside the logo. A footer link is a page
   the visitor cannot reach from where they stand, never a repeat.
+- **The desktop app is offered for Mac and Windows** (KAN-1154,
+  2026-12-23): `WINDOWS_DOWNLOAD_URL` sits beside `DESKTOP_DOWNLOAD_URL`
+  in `lib/auto-apply-desktop.ts`, null until KAN-859 publishes the Setup,
+  and `/download` draws a button and a card for each system, Coming soon
+  where the address is null. A page for both systems says "the WorkIt
+  app"; "WorkIt for Mac" and "WorkIt for Windows" are `/download`'s
+  buttons and cards only. `docs/screens.md`, "WorkIt for Mac on the
+  website", has the rest; the next bullet is the Mac's history.
 - **The Mac app's offers wait for its build** (KAN-922).
   `DESKTOP_DOWNLOAD_URL` in `lib/auto-apply-desktop.ts` is the DMG's
   address, null until W8 of `../docs/desktop_application_auto_apply.md`

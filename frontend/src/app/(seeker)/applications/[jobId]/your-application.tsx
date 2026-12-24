@@ -289,7 +289,7 @@ export function YourApplication({
               icon={<ChatTextIcon aria-hidden className="text-ink-meta size-5" />}
               className="mt-2"
             >
-              WorkIt for Mac keeps the answers of each application it fills here once you submit it.
+              The WorkIt app keeps the answers of each application it fills here once you submit it.
             </EmptySlot>
           )}
         </Card>

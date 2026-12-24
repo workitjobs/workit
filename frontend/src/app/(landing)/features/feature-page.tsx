@@ -100,8 +100,8 @@ export function FeaturePage({ feature }: { feature: Feature }) {
                   className="group text-ink inline-flex items-center gap-1.5 font-medium"
                 >
                   {DESKTOP_DOWNLOAD_URL
-                    ? "Download WorkIt for Mac"
-                    : "WorkIt for Mac is coming soon"}
+                    ? "Download the WorkIt app"
+                    : "The WorkIt app is coming soon"}
                   <span
                     aria-hidden="true"
                     className="transition-transform duration-200 group-hover:translate-x-0.5"
