@@ -28,6 +28,7 @@ from app.queries.resume_readings import readings_by_day
 from app.schemas.auth import AccountType, AuthenticatedAccount
 from app.scripts.reading_report import table
 from app.services import bank_import
+from app.services.text_extraction import Extracted
 from tests import fake_models
 
 pytestmark = pytest.mark.anyio
@@ -210,7 +211,8 @@ async def student(database, monkeypatch):
     monkeypatch.setattr("app.routers.resumes.get_supabase", lambda: bucket)
 
     async def extract(contents, ext):
-        return TEXT
+        # The file's text with no links behind its words (KAN-896)
+        return Extracted(TEXT, ())
 
     monkeypatch.setattr("app.routers.resumes._extract", extract)
     try:
@@ -306,8 +308,10 @@ async def test_a_model_name_longer_than_its_column_never_fails_the_upload(studen
 async def test_the_log_keeps_no_resume_text_or_name(student, database):
     client, applicant_id = student
     fake_models.use(ScriptedLLM([json.dumps(READING)]))
-    await client.post(f"/applicants/{applicant_id}/resumes", files=_file())
+    # The preview first: after the upload, the same file's preview is a
+    # duplicate, answered before any reading (KAN-895), so it logs nothing
     await client.post(f"/applicants/{applicant_id}/resumes/preview", files=_file())
+    await client.post(f"/applicants/{applicant_id}/resumes", files=_file())
 
     rows = await _rows(database)
     assert len(rows) == 2

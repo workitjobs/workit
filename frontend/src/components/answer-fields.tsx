@@ -136,7 +136,13 @@ export function RankedListField({
             }}
           />
         </div>
-        <Button type="button" variant="secondary" disabled={!text.trim()} onClick={add}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="field"
+          disabled={!text.trim()}
+          onClick={add}
+        >
           Add
         </Button>
       </div>
@@ -269,6 +275,7 @@ export function ScreenerCard({
                   <p className={cn("text-ink-meta mt-0.5", lg ? "text-body" : "text-note")}>
                     {s.question}
                   </p>
+                  {s.note && <p className="text-note text-ink-meta mt-1 max-w-prose">{s.note}</p>}
                 </div>
                 <YesNoChips
                   size={size}

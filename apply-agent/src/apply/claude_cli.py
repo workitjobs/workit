@@ -34,7 +34,7 @@ import psutil
 
 from apply import send_click, stuck, trace, usage
 from apply.adapters import (
-    ClaudeError,
+    AIModelError,
     Drive,
     SetupError,
     UsageLimitHit,
@@ -75,7 +75,7 @@ LIMIT_MESSAGE = re.compile(r"hit your (session|weekly) limit", re.IGNORECASE)
 PROBE_SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
 
 
-class LoggedOut(ClaudeError, SetupError):
+class LoggedOut(AIModelError, SetupError):
     """`claude -p` failed because the claude CLI isn't logged in."""
 
 
@@ -238,7 +238,6 @@ class ClaudeCLI:
         self._workit = workit or WorkIt()
         self._reading: UsageReading | None = None
         self._lock = threading.Lock()
-        self._spent = threading.local()  # tokens used by each thread's calls
 
     def ask_kind(self, kind: str, data: dict) -> dict:
         """`kind` on `claude -p`, its prompt as WorkIt's Model route builds it (POST /apply-app/prompt, D5): `apply
@@ -266,11 +265,11 @@ class ClaudeCLI:
         except (NotLoggedIn, LoginExpired):
             raise SetupError("--max-plan gets WorkIt's prompts as your WorkIt account: run uv run apply login") from None
         except Unreachable as e:
-            raise ClaudeError(f"WorkIt's prompt route: {e}") from None
+            raise AIModelError(f"WorkIt's prompt route: {e}") from None
         except WorkItError as e:
             if e.status == 403:  # WorkIt's own words too: a company account is refused before the list is read
                 raise SetupError(f"{NOT_A_DEVELOPER}. WorkIt said: {e}") from None
-            raise ClaudeError(f"WorkIt's prompt route refused {kind}: {e}") from None
+            raise AIModelError(f"WorkIt's prompt route refused {kind}: {e}") from None
 
     def ask(self, *, model: str, system: str, prompt: str, schema: dict,
             again: Callable[[], tuple[str, str]] | None = None, kind: str = "ask") -> dict:
@@ -279,11 +278,11 @@ class ClaudeCLI:
         names the call in its usage (apply.usage) too."""
         try:
             result = self._result(_events(self._run(_argv(model, system, schema), prompt, _env())))
-        except ClaudeError as error:
+        except AIModelError as error:
             if model != "opus" or not SAFEGUARDS.search(str(error)):
                 raise
             trace.event("claude", block="safeguards", model=model, prompt_kind=kind, why=str(error))
-            self._spent.refused = [*self.refused(), kind or "a call"]
+            usage.refuse(self, kind or "a call")
             model = "sonnet"  # once: a second refusal is the call's error
             if again:
                 system, prompt = again()
@@ -309,14 +308,15 @@ class ClaudeCLI:
         return "sonnet"
 
     def spent(self) -> int:
-        return getattr(self._spent, "tokens", 0)
+        """Tokens spent by this Worker's calls (apply.usage.spend: its helpers' too)."""
+        return usage.spent(self)
 
     def refused(self) -> list[str]:
-        """The kind of each of this thread's calls that Opus's safeguards refused and Sonnet answered, in order."""
-        return list(getattr(self._spent, "refused", ()))
+        """The kind of each of this Worker's calls that Opus's safeguards refused and Sonnet answered, in order."""
+        return usage.refused(self)
 
     def _spend(self, tokens: int) -> None:
-        self._spent.tokens = self.spent() + tokens
+        usage.spend(self, tokens)
 
     def drive(self, *, page, model: str, system: str, prompt: str, schema: dict, files: list[Path],
               max_turns: int, max_tokens: int, hook: tuple[str, ...] = ()) -> Drive:
@@ -349,11 +349,11 @@ class ClaudeCLI:
             ])
             try:
                 return self._session(argv(model), prompt, _env(), Path(folder), max_turns, max_tokens, "drive", model)
-            except ClaudeError as error:  # Ask Claude's Opus drive (apply.ask): once more on Sonnet, as ask() does
+            except AIModelError as error:  # Ask Claude's Opus drive (apply.ask): once more on Sonnet, as ask() does
                 if model != "opus" or not SAFEGUARDS.search(str(error)):
                     raise
                 trace.event("claude", block="safeguards", model=model, prompt_kind="drive", why=str(error))
-                self._spent.refused = [*self.refused(), "a drive on the form"]
+                usage.refuse(self, "a drive on the form")
                 return self._session(argv("sonnet"), prompt, _env(), Path(folder), max_turns, max_tokens, "drive", "sonnet")
 
     def research(self, *, model: str, system: str, prompt: str, schema: dict, max_turns: int,
@@ -412,7 +412,7 @@ class ClaudeCLI:
         return Drive(result.get("structured_output"), len(usage), tokens)
 
     def _result(self, events: list[dict]) -> dict:
-        """The result event of a call. Raises UsageLimitHit or ClaudeError."""
+        """The result event of a call. Raises UsageLimitHit or AIModelError."""
         result = None
         hit = False
         resets_at = None
@@ -431,7 +431,7 @@ class ClaudeCLI:
             tail = _tail(events)
             if LOGGED_OUT.search(tail):
                 raise _logged_out(f"claude -p gave no result: {tail}")
-            raise ClaudeError("claude -p gave no result: " + tail)
+            raise AIModelError("claude -p gave no result: " + tail)
         text = str((result or {}).get("result", ""))
         if hit or (result or {}).get("api_error_status") == 429 or LIMIT_MESSAGE.search(text):
             with self._lock:
@@ -441,7 +441,7 @@ class ClaudeCLI:
         if result.get("is_error"):
             if LOGGED_OUT.search(text):
                 raise _logged_out(text)
-            raise ClaudeError(f"claude -p failed: {text}")
+            raise AIModelError(f"claude -p failed: {text}")
         return result
 
     def reading(self) -> UsageReading:

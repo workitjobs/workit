@@ -25,6 +25,8 @@ from app.routers import resumes as resumes_router
 from app.routers.resumes import text_hash
 from app.schemas.auth import AccountType, AuthenticatedAccount
 from app.services.bank_import import read, skill_pairs
+from app.services.text_extraction import Extracted
+from app.utils.resume_parser import TextLink
 from tests import fake_models
 
 pytestmark = pytest.mark.anyio
@@ -159,24 +161,28 @@ def upload(monkeypatch):
     monkeypatch.setattr("app.routers.resumes.get_supabase", lambda: bucket)
 
     async def send(client, applicant_id, raw_text, *, replacing=None, filename="resume.pdf", preview=False,
-                   replace_matching=False, removed_skills=(), reading=None):
+                   replace_matching=False, removed_skills=(), reading=None, links=()):
         """With `replacing`, Import Updated Resume on that resume's row; with
-        `preview`, the parse preview, which saves nothing; with
+        `preview`, the parse preview, which saves nothing (with `replacing`
+        too, Import Updated Resume's preview, KAN-895); with
         `replace_matching`, the upload that confirms a preview (KAN-372),
-        and with `reading` the preview's reading it saves (KAN-732)."""
+        and with `reading` the preview's reading it saves (KAN-732), on the
+        upload or the replace; `links` are the file's links behind its
+        words (KAN-896)."""
         async def extract(contents, ext):
-            return raw_text
+            return Extracted(raw_text, tuple(links))
 
         monkeypatch.setattr("app.routers.resumes._extract", extract)
         files = {"file": (filename, b"%PDF-1.4 not really a pdf", "application/pdf")}
-        if replacing:
-            return await client.put(f"/applicants/{applicant_id}/resumes/{replacing}", files=files)
-        if preview:
-            return await client.post(f"/applicants/{applicant_id}/resumes/preview", files=files)
-        params = {"replace": "matching"} if replace_matching else None
         data = {"removed_skills": list(removed_skills)} if removed_skills else {}
         if reading is not None:
             data["reading"] = reading
+        if preview:
+            params = {"replacing": str(replacing)} if replacing else None
+            return await client.post(f"/applicants/{applicant_id}/resumes/preview", files=files, params=params)
+        if replacing:
+            return await client.put(f"/applicants/{applicant_id}/resumes/{replacing}", files=files, data=data or None)
+        params = {"replace": "matching"} if replace_matching else None
         return await client.post(f"/applicants/{applicant_id}/resumes", files=files, params=params, data=data or None)
 
     send.bucket = bucket
@@ -501,6 +507,135 @@ async def test_import_again_reads_the_header_and_overwrites_nothing(student, dat
     assert (await client.get(f"{me}/profile")).json()["phone_number"] == "212-555-0199"
 
 
+# --- the links behind a file's words (KAN-896) -----------------------------------
+
+GITHUB = "https://github.com/jordanrivera-demo"
+LINKEDIN = "https://www.linkedin.com/in/jordanrivera-demo"
+LINKED_TEXT = """\
+Jordan Rivera
+jordan@example.com | GitHub | LinkedIn
+Projects
+Gitlytics | Python, Flask  June 2025 - Present
+• Built a dashboard that charts commit activity
+Budget Buddy | Demo  Jan 2025 - Mar 2025
+• Tracked spending for 40 student testers
+Line Robot  Sep 2024 - Dec 2024
+• Wrote a PID loop for a maze robot
+"""
+CONTACT = "jordan@example.com | GitHub | LinkedIn"
+FILE_LINKS = (
+    TextLink(GITHUB, "GitHub", CONTACT),
+    TextLink(LINKEDIN, "LinkedIn", CONTACT),
+    TextLink(f"{GITHUB}/gitlytics", "Gitlytics", "Gitlytics | Python, Flask June 2025 - Present"),
+    TextLink("https://budgetbuddy.example.app", "Demo", "Budget Buddy | Demo Jan 2025 - Mar 2025"),
+)
+LINKED_PROJECTS = {"Gitlytics": f"{GITHUB}/gitlytics", "Budget Buddy": "https://budgetbuddy.example.app",
+                   "Line Robot": None}
+
+
+def _project_links(entries) -> dict:
+    """Each project's title and link, from drafts or the bank's API rows."""
+    rows = [e if isinstance(e, dict) else e.model_dump(mode="json") for e in entries]
+    return {e["title"]: e["link"] for e in rows if e["section"] == "projects"}
+
+
+async def test_a_project_takes_the_link_on_its_line_and_never_the_headers():
+    from app.services.bank_import import read_resume
+
+    # Without the file's links it reads as before: no project has one, and
+    # "Demo" is Budget Buddy's Context (`_split_fields`)
+    before = await read_resume(LINKED_TEXT)
+    assert _project_links(before.entries) == {"Gitlytics": None, "Budget Buddy": None, "Line Robot": None}
+    assert _project(before, "Budget Buddy").organization == "Demo"
+
+    reading = await read_resume(LINKED_TEXT, links=FILE_LINKS)
+    # Gitlytics takes the link on its name, not the header's GitHub; the
+    # "Demo" link's words are no Context once they are its link's label
+    assert _project_links(reading.entries) == LINKED_PROJECTS
+    assert _project(reading, "Budget Buddy").organization is None
+
+
+def test_a_link_goes_to_one_project_and_a_projects_own_link_stays():
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_page_links
+
+    drafts = [
+        DraftEntry(section="projects", title="Robot"),
+        DraftEntry(section="projects", title="Robot Arm"),
+        DraftEntry(section="projects", title="Gitlytics", link="https://gitlytics.example.dev"),
+        DraftEntry(section="experience", title="Robot Tester"),
+    ]
+    links = [
+        # On the title's own words, on a line that starts with it: Robot's
+        TextLink("https://example.dev/robot", "Robot", "Robot | C++ Sep 2024"),
+        # Robot's title is on this line too, but Robot Arm's whole title is
+        TextLink("https://example.dev/arm", "Demo", "Robot Arm | Demo Oct 2024"),
+        # Gitlytics keeps the address its text gave it
+        TextLink("https://github.com/jordanrivera-demo/gitlytics", "Gitlytics", "Gitlytics | Python"),
+        # Only a project holds a link; never a "mailto:"
+        TextLink("https://example.dev/tester", "Robot Tester", "Robot Tester Lakeside Labs"),
+        TextLink("mailto:robot@example.com", "Robot", "Robot | C++ Sep 2024"),
+    ]
+    assert with_page_links(drafts, links, "Projects\n") == []
+    assert [(d.title, d.link) for d in drafts] == [
+        ("Robot", "https://example.dev/robot"), ("Robot Arm", "https://example.dev/arm"),
+        ("Gitlytics", "https://gitlytics.example.dev"), ("Robot Tester", None),
+    ]
+
+
+def test_a_links_words_after_a_bar_dash_or_bracket_come_off_the_title():
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_page_links
+
+    titles = ["Gitlytics | GitHub", "Gitlytics – Live Demo", "Gitlytics (Code)", "Gitlytics | Flask, React | Demo"]
+    words = ["GitHub", "Live Demo", "Code", "Demo"]
+    for title, label in zip(titles, words):
+        draft = DraftEntry(section="projects", title=title)
+        tools = with_page_links([draft], [TextLink("https://example.dev/g", label, f"{title} 2025")], None)
+        assert (draft.title, draft.link) == ("Gitlytics", "https://example.dev/g"), title
+        assert draft.tools == tools
+    assert tools == ["Flask", "React"]
+    # Words that are the title's own stay: "Gitlytics" alone is the name
+    draft = DraftEntry(section="projects", title="Line Robot")
+    with_page_links([draft], [TextLink("https://example.dev/r", "Robot", "Line Robot 2024")], None)
+    assert (draft.title, draft.link) == ("Line Robot", "https://example.dev/r")
+
+
+async def test_a_model_reading_takes_the_files_links_and_never_sees_them():
+    from workit_scout.identity import Identity
+
+    from app.services.bank_import import read_resume
+
+    reply = {"entries": [
+        {"section": "projects", "title": "Gitlytics | Python, Flask", "start_month": "2025-06", "end_kind": "present",
+         "bullets": ["Built a dashboard that charts commit activity"]},
+        {"section": "projects", "title": "Budget Buddy | Demo", "bullets": ["Tracked spending for 40 student testers"]},
+    ], "skills": []}
+    fake = ScriptedLLM(_reading(reply))
+    reading = await read_resume(LINKED_TEXT, fake, Identity(name="Jordan Rivera"), FILE_LINKS)
+    assert reading.read_by == "model"
+    assert _project_links(reading.entries) == LINKED_PROJECTS
+    sent = json.dumps(fake.prompts)
+    assert "example.app" not in sent and "jordanrivera-demo" not in sent
+
+
+async def test_an_upload_saves_each_project_link_and_fills_empty_profile_links(student, upload):
+    client, applicant_id, bank = student
+    me = f"/applicants/{applicant_id}"
+    assert (await client.patch(f"{me}/profile", json={"github_url": "https://github.com/samseeker"})).status_code == 200
+
+    res = await upload(client, applicant_id, LINKED_TEXT, links=FILE_LINKS)
+    assert res.status_code == 200, res.text
+    header = res.json()["bank"]["header"]
+    # An empty field takes the link; a different one is offered, never written
+    assert header["added"] == {"contact_email": "jordan@example.com", "linkedin_url": LINKEDIN}
+    assert header["offers"] == [{"field": "github_url", "value": GITHUB}]
+    assert _project_links((await client.get(bank)).json()["entries"]) == LINKED_PROJECTS
+    profile = (await client.get(f"{me}/profile")).json()
+    assert (profile["linkedin_url"], profile["github_url"], profile["resume_header_extra"]) == (
+        LINKEDIN, "https://github.com/samseeker", None)
+
+
 # --- Import Again ---------------------------------------------------------------
 
 
@@ -527,14 +662,14 @@ GLUED = "Projects\nWorkIt  Jan 2026 - Present\n• Builtthe editor\n"
 SPACED = "Projects\nWorkIt  Jan 2026 - Present\n• Built the editor\n"
 
 
-def _file_says(monkeypatch, applicant_id, resume_id, said: str) -> None:
+def _file_says(monkeypatch, applicant_id, resume_id, said: str, links=()) -> None:
     bucket = _Bucket()
     bucket.files[f"{applicant_id}/{resume_id}.pdf"] = b"%PDF-1.4"
     monkeypatch.setattr("app.routers.bank.get_supabase", lambda: bucket)
 
     async def extract(contents, ext):
         assert (contents, ext) == (b"%PDF-1.4", ".pdf")
-        return said
+        return Extracted(said, tuple(links))
 
     monkeypatch.setattr("app.routers.bank.extract", extract)
 
@@ -558,6 +693,17 @@ async def test_import_again_reads_the_file_again_not_its_old_text(student, datab
     [project] = (await client.get(bank)).json()["entries"]
     assert [b["text"] for b in project["bullets"]] == ["Built the editor"]
     assert tuple(await _stored(database, resume_id)) == (SPACED, text_hash(SPACED))
+
+
+async def test_import_again_reads_the_files_links_again(student, database, monkeypatch):
+    # Nothing stores a file's links (KAN-896): Import Again finds them again
+    client, applicant_id, bank = student
+    resume_id = await _seed_resume(database, applicant_id, LINKED_TEXT)
+    _file_says(monkeypatch, applicant_id, resume_id, LINKED_TEXT, FILE_LINKS)
+
+    body = (await client.post(f"{bank}/import", json={"resume_id": str(resume_id)})).json()
+    assert body["header"]["added"]["github_url"] == GITHUB
+    assert _project_links((await client.get(bank)).json()["entries"]) == LINKED_PROJECTS
 
 
 async def test_import_again_reads_the_stored_text_when_storage_fails(student, database):
@@ -817,6 +963,27 @@ async def test_a_preview_of_an_uploaded_resume_names_the_upload(student, upload)
 
     body = (await upload(client, applicant_id, RESUME_TEXT, preview=True)).json()
     assert body["duplicate_of"] == {"resume_id": first["id"], "name": "Sam 2026.pdf"}
+
+
+async def test_a_preview_lists_the_lines_its_reading_does_not_save(student, upload, use_model):
+    # KAN-897; the check itself is tests/test_not_saved.py
+    from tests.test_not_saved import FULL_REPLY, STRENGTHS, WITH_STRENGTHS
+
+    client, applicant_id, bank = student
+    # The parser's reading: no reader saves a line of soft skills
+    assert (await upload(client, applicant_id, WITH_STRENGTHS, preview=True)).json()["not_saved"] == [STRENGTHS]
+
+    use_model(_reading(FULL_REPLY))
+    preview = (await upload(client, applicant_id, WITH_STRENGTHS, preview=True)).json()
+    assert (preview["read_by"], preview["not_saved"]) == ("model", [STRENGTHS])
+
+    # The lines are shown only: a confirm that sends the whole preview back
+    # saves what one without them saves, and nothing for the lines
+    res = await upload(client, applicant_id, WITH_STRENGTHS, replace_matching=True, reading=json.dumps(preview))
+    assert res.status_code == 200
+    saved = (await client.get(bank)).json()
+    assert sorted(_summary(e) for e in saved["entries"]) == sorted(_summary(e) for e in preview["entries"])
+    assert not any(s["name"] in ("Teamwork", "Mentoring", "Public Speaking") for s in saved["skills"])
 
 
 async def test_a_preview_marks_what_a_confirm_replaces_from_earlier_uploads_only(student, upload):
@@ -1092,6 +1259,89 @@ async def test_a_confirmed_reading_that_is_not_one_is_refused_before_anything_is
     assert (await client.get(f"/applicants/{applicant_id}/resumes")).json() == []
 
 
+# --- every upload screen previews first (KAN-895) ------------------------------
+
+
+async def test_a_preview_of_a_file_already_uploaded_spends_no_ai_reading(student, upload, use_model):
+    client, applicant_id, _ = student
+    first = (await upload(client, applicant_id, MODEL_TEXT, filename="Jordan 2026.pdf")).json()
+    assert first["bank"]["read_by"] == "parser"  # every test's model is down until it installs one
+    fake = use_model(_reading())
+
+    body = (await upload(client, applicant_id, MODEL_TEXT, preview=True)).json()
+    assert body["duplicate_of"] == {"resume_id": first["id"], "name": "Jordan 2026.pdf"}
+    assert (body["entries"], body["skills"]) == ([], [])
+    # Never saved, so never read: the day's AI reading is still there, and
+    # the next new file asks the model.
+    assert fake.prompts == []
+    await upload(client, applicant_id, OTHER_TEXT, filename="resume-b.pdf")
+    assert len(fake.prompts) == 1
+
+
+async def test_an_updated_resumes_preview_is_no_duplicate_of_its_own_row(student, upload):
+    client, applicant_id, _ = student
+    first = (await upload(client, applicant_id, RESUME_TEXT)).json()
+    second = (await upload(client, applicant_id, OTHER_TEXT, filename="resume-b.pdf")).json()
+
+    # The same text in a new file is how a student swaps the file.
+    own = (await upload(client, applicant_id, RESUME_TEXT, preview=True, replacing=first["id"])).json()
+    assert own["duplicate_of"] is None
+    assert [e["title"] for e in own["entries"]][:2] == ["Riverside State University", "Mechanical Engineering Intern"]
+    # Another upload's text still is one, as the PUT refuses it.
+    other = (await upload(client, applicant_id, OTHER_TEXT, preview=True, replacing=first["id"])).json()
+    assert other["duplicate_of"] == {"resume_id": second["id"], "name": "resume-b.pdf"}
+
+
+async def test_a_preview_cannot_name_an_upload_that_is_not_the_students(student, upload, database):
+    client, applicant_id, _ = student
+    async with database() as session:
+        other = await _seed_applicant(session)
+    theirs = await _seed_resume(database, other, RESUME_TEXT)
+
+    res = await upload(client, applicant_id, OTHER_TEXT, preview=True, replacing=theirs)
+    assert res.status_code == 404
+
+
+async def test_an_updated_resume_saves_its_previews_reading_without_reading_again(student, upload, use_model):
+    client, applicant_id, bank = student
+    first = (await upload(client, applicant_id, RESUME_TEXT)).json()
+    fake = use_model(_reading())
+
+    preview = (await upload(client, applicant_id, MODEL_TEXT, preview=True, replacing=first["id"])).json()
+    assert preview["read_by"] == "model"
+    # The student leaves Wind Tunnel out and takes Excel off.
+    preview["entries"] = [e for e in preview["entries"] if e["title"] != "Wind Tunnel"]
+    res = await upload(
+        client, applicant_id, MODEL_TEXT, replacing=first["id"], filename="resume-v2.pdf",
+        reading=_confirming(preview), removed_skills=["Excel"],
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert (body["id"], body["original_filename"]) == (first["id"], "resume-v2.pdf")
+    # The preview spent the day's one reading; the replace asked no model.
+    assert (body["bank"]["read_by"], body["bank"]["uses_left"]) == ("model", 0)
+    assert len(fake.prompts) == 1
+
+    saved = (await client.get(bank)).json()
+    # What the student checked, in place of what the old file held.
+    assert [e["title"] for e in saved["entries"]] == ["Riverside State University", "Lab Assistant"]
+    assert [s["name"] for s in saved["skills"]] == ["MATLAB"]
+    # And Excel stays removed for later readings (KAN-369).
+    again = (await upload(client, applicant_id, MODEL_TEXT, preview=True, replacing=first["id"])).json()
+    assert "Excel" not in [s["name"] for s in again["skills"]]
+
+
+async def test_a_replace_whose_reading_is_not_one_keeps_the_old_file(student, upload):
+    client, applicant_id, bank = student
+    first = (await upload(client, applicant_id, RESUME_TEXT)).json()
+
+    res = await upload(client, applicant_id, OTHER_TEXT, replacing=first["id"], reading='{"entries": [{"title": ""}]}')
+    assert res.status_code == 422
+    listed = (await client.get(f"/applicants/{applicant_id}/resumes")).json()
+    assert [(r["id"], r["storage_path"]) for r in listed] == [(first["id"], first["storage_path"])]
+    assert len((await client.get(bank)).json()["entries"]) == 6
+
+
 async def test_an_updated_resume_is_read_by_the_model_too(student, upload, use_model):
     client, applicant_id, _ = student
     first = (await upload(client, applicant_id, RESUME_TEXT)).json()
@@ -1191,6 +1441,18 @@ async def test_a_model_slower_than_the_wait_leaves_the_parsers_reading(monkeypat
     reading = await bank_import.read_resume(RESUME_TEXT, ScriptedLLM(["{}"]), Identity(name="Sam Seeker"))
     assert reading.read_by == "parser"
     assert len(reading.entries) == 6
+
+
+async def test_a_reading_asks_the_model_for_temperature_0():
+    # The same resume reads the same each time: at the provider's default, 1
+    # of 5 readings of one resume missed its certificates (KAN-889).
+    from workit_scout.identity import Identity
+
+    from app.services.bank_import import read_resume
+
+    fake = ScriptedLLM(_reading())
+    reading = await read_resume(RESUME_TEXT, fake, Identity(name="Sam Seeker"))
+    assert (reading.read_by, fake.temperatures) == ("model", [0])
 
 
 async def test_a_stalled_first_model_gives_way_to_the_next(monkeypatch):
@@ -1727,6 +1989,64 @@ def test_a_word_the_pdf_broke_in_two_is_the_same_bullet():
     assert with_parsers_reading(model, parsed)[0].bullets == ["Designed the robot's logo"]
 
 
+def test_a_job_the_parser_gave_the_wrong_company_is_not_added_again():
+    # KAN-888: on a WorkIt PDF the parser took the job above's title as the
+    # company; four of six name words shared fell short of three in four,
+    # so the job was added a second time beside the model's
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_parsers_reading
+
+    model = [
+        DraftEntry(section="experience", title="Lab Research Assistant", organization="Hillcrest State University",
+                   bullets=["Built a REST API for 3 labs"]),
+        DraftEntry(section="experience", title="Information Technology Support Specialist",
+                   organization="Riverside State University", bullets=["Kept 200 printers running"]),
+    ]
+    parsed = [
+        DraftEntry(section="experience", title="Lab Research Assistant", bullets=["Built a REST API for 3 labs"]),
+        DraftEntry(section="experience", title="Information Technology Support Specialist",
+                   organization="Lab Research Assistant", bullets=["Kept 200 printers running"]),
+    ]
+    merged = with_parsers_reading(model, parsed)
+    assert [(d.title, d.organization) for d in merged] == [
+        ("Lab Research Assistant", "Hillcrest State University"),
+        ("Information Technology Support Specialist", "Riverside State University")]
+
+
+def test_a_project_with_a_one_word_title_is_one_project():
+    # KAN-888: "Gitlytics" shares one word with the model's "Gitlytics",
+    # and the words rule needs two, so the parser's copy was added too
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_parsers_reading
+
+    model = [DraftEntry(section="projects", title="Gitlytics", bullets=["Charted 40 repositories' commits"])]
+    parsed = [DraftEntry(section="projects", title="Gitlytics", link="https://github.com/jr/gitlytics",
+                         bullets=["Charted 40 repositories' commits"])]
+    merged = with_parsers_reading(model, parsed)
+    assert [(d.title, d.link, d.bullets) for d in merged] == [
+        ("Gitlytics", "https://github.com/jr/gitlytics", ["Charted 40 repositories' commits"])]
+
+
+def test_two_jobs_with_one_title_stay_two_when_the_model_read_one():
+    # KAN-888: the title rule is off for a title the parser read twice, so a
+    # job the model left out is still added
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_parsers_reading
+
+    model = [DraftEntry(section="experience", title="Teaching Assistant", organization="Hillcrest State University",
+                        bullets=["Graded 120 lab reports a week"])]
+    parsed = [
+        DraftEntry(section="experience", title="Teaching Assistant", organization="Hillcrest State University",
+                   bullets=["Graded 120 lab reports a week"]),
+        DraftEntry(section="experience", title="Teaching Assistant", organization="Riverside Community College",
+                   bullets=["Led 2 review sessions a week"]),
+    ]
+    merged = with_parsers_reading(model, parsed)
+    assert [(d.organization, d.bullets) for d in merged] == [
+        ("Hillcrest State University", ["Graded 120 lab reports a week"]),
+        ("Riverside Community College", ["Led 2 review sessions a week"])]
+
+
 async def test_a_line_the_parser_misread_as_a_bullet_is_not_added():
     # The model reads "Stony Brook University" as the project's organization;
     # the parser saved it as the project's bullet.
@@ -1762,7 +2082,20 @@ async def test_an_awards_giver_in_both_title_and_organization_leaves_the_title()
     assert (award.title, award.organization) == ("First Place, Regional Design Competition", "ASME")
 
 
-def test_a_minor_the_model_copied_as_written_reads_as_the_parser_writes_it():
+async def test_an_upload_saves_the_minor_and_concentration_and_the_bank_sends_the_major_alone(student, upload):
+    # KAN-891. GET /bank is what the extension fills a form's Discipline
+    # from (autofiller_extension engine.js: majors = [field_of_study])
+    from tests.test_minors import HCI, RESUME
+
+    client, applicant_id, bank = student
+    assert (await upload(client, applicant_id, RESUME)).status_code == 200
+    [school] = [e for e in (await client.get(bank)).json()["entries"] if e["section"] == "education"]
+    assert (school["field_of_study"], school["minors"], school["concentration"]) == (
+        "Computer Science", ["Economics"], HCI)
+
+
+def test_a_minor_the_model_left_in_the_major_goes_to_its_own_field():
+    # KAN-891: a form's Discipline got "Biology, minor in Writing & Rhetoric"
     from app.schemas.bank import ModelReading
     from app.services.bank_import import model_drafts
 
@@ -1772,20 +2105,25 @@ def test_a_minor_the_model_copied_as_written_reads_as_the_parser_writes_it():
         reading = ModelReading.model_validate({"entries": [
             {"section": "education", "title": "Riverside State University", "field_of_study": field},
         ]})
-        assert model_drafts(reading, text)[0].field_of_study == "Biology, minor in Writing & Rhetoric"
+        draft = model_drafts(reading, text)[0]
+        assert (draft.field_of_study, draft.minors) == ("Biology", ["Writing & Rhetoric"])
 
 
-def test_a_minor_in_a_phrase_of_its_own_is_kept_as_written():
-    # "with a Minor in" became "with a, minor in" (2026-11-12 audit)
+def test_a_minor_in_a_phrase_of_its_own_goes_to_its_own_field_too():
+    # "with a Minor in" became "with a, minor in" (2026-11-12 audit), and was
+    # kept as written until KAN-891 gave the minors a field
     from app.schemas.bank import ModelReading
     from app.services.bank_import import model_drafts
 
-    for field in ("Biology with a Minor in Chemistry", "Biology (Minor in Chemistry)", "Biology, Double Minor in Art and Music"):
+    for field, minors in (("Biology with a Minor in Chemistry", ["Chemistry"]),
+                          ("Biology (Minor in Chemistry)", ["Chemistry"]),
+                          ("Biology, Double Minor in Art and Music", ["Art", "Music"])):
         text = f"Education\nRiverside State University\nB.S. in {field}\n"
         reading = ModelReading.model_validate({"entries": [
             {"section": "education", "title": "Riverside State University", "degree": "B.S.", "field_of_study": field},
         ]})
-        assert model_drafts(reading, text)[0].field_of_study == field
+        draft = model_drafts(reading, text)[0]
+        assert (draft.field_of_study, draft.minors) == ("Biology", minors)
 
 
 def test_the_models_degree_stays_only_as_the_resume_writes_it():
@@ -2015,6 +2353,115 @@ async def test_tools_the_model_gave_a_job_become_skills_and_keep_the_job():
     assert "Go" in names and "Rust" not in names  # Rust is not on the resume
 
 
+# --- a project named by its address (KAN-892) ----------------------------------
+
+# The layout the 2026-11-16 review read: a project titled by its site, which
+# both readers kept in the title, saving no link
+SITE_TEXT = """\
+Projects
+budgetbuddy.app | Personal Finance Tracker  September 2025 - Present
+Next.js, TypeScript, Supabase (PostgreSQL)
+• Lead a 3-person team building a budgeting app with 200 weekly users.
+Signal Lab Website | Research Group Site  2024
+React, Tailwind CSS
+• Rebuilt the lab's site, cutting page load time from 4 s to 1 s.
+Experience
+Lakeside Labs  June 2025 - August 2026
+Software Engineer
+• Built a payments dashboard used by 40 support agents.
+"""
+SITE_TITLE = "budgetbuddy.app | Personal Finance Tracker"
+# Both readings end in `_split_fields`: the address alone is the title, which
+# carries the link, and the phrase after the bar is its Context, so the PDF
+# prints the line as written
+SITE_NAME = "budgetbuddy.app"
+SITE_LINKED = (SITE_NAME, "Personal Finance Tracker", "https://budgetbuddy.app", True)
+SITE_REPLY = {
+    "entries": [
+        {"section": "projects", "title": SITE_TITLE, "start_month": "2025-09", "end_kind": "present",
+         "tools": ["Next.js", "TypeScript", "Supabase (PostgreSQL)"],
+         "bullets": ["Lead a 3-person team building a budgeting app with 200 weekly users."]},
+        {"section": "projects", "title": "Signal Lab Website | Research Group Site",
+         "tools": ["React", "Tailwind CSS"],
+         "bullets": ["Rebuilt the lab's site, cutting page load time from 4 s to 1 s."]},
+        {"section": "experience", "title": "Software Engineer", "organization": "Lakeside Labs",
+         "start_month": "2025-06", "end_month": "2026-08", "end_kind": "month",
+         "bullets": ["Built a payments dashboard used by 40 support agents."]},
+    ],
+    "skills": [],
+}
+
+
+def _site_link(entry) -> tuple:
+    get = (lambda k: entry[k]) if isinstance(entry, dict) else (lambda k: getattr(entry, k))
+    return get("title"), get("organization"), get("link"), get("link_on_title")
+
+
+def test_the_parser_puts_a_projects_own_address_on_its_title():
+    entries, _ = read(SITE_TEXT)
+    assert _site_link(_project(entries, SITE_NAME)) == SITE_LINKED
+    lab = next(e for e in entries if e.title.startswith("Signal Lab Website"))
+    assert (lab.link, lab.link_on_title) == (None, False)
+
+
+async def test_the_model_reading_puts_a_projects_own_address_on_its_title():
+    from workit_scout.identity import Identity
+
+    from app.services.bank_import import read_resume
+
+    reading = await read_resume(SITE_TEXT, ScriptedLLM(_reading(SITE_REPLY)), Identity())
+    assert reading.read_by == "model"
+    assert _site_link(_project(reading, SITE_NAME)) == SITE_LINKED
+    lab = _project(reading, "Signal Lab Website")
+    assert (lab.link, lab.link_on_title) == (None, False)
+
+
+def test_only_a_project_whose_title_starts_with_a_site_takes_it_as_its_link():
+    from app.schemas.bank import DraftEntry
+    from app.services.bank_import import with_title_link
+
+    def drafted(title: str, section: str = "projects", link: str | None = None) -> tuple:
+        draft = with_title_link(DraftEntry(section=section, title=title, link=link))
+        return draft.link, draft.link_on_title
+
+    assert drafted("budgetbuddy.app") == ("https://budgetbuddy.app", True)
+    assert drafted("github.com/jrivera/budget | Budget Buddy") == ("https://github.com/jrivera/budget", True)
+    assert drafted("https://budgetbuddy.app: Tracker") == ("https://budgetbuddy.app", True)
+    assert drafted("signallab.dev (Signal Lab) | Research Site") == ("https://signallab.dev", True)
+    # The project's own link names the same site: kept, and on the title
+    assert drafted(SITE_TITLE, link="https://www.budgetbuddy.app/") == ("https://www.budgetbuddy.app/", True)
+    # Another link stays after the bar, the title as written
+    assert drafted(SITE_TITLE, link="https://github.com/jrivera/budget") == ("https://github.com/jrivera/budget", False)
+    # A tool's name, words after the address, a site later on, another section
+    for title in ("Socket.io | Chat App", "Socket.io Chat App", "ASP.NET Dashboard", "Node.js | REST API",
+                  "Budget Buddy | budgetbuddy.app", "main.py | Script"):
+        assert drafted(title) == (None, False), title
+    assert drafted(SITE_TITLE, section="experience") == (None, False)
+
+
+@pytest.mark.parametrize("reader", ["parser", "model"])
+async def test_an_upload_saves_a_projects_own_address_as_its_link_on_its_title(student, upload, use_model, reader):
+    client, applicant_id, bank = student
+    if reader == "model":
+        use_model(_reading(SITE_REPLY))  # else the model is down, as in every test
+    assert (await upload(client, applicant_id, SITE_TEXT)).json()["bank"]["read_by"] == reader
+    saved = (await client.get(bank)).json()
+    assert _site_link(_project(saved, SITE_NAME)) == SITE_LINKED
+    assert all(not e["link_on_title"] for e in saved["entries"] if e["title"] != SITE_NAME)
+
+
+async def test_a_previews_link_on_title_is_what_its_confirm_saves(student, upload):
+    client, applicant_id, bank = student
+    preview = (await upload(client, applicant_id, SITE_TEXT, preview=True)).json()
+    assert _site_link(_project(preview, SITE_NAME)) == SITE_LINKED
+
+    # The student took the link off the title in the preview
+    _project(preview, SITE_NAME)["link_on_title"] = False
+    res = await upload(client, applicant_id, SITE_TEXT, replace_matching=True, reading=_confirming(preview))
+    assert res.status_code == 200
+    assert _site_link(_project((await client.get(bank)).json(), SITE_NAME)) == (*SITE_LINKED[:3], False)
+
+
 def test_real_resumes_keep_each_projects_stack_on_the_project():
     # The stack after a "|" and the stack on its own line under the name
     # (2026-11-09), both in the resume's spelling and order
@@ -2026,6 +2473,169 @@ def test_real_resumes_keep_each_projects_stack_on_the_project():
         "Next.js", "TypeScript", "Tailwind CSS", "Framer Motion"]
 
 
+# --- a year alone and certificates under Skills (KAN-890) -------------------------
+#
+# The layout five live AI readings got wrong (2026-11-16), with made-up data.
+# The replies below replay what the model sent: the "2024" project's dates
+# as ("2024", None, "month") in 2 of 5 readings, which the entry check
+# dropped, and the certificates as certifications in 4 of 5.
+
+LISTED_TEXT = """\
+EDUCATION
+Riverside State University | Riverside, CA  Expected May 2027
+B.S. in Computer Science  |  Minor in Economics  |  Concentration in Human-Computer Interaction
+Relevant Courses: Data Structures, Software Engineering, Technical Writing
+SKILLS
+Engineering: TypeScript, React, Python, PostgreSQL
+Design: Prototyping, User Research
+Tools: Figma, Storybook, Vercel
+Certificates: AWS Certified Cloud Practitioner, Google UX Design Certificate
+EXPERIENCE
+Lakeside Labs (Series A Fintech Startup)
+Software Engineer  June 2025 - August 2026
+• Built a payments dashboard used by 40 support agents, cutting refund handling time by half.
+• Shipped a design system of 30 components shared by two product teams.
+Software Engineering Intern  January 2025 - May 2025
+• Wrote integration tests for the billing service, raising coverage from 40% to 75%.
+PROJECTS
+budgetbuddy.app | Personal Finance Tracker  September 2025 - Present
+Next.js, TypeScript, Supabase (PostgreSQL)
+• Lead a 3-person team building a budgeting app with 200 weekly users.
+Signal Lab Website | Research Group Site  2024
+React, Tailwind CSS
+• Rebuilt the lab's site, cutting page load time from 4 s to 1 s.
+"""
+CERTIFICATES = [("AWS Certified Cloud Practitioner", None), ("Google UX Design Certificate", None)]
+
+
+def _listed_reply(signal: tuple, *, certificates: bool = True, budget: tuple = ("2025-09", None, "present")) -> dict:
+    """The model's reading of LISTED_TEXT, with the "2024" project's
+    (start, end, end_kind) as given, and the certificates as entries or,
+    as in the one reading that missed them, as skills."""
+    def dated(start, end, kind):
+        return {"start_month": start, "end_month": end, "end_kind": kind}
+
+    entries = [
+        {"section": "education", "title": "Riverside State University", "location": "Riverside, CA",
+         "degree": "B.S.", "field_of_study": "Computer Science", **dated(None, "2027-05", "expected")},
+        {"section": "experience", "title": "Software Engineer", "organization": "Lakeside Labs",
+         **dated("2025-06", "2026-08", "month"),
+         "bullets": ["Built a payments dashboard used by 40 support agents, cutting refund handling time by half."]},
+        {"section": "projects", "title": "budgetbuddy.app | Personal Finance Tracker", **dated(*budget),
+         "tools": ["Next.js", "TypeScript"],
+         "bullets": ["Lead a 3-person team building a budgeting app with 200 weekly users."]},
+        {"section": "projects", "title": "Signal Lab Website | Research Group Site", **dated(*signal),
+         "tools": ["React", "Tailwind CSS"],
+         "bullets": ["Rebuilt the lab's site, cutting page load time from 4 s to 1 s."]},
+    ]
+    skills = [{"name": "TypeScript", "group": "Engineering"}, {"name": "Figma", "group": "Tools"}]
+    if certificates:
+        entries += [{"section": "certifications", "title": name} for name, _ in CERTIFICATES]
+    else:
+        skills += [{"name": name, "group": "Certificates"} for name, _ in CERTIFICATES]
+    return {"entries": entries, "skills": skills}
+
+
+async def _read_listed(reply: dict):
+    from workit_scout.identity import Identity
+
+    from app.services.bank_import import read_resume
+
+    reading = await read_resume(LISTED_TEXT, ScriptedLLM(_reading(reply)), Identity())
+    assert reading.read_by == "model"
+    return reading
+
+
+def _printed_dates(entry) -> str:
+    from app.services.resume_render.fields import dates
+    from app.services.resume_view import ViewEntry
+
+    return dates(ViewEntry(uuid.uuid4(), entry.section.value, entry.title, start_month=entry.start_month,
+                           end_month=entry.end_month, end_kind=entry.end_kind and entry.end_kind.value,
+                           year_only=tuple(entry.year_only)))
+
+
+def test_the_models_one_date_sent_as_a_start_is_the_end():
+    # The model alone, the parser's reading not yet merged: before KAN-890
+    # the entry check dropped every date of ("2024", None, "month")
+    from app.schemas.bank import ModelReading
+    from app.services.bank_import import model_drafts, with_own_wording
+
+    entries, _ = read(LISTED_TEXT)
+    reading = ModelReading.model_validate({"entries": [
+        {"section": "projects", "title": "Signal Lab Website | Research Group Site", "start_month": "2024",
+         "end_month": None, "end_kind": "month",
+         "bullets": ["Rebuilt the lab's site, cutting page load time from 4 s to 1 s."]},
+        # a school's graduation sent the same way
+        {"section": "education", "title": "Riverside State University", "start_month": "2027-05",
+         "end_kind": "expected"},
+    ]})
+    signal, school = model_drafts(with_own_wording(reading, entries), LISTED_TEXT)
+    assert (signal.start_month, signal.end_month.isoformat(), signal.end_kind.value, signal.year_only) == (
+        None, "2024-01-01", "month", ["end_month"])
+    assert (school.start_month, school.end_month.isoformat(), school.end_kind.value) == (
+        None, "2027-05-01", "expected")
+
+
+@pytest.mark.parametrize("signal", [("2024", None, "month"), ("2024", "2024", "month"), ("2024", None, None)])
+async def test_a_project_dated_by_a_year_alone_keeps_it_in_every_shape_the_model_sent(signal):
+    reading = await _read_listed(_listed_reply(signal))
+    [project] = [e for e in reading.entries if e.title.startswith("Signal Lab")]
+    assert (project.title, project.organization) == ("Signal Lab Website", "Research Group Site")
+    dated = [f for f in ("start_month", "end_month") if getattr(project, f)]
+    assert dated and {getattr(project, f).year for f in dated} == {2024}
+    # marked as a year alone, so it prints "2024" once, never "Jan. 2024"
+    assert project.year_only == dated
+    assert _printed_dates(project) == "2024"
+
+
+async def test_the_parsers_span_wins_when_the_models_one_date_is_where_it_starts():
+    # The start of "September 2025 - Present" sent as one date: read as the
+    # end, the project would print "Sept. 2025", as if it had ended there
+    reading = await _read_listed(_listed_reply(("2024", None, "month"), budget=("2025-09", None, "month")))
+    budget = next(e for e in reading.entries if e.title.startswith("budgetbuddy"))
+    assert (budget.start_month.isoformat(), budget.end_month, budget.end_kind.value) == ("2025-09-01", None, "present")
+
+
+@pytest.mark.parametrize("certificates", [True, False])
+async def test_certificates_listed_under_skills_are_saved_once_whether_the_model_read_them_or_not(certificates):
+    reading = await _read_listed(_listed_reply(("2024", None, "month"), certificates=certificates))
+    assert [(e.title, e.issuer) for e in reading.entries if e.section.value == "certifications"] == CERTIFICATES
+    # never as skills
+    assert not {name for name, _ in CERTIFICATES} & {name for name, _ in reading.skills}
+
+
+async def test_an_upload_saves_the_years_project_and_the_listed_certificates(student, upload, use_model):
+    # The two misses together, as an upload saves them: the model's
+    # ("2024", None, "month") and no certificates
+    client, applicant_id, bank = student
+    use_model(_reading(_listed_reply(("2024", None, "month"), certificates=False)))
+
+    res = await upload(client, applicant_id, LISTED_TEXT)
+    assert res.status_code == 200 and res.json()["bank"]["read_by"] == "model"
+    saved = (await client.get(bank)).json()["entries"]
+    signal = next(e for e in saved if e["title"] == "Signal Lab Website")
+    assert (signal["start_month"], signal["end_month"], signal["end_kind"], signal["year_only"]) == (
+        None, "2024-01", "month", ["end_month"])
+    # undated entries tie in the bank's order, and the tie goes by random id
+    assert sorted((e["title"], e["issuer"]) for e in saved if e["section"] == "certifications") == CERTIFICATES
+
+
+async def test_a_one_word_certificate_the_model_read_is_kept_once():
+    # "CPR" shares one word with the model's "CPR", too few for a twin, but
+    # the two are one entry word for word, and the reading keeps it once
+    from workit_scout.identity import Identity
+
+    from app.services.bank_import import read_resume
+
+    text = "SKILLS\nCertifications: CPR, PMP\nPROJECTS\nRobot Arm  Jan 2025 - May 2025\n• Built a pick-and-place arm\n"
+    reply = {"entries": [
+        {"section": "projects", "title": "Robot Arm", "start_month": "2025-01", "end_month": "2025-05",
+         "end_kind": "month", "bullets": ["Built a pick-and-place arm"]},
+        {"section": "certifications", "title": "CPR"}, {"section": "certifications", "title": "PMP"},
+    ]}
+    reading = await read_resume(text, ScriptedLLM(_reading(reply)), Identity())
+    assert [e.title for e in reading.entries if e.section.value == "certifications"] == ["CPR", "PMP"]
 # --- what a title or organization holds that is another field's (2026-12-01) --
 
 

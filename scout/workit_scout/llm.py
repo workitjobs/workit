@@ -364,6 +364,7 @@ class LLM:
         *,
         identity: Identity,
         max_tokens: int | None = None,
+        temperature: float | None = None,
         wait: float | None = None,
         answered: Answered | None = None,
         feature: str | None = None,
@@ -374,6 +375,8 @@ class LLM:
         be tried. A reply that fails the check is rejected, not repaired: the
         caller decides whether to ask again. `max_tokens` caps the reply,
         reasoning included; a reply stopped at the cap raises `ReplyCutOff`.
+        `temperature` goes to every endpoint tried; unset, none is sent and
+        each provider uses its own default.
         `wait` is how many seconds each endpoint gets: one that has not
         answered by then is given up and the next is asked, as at a 503.
         Unset, an endpoint is waited for as long as the client allows.
@@ -391,7 +394,14 @@ class LLM:
                 # endpoint's whole time.
                 text, spent = await asyncio.wait_for(
                     self._again(
-                        endpoint, self._complete_json, client, endpoint, messages, schema, max_tokens
+                        endpoint,
+                        self._complete_json,
+                        client,
+                        endpoint,
+                        messages,
+                        schema,
+                        max_tokens,
+                        temperature,
                     ),
                     wait,
                 )
@@ -523,9 +533,10 @@ class LLM:
         messages: Sequence[Message],
         schema: type[BaseModel],
         max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> tuple[str, Spent]:
         return await self._complete_schema(
-            client, endpoint, messages, schema.__name__, schema.model_json_schema(), max_tokens
+            client, endpoint, messages, schema.__name__, schema.model_json_schema(), max_tokens, temperature
         )
 
     async def _complete_schema(
@@ -536,11 +547,17 @@ class LLM:
         name: str,
         schema: dict[str, Any],
         max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> tuple[str, Spent]:
         """One structured reply's text and what it cost."""
         # `max_tokens`, not `max_completion_tokens`: Ollama, Groq and Gemini's
         # compatibility endpoint all accept it. Sent only when set.
-        limit = {"max_tokens": max_tokens} if max_tokens else {}
+        optional: dict[str, Any] = {"max_tokens": max_tokens} if max_tokens else {}
+        # Sent only when set, 0 included, so every other feature keeps the
+        # provider's default. Gemini (with `reasoning_effort` minimal) and
+        # Groq's gpt-oss took 0 live (KAN-889).
+        if temperature is not None:
+            optional["temperature"] = temperature
         # Not strict: providers disagree on which schemas strict mode accepts,
         # and the caller's check is what decides anyway.
         # The raw response, for its rate-limit headers (`_hear`).
@@ -552,7 +569,7 @@ class LLM:
                 "json_schema": {"name": name, "schema": schema},
             },
             **_effort(endpoint),
-            **limit,
+            **optional,
         )
         _hear(raw.headers)
         response = raw.parse()

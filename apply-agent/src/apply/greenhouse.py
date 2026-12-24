@@ -155,6 +155,9 @@ class GreenhouseFiller:
         left out, and reads back blank."""
         return fill_engine.fill(page, "greenhouse", questions, answers)
 
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Readback) -> Readback:
+        return fill_engine.fill_more(page, "greenhouse", questions, answers, before)
+
     def picked(self, answers: Answers, readback: Readback) -> dict[str, tuple[str, ...]]:
         """The search results the fill picked that word an answer in the form's own way, by Question name
         ({"school--0": ("Stony Brook University - SUNY",)}): the Pre-submit check accepts them as that answer.

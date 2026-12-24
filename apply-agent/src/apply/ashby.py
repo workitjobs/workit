@@ -12,6 +12,7 @@ Ashby's saved form lacks as blank.
 """
 
 import re
+from collections.abc import Iterator
 from contextlib import contextmanager
 
 from playwright.sync_api import Page
@@ -52,13 +53,16 @@ class AshbyFiller:
                 return fill_engine.read_questions(page, "ashby")
 
     def fill(self, page: Page, questions: QuestionSet, answers: Answers) -> Readback:
-        _closed_if_gone(page)
-        try:
-            with _no_form_is_a_handoff():
-                return fill_engine.fill(page, "ashby", questions, answers, {"uploadWait": UPLOAD_WAIT})
-        except FillError:
-            _closed_if_gone(page)
-            raise
+        with _filling(page):
+            return fill_engine.fill(page, "ashby", questions, answers, {"uploadWait": UPLOAD_WAIT})
+
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Readback) -> Readback:
+        """`answers` more into the form `fill` filled (KAN-1055). The first fill's fields aren't read again: the
+        engine's `readback` reads the page, where an answer whose save failed still shows, while its fill reads
+        Ashby's saved form, which the submit sends. So `before` stands."""
+        with _filling(page):
+            return fill_engine.fill_more(page, "ashby", questions, answers, before, {"uploadWait": UPLOAD_WAIT},
+                                         read_again=False)
 
     def unasked(self, page: Page, questions: QuestionSet) -> list[str]:
         """The labels of the required fields on the open form that `questions`
@@ -95,6 +99,19 @@ def _refusal(page: Page) -> str:
     text = one_line(notice.first.inner_text())
     message = re.sub(r"^we couldn.t submit your application\W*", "", text, flags=re.IGNORECASE)
     return f"Ashby refused the submission: {message or text}"
+
+
+@contextmanager
+def _filling(page: Page) -> Iterator[None]:
+    """A fill of the form on `page`: Closed where Ashby's page says it has no such posting, before or after a field
+    failed, and a Handoff where Ashby serves no form."""
+    _closed_if_gone(page)
+    try:
+        with _no_form_is_a_handoff():
+            yield
+    except FillError:
+        _closed_if_gone(page)
+        raise
 
 
 @contextmanager

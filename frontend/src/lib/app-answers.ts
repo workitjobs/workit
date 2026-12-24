@@ -4,7 +4,7 @@
  * answers by the form's question, and the facts the Fill engine read from an
  * answer, by dotted key ("screeners.willing_to_travel"). WorkIt fills both
  * into every later form that asks, from WorkIt Auto Apply and from the
- * extension. Application Info's Answers From WorkIt Auto Apply shows and
+ * extension. Application Info's Answers From WorkIt for Mac shows and
  * edits them (PATCH /apply-app/profile).
  */
 export type FactValue = string | string[] | boolean | number;

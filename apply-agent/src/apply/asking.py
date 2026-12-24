@@ -22,8 +22,8 @@ IN = "In: "  # opens a Missing fact's context line in its Tracker reason ("Missi
 SHORT = 60  # characters of a question quoted in a context line
 BARE = 3  # words (a format in brackets aside) a label has at most to say little alone, so the question before it is named
 
-# The questions asked of him only because AI was refused at the usage limit (worker._Planned.without_ai), by their
-# form's address: his answer, an essay for one company, or his Skip is that form's alone, never kept for another
+# The questions asked of him only because AI was refused at the usage limit (worker._Planned.without_ai), or that
+# he took to write himself (Write It Myself, KAN-1055), by their form's address: his answer, an essay for one company, or his Skip is that form's alone, never kept for another
 # (answers_tab.saving_answers). In memory, till that form is planned anew.
 ONLY_HERE: dict[str, set[str]] = {}
 

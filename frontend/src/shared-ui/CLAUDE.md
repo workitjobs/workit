@@ -12,14 +12,18 @@ both. It holds the design tokens (`tokens.css`), the class helper
 table's classes (`text-roles.ts`, `fill-page.ts`), and the parts that
 need only React: `Notice`, `EmptyState`, `Card`, `MatchBadge`, shadcn's
 table cells (`table.tsx`) and the group heading (`table-group.tsx`); and
-the parts on Base UI: `Button`, `Checkbox`, `Tooltip` and `Tip`, the
-dropdown menu, the selection bar, `SegmentedToggle` and `TabButtons`; the
+the parts on Base UI: `Button`, `Checkbox`, `Switch` (shadcn's, which
+the window's Settings draws for every on/off setting, 2026-12-23), `Tooltip` and
+`Tip`, the dropdown menu, the selection bar, `SegmentedToggle` and `TabButtons`; the
 icons (`icons.tsx`, `custom-icons.tsx`, `sparkle-icon.tsx`); and the
 filter controls: `SearchField`, `SortMenu`, `FieldFacet`, `SearchFacet`,
 `AllFiltersButton` and `ClearFiltersButton`, `TableSettingsMenu` with
 `GroupByOptions`, All Filters' dialog, its chips and `SearchPicker`, with
 `IconButton`, `Chip`, `check-row` and shadcn's dialog, skeleton,
-combobox, input group, input and text area.
+combobox, input group, input and text area. `ScrollEdges`
+(`scroll-edges.tsx`, KAN-1138) is the frame around a box that scrolls: a
+line at its top or foot only while content runs past that edge
+(`docs/design.md`, "Dialogs").
 
 **The seeker shell is here too** (2026-12-02, D36: the app draws the
 website's rail and top bar): the rail (`app-sidebar.tsx` on shadcn's
@@ -95,7 +99,8 @@ window reaches in here instead.
   `account-menu.tsx`, `notifications-menu.tsx`); the window passes an
   anchor that changes its own page. A new part with a link does the same.
 - **shadcn's files moved here are still vendored**: `sidebar.tsx`,
-  `sheet.tsx`, `popover.tsx` and `separator.tsx` (and `use-mobile.ts`)
+  `sheet.tsx`, `popover.tsx`, `separator.tsx` and `switch.tsx` (and
+  `use-mobile.ts`)
   keep shadcn's code, and the lint's vendored rules cover them
   (`eslint.config.mjs`). Never `npx shadcn add` one of them: it writes
   shadcn's copy over the one-line re-export at its old path.
@@ -106,7 +111,9 @@ window reaches in here instead.
   `@/components/ui/notice` and the rest), so the website's imports never
   changed: 333 files import `@/lib/cn`. A part moved here leaves the same.
   `components/shadcn/table.tsx` is one: never `npx shadcn add table`,
-  which would write shadcn's copy over it.
+  which would write shadcn's copy over it, and with it the rule that takes
+  the right padding off any cell holding a checkbox (its comment says why
+  WorkIt's has none).
 - **Icons from `@phosphor-icons/react/ssr`**, as the website's lint rule
   asks: the main entry reads a React context a server component can't.
 - **The website imports this folder by a relative path or `@/shared-ui`;

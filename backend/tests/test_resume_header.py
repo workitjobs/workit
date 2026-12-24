@@ -2,7 +2,7 @@
 pure, no database. Every name, address and number here is made up."""
 
 from app.services.header_fill import plan
-from app.utils.resume_parser import HeaderReading, read_header
+from app.utils.resume_parser import HeaderReading, TextLink, read_header
 
 EMPTY = {}
 
@@ -118,3 +118,81 @@ def test_more_text_than_the_line_holds_is_left_for_the_header_panel():
 def test_a_value_my_profile_would_refuse_is_left_out():
     fill = plan(EMPTY, HeaderReading(phone="1" * 40, links=("https://bad host.com",)))
     assert fill.added == {} and fill.offers == []
+
+
+# --- links behind the header's words (KAN-896) -----------------------------------
+
+LINKED_HEADER = (
+    "Jordan Rivera\n"
+    "jordan@example.com | GitHub | LinkedIn | Portfolio\n"
+    "Education\nRiverside State University  May 2026\n"
+    "Projects\nGitlytics | GitHub  June 2025\n"
+)
+CONTACT = "jordan@example.com | GitHub | LinkedIn | Portfolio"
+
+
+def _linked(url: str, words: str, line: str = CONTACT) -> TextLink:
+    return TextLink.of(url, words, line)
+
+
+def test_a_linked_word_in_the_header_is_its_link_and_no_free_text():
+    links = [
+        _linked("https://github.com/jordanrivera-demo", "GitHub"),
+        _linked("https://www.linkedin.com/in/jordanrivera-demo", "LinkedIn"),
+        _linked("https://jordanrivera.dev", "Portfolio"),
+        # A project's "GitHub" is on its own line, not the header's
+        _linked("https://github.com/jordanrivera-demo/gitlytics", "GitHub", "Gitlytics | GitHub June 2025"),
+    ]
+    # Before: the words alone, as free text for the Additional line
+    assert read_header(LINKED_HEADER).text == ("GitHub", "LinkedIn", "Portfolio")
+    header = read_header(LINKED_HEADER, links)
+    assert header == HeaderReading(
+        email="jordan@example.com", github="https://github.com/jordanrivera-demo",
+        linkedin="https://www.linkedin.com/in/jordanrivera-demo", links=("https://jordanrivera.dev",),
+    )
+    assert plan(EMPTY, header).added == {
+        "contact_email": "jordan@example.com", "linkedin_url": "https://www.linkedin.com/in/jordanrivera-demo",
+        "github_url": "https://github.com/jordanrivera-demo", "portfolio_url": "https://jordanrivera.dev",
+    }
+
+
+def test_a_profile_link_is_never_overwritten_by_a_linked_word():
+    header = read_header(LINKED_HEADER, [_linked("https://github.com/jordanrivera-demo", "GitHub")])
+    fill = plan({"github_url": "https://github.com/someone-else"}, header)
+    assert "github_url" not in fill.added
+    assert [(o.field, o.value) for o in fill.offers] == [("github_url", "https://github.com/jordanrivera-demo")]
+
+
+def test_an_address_the_text_shows_and_links_is_read_once():
+    text = "Jordan Rivera\njordanrivera.dev | github.com/jordanrivera-demo\nEducation\n"
+    line = "jordanrivera.dev | github.com/jordanrivera-demo"
+    links = [_linked("https://www.jordanrivera.dev/", "jordanrivera.dev", line),
+             _linked("https://github.com/jordanrivera-demo/", "github.com/jordanrivera-demo", line)]
+    assert read_header(text, links) == read_header(text)
+
+
+def test_a_mailto_link_gives_the_email_only_when_the_text_shows_none():
+    text = "Jordan Rivera\nEmail | (555) 555-0142\nEducation\n"
+    line = "Email | (555) 555-0142"
+    header = read_header(text, [_linked("mailto:jordan@example.com", "Email", line)])
+    assert (header.email, header.text) == ("jordan@example.com", ())
+    shown = read_header(LINKED_HEADER, [_linked("mailto:other@example.com", "jordan@example.com")])
+    assert shown.email == "jordan@example.com"
+
+
+def test_an_icon_link_with_no_words_counts_by_its_line_and_the_name_can_be_a_link():
+    text = "Jordan Rivera\n  jordan@example.com\nEducation\n"
+    links = [_linked("https://github.com/jordanrivera-demo", "", " jordan@example.com"),
+             _linked("https://jordanrivera.dev", "Jordan Rivera", "Jordan Rivera")]
+    header = read_header(text, links)
+    assert (header.github, header.links) == ("https://github.com/jordanrivera-demo", ("https://jordanrivera.dev",))
+
+
+def test_only_web_and_email_addresses_are_links():
+    assert TextLink.of("tel:5550142", "Call", "Call") is None
+    assert TextLink.of("javascript:void(0)", "x", "x") is None
+    assert TextLink.of("#page=2", "x", "x") is None
+    assert TextLink.of("https://example.com/" + "a" * 500, "x", "x") is None
+    assert TextLink.of(b"www.jordanrivera.dev", " Portfolio ", "a  b").url == "https://www.jordanrivera.dev"
+    assert TextLink.of("https://jordanrivera.dev", " My   Site ", "a  b") == TextLink(
+        "https://jordanrivera.dev", "My Site", "a b")

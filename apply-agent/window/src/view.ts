@@ -1,6 +1,6 @@
 // Apply's state, as the student sees it: a pile of things to do, one at a
 // time, and the jobs WorkIt is still working on. A job is in one or the other.
-import type { ApplyState, Filled, Run, Shown, Waiting } from "./apply.ts";
+import type { ApplyState, Filled, Run, Shown, Waiting, Writing } from "./apply.ts";
 import type { AppliedJob, Queued, Usage } from "./bridge.ts";
 import type { LogoFields } from "./logo.ts";
 import { DEVELOPER, said, step } from "./words.ts";
@@ -23,6 +23,7 @@ export type Job = {
   stop?: Stop; // what kind of end it was, which says the next step
   retry?: string; // what /fill-again names it by, when Apply holds its page to fill again: Try again
   step?: string; // what it is doing now, in the student's words, when Apply says
+  writing?: Writing[]; // each question WorkIt writes for it now, while it fills: Write It Myself names it by `name`
   since?: number; // when it took its status (ms since 1970), when Apply says: how long it has filled or waited
   held?: boolean; // its form is open and waiting for the student: Stop or quitting closes it
   letGo?: string; // what /let-go names it by while its form is open, filling or held: Stop. None as it's submitted
@@ -198,6 +199,7 @@ export function view(state: ApplyState): View {
       stop: c.status === "stopped" ? stopOf(shown) : undefined,
       retry: c.status === "stopped" && tile && (tile.again || tile.askable || tile.refill) ? `tile-${tile.worker}` : undefined,
       step: c.status === "filling" ? step(shown.doing) : undefined,
+      writing: c.status === "filling" && tile?.writing?.length ? tile.writing : undefined,
       since: sinceOf(shown),
       held: !!tile?.again && c.status !== "submitted",
       letGo: tile && openForm(tile, c) && !tile.submitting && !tile.coding && !tile.sending ? `tile-${tile.worker}` : undefined,
@@ -337,33 +339,31 @@ export function aiReview(s: Shown): string | undefined {
 export const AI_OFF = "Filled while WorkIt AI was off. Check these answers.";
 export const submitNotes = (s: Shown) => [s.no_ai && AI_OFF, aiReview(s)].filter((line): line is string => !!line);
 
-// Where an answer came from, in the student's words.
-export const FROM: Record<Filled["from"], string> = { profile: "Your profile", saved: "Your saved answer", written: "Written by WorkIt" };
-
-// Why an answer is worth a glance before Submit, most first: what WorkIt wrote, then work authorization and
-// sponsorship, demographics, school and graduation, pay, and the files attached. A wrong one of these is what an
-// employer reads first; the rest (a name, a phone number) comes straight from the student's profile.
+// Why an answer is worth a glance before Submit, most first, each the name of its group: what WorkIt wrote, then work
+// authorization and sponsorship, demographics, school and graduation, pay, and the files attached. A wrong one of these
+// is what an employer reads first; the rest (a name, a phone number) comes straight from the student's profile. A name
+// says what the answers are, never where they came from (the user's call, 2026-12-16).
 const GLANCE: [(a: Filled) => boolean, string][] = [
-  [(a) => a.from === "written", "WorkIt wrote this"],
+  [(a) => a.from === "written", "Written answers"],
   [(a) => a.topic === "legal", "Work authorization"],
   [(a) => a.topic === "eeo", "Demographics"],
   [(a) => a.topic === "school", "Education"],
   [(a) => a.topic === "pay", "Pay"],
-  [(a) => a.topic === "file" || a.kind === "file", "File attached"],
+  [(a) => a.topic === "file" || a.kind === "file", "Files"],
 ];
 
-export type Row = Filled & { glance: string }; // glance: why to look at it, or "" for one that needs no glance
+export type Group = { name: string; rows: Filled[] }; // the answers worth a glance for one reason, under its name
 
-// "What we filled": the answers worth a glance first (`look`, in GLANCE's order, then the form's), then the rest in
-// the form's order. Only what Apply sent in the state: nothing the window reads or guesses itself.
-export function filledIn(s: Shown): { look: Row[]; rest: Row[] } {
-  const rows = (s.answers ?? []).map((a) => {
+// "What we filled": the answers worth a glance first, grouped in GLANCE's order and each group in the form's, then the
+// rest in the form's order. Only what Apply sent in the state: nothing the window reads or guesses itself.
+export function filledIn(s: Shown): { look: Group[]; rest: Filled[] } {
+  const look: Group[] = GLANCE.map(([, name]) => ({ name, rows: [] }));
+  const rest: Filled[] = [];
+  for (const a of s.answers ?? []) {
     const at = GLANCE.findIndex(([test]) => test(a));
-    return { ...a, glance: at < 0 ? "" : GLANCE[at][1], at };
-  });
-  const look = rows.filter((r) => r.at >= 0).sort((a, b) => a.at - b.at);
-  const strip = ({ at: _, ...row }: Row & { at: number }): Row => row;
-  return { look: look.map(strip), rest: rows.filter((r) => r.at < 0).map(strip) };
+    (at < 0 ? rest : look[at].rows).push(a);
+  }
+  return { look: look.filter((g) => g.rows.length), rest };
 }
 
 // A long answer (an essay) cut at a word to `max` characters, with whether it was cut: "Show more" shows the rest.
@@ -609,7 +609,7 @@ export const NO_FORM_OPEN = "No form is open for this one.";
 export const LIVE_WATCH = "Just watching. WorkIt is filling this form.";
 export const LIVE_CAPTCHA = "This form has a captcha. Open it in Chrome and do it there: only you can.";
 export const LIVE_FIX = "Click and type in the form. Nothing is sent unless you press the form's own Submit.";
-export const LIVE_SLOW = "This view is slow. For a smooth one, turn on WorkIt Auto Apply in System Settings, Privacy & Security, Screen & System Audio Recording. Then open the app again.";
+export const LIVE_SLOW = "This view is slow. For a smooth one, turn on WorkIt in System Settings, Privacy & Security, Screen & System Audio Recording. Then open the app again.";
 // Asked before a form is closed whose Submit the job site never confirmed.
 export const MAYBE_SENT = "You pressed Submit on this one, and the job site never confirmed it. It may have been sent. Close its form?";
 

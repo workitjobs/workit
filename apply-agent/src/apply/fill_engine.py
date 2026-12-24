@@ -316,8 +316,8 @@ class Plan:
     # Each attestation, certification or signature question, by name: its exact wording (KAN-676). Never answered,
     # by the plan, the Answer bank, Claude fill or the essay writer: Lisul ticks or signs it ("Yours to tick").
     attestations: dict[str, str] = field(default_factory=dict)
-    # Each attestation the attest_from_sources policy's rules settled from the profile's facts, by name: that fact
-    # (KAN-761). The plan answers it with the form's affirmative option; it goes on the Check before Submit list.
+    # Each box the engine ticked because the profile's facts back it, by name: that fact (KAN-761, KAN-1037). The plan
+    # answers it with the form's affirmative option; it goes on the Check before Submit list, and holds nothing.
     attested: dict[str, str] = field(default_factory=dict)
     # Optional questions for Lisul to answer or skip (KAN-759). Always empty since 2026-11-26: the engine leaves an
     # optional question no source holds blank (or No, for a Yes/No) and never asks it. Kept for an older engine.
@@ -375,12 +375,15 @@ def ticked(shown: object, question: Question | None = None) -> bool:
     return False
 
 
-def attestations(questions: QuestionSet) -> set[str]:
+def attestations(questions: QuestionSet, company: str = "") -> set[str]:
     """The names of `questions` that ask Lisul to attest, certify or sign: the engine's own pattern (asksAttestation), read
-    from each label, help text and options, in the form's order (a bare "Date" beside a signature is its date)."""
+    from each label, help text and options, in the form's order (a bare "Date" beside a signature is its date).
+    `company` is the Posting's, which the engine reads as "the company": so a box naming Visa, the employer, is no visa
+    sponsorship (KAN-1037). Without it, such a box is Lisul's."""
     listed = list(questions)
     found = call_without_page("asksAttestation", [{"name": q.name, "label": q.label, "options": list(q.options),
-                                                 "description": q.description, "kind": q.kind} for q in listed]) if listed else []
+                                                 "description": q.description, "kind": q.kind} for q in listed],
+                              company) if listed else []
     return {q.name for q, attests in zip(listed, found) if attests}
 
 
@@ -664,6 +667,27 @@ def parse_questions(site: Site, source: str) -> QuestionSet:
     Rippling: its job API's JSON; Workable: its form API's JSON;
     Eightfold: its questions API's JSON)."""
     return question_set(call_without_page("parseQuestions", site, source))
+
+
+def fill_more(page: Page, site: Site, questions: QuestionSet, answers: Answers, before: Readback,
+              options: dict | None = None, *, read_again: bool = True, only_given: bool = False) -> Readback:
+    """Fill `answers` into the form an earlier fill filled on `page`, and read back those fields and the earlier
+    fill's (`before`, what it read back) again: what they all show now, as one fill's Readback would, though the page
+    could change between the two fills (the student's typing, the site's own script). KAN-1055: a rehearsal's
+    essays, filled once WorkIt wrote them.
+    `read_again`: False for an engine whose `readback` can't read the earlier fill's fields as its fill read them
+    (Ashby's fill reads its saved form, where an answer whose save failed is blank, and `readback` only the page;
+    Workable's reads an entry's field only as it fills it; Eightfold's reads a file by the planned file's name, which
+    `readback` lacks): what `before` read stands.
+    `only_given`: the fill gets only the questions it answers, for an engine whose fill changes a field of the
+    Question set it isn't given (Workable's blanks each text field that changed since it typed it: a fix the student
+    typed while WorkIt wrote)."""
+    asked = [q for q in questions if q.name in answers] if only_given else questions
+    filled = fill(page, site, asked, answers, options) if answers else {}
+    if not read_again:
+        return {name: shown for name, shown in before.items() if name not in filled} | filled
+    again = [name for name in before if name not in filled]
+    return (call(page, "readback", site, questions_arg(questions), again) if again else {}) | filled
 
 
 def fill(page: Page, site: Site, questions: QuestionSet, answers: Answers, options: dict | None = None) -> Readback:

@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import text
 
 from app.services.resume_render import Rendered
+from app.services.text_extraction import Extracted
 from tests import test_built_resumes
 from tests.test_bank_import import RESUME_TEXT
 from tests.test_built_resumes import _fill_bank, _generate, _no_text, _upload
@@ -281,7 +282,7 @@ async def test_an_upload_with_no_text_keeps_its_file_while_a_sent_resume_uses_it
 def readable(monkeypatch):
     """Uploads read as RESUME_TEXT, so a freeze has something to parse."""
     async def extract(contents, ext):
-        return RESUME_TEXT
+        return Extracted(RESUME_TEXT)
 
     monkeypatch.setattr("app.routers.resumes._extract", extract)
 
@@ -321,7 +322,7 @@ async def test_replacing_an_upload_freezes_the_old_files_sent_resumes(
     sent = (await client.post(f"{me}/sent-resumes", json=_to(posting, uploaded_resume_id=uploaded["id"]))).json()
 
     async def newer(contents, ext):
-        return RESUME_TEXT + "Awards\nEmployee of the Month  Jan 2027\n"
+        return Extracted(RESUME_TEXT + "Awards\nEmployee of the Month  Jan 2027\n")
 
     monkeypatch.setattr("app.routers.resumes._extract", newer)
     files = {"file": ("resume-v2.pdf", b"%PDF-1.4 newer", "application/pdf")}

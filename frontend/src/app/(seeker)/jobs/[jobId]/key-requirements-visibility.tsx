@@ -66,7 +66,7 @@ export function KeyRequirementsVisibility({ children }: { children: ReactNode })
           Key Requirements
         </h2>
         <Button
-          variant="section"
+          variant="ghost"
           onClick={toggle}
           aria-expanded={!hidden}
           aria-controls={contentId}

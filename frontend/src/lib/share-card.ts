@@ -9,12 +9,15 @@ export const SITE_URL = "https://workitjobs.ai";
  * like. A plain file in `public/`, not a generated `opengraph-image`: it is
  * served as a static asset, so a crawler gets it without the Worker or the
  * proxy, and it needs no image rendering on Cloudflare.
+ *
+ * Raise `v` each time the picture is replaced: chat apps keep a picture by
+ * its address, so under the old address they go on showing the old one.
  */
 export const SHARE_IMAGE = {
-  url: "/og-image.jpg",
+  url: "/og-image.jpg?v=2",
   width: 2400,
   height: 1260,
-  alt: "WorkIt: Stop filling out applications by hand.",
+  alt: "WorkIt: Your whole job search, in one place.",
 };
 
 /** Set on the root layout, and spread by any page that sets its own
@@ -31,7 +34,9 @@ export const SHARE_DEFAULTS = {
  * description, its canonical address, and a share card that carries both
  * beside the image. Next replaces a parent's `openGraph` and `twitter`
  * whole, so the card spreads SHARE_DEFAULTS here. The card's title adds the
- * brand itself, since the title template only reaches `<title>`.
+ * brand itself, since the title template only reaches `<title>`. A title
+ * that names WorkIt already ("Download WorkIt for Mac") takes no brand
+ * after it, in the tab or on the card.
  */
 export function publicPageMetadata({
   title,
@@ -42,9 +47,10 @@ export function publicPageMetadata({
   description: string;
   path: string;
 }): Metadata {
-  const shareTitle = `${title} · WorkIt`;
+  const named = title.includes("WorkIt");
+  const shareTitle = named ? title : `${title} · WorkIt`;
   return {
-    title,
+    title: named ? { absolute: title } : title,
     description,
     alternates: { canonical: path },
     openGraph: { ...SHARE_DEFAULTS, url: path, title: shareTitle, description },

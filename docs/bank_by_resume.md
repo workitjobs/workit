@@ -83,8 +83,8 @@ never changes another's, and an import runs no duplicate check.
 
 | Action | Route | What it does to the bank |
 |---|---|---|
-| **Upload** | `POST /applicants/{id}/resumes` | Inserts every entry and skill the reading found, owned by the new row. Flush the `Resume` row first (the entries point at it). |
-| **Import Updated Resume** (the resume picker's replace at the limit; off the Resumes page's rows since KAN-362) | `PUT /applicants/{id}/resumes/{resume_id}` | **Replaces** the upload's entries and skills: delete what it owns, insert the new reading. No warning. |
+| **Upload** | `POST /applicants/{id}/resumes` | Inserts every entry and skill the reading found, owned by the new row. Flush the `Resume` row first (the entries point at it). Every screen sends the reading the student checked in the review (KAN-895). |
+| **Import Updated Resume** (the resume picker's replace at the limit; off the Resumes page's rows since KAN-362) | `PUT /applicants/{id}/resumes/{resume_id}` | **Replaces** the upload's entries and skills: delete what it owns, insert the new reading, which the student checked first. The picker and the review say first that the old entries and the edits to them go (KAN-895; "No warning" until then). |
 | **Import Again** (read like an upload: AI first, the parser behind it, KAN-732) | `POST /applicants/{id}/bank/import` | **Replaces**, as Import Updated Resume does. |
 | **Delete an upload** | `DELETE /applicants/{id}/resumes/{resume_id}` | Deletes its entries and skills (cascade). The confirm is unchanged. |
 | **Add an entry or skill** | the bank's create routes | Under an upload pick: owned by that upload. Under a built resume pick: unowned, and shown on that built resume (a shown choice row at the end of its section), so it stays in view. |
@@ -120,7 +120,17 @@ created_at, and `edited_at` for the resume list's date, KAN-361).
 
 ## The Experiences view
 
-- **The resume filter names the pick** (the design review of 2026-12-03):
+- **The page has no resume filter since 2026-12-21** (KAN-1129, the
+  user's call): it shows All Experiences only, Add saves into no upload,
+  and a `?resume=` is ignored. The notes below on the filter, the pick,
+  Open Resume, Clear All and the old-upload prompt describe the page as it
+  was; `resume-filter.tsx` and `holdings.ts`'s pick rules stay, so the
+  filter can come back. What went with it: Open Resume, Clear All on a
+  section (it was offered only under a pick), the old-upload prompt
+  (Import Again on an upload that owns nothing, still on the Jobs page's
+  Import Your Resume), the editor note's links (its names are plain words
+  now) and Scout's switch to a resume that holds the entry it visits.
+- **The resume filter named the pick** (the design review of 2026-12-03):
   a dropdown in the toolbar's filter row, as the Tracker's Company dropdown,
   with a search over the names and postings: All Experiences, then the
   uploads, the generated and the tailored resumes, each with its kind or

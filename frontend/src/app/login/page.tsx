@@ -13,7 +13,7 @@ import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = {
   title: "Sign In",
-  description: "Sign in to find your next career move.",
+  description: "Sign in to see your job matches, resumes and applications.",
 };
 
 /** Ties the switcher's hidden input to the form it sits above. */
@@ -43,7 +43,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       subtitle={
         // From the desktop app's connect page: say what this sign-in is for (KAN-934).
         typeof next === "string" && next.startsWith("/app-sign-in?")
-          ? "Sign in to connect WorkIt Auto Apply"
+          ? "Sign in to connect WorkIt for Mac"
           : "Sign in to find your next career move"
       }
       footer={

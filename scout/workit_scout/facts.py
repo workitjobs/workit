@@ -42,6 +42,9 @@ class _Entry(BaseModel):
     end_kind: str | None = None
     degree: str | None = None
     field_of_study: str | None = None
+    # A school's minors and concentration (KAN-891), apart from the major
+    minors: list[str] = []
+    concentration: str | None = None
     gpa: float | None = None
     issuer: str | None = None
     award_date: str | None = None
@@ -87,12 +90,15 @@ def _line(head: str, detail: str | None) -> str:
 
 
 def _head(e: _Entry) -> str:
-    """ "BS in CS at Stony Brook (2023–expected 2027), GPA 3.7",
+    """ "BS in CS at Stony Brook (2023–expected 2027), GPA 3.7", "BS in CS,
+    minor in Economics, Concentration in HCI at Riverside State (2023–2027)",
     "Intern at Acme (2025–present)", leaving out what is unknown."""
     if e.section == "education":
         study = " ".join(
             part for part in (e.degree, e.field_of_study and f"in {e.field_of_study}") if part
         )
+        minors = e.minors and f"minor{'s' if len(e.minors) > 1 else ''} in {' and '.join(e.minors)}"
+        study = ", ".join(part for part in (study, minors, e.concentration) if part)
         where = f"{study} at {e.title}" if study else e.title
         gpa = f", GPA {e.gpa:g}" if e.gpa else ""
         return f"{where}{_span(e)}{gpa}"

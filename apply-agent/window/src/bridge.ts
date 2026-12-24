@@ -92,16 +92,21 @@ export type Who = { name: string; email: string }; // who is signed in (app_wind
 // and the email they chose for new accounts (null: the profile's).
 export type JobSiteAccount = { company: string; site: string; login: string; created: string };
 export type JobSiteAccounts = { accounts: JobSiteAccount[]; chosen: boolean; rule: string; email?: string | null };
-// Settings (app_window.Bridge.settings_state): the Worker count (0 is Automatic, which is `automatic` here), the Safety
-// level, and what each level does: `differences`' rows are what a form asks, its examples, then each level's cell.
+// Settings (app_window.Bridge.settings_state): the Worker count (0 is Automatic, which is `automatic` here), each tick
+// setting (`tick`, by category name) with its words (`categories`), what no switch changes (`facts`, `never`), what a
+// switch that is off does (`off`), Auto-submit's switch, and its wait in minutes (`auto_submit_wait`, one of `waits`).
+export type TickCategory = { name: string; label: string; example: string };
 export type SettingsState = {
   workers: number;
   automatic: number;
-  safety: string;
-  levels: Record<string, string>;
-  summaries?: Record<string, string>; // each level in one line (safety.SUMMARIES), for the rail's Mode menu
-  differences: string[][];
-  always: string[];
+  tick: Record<string, boolean>;
+  categories: TickCategory[];
+  facts: string;
+  never: string;
+  off: string;
+  auto_submit: boolean;
+  auto_submit_wait: number;
+  waits: number[];
   claude?: { best: boolean; login: string; dropped?: string | null }; // `apply app --max-plan` only
 };
 // The Privacy Notice (HTML), the license's text, and whether this copy holds the third-party notices.
@@ -158,7 +163,9 @@ export type App = Partial<{
   // Settings (settings.tsx): what it shows, each change as it is made, and what its buttons do.
   settings_state(): Promise<SettingsState>;
   set_workers(count: number): Promise<unknown>; // 0: Automatic
-  set_safety_level(level: string): Promise<unknown>;
+  set_tick(name: string, on: boolean): Promise<unknown>;
+  set_auto_submit(on: boolean): Promise<unknown>;
+  set_auto_submit_wait(minutes: number): Promise<unknown>;
   set_best_model(on: boolean): Promise<unknown>;
   // Write optional cover letters (KAN-1075): kept on WorkIt, not with the rest, so the website's Settings shows the same.
   cover_letters(): Promise<{ on: boolean }>;
@@ -213,6 +220,8 @@ export type Bridge = {
   input(worker: number, event: Input): Promise<Replied | null>; // the student's own press or key, on that form's page
   fillAgain(id: string): Promise<void>;
   letGo(id: string): Promise<void>; // Stop, or Not applying to this one: its form, filling or held, closes unsubmitted
+  // Write It Myself: WorkIt stops writing one question of a filling form ("tile-<k>"), and it waits for the student.
+  writeMyself(id: string, question: string): Promise<void>;
   // Approve and submit: Apply presses the held form's Submit, once. `override`: Send anyway, past the Pre-submit
   // review's holds, for this reason (kept in the Record).
   submit(id: string, override?: string): Promise<void>;
@@ -250,7 +259,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_tick", "set_auto_submit", "set_auto_submit_wait", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {
@@ -302,6 +311,7 @@ export function routes(token: string, app: Promise<App> = appMethods()): Bridge 
     input: (worker, event) => post<Replied | null>(`/input/${worker}`, event),
     fillAgain: (id) => post("/fill-again", { id }),
     letGo: (id) => post("/let-go", { id }),
+    writeMyself: (id, question) => post("/write-myself", { id, question }),
     submit: (id, override) => post("/submit", override ? { id, override } : { id }),
     code: (id, code) => post("/code", { id, code }),
     cancelAuto: (id) => post("/auto-cancel", { id }),
@@ -321,5 +331,5 @@ export function routes(token: string, app: Promise<App> = appMethods()): Bridge 
 
 export async function connect(): Promise<Bridge> {
   if (window.APPLY_TOKEN) return routes(window.APPLY_TOKEN);
-  throw new Error("This page runs only in WorkIt Auto Apply's window. Start it with `uv run apply app`.");
+  throw new Error("This page runs only in the app's window. Start it with `uv run apply app`.");
 }
