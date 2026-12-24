@@ -430,7 +430,8 @@ an installer, updates, pywebview on WebView2, and a signature.
      so the app held it with no notice. The `.ico` it made is committed
      now (`assets/app-icon.ico`), and Pillow left the `build` group.
    Not yet checked: a real Worker's Chrome starting the program as its
-   host, and a Mac's build after the shared code moved.
+   host. A Mac's test build after the shared code moved works
+   (`scripts/build_mac.py`, a teammate's Mac, 2026-12-23).
 2. Velopack in the app: `velopack.App().run()` first in
    `scripts/app_entry.py`, the hooks above, and `updates.py`'s Windows
    entry (check at launch and daily, download in the background, apply
@@ -563,9 +564,9 @@ an installer, updates, pywebview on WebView2, and a signature.
 
 **Left before the first Windows release** (2026-12-23):
 `WINDOWS_FEED_SIGNING_KEY` is in Infisical and synced to the
-`auto-apply-desktop` environment. A Mac runs `scripts/build_mac.py` (and
-`--release`) on this branch before the merge, since the shared build
-code moved and no Mac has built it. After the merge: test `main`'s Mac
+`auto-apply-desktop` environment. A teammate's Mac built this branch
+with `scripts/build_mac.py` (2026-12-23); its `--release` (strict
+notices, signing) is first checked by the publish's `build-mac`. After the merge: test `main`'s Mac
 app, run `publish-app.yml`, install from the Setup's address, and publish
 again to test an update.
 
