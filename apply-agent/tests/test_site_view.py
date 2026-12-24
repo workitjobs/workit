@@ -320,14 +320,30 @@ def test_a_webkit_with_no_switch_is_told_apart():
     assert not site_view._no_service_workers(prefs) and turned == []
 
 
+def test_downloads_take_a_few_at_once_then_one_each_few_seconds():
+    """Fault: one download each 3 s with no allowance dropped the website's own second download, the resume editor's
+    Word file a second after its PDF, with no word to anyone (the review's fifth round); or no limit, so a website
+    page's script saved a file at each click of its own with no end (the fourth round)."""
+    from apply import site_view
+
+    downloads = site_view.Allowance(site_view.DOWNLOADS_AT_ONCE, site_view.DOWNLOAD_EVERY)
+    assert site_view.DOWNLOADS_AT_ONCE >= 2  # the website's PDF, then its Word file
+    assert all(downloads.take(100.0 + i * 0.3) for i in range(site_view.DOWNLOADS_AT_ONCE))
+    assert not downloads.take(101.0)  # a flood stops here
+    assert downloads.take(101.0 + site_view.DOWNLOAD_EVERY) and not downloads.take(101.1 + site_view.DOWNLOAD_EVERY)
+    later = 1000.0  # a long time idle gives back the allowance, never more
+    assert sum(downloads.take(later + i * 0.01) for i in range(10)) == site_view.DOWNLOADS_AT_ONCE
+
+
 def test_a_download_keeps_only_the_websites_kinds_of_file():
     """Fault: any name kept: a website page's script saved "Open Me.command" with no press, which a double-click ran
     (2026-12-24, the review's third round). The website's resumes and text stay."""
     from apply import site_view
 
-    for name in ("Resume.pdf", "Resume.DOCX", "old.doc", "resume.tex", "notes.txt", "brief.md"):
+    for name in ("Resume.pdf", "Resume.DOCX", "resume.tex", "notes.txt", "brief.md"):
         assert site_view.may_keep(name), name
-    for name in ("Open Me.command", "x.app", "x.pkg", "x.dmg", "x.sh", "x.html", "x.pdf.command", "x.zip", "download"):
+    for name in ("Open Me.command", "x.app", "x.pkg", "x.dmg", "x.sh", "x.html", "x.pdf.command", "x.zip", "download",
+                 "old.doc"):  # .doc can hold macros, and the website never makes one (the review's fifth round)
         assert not site_view.may_keep(name), name
 
 

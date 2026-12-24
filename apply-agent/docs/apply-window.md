@@ -933,14 +933,20 @@ shows it in a window with a stand-in rail and bar.
   the browser there, as with no web view at all. It printed a warning and
   kept workers on before.
   **Downloads keep only the website's kinds of file** (`KEEPS`: `.pdf`,
-  `.doc`, `.docx`, `.tex`, `.txt`, `.md`; 2026-12-24): a website page's
+  `.docx`, `.tex`, `.txt`, `.md`; 2026-12-24; never `.doc`, which can
+  hold macros and which the website never makes): a website page's
   script saved a blob named "Open Me.command" with no press, which a
   double-click in Downloads ran. Each file kept gets macOS's quarantine
   mark (`_mark_downloaded`), as a browser's downloads do, with the
-  file's address and its page's. **At most one download each
-  `DOWNLOAD_EVERY` (3 s)** (2026-12-24, the review's fourth round): a page's
-  script, with no press, saved a file at each click of a link it made,
-  under any name of a kept kind, with no end.
+  file's address and its page's. **`DOWNLOADS_AT_ONCE` (3) downloads at
+  once, then one each `DOWNLOAD_EVERY` (3 s)** (`Allowance`, 2026-12-24,
+  the review's fourth and fifth rounds): a page's script, with no press,
+  saved a file at each click of a link it made, under any name of a kept
+  kind, with no end; and one each 3 s with no allowance dropped the
+  website's own second download (the resume editor's Word file a second
+  after its PDF) with no word to anyone. A press can't tell the two
+  apart: the website saves its file after an await on its server, and
+  WebKit no longer counts that as the student's press.
   **The fourth round** (2026-12-24) also closed these. A build that ran
   after `attach` stopped waiting (10 s, a busy main thread) put the web
   view up, shown and signed in, after the bridge had let go of it, so no
@@ -954,7 +960,20 @@ shows it in a window with a stand-in rail and bar.
   answer to a show's hook call from a web view a sign-out closed loads
   nothing into the new one, and a window that opens on the sign-in
   screen marks it, as `_load` does, so no rail press draws the website
-  over it. **Still open** (KAN-1158): each hand-over makes a Supabase session for
+  over it.
+  **The fifth round** (2026-12-24) closed these. Remove All My Data
+  kept the web view's website session (no `_forget_site`), and a rail
+  press that went out just before its Removed screen loaded drew the
+  website over it, signed in, since only the sign-in screen was marked:
+  Remove All My Data now forgets the website first, and every page that
+  is not the Apply window (sign-in, first run, Removed, the developer
+  page: none has a rail) marks the window so that no press shows the
+  website (`Bridge._site_off`, by `APPLY_WINDOW`, the Apply window's own
+  token script). `show_site` reads the web view again under its lock, so
+  a press queued behind one whose web view was not built attaches
+  nothing, and any error from `attach` (a window closing under it) is
+  the browser's, never a raw toast on the rail.
+  **Still open** (KAN-1158): each hand-over makes a Supabase session for
   the web view, and nothing ends one: the app's sign-out, an account
   switch and Remove All My Data drop its cookies on this Mac only, and
   the website's Sign Out is scope local. A refresh token read once (a

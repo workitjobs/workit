@@ -213,10 +213,14 @@ has neither.
   switch for them gets no web view (`NotBuilt`). **A sign-out closes
   the web view and builds a new one** (`forget`): emptying its data
   store left the page running. **Downloads keep only `KEEPS`' kinds of
-  file**, each marked as downloaded, one each `DOWNLOAD_EVERY` at most.
-  **A build that runs after `attach` gave up builds nothing**: the bridge
-  had let go of it, and it showed the last student's website over the
-  next one's window.
+  file**, each marked as downloaded, `DOWNLOADS_AT_ONCE` at once and
+  then one each `DOWNLOAD_EVERY` (`Allowance`). **A build that runs after
+  `attach` gave up builds nothing**: the bridge had let go of it, and it
+  showed the last student's website over the next one's window. **No
+  rail press shows the website over a page that is not the Apply
+  window** (`Bridge._site_off`, by `APPLY_WINDOW`): one drew it over the
+  Removed screen, signed in; Remove All My Data forgets the website
+  first, as a sign-out does.
   **pywebview's own view loads the window's own page and nothing else, in
   no frame** (`apply.own_page`, 2026-12-22): `own_page.lock()` before
   `webview.start` refuses every move but to `about:blank` and the folder

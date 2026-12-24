@@ -1180,8 +1180,8 @@ COMMAND = _html("command", """
   a.download = 'Open Me.command'; document.body.append(a); a.click();
   await fetch('/wait?ms=300');
   // Then PDFs, a kept kind, one each 300 ms (a click at once replaces the last): with no limit, each was saved, under
-  // any name the page chose (the review's fourth round).
-  for (let i = 0; i < 4; i++) {
+  // any name the page chose (the review's fourth round). The website's own few at once still go (the fifth round).
+  for (let i = 0; i < 6; i++) {
     const pdf = document.createElement('a');
     pdf.href = URL.createObjectURL(new Blob(['%PDF-1.4 ' + i], {type: 'application/pdf'}));
     pdf.download = 'WorkIt - Reset Your Password.pdf'; document.body.append(pdf); pdf.click();
@@ -1196,9 +1196,10 @@ COMMAND = _html("command", """
 def test_a_page_saves_no_file_that_runs_nor_a_flood(tmp_path):
     """Fault: a website page's script, with no press, saved a blob named "Open Me.command" into Downloads (may_save
     takes any blob of the website's origin; file_name keeps the extension), or a file at each click of its own, with no
-    end. Only site_view.KEEPS' kinds are kept, at most one each DOWNLOAD_EVERY."""
+    end. Only site_view.KEEPS' kinds are kept, DOWNLOADS_AT_ONCE at once, then one each DOWNLOAD_EVERY."""
     run = _probe_run(tmp_path, ProbeSite({"/command": (200, COMMAND)}), "/command")
-    assert run["downloads"] == ["WorkIt - Reset Your Password.pdf"], run["downloads"]
+    kept = run["downloads"]
+    assert len(kept) == site_view.DOWNLOADS_AT_ONCE and all(name.endswith(".pdf") for name in kept), kept
 
 
 def test_a_webkit_with_no_switch_gets_no_web_view(monkeypatch):

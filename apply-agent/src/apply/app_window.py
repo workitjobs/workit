@@ -224,6 +224,10 @@ there, it comes from the company's job board or Google's website icons.</dd></di
 # Apply window, when APPLY_SCREEN is set before its scripts. Neither needs a token, since neither makes a route call.
 SIGN_IN_SCREEN = '<script>window.APPLY_SCREEN = "sign-in";</script>'
 FIRST_RUN_SCREEN = '<script>window.APPLY_SCREEN = "first-run";</script>'
+# The start of the Apply window's own token script (student_page): only the Apply window, whose rail presses ask for
+# the website (Bridge.show_site), has it. Sign-in, first run and Removed have no rail, and the website never shows
+# over them (Bridge._site_off).
+APPLY_WINDOW = "<script>window.APPLY_TOKEN = "
 
 
 # What Remove All My Data leaves when it names submits WorkIt never got: nothing but that, since nothing else remembers
@@ -254,7 +258,7 @@ def student_page(dashboard: Dashboard) -> str:
     """The student page (KAN-867: window/, built into STUDENT_PAGE) for `dashboard`'s board, with SHIM and the
     window's token before its scripts: the page reads the token as window.APPLY_TOKEN and sends it with each edit,
     and an Application's Report a problem lists window.REPORT_CATEGORIES (apply.report's, as Settings does)."""
-    token = (f"<script>window.APPLY_TOKEN = {json.dumps(dashboard.token)};"
+    token = (f"{APPLY_WINDOW}{json.dumps(dashboard.token)};"
              f" window.REPORT_CATEGORIES = {json.dumps(report.CATEGORIES)};</script>")
     return _before_scripts(STUDENT_PAGE.read_text(encoding="utf-8"), SHIM + token)
 
@@ -309,6 +313,10 @@ class Bridge:
         self._report: dict | None = None  # the report the window showed, till Send Report sends it
         self._window = None  # the pywebview window, once run() made it
         self._on_sign_in = False  # the window's own page is the sign-in screen (_load)
+        # The window's own page is no Apply window (sign-in, first run, Removed), so no rail press shows the website:
+        # only the sign-in screen was marked, and a press that went out just before the Removed screen loaded drew
+        # the website over it, signed in (2026-12-24, the review's fifth round).
+        self._site_off = False
         self._ended_lock = threading.Lock()  # one move to the sign-in screen for a sign-in that ended (account)
         self._site = None  # the website's web view (site_view.SiteView), when run() made one (SITE_VIEW)
         self._site_in = False  # it is in the window: attached at the first show_site
@@ -949,6 +957,7 @@ class Bridge:
         # a code showed the website over the sign-in screen (2026-12-24, the review's third round).
         with self._site_lock:
             self._on_sign_in = SIGN_IN_SCREEN in page
+            self._site_off = APPLY_WINDOW not in page
             self._site_signed = False  # a sign-in, first run or Removed: the next account may be another one
             self.hide_site()
         self._window.load_html(page)
@@ -957,22 +966,24 @@ class Bridge:
         """The website's page `path` (a path on its own origin) in the page area, beside the rail and under the bar
         (D36). False: the window has no web view (SITE_VIEW, or this Mac can't build one: site_view.NotBuilt), or
         `path` is no path; the page then opens it in the browser. The web view goes in at the first call, when the
-        window's own page has long loaded. On the sign-in screen it shows nothing: a press that went out just before
-        the screen loaded drew the website over it, signed in as the student who had just signed out (2026-12-24, the
-        review's third round)."""
+        window's own page has long loaded. On a screen with no rail (sign-in, first run, Removed: _site_off) it shows
+        nothing: a press that went out just before the screen loaded drew the website over it, signed in as the
+        student who had just signed out (2026-12-24, the review's third and fifth rounds)."""
         from apply import site_view
 
         if self._site is None or self._window is None or not isinstance(path, str) or not site_view.is_path(path):
             return False
         with self._site_lock:  # the window's first page and the student's first press both attached (the review)
-            if self._on_sign_in:
-                return True  # handled: the sign-in screen stays, and nothing opens in the browser either
+            if self._site is None:  # read again under the lock: a press before it gave up (NotBuilt) let go of it
+                return False
+            if self._site_off:
+                return True  # handled: the sign-in, first run or Removed screen stays, and no browser opens either
             link = None if self._site_signed else self._site_link(path)
             if not self._site_in:
                 try:
                     site_view.attach(self._window, self._site, path, left=site_left, top=SITE_TOP, hand_over=link)
-                except site_view.NotBuilt as error:
-                    print(f"site view: {error}", flush=True)
+                except Exception as error:  # NotBuilt, or a window closing under it: never a raw error on the rail
+                    print(f"site view: not built ({type(error).__name__}): {error}", flush=True)
                     self._site = None  # each press from now on opens the browser
                     return False
                 self._site_in = True
@@ -1173,6 +1184,9 @@ class Bridge:
         said = self._remove(forget)
         if not said.startswith("Removed") or self._window is None:
             return {"said": said}
+        # The website's session goes too, as at a sign-out: it stayed in the web view, its page running, under the
+        # Removed screen (2026-12-24, the review's fifth round).
+        self._forget_site()
         if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
             self._load(REMOVED.replace("{said}", html.escape(said)))
         else:
@@ -1258,6 +1272,7 @@ class Bridge:
         # press put the web view over it (2026-12-24, the review's fourth round).
         with self._site_lock:
             self._on_sign_in = SIGN_IN_SCREEN in page
+            self._site_off = APPLY_WINDOW not in page
         return page
 
 

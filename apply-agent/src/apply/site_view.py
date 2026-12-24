@@ -80,10 +80,31 @@ OUTSIDE = ("http", "https", "mailto")  # what the default browser may be handed
 IN_FRAMES = ("http", "https", "about", "blob", "data")  # what a frame inside the page may load: it never reaches HANDLER
 DEFAULT_PORTS = {"http": 80, "https": 443}
 OUTSIDE_EVERY = 1.0  # at most one page opened in the default browser a second, so a page can't flood it
-# At most one download every 3 s. A website page's script, with no press, saved a file each time it clicked a link it
-# made, under any name of a kept kind ("WorkIt - Reset Your Password.pdf", then " (1)", " (2)"...), with no end, and two
-# at once could take the same free name (2026-12-24, the review's fourth round).
+# Downloads: DOWNLOADS_AT_ONCE at once, then one each DOWNLOAD_EVERY (Allowance). A website page's script, with no
+# press, saved a file each time it clicked a link it made, under any name of a kept kind ("WorkIt - Reset Your
+# Password.pdf", then " (1)", " (2)"...), with no end (2026-12-24, the review's fourth round). One each 3 s with no
+# allowance dropped the website's own second download, the resume editor's Word file a second after its PDF, with no
+# word to anyone (the fifth round). A press can't tell them apart: the website saves its file after an await on its
+# server, which WebKit no longer counts as the student's press.
+DOWNLOADS_AT_ONCE = 3
 DOWNLOAD_EVERY = 3.0
+
+
+class Allowance:
+    """At most `at_once` takes at once, then one each `every` seconds: a token bucket, on the caller's clock."""
+
+    def __init__(self, at_once: int, every: float):
+        self.at_once, self.every = at_once, every
+        self.left, self.at = float(at_once), None
+
+    def take(self, now: float) -> bool:
+        if self.at is not None:
+            self.left = min(float(self.at_once), self.left + (now - self.at) / self.every)
+        self.at = now
+        if self.left < 1:
+            return False
+        self.left -= 1
+        return True
 
 
 # The header the app's own hand-over post carries (_post), which the website's /app-session asks for
@@ -294,10 +315,11 @@ def _no_constant(name: str):
     raise ValueError(name)
 
 
-# The kinds of file the web view keeps: the website's resumes (PDF, Word, LaTeX) and text. A website page's script saved
+# The kinds of file the web view keeps: the website's resumes (PDF, Word's .docx, LaTeX) and text; never .doc, which
+# can hold macros and which the website never makes (the review's fifth round). A website page's script saved
 # a blob named "Open Me.command" with no press, which a double-click in Downloads ran (2026-12-24, the review's third
 # round). Each file it keeps is marked as downloaded (_mark_downloaded), so macOS asks before it opens anything odd.
-KEEPS = (".pdf", ".doc", ".docx", ".tex", ".txt", ".md")
+KEEPS = (".pdf", ".docx", ".tex", ".txt", ".md")
 
 
 def may_keep(name: str | Path) -> bool:
@@ -344,7 +366,7 @@ class SiteView:
         self.catch = catch
         self.web = self.frame = self.app = self._delegate = self.panel = None
         self._outside_at = 0.0
-        self._download_at = -DOWNLOAD_EVERY
+        self._downloads = Allowance(DOWNLOADS_AT_ONCE, DOWNLOAD_EVERY)
         # The hand-over address the app itself is posting (load_hand_over), let through once. No page's move there
         # goes, a post included: the website's hand-over page once posted the code itself, and the gate that let its
         # post through opened for an error answer too (2026-12-24, the adversarial review's third round).
@@ -919,12 +941,10 @@ def _classes() -> tuple:
                 self.view._say("refused download", target.name)
                 handler(None)
                 return
-            now = time.monotonic()
-            if now - self.view._download_at < DOWNLOAD_EVERY:
-                self.view._say("refused download", f"too soon: {target.name}")
+            if not self.view._downloads.take(time.monotonic()):
+                self.view._say("refused download", f"too many at once: {target.name}")
                 handler(None)
                 return
-            self.view._download_at = now
             self.view._say("download", target.name)
             source = response.URL().absoluteString() if response is not None and response.URL() else None
             self.view._saving[item] = (target, str(source or ""), self.view.url())
@@ -1020,8 +1040,8 @@ def _json(body) -> str | None:
 
 def _mark_downloaded(path: Path, source: str = "", page: str = "") -> None:
     """Mark `path` as a file from the web (macOS's quarantine), as a browser marks its downloads: Gatekeeper checks it
-    before it opens, and Finder says where it came from (`source`, the file's address, and `page`, the page that asked
-    for it, when each is a web address). A file the app can't mark is still kept."""
+    before it opens, with `source` (the file's address) and `page` (the page that asked for it) in the mark when each is
+    a web address. A file the app can't mark is still kept."""
     import Foundation
 
     url = Foundation.NSURL.fileURLWithPath_(str(path))
