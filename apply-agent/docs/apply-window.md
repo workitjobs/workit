@@ -531,7 +531,7 @@ shows it in a window with a stand-in rail and bar.
   every rail row but Auto Apply (Home, Jobs, Tracker, Experiences,
   Documents, Profile, the mark in full screen) and Auto Apply's
   Application Info tab show the website's page beside the rail and under
-  the bar (`Bridge.show_site`, at `SITE_LEFT` and `SITE_TOP`). The window
+  the bar (`Bridge.show_site`, at `site_left` and `SITE_TOP`). The window
   opens on the website's Jobs, where it would open on its own copy
   (2026-12-02, the user's call: the copies of Jobs, Tracker and
   Application Info had drifted, Jobs with no Split view and its own gap
@@ -738,7 +738,18 @@ shows it in a window with a stand-in rail and bar.
   origin: it opens in the default browser, which saves it.
 - **Where it sits: option (a), the app draws the rail and the bar** and
   this web view fills the page area under the bar and right of the rail
-  (`attach`'s `left` and `top`). The window's content view becomes a frame
+  (`attach`'s `left` and `top`). **The page area follows the rail's
+  width** (KAN-1133, 2026-12-24): the rail is 88px, and a 224px panel from
+  a 1280px window, so `left` is a rule of the window's width
+  (`app_window.site_left`), read again on every resize by the frame's
+  `resizeSubviewsWithOldSize_`. At a fixed 88px the website covered the
+  panel's names. The website's web view has no autoresizing mask, since
+  the frame sets its place: with one, AppKit first gave it a frame between
+  the old and the new, and the website laid out twice on each resize (the
+  adversarial review, 2026-12-24). `tests/test_site_view_webkit.py`
+  resizes a frame through both widths. `tests/test_app_window.py` reads the built page's
+  `RAIL_WIDTH` classes, so a change to the rail's widths or breakpoint in
+  `shared-ui` fails there until `site_left` matches. The window's content view becomes a frame
   holding the app's web view and this one; `SiteView.cover` raises the
   app's page over it while a menu or dialog of the app's is open (the
   app's page is clear where the website shows). Why (a): the app's chrome
@@ -1320,13 +1331,14 @@ for a student, not from `dashboard_page.py`.
     compact card and in the page's bar, with its button to the to-do.
     **Two panes need 984px of window** (`TWO_PANES`): the website's
     `@4xl/main` is 56rem of its column, and the window's column is the
-    window less its 88px rail. It is a media query, not a container one:
+    window less its rail (88px, 224px from 1280px). It is a media query, not a container one:
     a container's containment made the column the containing block of the
     pick bar, which is fixed to the window. Narrower (the 900px smallest
     window), Split View is the list alone in one white card, and a job
     opens by itself with Back, which goes back to where the list was. At
-    the default 1280px the list is 376px, so each compact card shows its
-    ring alone under Save (the website's below 26rem of card). **The frame
+    the default 1280px the rail is the 224px panel (KAN-1133), so the list
+    is narrower than the 376px it had beside the 88px rail, and each
+    compact card shows its ring alone under Save (the website's below 26rem of card). **The frame
     is held to the height under the window's bar, and each pane's height
     comes from `absolute inset-0`**, never a flex basis of 0 in a column:
     WebKit, which draws the app, gave such a child no height (All

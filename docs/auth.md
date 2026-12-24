@@ -137,6 +137,9 @@ base64-encoded besides. Then:
 
 ## OAuth (Google, LinkedIn)
 
+No screen has offered LinkedIn since 2026-12-24; it stays on in Supabase for
+the accounts that have it (`frontend/docs/auth.md`).
+
 Supabase's native `google` and `linkedin_oidc` providers, plus a "Choose
 Account Type" step. `signInWithOAuth()` lets Supabase create the `auth.users`
 row itself, never through this API, so `app_metadata.account_type` and the
@@ -296,9 +299,9 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   2. Paste the same code again: "That sign-in is over". Wait 5 minutes
      with a new code: the same.
   3. Signed out, open the page's link: `/login` comes back to it after a
-     password, a Google and a LinkedIn sign-in. If LinkedIn lands on
-     Home, add a `**` entry for the origin's `/auth/callback` in
-     Supabase's redirect list.
+     password and a Google sign-in. (If LinkedIn is offered again and lands
+     on Home, add a `**` entry for the origin's `/auth/callback` in
+     Supabase's redirect list.)
   4. Change the password in Settings: the next `apply doctor` says the
      login expired.
   5. Signed in as an account not on `WORKIT_ADMINS`, the page shows no

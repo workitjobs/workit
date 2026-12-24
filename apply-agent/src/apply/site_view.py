@@ -379,11 +379,13 @@ class SiteView:
         return str(self.web.URL().absoluteString()) if self.web is not None and self.web.URL() else ""
 
 
-def attach(window, view: SiteView, path: str = "/", left: float = 88, top: float = 52,
+def attach(window, view: SiteView, path: str = "/", left: float | Callable[[float], float] = 88, top: float = 52,
            system: str = sys.platform) -> SiteView:
     """Put `view`'s web view in pywebview `window`'s page area (`left` past the rail, `top` under the bar) and load the
-    website's `path`. Call it once the window's own page has loaded (pywebview sets its content view on that first
-    load), on any thread. The Mac's only today: Windows' would be a second WebView2 with its own handler (F4)."""
+    website's `path`. `left` may be a rule, the rail's width for the window's: it is read again on every resize, as
+    the rail turns to a 224px panel from 1280px (KAN-1133). Call it once the window's own page has loaded (pywebview
+    sets its content view on that first load), on any thread. The Mac's only today: Windows' would be a second
+    WebView2 with its own handler (F4)."""
     if system != "darwin":
         raise NotImplementedError("the website's web view is built for the Mac only (WKWebView); Windows is F4")
     if not _path(path):  # as `show`: "@host/" after the origin would name another site
@@ -457,7 +459,14 @@ def _raise(frame, top) -> None:
         frame.addSubview_positioned_relativeTo_(top, AppKit.NSWindowAbove, others[-1])
 
 
-def _build(window, view: SiteView, left: float, top: float) -> None:
+def page_area(width: float, height: float, left: float | Callable[[float], float], top: float) -> tuple:
+    """The web view's place in a content view `width` by `height`: (x, y, width, height), right of the rail and under
+    the bar, never less than nothing."""
+    x = left(width) if callable(left) else left
+    return x, top, max(width - x, 0), max(height - top, 0)
+
+
+def _build(window, view: SiteView, left: float | Callable[[float], float], top: float) -> None:
     import AppKit
     import WebKit
     from webview.platforms.cocoa import BrowserView
@@ -488,14 +497,17 @@ def _build(window, view: SiteView, left: float, top: float) -> None:
     config.userContentController().addScriptMessageHandler_name_(delegate, HANDLER)
 
     bounds = frame.bounds()
-    rect = AppKit.NSMakeRect(left, top, max(bounds.size.width - left, 0), max(bounds.size.height - top, 0))
+    rect = AppKit.NSMakeRect(*page_area(bounds.size.width, bounds.size.height, left, top))
     web = Web.alloc().initWithFrame_configuration_(rect, config)
-    web.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
+    # Not sizable: the frame's resizeSubviewsWithOldSize_ sets its place on each resize. Sizable, AppKit first gave it
+    # a frame between the two (the old left edge, the new width), so the website laid out twice as the rail changed.
+    web.setAutoresizingMask_(AppKit.NSViewNotSizable)
     web.setNavigationDelegate_(delegate)
     web.setUIDelegate_(delegate)
     web.setAllowsBackForwardNavigationGestures_(True)
     web.addObserver_forKeyPath_options_context_(delegate, "URL", AppKit.NSKeyValueObservingOptionNew, None)
     frame.addSubview_positioned_relativeTo_(web, AppKit.NSWindowAbove, app)
+    frame.site, frame.site_left, frame.site_top = web, left, top  # kept right of the rail on each resize
     native.makeFirstResponder_(app)
     view.web, view.frame, view.app, view._delegate = web, frame, app, delegate
     web.app_view = app
@@ -520,8 +532,22 @@ def _classes() -> tuple:
     allow, cancel, download = 1, 0, 2  # WKNavigationActionPolicy, WKNavigationResponsePolicy: Allow, Cancel, Download
 
     class WorkItSiteFrame(AppKit.NSView):
+        site = objc.ivar()  # the website's web view
+        site_left = objc.ivar()  # attach's `left`: the rail's width, or a rule of the window's
+        site_top = objc.ivar()
+
         def isFlipped(self):
             return True
+
+        def resizeSubviewsWithOldSize_(self, old):
+            """The app's page resizes by its mask; then the website's web view, which has none, is set to the rail's
+            edge, which is 88px, and 224px from a 1280px window (KAN-1133): at a fixed 88px the website covered the
+            panel's names. tests/test_site_view_webkit.py resizes a frame through both widths."""
+            objc.super(WorkItSiteFrame, self).resizeSubviewsWithOldSize_(old)
+            if self.site is not None:
+                size = self.bounds().size
+                self.site.setFrame_(AppKit.NSMakeRect(*page_area(size.width, size.height, self.site_left,
+                                                                 self.site_top)))
 
     class WorkItSiteWebView(WebKit.WKWebView):
         app_view = objc.ivar()  # the app's own page, which gets the keyboard back from a refused focus()

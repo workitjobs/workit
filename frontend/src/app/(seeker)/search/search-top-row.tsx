@@ -37,7 +37,8 @@ export function SearchTopRow({
       <span role="status" className="inline-flex w-22 shrink-0">
         {count}
       </span>
-      <div className="ml-auto">
+      {/* Empty while the Card View is archived (../jobs/view.ts). */}
+      <div className="ml-auto empty:hidden">
         <ViewSwitch view={view} />
       </div>
     </div>
