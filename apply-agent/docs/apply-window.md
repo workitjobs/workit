@@ -954,7 +954,7 @@ shows it in a window with a stand-in rail and bar.
   answer to a show's hook call from a web view a sign-out closed loads
   nothing into the new one, and a window that opens on the sign-in
   screen marks it, as `_load` does, so no rail press draws the website
-  over it. **Still open:** each hand-over makes a Supabase session for
+  over it. **Still open** (KAN-1158): each hand-over makes a Supabase session for
   the web view, and nothing ends one: the app's sign-out, an account
   switch and Remove All My Data drop its cookies on this Mac only, and
   the website's Sign Out is scope local. A refresh token read once (a
