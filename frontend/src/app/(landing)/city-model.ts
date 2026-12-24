@@ -641,11 +641,11 @@ export function buildCity({ phone = false }: { phone?: boolean } = {}): City {
   // line of headline, at most 13 columns either side at its widest (a
   // column is 39.8px, and the line is 71% of the window from 1024 to
   // 1565px), its foot at 188px; three lines of subtitle to 336px either
-  // side, ending at 297px; and the sign-up pair with its email link, ending
-  // at 405px. A change to the hero's text, its sizes or its top padding
-  // means measuring these again.
+  // side, ending at 297px; and Get started with the Mac link, ending
+  // at 382px (2026-12-24, 1440 wide). A change to the hero's text, its
+  // sizes or its top padding means measuring these again.
   const step = (a: number) => {
-    if (a <= 5) return 440; // under the buttons and the email link
+    if (a <= 5) return 440; // under Get started and the Mac link
     if (a <= 9) return 326; // under the subtitle
     if (a <= 13) return 216; // under the headline's ends
     return 120; // clear of the text

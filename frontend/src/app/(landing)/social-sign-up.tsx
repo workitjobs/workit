@@ -34,14 +34,13 @@ export function EmailSignUpLink() {
  * recoloured). The light theme's #747775 border read as a bordered,
  * AI-made button, and the dark theme was too heavy for the user, so the
  * pair is the neutral theme, the guidelines' only one with no stroke; it
- * matches `SecondaryButton`'s soft grey, so a Download for Mac button
- * (KAN-922) sits beside it as a secondary. LinkedIn uses the same treatment
- * so the pair matches
- * (its blue tile keeps a white "in"), and
+ * matches `SecondaryButton`'s soft grey. LinkedIn uses the same treatment
+ * so the pair matches (its blue tile keeps a white "in"), and
  * both take the marketing buttons' shape and height (buttons.tsx). Each
  * posts to the same OAuth action as the buttons on /signup, and says
- * "Opening Google…" while it runs (oauth-form.tsx). The home hero and every
- * feature page's hero and closing call to action draw the pair.
+ * "Opening Google…" while it runs (oauth-form.tsx). The closing call to
+ * action of the home page and every feature page draws the pair; the heroes
+ * have one Get started (get-started-button.tsx).
  * 44px tall at every width (KAN-580), the marketing buttons' `md` height:
  * Google's rules set a least height, not a most.
  * https://developers.google.com/identity/branding-guidelines
@@ -50,6 +49,7 @@ export function SocialSignUpButton({
   provider,
   verb = "Sign up",
   next = null,
+  markLastUsed,
   wide,
 }: {
   provider: OAuthProvider;
@@ -58,6 +58,10 @@ export function SocialSignUpButton({
   verb?: string;
   /** /login's page to go back to (lib/sign-in-next.ts). */
   next?: string | null;
+  /** /login's: the badge on the button this browser signed in with last.
+   *  Beside "Sign up" it contradicted the button: who used it before has
+   *  an account (KAN-1126). */
+  markLastUsed?: boolean;
   /** The button fills its column: the auth screens stack the pair. */
   wide?: boolean;
 }) {
@@ -73,6 +77,7 @@ export function SocialSignUpButton({
         label={`${verb} with ${name}`}
         pendingLabel={`Opening ${name}…`}
         provider={provider}
+        markLastUsed={markLastUsed}
         className={cn(
           BUTTON_SHAPE,
           BUTTON_SIZES.md,

@@ -38,12 +38,29 @@ export function SoonBadge() {
  * The pair is `auth-rows`: each button rises on its own as the screen
  * arrives (components/auth-card.tsx).
  */
-export function AuthAlternatives({ next, label }: { next?: string; label: string }) {
+export function AuthAlternatives({
+  next,
+  label,
+  markLastUsed,
+}: {
+  next?: string;
+  label: string;
+  /** /login's: marks the button this browser signed in with last (KAN-1114). */
+  markLastUsed?: boolean;
+}) {
   return (
     <>
       <div className="auth-rows mt-7 grid gap-2">
-        <SocialSignUpButton provider="google" verb="Continue" next={next ?? null} wide />
-        <SocialSignUpButton provider="linkedin_oidc" verb="Continue" next={next ?? null} wide />
+        {(["google", "linkedin_oidc"] as const).map((provider) => (
+          <SocialSignUpButton
+            key={provider}
+            provider={provider}
+            verb="Continue"
+            next={next ?? null}
+            markLastUsed={markLastUsed}
+            wide
+          />
+        ))}
       </div>
 
       <div className="mt-5 flex items-center gap-3">

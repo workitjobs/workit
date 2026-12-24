@@ -1,7 +1,7 @@
 /**
- * The way this browser last signed in to WorkIt (KAN-1114), so /login and
- * the marketing pages can mark that button "Last Used" for a returning
- * student who forgot whether it was Google or LinkedIn.
+ * The way this browser last signed in to WorkIt (KAN-1114), so /login can
+ * mark that button "Last Used" for a returning student who forgot whether
+ * it was Google or LinkedIn. The sign-up buttons keep it too, unmarked.
  *
  * It is a per-browser hint, not a draft: it stays through Sign Out, which
  * is when it helps, so its key is outside `lib/local-drafts.ts`'s prefix
