@@ -946,6 +946,7 @@ def test_report_this_application_finds_the_record_of_a_form_the_run_held(board, 
     assert "error" in bridge.review_report("form", "It picked the wrong school.", application_id="gh-2")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="os.kill on Windows ends the process at once (TerminateProcess): no handler runs, and pytest itself ends. Windows closes the app through its window, not tested here")
 @pytest.mark.parametrize("quit_by", ["SIGTERM", "SIGINT", "SIGHUP"])
 def test_kill_closes_the_window_instead_of_raising_inside_cocoa(quit_by):
     """Fault: `kill <pid>` raised KeyboardInterrupt inside a Cocoa callback, and macOS showed "python quit
@@ -1333,6 +1334,7 @@ def test_links_sent_in_are_taken_once_per_posting(tmp_path):
                                             "https://jobs.lever.co/acme/2"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="os.kill on Windows ends the process at once (TerminateProcess): no handler runs, and pytest itself ends. Windows closes the app through its window, not tested here")
 def test_a_second_kill_while_it_closes_ends_the_app_after_its_chromes_stopped(monkeypatch):
     """Fault: every quit signal stayed a no-op once the first closed the window: a stuck close left only `kill -9`,
     which skips the exit sweep, and the Workers' Chromes stayed open."""

@@ -14,6 +14,8 @@ from test_plain_tile_identity import BOFA, Worker, seen
 from apply.plain import tile, window_capture
 from apply.plain.tile import PortFrames
 
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="native capture is the Mac's (ScreenCaptureKit): off the Mac a tile is always the extension's frames, never filmed again (window_capture.mode)")
+
 TAB_TITLE = "Log in or create account | Amazon.jobs"
 FILMED = b"\xff\xd8\xff\xe0 amazon, filmed"
 EXTENSION = b"\xff\xd8\xff\xe0 amazon, from its extension"

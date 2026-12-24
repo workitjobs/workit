@@ -133,6 +133,20 @@ KINDS: dict[str, Kind] = {
 }
 
 
+def hook_command(command: str) -> list[str]:
+    """The argv that runs a Claude Code hook's command as Claude Code does: in sh on macOS and Linux, in Git Bash on
+    Windows, which it finds beside git (code.claude.com/docs/en/hooks, "shell"). Not cmd.exe, which shell=True
+    starts there, and not the first bash on PATH, which can be WSL's."""
+    if os.name == "posix":
+        return ["/bin/sh", "-c", command]
+    git = shutil.which("git")
+    bash = next((folder / "bin" / "bash.exe" for folder in Path(git).resolve().parents
+                 if (folder / "bin" / "bash.exe").is_file()), None) if git else None
+    if bash is None:
+        pytest.skip("no Git Bash: Claude Code on Windows runs hooks in it")
+    return [str(bash), "-c", command]
+
+
 def research_form(company: str) -> tuple[list[Question], Posting]:
     form = RESEARCH_FORMS[company]
     questions = []
