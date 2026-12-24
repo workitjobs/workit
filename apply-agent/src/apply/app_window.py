@@ -111,7 +111,16 @@ WORKIT_PAGES = ("home", "resumes", "experiences", "profile")
 # local address, until the web view's own sign-in ships (WorkIt.web_view_link needs the API's web view routes and
 # their tables): the web view's traffic is not pinned (D28), and the live website has no in-the-app mode yet.
 SITE_VIEW = "APPLY_SITE_VIEW"
-SITE_LEFT, SITE_TOP = 88, 64  # the web view's place: right of the rail (5.5rem) and under the bar (h-16)
+# The web view's place: under the bar (h-16) and right of the rail, whose width is shared-ui's RAIL_WIDTH: 5.5rem, and
+# 14rem from xl (80rem), where it is a panel of rows (KAN-1133). The app's page is as wide as the window, so the
+# window's width decides it as CSS does; tests/test_app_window.py reads the built page to keep the two in step.
+SITE_TOP = 64
+RAIL, PANEL, PANEL_FROM = 88, 224, 1280
+
+
+def site_left(width: float) -> float:
+    """The rail's width in a window `width` wide: where the website's page starts."""
+    return PANEL if width >= PANEL_FROM else RAIL
 
 
 def _light(style: str) -> str:
@@ -922,7 +931,7 @@ class Bridge:
         if self._site_in:
             self._site.show(path)
         else:
-            site_view.attach(self._window, self._site, path, left=SITE_LEFT, top=SITE_TOP)
+            site_view.attach(self._window, self._site, path, left=site_left, top=SITE_TOP)
             self._site_in = True
         return True
 
