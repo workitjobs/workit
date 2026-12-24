@@ -800,11 +800,11 @@ the phone's sheet shows the same one: until 2026-11-05 the sheet showed
 longer names ("Applications Tracker"), two sets for one app. Page titles,
 the bar's title and Back links use the same names. The rail's icons draw a
 lighter line than the app's other icons (about 1.7px against 2px), which
-read heavy at 24px. The logo is the mark alone, in a 64px header. **From 2xl
-(1536px windows) it is a 224px panel** (KAN-1133): rows of a 20px icon beside
-the whole name, the full logo, and the Auto Apply count at its row's end; below
-1536px the panel would push a job card under one row of facts, so it stays
-the rail there. Below md it is
+read heavy at 24px. The logo is the mark alone, in a 64px header. **From xl
+(1280px windows) it is a 224px panel** (KAN-1133; from 1536px until
+2026-12-24, when no 13" or 14" MacBook showed it): rows of a 20px icon beside
+the whole name, the full logo, and the Auto Apply count at its row's end. The
+88px rail is only for a window made narrower than 1280px. Below md it is
 shadcn's sheet, with an icon beside each full name. `RailSidebarProvider`
 (`app-sidebar.tsx`) holds shadcn's provider open, so the bar's toggle shows
 below md only and opens the sheet. **The phone bar holds the toggle, the

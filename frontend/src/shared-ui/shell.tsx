@@ -28,7 +28,7 @@ import { UserIcon } from "./icons.tsx";
 
 /** The rail's provider (RailSidebarProvider): white, the window's height, so
  *  only the page scrolls, with the rail's width as --sidebar-width: 88px, or
- *  224px from 2xl (KAN-1133). The provider sets --rail-width by breakpoint
+ *  224px from xl (KAN-1133). The provider sets --rail-width by breakpoint
  *  (RAIL_WIDTH in ./app-sidebar.tsx); this inline style reads it, since
  *  shadcn's provider writes its own 16rem inline, which a class cannot beat. */
 export const SHELL_FRAME = "bg-panel h-svh";
