@@ -2793,7 +2793,8 @@ selling line that says what the product does** and "See how", a
   stopped at 86rem, centred), a posting's own page keeps its 1008px column
   (`max-w-feed`) but starts it at the page's left edge, under the title,
   with the spare room on the right, and the Cards view fills the width
-  since 2026-12-16 (below). **A job's page is the
+  since 2026-12-16 until a right column fits beside it (KAN-1132,
+  below). **A job's page is the
   exception: it takes the 1008px column the Cards view had until 2026-12-16, and its card's shape**
   (`max-w-feed`, `JOB_PAGE_WIDTH` in `jobs/[jobId]/job-view.tsx`,
   2026-11-10), shared with the application's own page: the action bar and
@@ -3681,7 +3682,27 @@ selling line that says what the product does** and "See how", a
   cookie and the `new-look` variant are gone.
 - **The Cards view fills the page's column** (`max-w-dashboard`,
   2026-12-16, as /search's does), and a wide card is shorter, not
-  emptier. From 2026-11-09 it stopped at 1008px (`max-w-feed`), since a
+  emptier. **From 102rem of page it stops at 80rem beside a right
+  column** (KAN-1132, 2026-12-21, `jobs/feed-columns.tsx`, on /jobs and
+  /search alike): 1632px of page, a 1728px window less the 88px rail and
+  the page's 8px scroll bar. The column is 21rem, Home's, sticky level
+  with the search row, and holds the student's search
+  (`jobs/feed-aside.tsx`): the Auto Apply queue (how many wait, how many
+  need the student, the newest three, read once a request with the
+  sidebar's count through React's `cache`, `getQueuePreview`, and again
+  on a stage change, as the badge is) and Recently Viewed (KAN-1070's
+  five, from this browser). The breakpoint is where the cards keep one
+  row of facts beside it (1208px, 241px tall); narrower, the column
+  would squeeze them to two rows (295px), which took out the 2026-11-09
+  column (below), so below it there is no column and the cards fill the
+  page. With it, a 1920px window's card was 1760px wide, its title and
+  match tile about 1,500px apart; with the cap it is 1280px, and the
+  room past both columns stays on the right (KAN-1069). The feed's
+  sticky header bleeds only into the 24px gap on its right
+  (`BESIDE_ASIDE`), or its white band and rule crossed the column. The
+  split view has no column. Measured 2026-12-21: 1280 x 241 at 1800 and
+  1920, 1208 x 241 at 1728, the column hidden and cards full width
+  (241px) from 1366 to 1720. From 2026-11-09 it stopped at 1008px (`max-w-feed`), since a
   card 1376px wide set its two rows of facts about 1,000px apart; that
   left 448px of bare ground on the right of a 1512px window, which the
   user disliked. Now, on a card wider than about 1190px, the six facts
@@ -3771,7 +3792,9 @@ selling line that says what the product does** and "See how", a
   cards was tried the same day and taken out: it took no width from a card
   on a wide window and squeezed one to two button rows on a 1280px one,
   and the split view had no room for it. The queue's status is the count on
-  the sidebar's Auto Apply row instead (`(seeker)/queue-badge.tsx`).
+  the sidebar's Auto Apply row instead (`(seeker)/queue-badge.tsx`). A
+  right column came back on 2026-12-21 (KAN-1132, above) only from the
+  page width where it takes no row of facts from a card.
 - **The feed's loading state is its last first page** (KAN-287,
   `jobs/feed-fallback.tsx`): `FeedList` keeps the first page it drew as a
   snapshot (`jobs/feed-pages.ts`), and the Suspense fallback draws it while

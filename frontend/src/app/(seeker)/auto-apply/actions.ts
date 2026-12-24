@@ -4,7 +4,7 @@ import { apiFetch, extractErrorMessage } from "@/lib/auth";
 import type { SentResume } from "@/lib/sent-resume-actions";
 import { getApplicantSession } from "@/lib/session";
 
-import { getQueueCount } from "./applications";
+import { getQueueCount, getQueuePreview, type QueuePreview } from "./applications";
 
 /**
  * Auto apply's writes, through the API's routes
@@ -148,4 +148,11 @@ export async function chooseResume(
  *  stage: none of them reloads the page. */
 export async function readQueueCount(): Promise<number | null> {
   return getQueueCount();
+}
+
+/** The queue's preview again, for the Jobs page's queue card
+ *  (../jobs/feed-aside-cards.tsx), on the same changes as the badge's
+ *  count. */
+export async function readQueuePreview(): Promise<QueuePreview | null> {
+  return getQueuePreview();
 }

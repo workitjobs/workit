@@ -5,8 +5,10 @@ chose otherwise: the Cards view got a 1024px column (`max-w-feed`), the
 right column was built and taken out (it took no width from a card on a
 wide window, squeezed one on a 1280px window, and had no room in the split
 view), and the queue's status became a count on the sidebar's Auto Apply
-row, which stays. Read `frontend/CLAUDE.md` (the Cards view) for what is
-built. The original plan follows. It moves the Auto Apply queue into the Jobs
+row, which stays. A right column came back on 2026-12-21 (KAN-1132), only
+from 102rem of page, where the cards keep one row of facts beside it, with
+the queue and Recently Viewed (`frontend/src/app/(seeker)/jobs/feed-columns.tsx`).
+Read `frontend/CLAUDE.md` (the Cards view) for what is built. The original plan follows. It moves the Auto Apply queue into the Jobs
 page as a tab, gives the Jobs page a width limit and a right column, and
 then removes Auto Apply from the sidebar. Read it before changing the
 seeker sidebar, the Jobs page's layout or any `/auto-apply` address.
