@@ -229,6 +229,7 @@ jobs:
   # (P13 of docs/windows_desktop.md), and lint runs once, on Linux. fail-fast is off: a red Windows run never
   # cancels the Linux one.
   apply-fast:
+    name: apply-fast (${{ matrix.os }})
     needs: [changes, engine]
     if: needs.changes.outputs.apply == 'true' && needs.engine.outputs.set == 'true'
     strategy:

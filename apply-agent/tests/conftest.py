@@ -241,7 +241,8 @@ def data_folder() -> Path:
     files, briefs, the ledger, Story bank answers) is gone by the next test."""
     if home.HOME.resolve() != TEST_HOME:  # never anything but the folder this run made
         pytest.exit(f"Refusing to delete {home.HOME}: it is not the tests' own data folder.", 2)
-    shutil.rmtree(home.HOME, ignore_errors=True)
+    if home.HOME.exists():  # an error names the file: Windows deletes no file a process still holds open
+        shutil.rmtree(home.HOME)
     shutil.copytree(home.SAMPLE, home.HOME)
     shutil.copy(FIXTURES / "story-bank.md", home.STORY_BANK)
     home.WORKIT = None  # a Developer command's files, unless the test makes them WorkIt Auto Apply's

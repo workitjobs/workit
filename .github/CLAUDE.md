@@ -184,7 +184,8 @@ and twice GitHub cancelled them after 15 minutes with no step run. So:
   a publish finds it. Its steps run in bash (Windows' default is
   PowerShell), with `PYTHONUTF8=1` (P13 of `../docs/windows_desktop.md`)
   and longer limits; ruff runs on Linux only; `fail-fast: false`, so a red
-  Windows run never cancels the Linux one. **Not a required check yet:**
+  Windows run never cancels the Linux one. The checks are
+  `apply-fast (ubuntu-latest)` and `apply-fast (windows-2025)`. **Not a required check yet:**
   it becomes one in the ruleset after a week of green PR runs, since a
   test timed in real seconds may be flaky on the slower runner.
 - **`apply` (macOS)** runs `test_plain_focus.py`, `test_plain_guards.py`,
