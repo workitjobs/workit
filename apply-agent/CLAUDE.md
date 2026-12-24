@@ -347,6 +347,12 @@ left out of the app's build.
   It refuses `cat`, `grep`, `sed`, Python and other readers on
   `~/.config/apply` or `$APPLY_HOME`. It can't see a path that is built at run
   time.
+  It reads each command with `jq`, else `python3` or `python`, and **counts
+  a reader only if it ran** (KAN-956, 2026-12-23): Windows' `python3` can be
+  the Microsoft Store's stub, which is on the PATH but only says "Python was
+  not found", and taken for a reader it let every raw read through. With no
+  reader that runs, it refuses every command. On Windows, Claude Code runs it
+  in Git Bash.
 - For a test run, set `APPLY_HOME` and `APPLY_PROFILES` to a scratch folder,
   so the run does not write into your real data folder.
 - `apply rehearse`, `apply run` and `approve-pass` refuse an `APPLY_HOME` or

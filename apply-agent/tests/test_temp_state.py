@@ -17,7 +17,10 @@ def test_a_temp_path_is_seen(path):
 
 def test_a_link_into_temp_is_seen(tmp_path):
     link = Path.home() / ".apply-kan-665-link-test"
-    link.symlink_to(tmp_path)
+    try:
+        link.symlink_to(tmp_path)
+    except OSError as refused:  # Windows makes a link only with Developer Mode or an admin's right; CI has it
+        pytest.skip(f"this computer may not make a symlink: {refused}")
     try:
         assert home.in_temp(link)
     finally:
@@ -46,9 +49,9 @@ def lasting(monkeypatch):
 def test_the_data_folder_and_the_profiles_folder_are_each_refused(lasting, monkeypatch):
     assert home.temp_state(Path("/Users/me/.config/apply/profiles")) is None
     why = home.temp_state(Path("/private/tmp/profiles"))
-    assert "APPLY_PROFILES" in why and "/private/tmp/profiles" in why
+    assert "APPLY_PROFILES" in why and str(Path("/private/tmp/profiles")) in why  # Windows prints it with "\\"
     monkeypatch.setattr(home, "HOME", Path("/tmp/home"))
-    assert "APPLY_HOME is /tmp/home" in home.temp_state(Path("/Users/me/p"))
+    assert f"APPLY_HOME is {Path('/tmp/home')}" in home.temp_state(Path("/Users/me/p"))
 
 
 def test_the_test_switch_lets_it_through(monkeypatch):
