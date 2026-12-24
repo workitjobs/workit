@@ -99,7 +99,7 @@ export function YourApplication({
   /** What the application sent (null: none kept, as for one sent another way). */
   answers?: SentAnswers;
   now: Date;
-  /** The job's panel above already shows the match (a live posting with a
+  /** The job's header card above already shows the match (a live posting with a
    *  score), so this card leaves it out: the same ring twice on one page
    *  read as a mistake (2026-11-10). A closed posting's header has none,
    *  and the score shows here. */
@@ -162,7 +162,10 @@ export function YourApplication({
         as="section"
         padding="lg"
         aria-label="Your Application"
-        className={cn("@container mt-6", STAGE_COLOR[app.stage].panel)}
+        // Saved has no colour, so its panel
+        // is the plain white card, not the grey well (bg-well) STAGE_COLOR
+        // gives the archived board's Saved column.
+        className={cn("@container mt-4", app.stage !== "saved" && STAGE_COLOR[app.stage].panel)}
       >
         {/* Stretched, not top-aligned: the match box runs the full height of the
             left side, so it never stops short and leaves an empty corner. */}
@@ -286,8 +289,7 @@ export function YourApplication({
               icon={<ChatTextIcon aria-hidden className="text-ink-meta size-5" />}
               className="mt-2"
             >
-              WorkIt Auto Apply keeps the answers of each application it fills here once you submit
-              it.
+              WorkIt for Mac keeps the answers of each application it fills here once you submit it.
             </EmptySlot>
           )}
         </Card>

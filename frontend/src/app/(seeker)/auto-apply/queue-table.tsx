@@ -353,7 +353,7 @@ export function QueueTable({
                   action={
                     id === "closed" &&
                     onRemoveAll && (
-                      <Button variant="section" onClick={() => onRemoveAll(members)}>
+                      <Button variant="ghost" onClick={() => onRemoveAll(members)}>
                         Remove All
                       </Button>
                     )

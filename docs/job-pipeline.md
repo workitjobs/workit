@@ -95,7 +95,7 @@ How the refresh behaves:
 | Workable | 178 | Small and mid-size companies | Its list, then each kept job posting's own page (for hybrid and pay) |
 | BambooHR | 42 | Small and mid-size companies | Its list, then each kept job posting's own page (the list has no description) |
 | Recruitee | 2 | Small companies, mostly in Europe | One request, everything included |
-| Rippling | about 165 | Small and mid-size companies | One request, then each kept job posting's own record (the list has no description, date or pay) |
+| Rippling | about 165 | Small and mid-size companies | One request, then each kept job posting's own page, which carries its record (the list has no description, date or pay) |
 | iCIMS | about 320 | Large employers, many in defense and government work | Its sitemap in one request (each job's URL only), then each kept job posting's own page |
 | Oracle Cloud | about 190 | Large employers: chips, banks, insurers, retailers | 200 job postings a request, so a run reads as many company job boards whole as fit in 12 minutes, the least recently read first, as Workday's; then each kept job posting's own record |
 | Workday | 1,700 | Large companies and most non-tech employers: banks, defense, chips, cars, retail, hospitals | 20 job postings a request, so a run reads as many company job boards whole as fit in 12 minutes, the least recently read first; then each kept job posting's own page |
@@ -167,7 +167,8 @@ switch, one run copies the scrape's `jobs.json` into the worker's columns,
 so the worker starts with every page and logo the scrape already read. **Each row is built by the scrape's own code**
 (`store.carry`, `shortlist.pick`, `feed.row`), so a job's row is the same
 whichever path wrote it: what the scrape keeps in `jobs.json`, the worker
-keeps in `job_sources.posting` (each kept posting with its page) and
+keeps in `job_sources.posting` (each kept posting with its page; SQL NULL
+for a listed posting the shortlist does not keep) and
 `scraper_schedules.site` (each board's logo and website).
 
 | | CLI scraper | Backend worker |
@@ -203,12 +204,17 @@ the rest, newest first in each. Workday gets up to 600 a cycle and every
 other system up to 500 together, each system in its own 8 threads, and no
 page read starts after 10 minutes. The page is stored with the posting and
 the board's rows are built again, so its description, pay and other facts
-reach the job. After the lease is released, the cycle's new and changed
+reach the job. Pages are written as they come in, 50 to a transaction, and
+a batch that fails is rolled back alone: its pages are read again next
+cycle, the other batches stay written, and the run fails. After the lease is released, the cycle's new and changed
 jobs get their match vectors and Tailor's keywords, as the scheduled import
 gives its own. Version tracking on `job_sources.description_version` means
 only new or stale descriptions are fetched. A failed page is tried on 3
 cycles, then only on the next `PAGE_VERSION` bump; a 429, or a page the
-cycle had no time for, uses no try.
+cycle had no time for, uses no try. A page stored with no description counts
+as read: after a reader fix, a data migration marks that one hiring system's
+empty pages unread (SuccessFactors', 2026-12-19), so the others are not read
+again.
 
 **One Workday job is one row** even when it is on two of a company's careers
 sites that are written in different batches: each batch picks its Workday
@@ -520,7 +526,7 @@ with **and**.
 |---|---|---|
 | `location` | `US`, `US-CA` | A place row there, **or a remote job posting that names no place** (it can be done from anywhere) |
 | `work_style` | `remote` | That work style |
-| `experience` | `new_grad`, `experienced` | That level. `new_grad` (Entry Level / New Grad) also matches every internship, whose level is `student` (KAN-284); `student` is still accepted, for old links and saved preferences |
+| `experience` | `new_grad`, `experienced` | That level. `new_grad` (Entry Level / New Grad) also matches every internship, whose level is `student` (KAN-284); `student` is still accepted, for old links and saved filters |
 | `job_type` | `full_time`, `internship` | That type; every internship is `internship` (KAN-233) |
 | `role` | `software_engineer`, `civil_engineer` | A job posting tagged with that `job_roles` role in `job_role_tags` (section 5.3, KAN-155). Before KAN-155 this read the scraper's `roles` keys |
 | `posted_within` | `7` | Posted in the last 7 days |
@@ -534,6 +540,12 @@ with **and**.
 **A filter hides job postings that don't state that fact.** Picking a salary
 range hides the roughly 40% that give no pay. That's deliberate: a job posting
 can't be shown as matching a fact it never stated.
+
+**A student can save the filters they pick** (KAN-1104): up to five named
+saved filters, one of them the default, kept in `saved_filters` in these
+same parameter values. A fresh visit to the Jobs page applies the default,
+and Home's Top Matches score only the jobs it keeps, falling back to every
+job when it keeps too few. `posted_within` and `auto_apply` are never saved.
 
 ---
 

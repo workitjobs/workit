@@ -13,16 +13,38 @@ import { cn } from "@/lib/cn";
  * The first place truncates and "+N more" never does, so the way to the
  * rest always shows. The trigger sits above a card's click layer
  * (`relative z-2`, components/job-posting-card.tsx), so a press on it opens
- * the list, not the job. Used by the job cards' facts (`JobFactGrid`) and a
- * job's own page (job-detail/job-facts.tsx).
+ * the list, not the job. Used by the facts of a job's own page and of the
+ * Jobs page's cards (job-detail/job-facts.tsx).
  */
-export function PlacesValue({ places, wrap = false }: { places: string[]; wrap?: boolean }) {
+export function PlacesValue({
+  places,
+  wrap = false,
+}: {
+  places: string[];
+  /** The first place wraps instead of trailing off; `"narrow"` only below
+   *  448px of its container (a list card's facts in two columns). */
+  wrap?: boolean | "narrow";
+}) {
   const [first, ...rest] = places;
   return (
     <span
-      className={cn("inline-flex max-w-full min-w-0 items-baseline gap-1", wrap && "flex-wrap")}
+      className={cn(
+        "inline-flex max-w-full min-w-0 items-baseline gap-1",
+        wrap === true && "flex-wrap",
+        wrap === "narrow" && "flex-wrap @md:flex-nowrap",
+      )}
     >
-      <span className={wrap ? "break-words" : "truncate"}>{first}</span>
+      <span
+        className={
+          wrap === true
+            ? "break-words"
+            : wrap === "narrow"
+              ? "break-words @md:truncate"
+              : "truncate"
+        }
+      >
+        {first}
+      </span>
       <Popover>
         <PopoverTrigger
           openOnHover

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, changes, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
+import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -242,7 +242,7 @@ test("a pasted job already ticked in the queue counts once, and text that isn't 
 
 test("an empty queue says so and points to WorkIt and the paste box; an unread one says Bridge.queue's error", () => {
   assert.equal(queueNote([]), "Your Auto Apply queue on WorkIt is empty. Add jobs to it on WorkIt, or paste a job's link below.");
-  assert.equal(queueNote(new Error("WorkIt Auto Apply couldn't read your queue (offline). Paste a link instead.")), "WorkIt Auto Apply couldn't read your queue (offline). Paste a link instead.");
+  assert.equal(queueNote(new Error("The app couldn't read your queue (offline). Paste a link instead.")), "The app couldn't read your queue (offline). Paste a link instead.");
   assert.equal(queueNote(QUEUE), "");
   assert.equal(queueNote(null), ""); // still reading it
 });
@@ -537,8 +537,9 @@ test("the Submit card says how many answers the AI wrote for the student to revi
 });
 
 // "What we filled" on the held card. Its fault: an answer worth a glance (one WorkIt wrote, work authorization, EEO,
-// school, pay, a file) buried among the name and phone, or one marked that needs no glance.
-test("what we filled puts the answers worth a glance first, in their order, then the rest in the form's", () => {
+// school, pay, a file) buried among the name and phone, one marked that needs no glance, or one reason's answers split
+// into two groups.
+test("what we filled groups the answers worth a glance first, in their order, then the rest in the form's", () => {
   const answers: NonNullable<Shown["answers"]> = [
     { question: "First Name", answer: "Test", from: "profile", kind: "text", topic: "" },
     { question: "Resume", answer: "r.pdf", from: "profile", kind: "file", topic: "file" },
@@ -546,15 +547,16 @@ test("what we filled puts the answers worth a glance first, in their order, then
     { question: "Why us?", answer: "Because.", from: "written", kind: "textarea", topic: "" },
     { question: "Sponsorship?", answer: "No", from: "profile", kind: "select", topic: "legal" },
     { question: "Heard from?", answer: "WorkIt", from: "saved", kind: "select", topic: "" },
+    { question: "Veteran?", answer: "No", from: "profile", kind: "select", topic: "eeo" },
   ];
   const { look, rest } = filledIn(job({ tone: "ready", answers }));
-  assert.deepEqual(look.map((r) => [r.question, r.glance]), [
-    ["Why us?", "WorkIt wrote this"],
-    ["Sponsorship?", "Work authorization"],
-    ["Gender", "Demographics"],
-    ["Resume", "File attached"],
+  assert.deepEqual(look.map((g) => [g.name, g.rows.map((r) => r.question)]), [
+    ["Written answers", ["Why us?"]],
+    ["Work authorization", ["Sponsorship?"]],
+    ["Demographics", ["Gender", "Veteran?"]],
+    ["Files", ["Resume"]],
   ]);
-  assert.deepEqual(rest.map((r) => [r.question, r.glance]), [["First Name", ""], ["Heard from?", ""]]);
+  assert.deepEqual(rest.map((r) => r.question), ["First Name", "Heard from?"]);
   assert.deepEqual(filledIn(job({ tone: "ready" })), { look: [], rest: [] });
 });
 
@@ -562,15 +564,6 @@ test("a long answer is cut at a word with Show more, and a short one is left who
   assert.deepEqual(clip("Short."), { text: "Short.", cut: false });
   const cut = clip("word ".repeat(100).trim(), 50);
   assert.ok(cut.cut && cut.text.endsWith("word…") && cut.text.length <= 51, cut.text);
-});
-
-test("the review's changes say each question, from what to what, and nothing when it changed none", () => {
-  const fixed = [{ question: "Graduation", was: "May 2027", now: "May 2028" }, { question: "Start", was: "", now: "June" }];
-  assert.deepEqual(changes(job({ tone: "ready", fixed })), {
-    heading: "We changed 2 answers after checking",
-    lines: ["Graduation: May 2027 → May 2028", "Start: blank → June"],
-  });
-  assert.equal(changes(job({ tone: "ready", fixed: [] })), null);
 });
 
 test("each flag is said with its question and in WorkIt's words, never Apply's", () => {
@@ -692,6 +685,14 @@ test("a form being worked on says how long, and the step only when Apply's line 
   assert.equal(working(other, NOW), "Checking · 1 min");
   assert.equal(other.step, undefined);
   assert.equal(view({ tiles: [job({ doing: "Handoff to Browser 2" })], items: [] }).working[0].step, undefined);
+});
+
+test("a filling form lists the questions WorkIt writes now, and a held one none", () => {
+  // Fault: the rows never reach the job, so Write It Myself shows nowhere (KAN-1055).
+  const rows = [{ name: "why", label: "Why Stripe?", stage: "writing" as const, used: true }];
+  assert.deepEqual(view({ tiles: [job({ writing: rows })], items: [] }).working[0].writing, rows);
+  assert.equal(view({ tiles: [job({ writing: [] })], items: [] }).working[0].writing, undefined);
+  assert.equal(view({ tiles: [job({ tone: "ready", again: true, writing: rows })], items: [] }).todo[0].writing, undefined);
 });
 
 test("the window says jobs wait because the open-form cap is full, and only then", () => {

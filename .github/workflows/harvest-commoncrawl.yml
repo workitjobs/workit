@@ -55,7 +55,16 @@ jobs:
           git checkout -b "$BRANCH"
           git add commoncrawl-boards.json
           git commit -m "chore(scraper): harvest boards from ${CRAWL}"
-          git push -u origin "$BRANCH"
+          # The branch is this workflow's own: a rerun for the same crawl (or one
+          # whose PR creation failed) finds it already pushed. Replace it with
+          # this harvest, but only if it still holds the commit seen here, so a
+          # person's push in between is never overwritten.
+          REMOTE=$(git ls-remote --heads origin "refs/heads/$BRANCH" | cut -f1)
+          git push --force-with-lease="refs/heads/$BRANCH:$REMOTE" origin "HEAD:refs/heads/$BRANCH"
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            echo "Updated the open PR for $BRANCH"
+            exit 0
+          fi
           gh pr create \
             --base main \
             --head "$BRANCH" \

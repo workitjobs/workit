@@ -42,8 +42,8 @@ const GLYPH_BUTTON =
  * target with a grey disc under the pointer; only the glyph differs.
  *
  * - `heading`: a card's or a section's own action at its heading's end, with
- *   a 20px glyph, as LinkedIn's: Experiences' Add, Edit and ⋯, My Profile's
- *   and Application Info's cards (profile/section-action.tsx).
+ *   a 20px glyph, as LinkedIn's: Experiences' Add, Edit and ⋯, and
+ *   Application Info's cards ((seeker)/section-action.tsx).
  * - `row`: everything else, with a 16px glyph: a row's actions (a resume's
  *   Rename, Download, Delete, ⋯), a panel's or a dialog's Close and Back, a
  *   card's Undo, a filter's Clear.

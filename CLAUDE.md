@@ -51,15 +51,16 @@ none.
 - `apply-agent/` — Apply (KAN-534): a Python command-line agent (uv,
   Playwright) that fills job applications in its own Chrome workers, writes
   answers with Claude and never submits in a rehearsal. A developer tool
-  today; KAN-723 designs WorkIt Auto Apply, its downloadable student app
-  (`docs/desktop_application_auto_apply.md`). **Apply stays here for now**
+  today; KAN-723 designs WorkIt for Mac, its downloadable student app
+  (`docs/desktop_application_auto_apply.md`; named WorkIt Auto Apply until
+  2026-12-21, the name older docs and its identifiers still use). **Apply stays here for now**
   (decided 2026-11-29): moving it to its own private repo (W0) is on hold,
   and the design doc's W0 says why and how to redo it.
   It loads the Fill engine from the extension's
   submodule, keeps personal data only in `APPLY_HOME`, never in the repo,
   and has its own glossary and ADRs (`GLOSSARY-MAP.md`). Read
   `apply-agent/CLAUDE.md` before any change there. To read or drive a
-  running WorkIt Auto Apply window, use `uv run apply window ...` (from
+  running WorkIt for Mac window, use `uv run apply window ...` (from
   `apply-agent/`) before any screen automation.
 - `.github/` — CI and the scheduled scrape-and-import (KAN-160).
 - `.sandcastle/` — Sandcastle, an unattended agent loop that works through
@@ -189,10 +190,10 @@ with the failure it prevents.
 - `docs/bank_by_resume.md` — KAN-343's design, built, as revised by ADR
   0005: each upload owns its own entries and skills (no merge, no
   duplicate check across resumes; an import replaces what the upload
-  owned), and the Experiences view opens on All Experiences, copies shown
-  once (KAN-440), with a resume filter in its toolbar that shows one
-  resume's entries (KAN-361, 2026-12-03), what the picked one owns or
-  shows. Add saves into the picked resume.
+  owned), and the Experiences view shows All Experiences, copies shown
+  once (KAN-440). Its resume filter, which showed one resume's entries
+  (KAN-361, 2026-12-03), is off the page since KAN-1129 (2026-12-21, the
+  user's call), so Add saves into no upload.
   Read it before changing import, the bank's API shape or the Experiences
   view.
 - `docs/tailor_resume.md` — Tailor's redesign, built (2026-10-25): the student picks a resume and the missing keywords to
@@ -273,6 +274,12 @@ with the failure it prevents.
   where): what stops Apply on Windows, one problem per section with its
   fix and test, and why Workers copy a WorkIt-only seed. Read it before
   porting any part of Apply to Windows.
+- `docs/linux_desktop.md` — KAN-1090, a draft: the Linux port's
+  decisions (Ubuntu, Fedora, Arch and NixOS; GNOME, KDE Plasma, Hyprland
+  and Sway on Wayland, X11 on Ubuntu's GNOME only; a Nuitka folder in a
+  `.deb`, an `.rpm`, the AUR and a flake), its eight-row test matrix, and
+  what stops Apply on Linux, one problem per section. Read it before
+  porting any part of Apply to Linux.
 - `docs/shared_ui.md` — KAN-944, being built: one copy of the UI that the
   website and WorkIt Auto Apply's window both draw, in
   `frontend/src/shared-ui/` (decided 2026-12-01, in place of a new repo;

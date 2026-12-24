@@ -19,7 +19,7 @@ from openai import APIStatusError, RateLimitError
 from sqlalchemy import text
 from workit_scout.testing import ScriptedLLM
 
-from app.apply_prompts import KINDS, brief, said, writing
+from app.apply_prompts import KINDS, claude_fill, said, writing
 from app.config import get_settings
 from app.deps import get_current_account
 from app.main import app
@@ -32,11 +32,11 @@ from tests import fake_models
 pytestmark = pytest.mark.anyio
 
 NOW = datetime.datetime(2026, 11, 13, 10, 0, 30, tzinfo=datetime.UTC)
-TEAM = {"title": "Software Engineering Intern, Payments", "posting_text": "Join Payments."}
-CALL = {"kind": "brief.team", "data": TEAM}
-ANSWER = '{"team": "Payments"}'
+SENT = {"url": "https://acme.com/apply", "page_text": "Application received."}
+CALL = {"kind": "claude_fill.sent", "data": SENT}
+ANSWER = '{"sent": true, "why": "It says so."}'
 # ScriptedLLM spends a token a character: the prompt's read, the reply's written.
-BUILT = KINDS["brief.team", 1].build(brief.Teamed.model_validate(TEAM))
+BUILT = KINDS["claude_fill.sent", 1].build(claude_fill.Sent.model_validate(SENT))
 READ = len(BUILT.system) + len(BUILT.prompt)
 COST = READ + len(ANSWER)
 _REQUEST = httpx.Request("POST", "http://endpoint.test/v1/chat/completions")
@@ -85,7 +85,7 @@ async def test_a_call_answers_and_counts_its_tokens(student, database):
         first = await api.post("/apply-app/ask", json=CALL)
         assert first.status_code == 200, first.text
         assert first.json() == {
-            "answer": {"team": "Payments"},
+            "answer": {"sent": True, "why": "It says so."},
             "tokens": COST,
             "usage": {"used": COST, "cap": 80_000, "resets_at": "2026-11-14T00:00:00Z"},
         }
@@ -97,12 +97,12 @@ async def test_a_call_answers_and_counts_its_tokens(student, database):
 
 async def test_contact_details_reach_the_model_as_placeholders_and_come_back_as_values(student):
     # The model writes placeholders; the route puts the student's values back.
-    fake = ScriptedLLM(['{"team": "Write to [email] or call [phone]."}'])
+    fake = ScriptedLLM(['{"sent": false, "why": "Write to [email] or call [phone]."}'])
     fake_models.use(fake)
-    asked = {**TEAM, "posting_text": "Sam Seeker (sam@example.com, 631 555 0142) asks: which group?"}
+    asked = {**SENT, "page_text": "Sam Seeker (sam@example.com, 631 555 0142) asks: which group?"}
     async with _api() as api:
         reply = await api.post("/apply-app/ask", json={**CALL, "data": asked})
-    assert reply.json()["answer"] == {"team": "Write to sam@example.com or call 631 555 0142."}
+    assert reply.json()["answer"] == {"sent": False, "why": "Write to sam@example.com or call 631 555 0142."}
     # The name stays: the app replaces it (D8), so the prompt keeps its words.
     assert "Sam Seeker ([email], [phone]) asks: which group?" in fake.prompts[0][1]["content"]
 
@@ -112,7 +112,7 @@ async def test_each_kind_asks_the_size_of_chain_it_names(student):
     app.dependency_overrides[get_small_llm] = lambda: small
     app.dependency_overrides[get_large_llm] = lambda: large
     async with _api() as api:
-        assert (await api.post("/apply-app/ask", json=CALL)).status_code == 200  # Apply's Haiku call
+        assert (await api.post("/apply-app/ask", json=CALL)).status_code == 200  # a small call
         for _ in range(2):
             assert (await api.post("/apply-app/ask", json=CHECK)).status_code == 200  # Apply's Opus call
     assert (len(small.prompts), len(large.prompts)) == (1, 2)

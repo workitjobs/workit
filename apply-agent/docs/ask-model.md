@@ -15,7 +15,9 @@ carries one. Each call names the kind's version: 1, or the one
 `ask_model.VERSIONS` gives, since a kind's data or answer never changes
 in place on the server. `essays.write` is at 2 (2026-11-20): an answer
 only the applicant can give is flagged `needs_applicant`, which version 1
-called `needs_lisul`. Its per-minute limit is waited out once; its daily Usage cap
+called `needs_lisul`. `presubmit.review` is at 2 (KAN-774, 2026-12-15):
+its answer has no `fixes`, since the review runs once and Apply fills
+none; version 1 still asks for them, for older app copies. Its per-minute limit is waited out once; its daily Usage cap
 raises `UsageLimitHit`. **A rehearsal, the Student build's run, goes on at
 the cap without AI** (`worker._Planned.without_ai`, 2026-11-30; it waited for
 the reset before any form opened): the Fill engine needs no AI, so every
@@ -88,7 +90,7 @@ launched desktop app calls hosted models only, through a WorkIt route
 that holds the keys. The Student build (`apply/build.py`) reads no
 `policies.yaml`: its `ask_model` is fixed to `workit`, WorkIt's Model
 route, and behind it is `student.NoClaude`, never `claude -p`, so
-`drive` and `research` raise `ClaudeError` there.
+`drive` and `research` raise `AIModelError` there.
 
 | `ask_model` | `ask` goes to | Essay prompts | Claude fill, Rescue, company briefs |
 |---|---|---|---|

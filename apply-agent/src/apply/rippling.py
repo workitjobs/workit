@@ -42,6 +42,16 @@ class RipplingFiller:
         _open_form(page)
         return fill_engine.fill(page, "rippling", questions, answers)
 
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Readback) -> Readback:
+        """Never through `_open_form`, which loads a form that shows no field again. The phone number reads as pass
+        1 read it while the page holds its digits: the engine's `fill` words it as it was planned ("1-516-555-0199"),
+        its `readback` as "+15165550199", which the Pre-submit check takes for another number."""
+        shown = fill_engine.fill_more(page, "rippling", questions, answers, before)
+        was, now = before.get("phone_number"), shown.get("phone_number")
+        if "phone_number" not in answers and isinstance(was, str) and isinstance(now, str) and _digits(was) == _digits(now):
+            shown["phone_number"] = was
+        return shown
+
     def submit(self, page: Page) -> None:
         page.locator('[data-testid="Apply"]').click()
         wait_for_confirmation(page, lambda: _confirmed(page))
@@ -67,6 +77,10 @@ def _open_form(page: Page) -> None:
     said = NOTICE.search(page.locator("body").inner_text())
     raise FillError(f"the form never showed: Rippling's page says \"{said[0].strip() if said else 'it hit an error'}\""
                     f" after {LOADS} loads; try it again later")
+
+
+def _digits(text: str) -> str:
+    return re.sub(r"\D", "", text)
 
 
 def _confirmed(page: Page) -> bool:

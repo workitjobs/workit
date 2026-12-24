@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import http.client
 import json
 import sys
 import time
@@ -42,9 +43,13 @@ USER_AGENT = "workit-scraper/harvest (+https://github.com/workitjobs)"
 COLLINFO = "https://index.commoncrawl.org/collinfo.json"
 DATA_HOST = "https://data.commoncrawl.org"
 DELAY_S = 1.0
-MAX_RETRIES = 3
+#: Attempts per request; backoff between them is 2, 4 then 8 seconds.
+MAX_RETRIES = 4
 #: HTTP codes worth retrying; the CDX API is slow and 504s are common.
 RETRY_CODES = {429, 500, 502, 503, 504}
+#: Errors worth retrying besides those codes. A response cut short raises
+#: http.client.IncompleteRead, an HTTPException rather than an OSError.
+TRANSIENT_ERRORS = (TimeoutError, OSError, http.client.HTTPException)
 
 # CDX URL patterns per ATS. Each is queried as the ``url`` parameter. Wildcards:
 # ``*.host.com`` matches subdomains, ``host.com/*`` matches paths. One pattern
@@ -90,23 +95,32 @@ CDX_PATTERNS: list[tuple[str, str]] = [
 OUTPUT = Path(__file__).resolve().parent / "commoncrawl-boards.json"
 
 
-def _get(url: str) -> bytes:
-    """GET with retries and backoff for transient failures."""
-    last_error = None
+def _read(request: urllib.request.Request, timeout: int) -> bytes:
+    """Read a response, retrying transient failures with backoff.
+
+    A 5xx or 429, a timeout, a dropped connection or a body cut short is
+    retried up to MAX_RETRIES attempts in all; any other HTTP error is raised
+    at once.
+    """
+    last_error: Exception | None = None
     for attempt in range(MAX_RETRIES):
         if attempt > 0:
             time.sleep(DELAY_S * 2**attempt)
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(request, timeout=90) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 return response.read()
         except urllib.error.HTTPError as exc:
             last_error = exc
             if exc.code not in RETRY_CODES:
                 raise
-        except (TimeoutError, OSError) as exc:
+        except TRANSIENT_ERRORS as exc:
             last_error = exc
     raise last_error  # type: ignore[misc]
+
+
+def _get(url: str) -> bytes:
+    """GET with retries and backoff for transient failures."""
+    return _read(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), 90)
 
 
 def latest_crawl() -> str:
@@ -159,23 +173,8 @@ def _surt_groups() -> dict[str, list[tuple[str, str | None]]]:
 
 def _get_range(url: str, start: int, length: int) -> bytes:
     """HTTP Range GET with retries."""
-    last_error = None
-    for attempt in range(MAX_RETRIES):
-        if attempt > 0:
-            time.sleep(DELAY_S * 2**attempt)
-        try:
-            req = urllib.request.Request(
-                url,
-                headers={
-                    "User-Agent": USER_AGENT,
-                    "Range": f"bytes={start}-{start + length - 1}",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                return resp.read()
-        except (urllib.error.HTTPError, TimeoutError, OSError) as exc:
-            last_error = exc
-    raise last_error  # type: ignore[misc]
+    headers = {"User-Agent": USER_AGENT, "Range": f"bytes={start}-{start + length - 1}"}
+    return _read(urllib.request.Request(url, headers=headers), 120)
 
 
 def _stream_cluster_blocks(
@@ -341,7 +340,7 @@ def cdx_query(crawl: str, pattern: str, *, verbose: bool = False) -> list[str]:
         time.sleep(DELAY_S)
         try:
             body = _get(f"{base}?url={encoded}&output=json&page={page}")
-        except (urllib.error.HTTPError, TimeoutError, OSError) as exc:
+        except TRANSIENT_ERRORS as exc:
             code = getattr(exc, "code", type(exc).__name__)
             print(f"    {pattern} page {page}/{pages}: {code}, skipping")
             continue

@@ -3,7 +3,7 @@ import { Geist_Mono, Inter } from "next/font/google";
 
 import { TooltipProvider } from "@/components/shadcn/tooltip";
 import { ToastProvider } from "@/components/ui/toast";
-import { SHARE_DEFAULTS, SHARE_IMAGE } from "@/lib/share-card";
+import { SHARE_DEFAULTS, SHARE_IMAGE, SITE_URL } from "@/lib/share-card";
 import { SIGNED_IN_HINT } from "@/lib/supabase/cookies";
 
 import { hero } from "./(landing)/data";
@@ -37,7 +37,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   /** Turns the share card's path into the full URL a crawler needs. */
-  metadataBase: new URL("https://workitjobs.ai"),
+  metadataBase: new URL(SITE_URL),
   /**
    * Pages set only their own name; the template appends the brand. Tabs get
    * truncated from the right, so the distinguishing word has to come first —

@@ -98,14 +98,19 @@ def _successfactors_date(text: str | None, layout: str) -> str | None:
 
 def describe_successfactors(job: Job) -> Job:
     """The same SuccessFactors posting with its description and the exact time it
-    went up ("Tue Oct 13 07:00:00 UTC 2026"), from its own page."""
+    went up ("Tue Oct 13 07:00:00 UTC 2026"), from its own page. A page with no
+    description element raises, so the posting stays without a page and is asked
+    again, instead of being stored as read with no description."""
     text = fetch._get_text(job_url("successfactors", job.token, job.external_id))
+    element = _element(text, _DESCRIPTION)
+    if element is None:
+        raise ValueError("no description in the page")
     posted = re.search(r'<meta itemprop="datePosted" content="([^"]+)"', text)
     try:
         stamp = posted and datetime.strptime(posted[1], "%a %b %d %H:%M:%S UTC %Y")
     except ValueError:
         stamp = None
-    full, roles = _described(_element(text, '<span itemprop="description"'))
+    full, roles = _described(element)
     return replace(
         job,
         posted_at=_iso(stamp.replace(tzinfo=UTC).isoformat()) if stamp else job.posted_at,
@@ -113,12 +118,25 @@ def describe_successfactors(job: Job) -> Job:
     )
 
 
-def _element(text: str, opening: str) -> str | None:
-    """The element starting at `opening`, up to its own closing tag."""
-    start = text.find(opening)
-    if start < 0:
+# The description's opening tag, wherever `itemprop` falls in it. Older career
+# sites open it `<span itemprop="description" class="jobdescription">` (Grainger,
+# Paccar, Nucor); newer ones name its language first (`<span xml:lang="en-US"
+# lang="en-US" itemprop="description" ...>`). Matched as that exact text until
+# 2026-12-19, it was missed on every newer site: Cintas, Nestle, CHS,
+# Westinghouse, Zurich, Halliburton, ExxonMobil, Huntington Ingalls and
+# Capgemini, 856 of 1,458 open postings on those nine alone. A page that shows it twice
+# (Zurich's and Nestle's, the same text) is read by the first.
+_DESCRIPTION = re.compile(r'<span\b[^>]*\bitemprop="description"[^>]*>')
+
+
+def _element(text: str, opening: re.Pattern[str]) -> str | None:
+    """The element whose opening tag `opening` matches first, up to its own
+    closing tag."""
+    found = opening.search(text)
+    if not found:
         return None
-    tag = re.match(r"<(\w+)", opening)[1]
+    start = found.start()
+    tag = re.match(r"<(\w+)", found[0])[1]
     depth = 0
     for match in re.finditer(rf"<(/?){tag}\b[^>]*>", text[start:]):
         depth += -1 if match[1] else 1

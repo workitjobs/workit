@@ -297,6 +297,9 @@ jobs:
             tests/test_not_sent.py \
             tests/test_open_slots.py \
             tests/test_stop_one.py \
+            tests/test_write_myself.py \
+            tests/test_beside.py \
+            tests/test_fill_while_writing.py \
             tests/test_keepalive.py \
             tests/test_left_behind.py \
             tests/test_locks.py \
@@ -507,6 +510,10 @@ jobs:
           node-version-file: .nvmrc
       - run: npm ci
       - run: npm run check
+      # deploy.yml names each API_* secret it sends (KAN-1106); a name added
+      # to FORWARDED without its line there would never reach the Worker.
+      - name: deploy.yml sends every FORWARDED name
+        run: node ../../.github/scripts/check-deploy-secrets.mjs
 
   # Skipped on a PR that touches none of backend/, scout/ and scraper/ (the
   # changes job): 37 of the 40 PRs merged before 2026-11-04 touched neither, and each

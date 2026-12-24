@@ -363,10 +363,11 @@ in the other. KAN-746's opt-in sync (`answer_sync.py`, `apply sync-answers`,
     `EDIT_WAIT` (10 s) for the reply. What WorkIt kept out, refused or
     didn't answer is `NotSaved`, which the tab shows with the student's
     text kept.
-  - The pre-submit review's fix sends a delete of the draft it found
-    wrong (`drop_draft`), never of the student's own. A draft still on
-    its way goes too: one waiting is taken out, and one being sent is
-    deleted once WorkIt saves it. Regenerate sends a new flagged draft
+  - A Pre-submit review problem that names a model draft sends a delete
+    of it (`drop_draft`, from `_Planned.drop_flagged`), never of the
+    student's own. A draft still on its way goes too: one waiting is
+    taken out, and one being sent is deleted once WorkIt saves it.
+    Regenerate sends a new flagged draft
     (`redraft`) and claims no save: WorkIt's rule may keep it out.
   - Reviewed sends the answer as a pick (`choice`), so WorkIt's rule reads
     its question alone, as when the answer entered: read as text, a pick

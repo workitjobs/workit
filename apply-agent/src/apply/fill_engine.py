@@ -669,6 +669,27 @@ def parse_questions(site: Site, source: str) -> QuestionSet:
     return question_set(call_without_page("parseQuestions", site, source))
 
 
+def fill_more(page: Page, site: Site, questions: QuestionSet, answers: Answers, before: Readback,
+              options: dict | None = None, *, read_again: bool = True, only_given: bool = False) -> Readback:
+    """Fill `answers` into the form an earlier fill filled on `page`, and read back those fields and the earlier
+    fill's (`before`, what it read back) again: what they all show now, as one fill's Readback would, though the page
+    could change between the two fills (the student's typing, the site's own script). KAN-1055: a rehearsal's
+    essays, filled once WorkIt wrote them.
+    `read_again`: False for an engine whose `readback` can't read the earlier fill's fields as its fill read them
+    (Ashby's fill reads its saved form, where an answer whose save failed is blank, and `readback` only the page;
+    Workable's reads an entry's field only as it fills it; Eightfold's reads a file by the planned file's name, which
+    `readback` lacks): what `before` read stands.
+    `only_given`: the fill gets only the questions it answers, for an engine whose fill changes a field of the
+    Question set it isn't given (Workable's blanks each text field that changed since it typed it: a fix the student
+    typed while WorkIt wrote)."""
+    asked = [q for q in questions if q.name in answers] if only_given else questions
+    filled = fill(page, site, asked, answers, options) if answers else {}
+    if not read_again:
+        return {name: shown for name, shown in before.items() if name not in filled} | filled
+    again = [name for name in before if name not in filled]
+    return (call(page, "readback", site, questions_arg(questions), again) if again else {}) | filled
+
+
 def fill(page: Page, site: Site, questions: QuestionSet, answers: Answers, options: dict | None = None) -> Readback:
     """Fill `answers` into the form on `page` and return what each answered
     field shows. A file answer is sent as its bytes. A field the engine can't fill is a FillError.

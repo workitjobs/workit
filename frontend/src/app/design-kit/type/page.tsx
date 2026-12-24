@@ -53,14 +53,12 @@ function RoleSpecimen({ row }: { row: RoleRow }) {
       );
     case "ghostButton":
       return <Button variant="ghost">{row.sample}</Button>;
-    case "sectionButton":
-      return <Button variant="section">{row.sample}</Button>;
     case "chip":
       return <Chip>{row.sample}</Chip>;
     case "textLink":
       return (
         <span className={TEXT.body}>
-          Add it on your <TextLink href="/profile">{row.sample}</TextLink>.
+          Add it in <TextLink href="/settings/personal">{row.sample}</TextLink>.
         </span>
       );
   }

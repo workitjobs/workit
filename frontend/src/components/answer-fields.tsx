@@ -136,7 +136,13 @@ export function RankedListField({
             }}
           />
         </div>
-        <Button type="button" variant="secondary" disabled={!text.trim()} onClick={add}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="field"
+          disabled={!text.trim()}
+          onClick={add}
+        >
           Add
         </Button>
       </div>

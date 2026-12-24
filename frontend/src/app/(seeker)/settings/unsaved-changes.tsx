@@ -29,8 +29,8 @@ const Unsaved = createContext<Api | null>(null);
  * Settings' guard against losing edits (KAN-364): a form with unsaved
  * changes reports them (`useUnsavedChanges`), and closing the modal asks
  * "Discard Your Changes?" first (`useLeaveGuard`, `DiscardBar`). Closing the tab or reloading gets the
- * browser's own warning. Before this, an edit to the name or the job
- * preferences vanished without a word when the student switched sections.
+ * browser's own warning. Before this, an edit to the name vanished without
+ * a word when the student switched sections.
  * A history Back is not caught: the browser gives a page no way to hold it.
  */
 export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
@@ -137,7 +137,7 @@ export function DiscardBar() {
     <div
       role="alertdialog"
       aria-labelledby={title}
-      className="border-border-subtle bg-panel animate-fade flex shrink-0 flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:px-6"
+      className="animate-fade mt-[calc(var(--dialog-pad)-0.25rem)] flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center"
     >
       <p className="text-body text-ink-meta min-w-0 flex-1">
         <span id={title} className="text-ink font-semibold">

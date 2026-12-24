@@ -110,7 +110,8 @@ export function Month({
     <div className="border-border-surface rounded-card mt-4 flex min-h-0 flex-1 flex-col overflow-hidden border">
       <div
         aria-hidden="true"
-        className="bg-surface border-border-subtle grid shrink-0 grid-cols-7 border-b"
+        // White, as the page is (KAN-1107); it was bg-surface.
+        className="bg-panel border-border-subtle grid shrink-0 grid-cols-7 border-b"
       >
         {days.slice(0, 7).map((day) => (
           <span
@@ -259,7 +260,8 @@ export function Month({
       {openDay && legend.length > 0 && (
         <ul
           aria-label="Key"
-          className="bg-surface border-border-subtle flex shrink-0 flex-wrap gap-x-3 gap-y-1 border-t px-3 py-2"
+          // White, as the page is (KAN-1107); it was bg-surface.
+          className="bg-panel border-border-subtle flex shrink-0 flex-wrap gap-x-3 gap-y-1 border-t px-3 py-2"
         >
           {legend.map((kind) => (
             <li key={kind} className="text-note text-ink-meta flex items-center gap-1.5">

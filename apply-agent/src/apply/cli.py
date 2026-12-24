@@ -358,6 +358,10 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
     answered.add_argument("question", help="the question, word for word, from its `missing`")
     answered.add_argument("answer", nargs="?", default="", help="the answer; none skips an optional question")
     answered.add_argument("--file", type=Path, help="a file the question asks for, in place of an answer")
+    mine = window_commands.add_parser("write-myself", help="Write It Myself: WorkIt stops writing one question of a "
+                                                           "filling form, and it waits for you in Needs you")
+    mine.add_argument("tile", help="the job's `tile` from `apply window state`, such as tile-0")
+    mine.add_argument("question", help="the question's `question` from the job's `writing`")
     removed = window_commands.add_parser("remove", help="Remove a job waiting to start from the run")
     removed.add_argument("link", help="its `link` from the state's `waiting`")
     window_commands.add_parser("site", help="the website's page the window's web view shows (APPLY_SITE_VIEW)")
@@ -669,6 +673,8 @@ def _window(args) -> int:
             return said({"status": 400, "error": f"No such file: {args.file}."})
         if args.file:
             body["file"] = {"name": args.file.name, "data": base64.b64encode(args.file.read_bytes()).decode()}
+    elif command == "write-myself":
+        body = {"id": args.tile, "question": args.question}
     elif command == "remove":
         body = {"link": args.link}
     elif command == "stop":
@@ -926,7 +932,7 @@ def _dashboard(adapters: Adapters, tiles: int, profile: ApplicantProfile, worker
         url.write_text(board.url, encoding="utf-8")
         noted = ask.register(site.profiles / ask.WINDOWS, board.url, board.token, os.getpid())  # for `apply ask`
         dashboard.open_window(board.url, site.profiles / "dashboard", front=False)  # never pulls Lisul from his work
-        print(f"Dashboard: {board.url} (open it from Apply in the Dock, or with: apply watch)")
+        print(f"Dashboard: {board.url} (open it from {dashboard.shown_in()}, or with: apply watch)")
         try:
             yield
         finally:

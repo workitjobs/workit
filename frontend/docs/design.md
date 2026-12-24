@@ -156,7 +156,7 @@ open choices (Settled choices, near the end).
   `components/ui/tip.tsx` (a tooltip for any control), `components/side-nav.tsx`
   (a page's menu of its parts: Settings, Application Info, and Experiences,
   whose items carry a count),
-  `profile/section-action.tsx` (a card's own action, a bare glyph with a
+  `(seeker)/section-action.tsx` (a card's own action, a bare glyph with a
   tooltip), `components/selection-bar.tsx` (a table's picked rows: the
   row's `PickBox` and the bar of actions over the filters, after
   Notion's: "N selected" in brand ink, then a glyph and word per action,
@@ -170,22 +170,25 @@ open choices (Settled choices, near the end).
 - **Pick a component by its role, never by its look.** A look picked by eye
   drifts from screen to screen (GOV.UK Design System; Material 3). The roles
   are:
-  - Button variants (`ui/button.tsx`): `default` for the one primary action,
-    `secondary` for the others beside it, `outline` for an action inside a
-    recessed area, `ghost` for an inline text action, `section` for a
-    section heading's action, `positive` and `decline` for an accept and
-    decline pair, `destructive` for a permanent delete (drawn by
-    `ConfirmButtons` where it answers a question). A link in running
-    text is `TextLink`. Sizes: "Pick a button's size by where it sits",
-    below.
+  - **A button has four looks and three heights** (`ui/button.tsx`,
+    KAN-1138, the user's call, 2026-12-21): `default` (filled) for the one
+    main action, `secondary` (bordered) for any other, `ghost` (grey text)
+    for a small action, `destructive` (red) for a delete, drawn by
+    `ConfirmButtons`. There were ten looks and ten sizes for about 300
+    buttons, and one job wore several: Clear All was 12px violet in All
+    Filters and Clear 13px grey beside the filters, and Skip was violet in
+    one flow and grey in another. The names left out fail the type check, so
+    a new look is a change to this rule, never one screen's. A link in
+    running text is `TextLink`, the only violet words that act. Sizes: "A
+    button is 36px", below.
   - **Which button look, by what it does and where it sits** (2026-11-10,
     the user asked for one rule): **filled** (`default`) for the one main
     action of a view or dialog, at most one in sight; **bordered**
     (`secondary`) for an action that starts something new or opens a flow,
     standing on its own in a toolbar, at a section heading's end, in a
     card or a dialog's footer (Add Jobs, Upload Resume, Create Event,
-    Write Answers, Cancel); **text** (`section`, `ghost`, `TextLink`) for an
-    action on what is already shown (View, Edit, Show, Hide, Remove All,
+    Write Answers, Cancel); **text** (`ghost`, always grey) for an action on
+    what is already shown (View, Show, Hide, Clear All, Remove All, Skip,
     See More), in a heading line, a sentence or a row; **glyph**
     (`IconButton`) for a repeated per-item action with a known icon (Save,
     ⋯).
@@ -487,6 +490,31 @@ open choices (Settled choices, near the end).
 
 ### Dialogs
 
+- **A dialog is one clean sheet** (KAN-1138, 2026-12-21; the user: it
+  "doesn't look clean with the dividers and different colored areas").
+  One white surface: no grey band behind the buttons, no rule under the
+  header or over the foot, no box around a list and no rules between its
+  rows. The space is `--dialog-pad` on every side, 24px and 16px below
+  sm (`shared-ui/base.css`), the corners `rounded-shell` (20px), the
+  shadow `--shadow-dialog`, whose first layer is its only edge, and the
+  dim behind it 32% ink.
+  - **A line shows only while content runs past that edge**
+    (`ScrollEdges`, `shared-ui/scroll-edges.tsx`): under the header once
+    something has scrolled away, over the buttons while more is below.
+    `DialogBody` has it; a list with a scroll box of its own is wrapped in
+    it. With no buttons under it, the list runs to the sheet's foot and has
+    no line there (`TO_FOOT`, `FOOT_ROOM`).
+  - **A row in a dialog is flat** (`components/dialog-rows.ts`): only the
+    picked row has a fill, `brand-tint`, and the row under the pointer the
+    hover grey, each rounded and 12px wider than the content on both sides,
+    so the words line up with the title. A dialog's table takes `tableRow`
+    and `TABLE_HEAD_ROW`, with `STICKY_HEAD` on its header, or the
+    table's own rule comes back.
+  - **The title and the Close are in one place in every dialog**: the
+    title 24px in, the Close level with it. A count goes under the title
+    ("2 jobs"), and a section's icon sits left of both.
+  - **Groups are set apart by space** (`gap-6`), not by rules. A sticky
+    Save bar inside Settings keeps its rule: it floats over the fields.
 - **Never a dialog over a dialog.** A second layer reads as a page laid
   over a page (KAN-429). A pick or a form that opens from a dialog is a
   step of that dialog, with a Back arrow beside its title ("Never a dialog
@@ -499,8 +527,9 @@ open choices (Settled choices, near the end).
   few fields at a time.
 - **A dialog keeps its header and its buttons in view**: only the middle,
   `DialogBody`, scrolls (KAN-820, "A dialog's middle scrolls", below).
-- **No backdrop blurs; a dialog's and a panel's backdrop dims the page
-  lightly** (KAN-563, "A panel from the right floats", below). The one
+- **No backdrop blurs; a dialog's and a panel's backdrop dims the page**
+  (KAN-563, "A panel from the right floats", below): a dialog's at 32% ink
+  since KAN-1138, a panel's lighter, since the page stays in use beside it. The one
   stronger dim: a dialog that leads the student through steps over a busy
   page (Tailor's Your Resume Is Ready) sets `data-backdrop="strong"` on its
   `DialogContent` for a 55% ink dim (`globals.css`), so the page behind
@@ -529,7 +558,7 @@ open choices (Settled choices, near the end).
   exit names what it does ("Skip" moves one step; "Skip Setup" leaves).
   **A form with a required field marks one way**: a red * on each required
   one (`RequiredMark`) and nothing on the rest, never "Optional" beside a *
-  (KAN-829; Settings' Job Preferences and onboarding's Role step did both).
+  (KAN-829; Settings' old Job Preferences and onboarding's Role step did both).
   On the Jobs screens a posting is a "job" or "job posting", never a
   "role", tooltips and counts included. Labels are Title Case, tooltips
   too, in US spelling. A public page that looks like the app (a marketing
@@ -597,8 +626,8 @@ lands. These have no ticket of their own yet:
 
 - Up Next's Resume cell is a hand-built bordered pill that acts, and the
   row's status is a hand-built text button (`auto-apply/queue-table.tsx`).
-  The Resume cell becomes a `Button` (`outline`, `sm`) and the status the
-  `section` variant: no pill that acts is added to the exceptions.
+  The Resume cell becomes a `secondary` `Button` and the status a `ghost`
+  one: no pill that acts is added to the exceptions.
 - The Experiences entry editor's Start and End are native month inputs
   (`experiences/entry-editor.tsx`), waiting on KAN-559's `MonthField`.
 - My Profile's Contact & Links draws a 20px `brand` glyph and a 700 label
@@ -618,7 +647,7 @@ lands. These have no ticket of their own yet:
   company's tables draw 14px; a row's name is 13px at 600 for a job and at
   450 for a resume, a letter or a company row; a group name is 13px at
   600, not `text-note`; a date or count is 12px in a table and 11px
-  elsewhere; a `ghost` or `link` Button is 12px and a `section` one 13px;
+  elsewhere;
   the small segmented control is 12px beside 13px buttons and chips; a
   `TextLink` draws no underline; the match score is `text-heading` at 700.
   Only the tables' headers and cells import their roles so far: a row's
@@ -631,9 +660,10 @@ The two shells are separate layouts on purpose, and they no longer look
 alike. The seeker shell is flat: the section panel flush with the window's
 left edge and running the full height with the logo in its header, the top
 bar along the top beside it, and the page under the bar, ruled apart by
-`--color-border-subtle` hairlines. The panel and the bar are white and the
-page is `--color-app` grey (2026-11-02, after Simplify and Jobright), since
-white cards blended into a white page. The panel's header
+`--color-border-subtle` hairlines. The panel, the bar and the page are white
+(KAN-1107, 2026-12-19): the page was `--color-app` grey from 2026-11-02,
+after Simplify and Jobright, then near white, which read as a dirty grey
+beside white cards; a card stands on its `border-surface` edge. The panel's header
 and the bar are both 64px with their bottom rule, so the two rules run as
 one line. It floated until 2026-10-27, each part a white `rounded-shell`
 panel 12px apart on the lavender `--color-frame`; the user found that
@@ -749,7 +779,7 @@ card (a Setup ring on the rail: upload a resume, add a photo) until
 bank prompt (`(seeker)/jobs/bank-prompt.tsx`). Only messages backed by real data belong in
 the bar — deadlines go first once the tracker has a backend, and not before.
 The seeker panel holds only the search (Home, Jobs, Auto Apply,
-Tracker, Experiences, Documents (KAN-766), Inbox, Calendar, Profile:
+Application Tracker, Experiences, Documents (KAN-766), Inbox, Calendar, Profile:
 the tools for applying, then what comes back, KAN-426; the Inbox is
 archived for now, KAN-428), with no caption over it. Settings and Sign Out (and Help, hidden
 until its page has guides), once its General group, live in the bar's account menu and nowhere else. The
@@ -764,7 +794,8 @@ is real, but its name is still hard-coded in `company/layout.tsx`.
 **The seeker panel is a rail that is always open** (2026-10-27): 88px,
 each section an icon over its name, after Jobright's and LinkedIn's
 navigation, so it never covers the page and never moves it. Each section has
-one name, short enough for the 72px tile (Tracker, Resumes, Profile), and
+one name, short enough for the 72px tile in at most two lines
+(Application Tracker, Resumes, Profile), and
 the phone's sheet shows the same one: until 2026-11-05 the sheet showed
 longer names ("Applications Tracker"), two sets for one app. Page titles,
 the bar's title and Back links use the same names. The rail's icons draw a
@@ -813,13 +844,15 @@ Sign In without `onSignOut`).
 medium ink, the figure in `--text-figure` with its unit beside it, then a
 line under it that is always drawn (a note, a date pill, or a change as a
 boxed figure and "vs last week"), so a row keeps one height. `on` sets
-only the fill, by what the tile stands on: `page` is Home's raised tile
-(`Card tone="tile"`), `card` a grey well inside a white card (Activity),
+only the box, by what the tile stands on: `strip` is Home's four numbers,
+cells of one card with hairlines between them, each named by a status badge
+in its stage's tone (`badge`, KAN-1107); `card` is a white box with a
+hairline on a white surface (Activity's Past Year dialog),
 and `tint` a white box with a hairline inside a tinted card (an
 application's Open and Days Since, drawn as the match box beside them).
-`href` makes the whole tile a link that lifts, and `Icon` with a
-`--color-kpi-*` `tone` puts the glyph in a chip that turns into an arrow
-under the pointer. `StatTileSkeleton` is its loading shape. Until KAN-828
+`href` makes the whole tile a link. `page`, a raised tile with its glyph in a
+`--color-kpi-*` chip, was Home's until KAN-1107; no screen draws it now, so
+the kit doesn't either. `StatTileSkeleton` is its loading shape. Until KAN-828
 the three were three looks: white tiles with a chip, grey wells with a
 meta-grey label and a smaller figure, and white cards with the figure over
 its words in a third size. The company Overview keeps the tile's `plain`
@@ -845,7 +878,7 @@ with no cards inside it, and one white card, the Recent Applicants table.
 The company hero draws
 `components/hero-arcs.tsx`. A section's one way onward, open or carded, sits
 at the top right of its heading: `ui/section-link.tsx` for a link, `<Button
-variant="section">` for an action. Whether the company Dashboard should move
+variant="ghost">` for an action. Whether the company Dashboard should move
 to cards as well is still open. Each page's docblock says what goes where.
 The company Dashboard moved to cards in KAN-582: on /company each section is
 a white card on the grey ground (the KPI tiles with the date picker, the
@@ -856,7 +889,7 @@ Until then it used open sections on white and a grey Hiring Pipeline band,
 the reverse of the seeker's grey ground and white cards. The company hero
 draws `components/hero-arcs.tsx`. A section's one way onward sits
 at the top right of its heading: `ui/section-link.tsx` for a link, `<Button
-variant="section">` for an action. A page's own action with no heading to sit
+variant="ghost">` for an action. A page's own action with no heading to sit
 beside (Post a Job, Edit Profile) sits at the top right of the page. Each
 page's docblock says what goes where.
 
@@ -1224,7 +1257,7 @@ cards and sections did not match its buttons. So `Card`'s outline (every
 seeker card, KAN-558) and each hand-drawn page-level surface (the calendar
 frame, the company table, the auth card, the onboarding step cards) take
 `border-control`. Only the outer edge: the rules inside a card and a box
-nested in one (the match rail's divider, Key Requirements, a dialog's list)
+nested in one (the match rail's divider, Key Requirements)
 keep `border-subtle`. Setting `--color-border-subtle` itself to the dark
 grey was tried first and rejected, because the rules went dark too and
 every card read as a heavy box. Home's tiles (`tone="tile"`) keep their
@@ -1332,7 +1365,7 @@ is the exception.
 
 **A purple edge is solid brand, and only on what is on or selected**
 (2026-11-03). A selected card, a pressed chip or tile, a filter in use, a
-`Button` `outline` and a suggestion Chip are edged in `border-brand`, and an
+suggestion Chip are edged in `border-brand`, and an
 on state fills with `bg-brand-tint`, as the open job in the split view and a
 pressed Chip are. A filter in use was edged in `brand/50` over `brand/10`
 beside the open job's solid brand edge, and the user saw the light purple as
@@ -1368,7 +1401,7 @@ the job instead of saving it. Each component
 chose for itself until then, so All Filters was grey beside a black Auto Apply. One
 exception: a segmented control's unpicked option stays grey, since black against
 grey is what says which option is on. A dialog's or sheet's close X is black too,
-set by its `data-slot` in `globals.css`: shadcn's `ghost` Button drew it purple.
+set by its `data-slot` in `globals.css`: Button's `ghost` look is muted ink.
 
 **A target is 24px or more, and 44px on a touch screen** (KAN-557, WCAG 2.5.8).
 The `ui/` parts set it, never a call site: Button, IconButton, Chip, SectionLink,
@@ -1377,7 +1410,7 @@ RemovableChip's cross and SegmentedControl take the `hit-area` utility in
 control's size with a mouse and 44px under `pointer: coarse`. So the look from
 KAN-251 (sm 36px, the chips, the 36px segmented track) does not move a pixel;
 only the area that takes a press grows. `quiet` IconButtons reach 8px past their
-box as well, and the `inline` and `section` Buttons and SectionLink 6px. Rows that touch each
+box as well, and an `inline` Button and SectionLink 6px. Rows that touch each
 other cannot share a wider area, so on touch they grow instead: menu, select and
 combobox rows (by `data-slot` in `globals.css`), the check rows and the
 sidebar's sheet rows are 44px. The vendored checkbox and switch get 44px by
@@ -1417,7 +1450,7 @@ rules, each with its own reason, and every form follows one of them:
 - **A wizard: Back on the left, the one forward button on the right**,
   pinned to the foot (KAN-565). Each step moves on, so the forward button
   sits where the next step comes from, and Back stays apart from it.
-  Onboarding's footer is this kind. A skip is `variant="section"` beside
+  Onboarding's footer is this kind. A skip is `variant="ghost"` beside
   the forward button. The footer holds buttons only: an error, a hint or
   why Next is off goes above it, full width, as the sign-in pages' error
   banner.
@@ -1447,7 +1480,7 @@ Nielsen Norman Group's finding is that either order works and mixing them on
 like screens costs the user, so a new form takes its kind's rule. **A
 disabled Save is grey** (`ui/button.tsx`, DISABLED_FILL): a faded brand fill
 read as lavender, a picked state. **A lesser action beside a button is muted
-ink** (`variant="section"`), never brand text: Settings' Remove Photo was
+ink** (`variant="ghost"`), never brand text: Settings' Remove Photo was
 brand-coloured beside Change Photo and drew the eye from Save.
 
 **A control that is not built yet says so** (KAN-569): `soon` on
@@ -1601,8 +1634,15 @@ screen's own `<input>`, `<textarea>` or `FIELD_CONTROL` string:
   Profile's Contact & Links, onboarding's Location) is the bare box,
   `<TextInput>`, under its heading.
 - A multi-line box is `<TextAreaField>`, with `grow` for one that grows with
-  its text (a written answer, coursework). A box a question names (Written
-  Answers' fact box) is the bare `<TextArea>`.
+  its text (a written answer). A box a question names (Written Answers' fact
+  box) is the bare `<TextArea>`.
+- A list the student writes (a school's coursework, a project's tools, a
+  minor) is `SearchPicker` with `typed` and `field`
+  (`components/filter-controls.tsx`, KAN-894): a field label over a
+  `TextField`'s box, the picks as removable chips under it, any typed name
+  added. Never a box typed with commas. `typed` and `create` (the Role
+  filter's own-role row) are two add rows for two jobs, and the picker
+  shows one at most: with `typed` set, `create` is ignored.
 - A one-pick list is `ui/radio-row.tsx`: `<RadioRow>` for a bordered answer
   row (the uninstall survey, Written Answers), `OPTION_ROW` for the same row
   holding a checkbox, and `<Radio>` inside a richer card (the resume
@@ -1640,15 +1680,15 @@ screen's own `<input>`, `<textarea>` or `FIELD_CONTROL` string:
   page's Pay section is the posting's own heading and stays. A page table has no section heading of its own over the
   toolbar: Auto Apply's "Up Next" went on 2026-11-11.
 - **A card's facts read their value first** (2026-11-11,
-  `profile/field-styles.ts`, My Profile and Application Info): the name
+  `(seeker)/field-styles.ts`, Application Info and Home's rail): the name
   small and grey (`FACT_LABEL`), the value in ink under it (`FACT_VALUE`),
   a missing one a faint dash (`components/ui/missing.tsx`, the Tracker's
   too), and no glyph per field where its name already says it. A card's
   own action is `IconButton place="heading"` (next rule) with a tooltip,
   wherever a card has one, never a glyph with a word: Job Preferences'
   "Edit in Settings" was the one card on My Profile whose Edit had a word
-  until 2026-11-12 (`profile/section-action-link.tsx` for an Edit that
-  opens another page).
+  until 2026-11-12. The card went with KAN-1104, and with it
+  `profile/section-action-link.tsx`, its Edit that opened another page.
 - **Where a bare glyph button sits sets its size** (2026-11-12,
   `IconButton`'s `place`, shown on `/design-kit/buttons`): `heading`, a
   card's or section's own action at its heading's end, 32px round with a
@@ -1801,8 +1841,9 @@ the header and the footer. Six dialogs scrolled whole until then (Home's
 day of applications, Add Jobs, Up Next's Choose a Resume, Create Event,
 Did You Apply? and Your Resume Is Ready's Did You Apply?), so a long list
 took Save below the window. A form wraps its fields in the body and keeps
-the footer inside the form, as a column (`create-event.tsx`). A dialog
-with a layout of its own (Settings, All Filters, the bank's) keeps it; a
+the footer inside the form, as a column (`create-event.tsx`). All Filters
+and the bank's dialogs use the same body since KAN-1138; Settings, with its
+menu at the left, keeps a layout of its own around `ScrollEdges`. A
 dialog with no body scrolls whole, as before. A list that scrolls inside
 the body at `max-h-scroll-box` (the resume list, Add Jobs) still does.
 
@@ -1844,13 +1885,13 @@ and search fields below sm. `/design-kit/type` shows what each stock size
 resolves to.
 
 There is exactly one Button, `ui/button.tsx`. It answers to shadcn's variant and
-size names (`default`, `secondary`, `outline`, `ghost`, plus WorkIt's own
-`positive` and `decline`, the quiet red beside a green action) while painting the mockups' styling, so a component pasted from
-the shadcn docs composes without edits and still looks like WorkIt.
-Every variant at a size is one box (sm 36px, default 42px, lg 48px), a
+size names (`default`, `secondary`, `ghost`, `destructive`), so a component
+pasted from the shadcn docs composes and still looks like WorkIt; one that
+asks for `outline` or `link` fails the type check and takes `secondary` or
+`ghost`.
+Every variant at a size is one box (`sm` 36px, `field` 42px, `lg` 48px), a
 text-only one included, and the Button sizes its glyphs to keep it so: an
-icon with no `size-*` class is 16px (14px at `inline`, `xs` and
-`section`). Lucide's own 24px once stretched about 30 sm buttons to 38px, so the
+icon with no `size-*` class is 16px (14px at `inline`). Lucide's own 24px once stretched about 30 sm buttons to 38px, so the
 bank's My Resumes button stood taller than Fill With Scout beside it
 (KAN-249); give an icon a size only when it must differ. `shadcn/button.tsx` is a re-export pointing back at it, and an
 ESLint rule keeps app code on the canonical path, as it does for `badge`
@@ -1884,8 +1925,8 @@ against the window's edge over a blurred page, which read as a different
 app from the rounded cards around it, and the blur hid what the panel was
 about. The application detail panel (the Calendar's) is the one today.
 **No overlay blurs, a dialog's included** (KAN-563): every overlay is a
-dim over a sharp page, the same light one but for Your Resume Is Ready's
-strong dim (Dialogs, above). The vendored dialog's `backdrop-blur-xs`
+dim over a sharp page, a dialog's at 32% ink, a panel's lighter, and Your
+Resume Is Ready's the strong one (Dialogs, above). The vendored dialog's `backdrop-blur-xs`
 is turned off by a `data-slot` rule in `globals.css`; it hid what a dialog
 is about too, as All Filters' list under it.
 about. The application detail panel (the Calendar's) is the modal one; the
@@ -1898,19 +1939,23 @@ place: a filter, a toggle, or an answer offered. A badge is a pill too, but
 a label, and a segmented control's track is a pill because it is a choice as
 well. Two pills act on purpose: the Calendar's Today, drawn to match its
 round arrows, and Next Up's date, a badge inside a link to that day on the
-Calendar. **Pick a button's size by where it sits**: `sm` (36px)
-for an action in a card, a row, a page's header or a panel; `default`
-(42px, a text field's height, so a form's buttons line up with its fields)
-in a form or a dialog; `lg` (48px) for the one main action of a page or the
-sign-in card. The three were 32, 36 and 42px until KAN-251 and read as
+Calendar. **A button is 36px, wherever it sits** (`sm`, the
+default: pass no size; KAN-1138, 2026-12-21), a dialog's and a form's
+included. Two exceptions: `field` (42px, a text field's height) only on one
+line with a text field, as a list's Add beside its field, and `lg` (48px)
+only on a page that stands alone (onboarding, sign-in, not found). A
+dialog's and a form's buttons were 42px until then, to match their fields
+above. The type is 13px at both heights, so the 6px was padding alone: All
+Filters' Show 3 Jobs read as far more important than the page's own Add Jobs
+and stood over 36px chips in its own dialog. The three were 32, 36 and 42px until KAN-251 and read as
 thin; the chip, the small segmented control and the icon buttons beside sm
 buttons (Save, Not Interested, Report, the Calendar's arrows) went to 36px
-with them. **A button's label never wraps** (KAN-572): the base is
+with them that day. **A button's label never wraps** (KAN-572): the base is
 `whitespace-nowrap`, as a chip's is, so a button keeps its size's height;
 where a row cannot hold its buttons, the row wraps.
 There is exactly one Chip, `ui/chip.tsx`, at two sizes: `default` (36px, an
-sm button's height, so they line up in a row) and `lg` (42px, a default
-button's and a text field's height, 16px type) for a row of short picks on a
+sm button's height, so they line up in a row) and `lg` (42px, a text
+field's height, 16px type) for a row of short picks on a
 screen built around them (onboarding's Salary presets). A fixed answer on
 onboarding's steps is a `ChoiceTile` (`ui/choice-tile.tsx`), a full-width
 tile with a box or a dot, not a chip. Two or three answers that are

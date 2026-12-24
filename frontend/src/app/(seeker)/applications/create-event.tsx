@@ -310,7 +310,7 @@ function CreateEventForm({
       {/* A column inside the dialog's: the fields scroll, the buttons stay. */}
       <form
         onSubmit={submit}
-        className={cn("animate-fade flex min-h-0 flex-1 flex-col gap-4", choosing && "hidden")}
+        className={cn("animate-fade flex min-h-0 flex-auto flex-col gap-5", choosing && "hidden")}
       >
         <DialogBody className="grid sm:grid-cols-6">
           <div className="sm:col-span-6">

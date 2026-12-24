@@ -79,7 +79,7 @@ from apply import (
 )
 from apply.adapters import (
     Adapters,
-    ClaudeError,
+    AIModelError,
     Drive,
     SetupError,
     UsageLimitHit,
@@ -94,7 +94,7 @@ from apply.fillers import FILLERS
 from apply.greenhouse import GreenhouseFiller
 from apply.keychain import InMemoryKeychain
 from apply.lever import LeverFiller
-from apply.model import Posting, Status
+from apply.model import Handoff, Posting, Status
 from apply.notify import RecordingNotifier
 from apply.profile import ApplicantProfile
 from apply.records import FolderRecords
@@ -117,6 +117,11 @@ class NeverSubmits:
 
     def fill(self, page, questions, answers):
         return self._filler.fill(page, questions, answers)
+
+    def __getattr__(self, name):  # the Filler's fill_more, as a rehearsal sees it (KAN-1055); AttributeError if none
+        if name == "fill_more":
+            return self._filler.fill_more
+        raise AttributeError(name)
 
     def submit(self, page):
         self.submitted = True
@@ -240,7 +245,7 @@ def test_at_a_developers_own_usage_limit_no_form_opens_until_it_resets(monkeypat
     assert board.runs[paused + 1] == {"paused_until": None}
 
 
-@pytest.mark.parametrize("error", [ClaudeError("claude -p failed: overloaded"),  # its probe refused
+@pytest.mark.parametrize("error", [AIModelError("claude -p failed: overloaded"),  # its probe refused
                                    SetupError("Claude isn't logged in")])  # ask_model: claude, logged out
 def test_a_usage_reading_that_fails_never_stops_the_link(monkeypatch, tmp_path, error):
     # Fault: the reading's error reaching the link. Read before the link's try, it ended the link's thread holding
@@ -613,117 +618,6 @@ def test_a_rehearsal_reads_the_bank_again_when_the_usage_reading_names_a_newer_v
     assert (workit.reads, workit.asked) == (2, 0)
 
 
-def test_the_pre_submit_reviews_fix_is_filled_before_the_form_shows_as_ready(monkeypatch, tmp_path):
-    # A bare From nothing on the form places: Claude's draft is never banked, and when the review names the right
-    # answer for a wrong one, that answer is filled and the form reviewed again, never left as a banner.
-    monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
-    bare = ("Application Questions 1 of 2", [WorkdayField("from", "From", "date", True, format="MM/DD/YYYY")])
-    problem = "'From (MM/DD/YYYY)': 05/24/2027 is the internship start date, not his school start"
-    bank = AnswerBank()
-    claude = FakeClaude(drafts={"From": "05/24/2027"},  # a number the profile holds (its earliest start), so it is used
-                        # A fix for an answer from the profile is never taken (General Motors' degree, live).
-                        reviews=[{"problems": [problem, "First Name: not his name"],
-                                  "fixes": [{"question": "From (MM/DD/YYYY)", "answer": "08/01/2024"},
-                                            {"question": "First Name", "answer": "Someone"}]}])
-
-    world = experience_profile()
-    with FakeWorkdayServer(XCEL_FORM, steps=_steps(bare)) as server:
-        [done] = rehearse([XCEL_URL], server, world.profile, claude, answer_bank=bank)
-
-    assert done.outcome == "ready to submit", done.why
-    assert "Pre-submit review" not in done.why
-    saved = server.saved("xcelenergy.wd1.myworkdayjobs.com")
-    assert saved["from"] == "08/01/2024" and saved["legalName--firstName"] != "Someone"
-    [drafts] = [k["data"]["short_questions"] for k in claude.kinds if k["kind"] == "essays.write" and k["data"]["short_questions"]]
-    assert [d["about"] for d in drafts.values()] == ["unknown"]
-    assert sum(asked["kind"] == "presubmit.review" for asked in claude.kinds) == 2  # reviewed again after the fix
-    assert bank.entries() == []
-    assert server.submissions == []
-
-
-AUTHORIZED = "Are you legally authorized to work in the United States?"
-
-
-def test_the_reviews_fix_for_a_legal_answer_is_filled_over_the_profiles(monkeypatch, tmp_path):
-    # Saronic's U.S. Person "No" came from the plan's own (wrong) rule, and the review's fix was left as a banner
-    # (live, 2026-11-04). A legal or eligibility answer the review finds wrong is filled with its fix, then reviewed
-    # again, though the plan took it from the profile. Another profile answer's fix is still never taken.
-    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
-    claude = FakeClaude(reviews=[{"problems": [f"{AUTHORIZED}: answered No, but the profile says he is authorized",
-                                               "First Name: not his name"],
-                                  "fixes": [{"question": AUTHORIZED, "answer": "Yes"},
-                                            {"question": "First Name", "answer": "Someone"}]}])
-    profile = profile_with(tmp_path, **{"work_authorization.authorized_to_work_us": False})
-    records, board = FolderRecords(tmp_path / "rehearsals"), RecordingBoard()
-
-    with FakeJobServer(ARC_FORM) as fake:
-        [done] = rehearse([ARC_URL], fake, profile, claude, records=records, board=board)
-
-    shown = {a["question"].strip(): a["on_page"] for a in json.loads((Path(done.record) / "answers.json").read_text())}
-    assert shown[AUTHORIZED] == "Yes" and shown["First Name"] != "Someone"
-    # The student page says what the review changed, from what to what, and that WorkIt wrote the new answer.
-    assert board.captions[0]["fixed"] == [{"question": AUTHORIZED, "was": "No", "now": "Yes"}]
-    assert {a["question"]: a["from"] for a in board.captions[0]["answers"]}[AUTHORIZED] == "written"
-    assert sum(asked["kind"] == "presubmit.review" for asked in claude.kinds) == 2  # reviewed again after the fix
-    assert done.legal == ()
-    assert fake.submissions == []
-
-
-TOO_MUCH = "Last Name: gives a middle name too, which the question doesn't ask for"
-TWO_NAMES = {"identity.legal_last_name": "Quinn Person"}
-
-
-def test_apply_fixes_a_review_problem_the_review_gave_no_fix_for_before_the_form_shows_as_ready(monkeypatch, tmp_path):
-    # Abridge (live, 2026-11-26): the review held a profile answer as more than its question asks, with no fix, and
-    # it reached Needs you. Apply asks for the fix, fills it, reads the form back and reviews it again: a fix that
-    # only narrows the profile's answer states no new fact, so it goes in over it.
-    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
-    claude = FakeClaude(reviews=[[TOO_MUCH]], fixes=[{"fixes": [{"question": "Last Name", "answer": "Person"}], "yours": []}])
-    records, board = FolderRecords(tmp_path / "rehearsals"), RecordingBoard()
-
-    with FakeJobServer(ARC_FORM) as fake:
-        [done] = rehearse([ARC_URL], fake, profile_with(tmp_path, **TWO_NAMES), claude, records=records, board=board)
-
-    assert done.outcome == "ready to submit", done.why
-    assert "Pre-submit review" not in done.why
-    shown = {a["question"].strip(): a["on_page"] for a in json.loads((Path(done.record) / "answers.json").read_text())}
-    assert shown["Last Name"] == "Person"
-    assert board.captions[0]["fixed"] == [{"question": "Last Name", "was": "Quinn Person", "now": "Person"}]
-    assert "## Fixed before submit" in (readme := (Path(done.record) / "README.md").read_text())  # the Record logs it
-    assert "- Last Name: Quinn Person → Person" in readme
-    [asked] = [k["data"] for k in claude.kinds if k["kind"] == "presubmit.fix"]
-    assert asked["problems"] == [TOO_MUCH]
-    assert [k["kind"] for k in claude.kinds].count("presubmit.review") == 2  # reviewed again after the fix
-    assert fake.submissions == []
-
-
-def test_a_self_fix_that_states_a_new_fact_is_never_filled_over_the_profiles(monkeypatch, tmp_path):
-    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
-    claude = FakeClaude(reviews=[["First Name: not his name"]],
-                        fixes=[{"fixes": [{"question": "First Name", "answer": "Someone"}], "yours": []}])
-
-    with FakeJobServer(ARC_FORM) as fake:
-        [done] = rehearse([ARC_URL], fake, profile_with(tmp_path), claude)
-
-    assert "Pre-submit review: First Name: not his name" in done.why
-    assert [k["kind"] for k in claude.kinds].count("presubmit.review") == 1
-    assert fake.submissions == []
-
-
-def test_a_problem_still_there_after_two_self_fixes_reaches_the_student(monkeypatch, tmp_path):
-    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
-    narrower = [{"fixes": [{"question": "Last Name", "answer": answer}], "yours": []} for answer in ("Quinn Person", "Person")]
-    claude = FakeClaude(reviews=[[TOO_MUCH]] * 3, fixes=narrower)
-
-    with FakeJobServer(ARC_FORM) as fake:
-        [done] = rehearse([ARC_URL], fake, profile_with(tmp_path, **{"identity.legal_last_name": "Ann Quinn Person"}), claude)
-
-    assert f"Pre-submit review: {TOO_MUCH}" in done.why
-    kinds = [k["kind"] for k in claude.kinds]
-    assert (kinds.count("presubmit.fix"), kinds.count("presubmit.review")) == (2, 3)
-    assert fake.submissions == []
-
-
 def test_a_legal_problem_the_review_gives_no_fix_for_holds_submit_until_lisul_dismisses_it(monkeypatch, tmp_path):
     monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
     problem = 'The U.S. Person status question is answered "No", but the profile says he is a U.S. citizen'
@@ -866,6 +760,10 @@ class MisreadOnce(Counted):
         self.pages.append(page)
         readback = super().fill(page, questions, answers)
         return {**readback, "first_name": ""} if self.fills == 1 else readback
+
+    def fill_more(self, page, questions, answers, before):  # its read of the first fill's fields again (KAN-1055)
+        readback = self._filler.fill_more(page, questions, answers, before)
+        return {**readback, "first_name": ""} if self.fills == 1 and "first_name" in readback else readback
 
 
 def test_a_second_fill_after_a_misread_fills_the_same_window_not_a_new_one(monkeypatch, tmp_path):
@@ -1318,6 +1216,161 @@ def test_fill_again_on_a_held_page_fills_its_form_once_more_in_the_same_browser(
     assert submissions == []
 
 
+class Typed(Counted):
+    """Counted that keeps what each fill typed, by question label."""
+
+    def __init__(self, filler):
+        super().__init__(filler)
+        self.typed: list[dict] = []
+
+    def fill(self, page, questions, answers):
+        labels = {q.name: q.label for q in questions}
+        self.typed.append({labels.get(name, name): value for name, value in answers.items()})
+        return super().fill(page, questions, answers)
+
+    def __getattr__(self, name):  # the same fill's second pass, once WorkIt wrote its essays (KAN-1055)
+        if name != "fill_more":
+            raise AttributeError(name)
+        more = self._filler.fill_more
+
+        def fill_more(page, questions, answers, before):
+            labels = {q.name: q.label for q in questions}
+            self.typed[-1] |= {labels.get(name, name): value for name, value in answers.items()}
+            return more(page, questions, answers, before)
+        return fill_more
+
+
+def test_fill_again_types_what_the_first_fill_wrote_and_what_the_student_typed_on_the_held_page(monkeypatch, tmp_path):
+    # Fault: each fill of a form gets a memory of its own, or none (rehearsal._one's worker.FormMemory), so Fill
+    # again writes the form's essays again, against the student's daily Usage cap (KAN-774). Or what the student
+    # typed on the held page is lost, or read as Apply's: the form was read after they typed, not as handed over.
+    # Or a field they cleared there is filled again, though the page is the document Apply handed over.
+    from test_regenerate import EARLIER, LATER
+
+    filler = Typed(LeverFiller())
+    monkeypatch.setitem(FILLERS, "lever", filler)
+    mission, hmi = "What about our mission excites you?", "What is your experience with human-machine interaction"
+    mine = "I built the ground-station UI for our rover team."
+    real, handed = rehearsal.lift, []
+
+    def lift(page, **heard):  # the student rewrites one essay on the first held page, then presses Fill again
+        real(page, **heard)
+        handed.append(page)
+        if len(handed) == 1:
+            page.locator("textarea[name='cards[90697961-9f2c-498f-8738-0b02379d3dba][field0]']").fill(mine)
+            page.locator("input[name='urls[LinkedIn]']").fill("")
+            page.get_by_role("button", name="Fill again").click()
+    monkeypatch.setattr(rehearsal, "lift", lift)
+    claude = FakeClaude(essays={mission: [EARLIER, LATER]})  # a second write would give LATER
+
+    with FakeLeverServer(HERMEUS_FORM) as fake:
+        lines = hold_until(fake, ApplicantProfile.load(profile_with(tmp_path)),
+                           lambda lines: sum("ready to submit" in line for line in lines) == 2, url=HERMEUS_URL,
+                           with_adapters={"claude": claude})
+
+    assert sum("ready to submit" in line for line in lines) == 2  # a summary line for each fill
+    # Each fill typed what the first one wrote. A fill's pass the form stopped with more questions before the essays
+    # were written typed none (KAN-1055): the last fill always types it.
+    assert {typed[mission] for typed in filler.typed if mission in typed} == {EARLIER} and mission in filler.typed[-1]
+    [last] = [answer for label, answer in filler.typed[-1].items() if label.startswith(hmi)]
+    assert last == mine
+    assert filler.typed[0]["LinkedIn URL"] and not filler.typed[-1].get("LinkedIn URL")  # cleared: stays clear
+
+
+class PausesFirst(Typed):
+    """Typed whose first fill stops for the student before it types anything: a step only they can do."""
+
+    def __init__(self, filler):
+        super().__init__(filler)
+        self.paused = False
+
+    def fill(self, page, questions, answers):
+        if not self.paused:
+            self.paused = True
+            raise Handoff("Do this step yourself, then press Resume")
+        return super().fill(page, questions, answers)
+
+
+def test_fill_again_types_what_the_student_typed_on_a_paused_page_before_resume(monkeypatch, tmp_path):
+    # Fault: what the student typed on a paused page is not read as they press Resume (rehearsal.remember_typed),
+    # so a Filler with no `resumed` read types the AI's answer over theirs, and so does each Fill again after.
+    filler = PausesFirst(LeverFiller())
+    monkeypatch.setitem(FILLERS, "lever", filler)
+    hmi = "What is your experience with human-machine interaction"
+    mine = "I built the ground-station UI for our rover team."
+
+    class Lisul(RecordingBoard):
+        typed, pressed = False, False
+
+        def resumed(self, worker):
+            if self.typed and not self.pressed:
+                self.pressed = True
+                return True
+            return False
+
+    board, real, handed = Lisul(), rehearsal.lift, []
+
+    def lift(page, **heard):  # paused: they type, then press Resume; held after it: they press Fill again
+        real(page, **heard)
+        handed.append(page)
+        if len(handed) == 1:
+            page.locator("textarea[name='cards[90697961-9f2c-498f-8738-0b02379d3dba][field0]']").fill(mine)
+            board.typed = True
+        elif len(handed) == 2:
+            page.get_by_role("button", name="Fill again").click()
+    monkeypatch.setattr(rehearsal, "lift", lift)
+
+    with FakeLeverServer(HERMEUS_FORM) as fake:
+        lines = hold_until(fake, ApplicantProfile.load(profile_with(tmp_path)),
+                           lambda lines: sum("ready to submit" in line for line in lines) == 2, url=HERMEUS_URL,
+                           with_adapters={"board": board})
+
+    assert board.pressed and sum("ready to submit" in line for line in lines) == 2  # after Resume, after Fill again
+    # The fill after Resume, and Fill again's, each type theirs: the memory's student answers go in on each pass.
+    assert {a for typed in filler.typed for label, a in typed.items() if label.startswith(hmi)} == {mine}
+
+
+def test_fill_again_after_the_held_page_loaded_anew_types_the_ai_answers_and_no_blanks(monkeypatch, tmp_path):
+    # Fault: a blank on the held page in a document loaded since the hand-over (the student reloaded it, or the
+    # site loaded it anew and kept one field, the email) is taken as an answer the student cleared, and every
+    # Fill again types blanks (rehearsal.document_of, FormMemory.typed's `same_document`).
+    from test_regenerate import EARLIER, LATER
+
+    filler = Typed(LeverFiller())
+    monkeypatch.setitem(FILLERS, "lever", filler)
+    mission = "What about our mission excites you?"
+
+    class Lisul(RecordingBoard):
+        loaded, asked = False, False
+
+        def fill_again_asked(self, worker):
+            if self.loaded and not self.asked:
+                self.asked = True
+                return True
+            return False
+
+    board, real, handed = Lisul(), rehearsal.lift, []
+
+    def lift(page, **heard):  # the first held page loads anew, and the site fills in their email again
+        real(page, **heard)
+        handed.append(page)
+        if len(handed) == 1:
+            email = page.locator("input[name=email]").input_value()
+            page.goto(page.url)
+            page.locator("input[name=email]").fill(email)
+            board.loaded = True
+    monkeypatch.setattr(rehearsal, "lift", lift)
+    claude = FakeClaude(essays={mission: [EARLIER, LATER]})
+
+    with FakeLeverServer(HERMEUS_FORM) as fake:
+        lines = hold_until(fake, ApplicantProfile.load(profile_with(tmp_path)),
+                           lambda lines: sum("ready to submit" in line for line in lines) == 2, url=HERMEUS_URL,
+                           with_adapters={"claude": claude, "board": board})
+
+    assert board.asked and sum("ready to submit" in line for line in lines) == 2
+    assert filler.typed[-1].get(mission) == EARLIER
+
+
 def test_fill_again_from_the_window_fills_its_form_once_more_with_no_click_on_the_page(monkeypatch, tmp_path):
     from apply.dashboard import Dashboard, NoFrames, Refused
 
@@ -1441,13 +1494,12 @@ def test_each_links_tile_on_the_dashboard_says_what_it_is_and_how_it_ended(monke
     assert board.captions[0].pop("blocked") is False
     assert board.captions[0].pop("where") == {}
     # What the student page's held card lists (worker._Planned.listed): each answer, where it came from, and the
-    # resume by its name only, never its path on the Mac. The review changed nothing.
+    # resume by its name only, never its path on the Mac.
     answers = {a["question"]: a for a in board.captions[0].pop("answers")}
     assert [(answers[q]["from"], answers[q]["topic"]) for q in ("Resume/CV", "Cover Letter")] == [
         ("profile", "file"), ("written", "file")]
     assert not any("/" in answers[q]["answer"] for q in ("Resume/CV", "Cover Letter"))
     assert answers["Are you legally authorized to work in the United States?"]["topic"] == "legal"
-    assert board.captions[0].pop("fixed") == []
     assert board.captions == {0: {
         "company": "Arc Boat Company", "role": "Software Engineering Intern", "job_system": "greenhouse",
         "status": "ready to submit", "stage": "", "line": done.line(), "why": done.why,
@@ -2283,7 +2335,8 @@ def test_stopping_one_application_mid_fill_ends_it_alone_and_the_next_job_fills(
 
         def update(self, worker: int, **caption: object) -> None:
             super().update(worker, **caption)
-            if str(caption.get("doing") or "").startswith("Filling"):
+            # Each form's fill once: a rehearsal fills its essays in a second pass, "Filling" too (KAN-1055).
+            if str(caption.get("doing") or "").startswith("Filling") and worker not in filled:
                 filled.append(worker)
                 if worker == 0:
                     self.pressed = self.pressed | {0}  # the student presses Stop on the first, as it fills

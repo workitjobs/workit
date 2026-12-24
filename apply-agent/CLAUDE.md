@@ -134,7 +134,7 @@ has neither.
   imported Ask Claude and the emailed code for their page strings, which loaded
   Gmail and Claude fill at every plain Worker's first page call. A string or
   class the Student path needs moves out of the developer module
-  (`page_functions.py`, `one_page.py`, `code_box.py`, `adapters.ClaudeError`,
+  (`page_functions.py`, `one_page.py`, `code_box.py`, `adapters.AIModelError`,
   `workit.job_key`), and its callers import it from there.
   `tests/test_student_build.py` (in CI) fails when the Student path loads one,
   as it imports, builds `student.adapters()` or makes that first page call.
@@ -166,7 +166,7 @@ has neither.
   window shows it, as JSON: each held form's answers and their sources, its
   Pre-submit flags, legal holds, Missing facts, Essays, Auto-submit's reason and
   its screenshot's path. `submit`, `cancel`, `skip`, `fill-again`, `resume`,
-  `answer`, `remove` and `stop` are the window's own buttons, with their own checks;
+  `answer`, `write-myself`, `remove` and `stop` are the window's own buttons, with their own checks;
   `add` sends links as `apply app <link>` does. Submit only when Lisul says to, and never turn on `live_runs`. Use
   screen automation only when the command can't do the job, and say why
   (`docs/apply-window.md`, "The window from a terminal").
@@ -223,7 +223,7 @@ this folder's `CLAUDE.md` for its area.
 
 - `docs/fill-engine.md`: Apply's plan rules, `fill_engine.py`, `APPLY_FILL_ENGINE`, or what the plan answers from the Tracker, the Answer bank or a bare date.
 - `docs/workit.md`: a WorkIt call, `apply login`, `import-sheet`, `clean-tracker`, the Answer bank on WorkIt (W11), a Tracker write, the already-applied check, the resume check, or the tailored resume.
-- `docs/held-forms.md`: verifying, a flag, Resume, Regenerate, Ask Claude, Fill again (`apply fill-again`), page gates, a held form's job-site session (`keepalive.py`), or how a question reaches Needs you.
+- `docs/held-forms.md`: verifying, a flag, Resume, a helper thread beside the form (`stuck.beside`) or any per-form state it must see, Write It Myself, Regenerate, Ask Claude, Fill again (`apply fill-again`), page gates, a held form's job-site session (`keepalive.py`), or how a question reaches Needs you.
 - `docs/ask-model.md`: `ask_model`, `ask_model.py` (Groq, Gemini), the lean essay prompts, or another model behind `ask` (`Adapters.claude`).
 - `docs/prompts-and-gates.md`: a prompt, a length, cap or names gate, or the catch-all box rule.
 - `docs/claude-fill.md`: Claude fill, its Next and profile clicks, its dropdowns, or a Filler's `form_url`.
@@ -703,6 +703,10 @@ app's build (W8) finds them.
   (`frontend/src/shared-ui`) brings its packages into the page.
 - **`THIRD-PARTY-NOTICES.txt` is made, never kept**: `uv run python
   scripts/third_party_notices.py` writes it to `dist/` from `uv.lock`.
+  `uvx` runs pip-licenses at the version `PIP_LICENSES` pins: unpinned,
+  it fetched 6.0.2, which crashed (`KeyError: 'license_text'`) and failed
+  every app build, the GitHub Mac's too (2026-12-21). Move the pin only
+  after a build passes on the new version.
   Never add a Python package to it by hand: a dependency in
   `pyproject.toml` joins it on the next run, and a dev dependency never
   does. Code that ships without a Python package (a macOS framework, a
@@ -729,7 +733,7 @@ app's build (W8) finds them.
 ## Building the app
 
 `python3 scripts/build_app.py`, on an Apple Silicon Mac, builds WorkIt Auto
-Apply into `build/out/WorkIt Auto Apply.app` (KAN-833, W8 of
+Apply into `build/out/WorkIt.app` (KAN-833, W8 of
 `../docs/desktop_application_auto_apply.md`). Its docstring lists the steps.
 Any teammate's Mac builds the same app: it needs only Xcode's Command Line
 Tools, uv and the network, and any `python3` runs the script, macOS's own
@@ -833,7 +837,7 @@ notices strict (above).
   compile (`PROBES`), never text typed into the script, which a reworded
   docstring would turn into a check that always passes. Nuitka's report
   (`build/out/report.xml`) lists every module it compiled and why.
-- **The build ends with the DMG**, `build/out/WorkIt Auto Apply.dmg`: the
+- **The build ends with the DMG**, `build/out/WorkIt.dmg`: the
   app and a link to Applications, with WorkIt's arrow between them, as
   other Mac apps' downloads look (KAN-950). `dmgbuild` (the `build` group,
   so it never ships or joins the notices) copies the app with `ditto`,
@@ -872,6 +876,14 @@ notices strict (above).
   and stood about a quarter bigger). The build makes the `.icns` from it
   with `sips` and `iconutil` (`make_icon`). `src/apply/Apply.icns` is the
   developer's Dock icon (`dock_app`) and stays out of the app (`LEAVE_OUT`).
+- **The website's Download page shows the app's real window**
+  (KAN-1126, 2026-12-21): `scripts/download_page_pictures.py` runs the
+  built student page in the system's Chrome behind a fake bridge with
+  sample jobs, and writes a screenshot of Auto Apply's Queue and the
+  app's icon to `../frontend/public/download/`. After a change to the
+  window's look that the picture shows, build `window/` and run it again,
+  and commit both pictures: the user found drawings of the window
+  AI-made, so the page shows only the app itself.
 - **Updates are Sparkle 2.10.1** (W8 step 3, KAN-941). The build
   downloads the pinned release once into `build/sparkle-2.10.1/`, checked
   against `SPARKLE_SHA256` (its `bin/` holds `generate_keys` and

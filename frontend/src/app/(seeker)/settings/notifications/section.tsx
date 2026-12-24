@@ -21,7 +21,7 @@ const COMING_SOON = [
  * Notifications. New Matches' switch is live (KAN-298): it reads and saves
  * `job_alerts_enabled`, the same flag that gates the daily digest email and
  * its bell notification. A failed profile read defaults it off, same as a
- * fresh account: Settings should never block on My Profile's cache, and a
+ * fresh account: Settings should never block on one read, and a
  * student who can't load their own state here isn't opted into a daily
  * email either way. The rest stay disabled, same as My Profile's Autofill
  * switch was removed for on 2026-10-18 (docs/screens.md, My Profile).
@@ -42,7 +42,7 @@ export async function NotificationsSection() {
               New Matches
             </p>
             <p id="new-matches-line" className="text-note text-ink-meta">
-              Email me when new job postings fit my job preferences.
+              Email me when new job postings match my experience.
             </p>
           </div>
           {/* One flag gates both the bell and the daily email (KAN-298): to the

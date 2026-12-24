@@ -19,27 +19,30 @@ import { cn } from "@/lib/cn";
  * 2026-10-09, and the job card's facts read as faint beside its title. `title` puts the
  * whole value on the clipped text's hover, for a value that may not fit.
  *
- * `size="md"` is the Jobs page card's (2026-11-09): 14px values beside 16px
- * glyphs in ink-muted. At 12px with 14px grey glyphs the six facts read as
- * fine print under the title, though they are what a student scans the card
- * for. A job's own page takes it too (job-detail/job-facts.tsx, 2026-11-10);
- * the compact cards and the lists keep the small size.
+ * It had a `size="md"` (14px values beside 16px glyphs) for the Jobs page
+ * card and a job's own page, from 2026-11-09. Both name their facts now
+ * (job-detail/job-facts.tsx, 2026-12-15 and 2026-12-16), so the size went:
+ * the compact cards and the lists draw the small one.
  *
  * `wrap` lets a long value take a second line instead of its tail, with the
  * glyph on the first line: a job's own page, where a phone's two columns cut
  * "Start in Spring 2027" at 14px and a touch screen has no hover to show it.
  */
+/** A fact's name, small and grey, over its value (FACT_VALUE): Application
+ *  Info's cards and a job's header facts. */
+export const FACT_LABEL = "text-note text-ink-meta";
+/** A fact's value, the line the student reads, in ink at body size. */
+export const FACT_VALUE = "text-body text-ink mt-0.5 min-w-0";
+
 export function Fact({
   Icon,
   title,
-  size = "sm",
   wrap = false,
   className,
   children,
 }: {
   Icon: ComponentType<{ className?: string }>;
   title?: string;
-  size?: "sm" | "md";
   wrap?: boolean;
   className?: string;
   children: ReactNode;
@@ -49,7 +52,7 @@ export function Fact({
       className={cn(
         "text-ink flex min-w-0",
         wrap ? "items-start" : "items-center",
-        size === "md" ? "text-body gap-2" : "text-note gap-1.5",
+        "text-note gap-1.5",
         className,
       )}
     >
@@ -57,9 +60,9 @@ export function Fact({
         aria-hidden
         className={cn(
           "shrink-0",
-          size === "md" ? "text-ink-muted size-4" : "text-ink-meta size-3.5",
-          // On the first line's middle: (20px line - 16px glyph) / 2.
-          wrap && (size === "md" ? "mt-0.5" : "mt-[1px]"),
+          "text-ink-meta size-3.5",
+          // On the first line's middle: (16px line - 14px glyph) / 2.
+          wrap && "mt-[1px]",
         )}
       />
       <span title={title} className={wrap ? "min-w-0 break-words" : "truncate"}>

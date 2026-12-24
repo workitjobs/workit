@@ -7,9 +7,10 @@
  * to the Resumes page shows the router's copy of the list, so the page reads
  * the list again on mount when this is set (`(seeker)/resumes/built-resumes.tsx`).
  *
- * A module variable is safe here, unlike My Profile's cache
- * (`(seeker)/profile-cache.tsx`): it holds one flag, never a resume, so nothing of
- * one account reaches the next person in the tab. After a link visit the
+ * A module variable is safe here: it holds one flag, never a resume, so
+ * nothing of one account reaches the next person in the tab (a module
+ * variable outlives a sign-out; account data belongs in the shell's layout,
+ * which signing out unmounts). After a link visit the
  * page's list is fresh already, so that mount reads it once more; the flag
  * is cleared then too.
  */

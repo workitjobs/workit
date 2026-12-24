@@ -49,7 +49,7 @@ export function FeedFallback({ query, altQuery }: { query: string; altQuery?: st
     <>
       {late}
       <h2 className="sr-only">{match.source === "recommended" ? "Best Matches" : "Newest Jobs"}</h2>
-      <ul className="mt-4 flex flex-col gap-3">
+      <ul className="mt-4 flex flex-col gap-4">
         {onFeed([...match.jobs, ...loaded], stages).map((job) => (
           <li key={job.id} data-job-id={job.id}>
             <ListingCard

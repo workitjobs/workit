@@ -97,16 +97,22 @@ class Plan:
         return len(self.firsts) + sum(map(len, self.later.values()))
 
 
+def _folder(path) -> str:
+    """A profiles folder as one text however it was written: on Windows "/Users/x" and "C:\\Users\\x", a short 8.3
+    name and its long one, or two cases of a letter are one folder."""
+    return os.path.normcase(Path(path).expanduser().resolve())
+
+
 def plan(kept: list[dict], profiles: Path) -> Plan:
     """The reopen plan for `profiles`: each plain Worker's forms go back to that Worker, whose profile holds their
     sign-ins, the first at once and the rest in turn. A CDP Worker's form (one browser per form) gets a Worker
     number of its own, after the plain ones."""
-    ours, done = str(Path(profiles).expanduser().resolve()), Plan()
+    ours, done = _folder(profiles), Plan()
     by_worker: dict[int, list[str]] = {}
     cdp: list[str] = []
     for form in sorted(kept, key=lambda f: str(f.get("opened") or "")):
         folder = str(form.get("profiles") or ours)
-        if folder != ours:
+        if _folder(folder) != ours:
             done.elsewhere.setdefault(folder, []).append(form)
         elif form.get("status") == SENT:
             done.sent.append(form)

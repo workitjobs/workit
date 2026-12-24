@@ -8,7 +8,6 @@ import { AutoApplySection } from "./auto-apply/section";
 import { IntegrationsSection } from "./integrations/section";
 import { NotificationsSection } from "./notifications/section";
 import { PersonalSection } from "./personal/section";
-import { PreferencesSection } from "./preferences/section";
 import { SecuritySection } from "./security/section";
 
 /**
@@ -18,9 +17,8 @@ import { SecuritySection } from "./security/section";
  * and ../@modal/(.)settings/layout.tsx on a soft navigation.
  *
  * EACH SECTION THAT READS STREAMS IN ITS OWN <Suspense> (KAN-368). Personal
- * Details reads the profile and the photo, Job Preferences the saved
- * filters and the role options (the facets and the locations),
- * Integrations whether the student's Claude is connected, and with no
+ * Details reads the profile and the photo, Integrations whether the
+ * student's Claude is connected, and with no
  * boundary the modal opened only once the slowest of those had answered.
  * Now the route's layout awaits nothing, so the modal opens as soon as the
  * route's first bytes arrive, over each section's skeleton: its own card
@@ -40,7 +38,14 @@ import { SecuritySection } from "./security/section";
 export function allSections() {
   return {
     personal: (
-      <Suspense fallback={<SectionSkeleton title="Personal Details" photo />}>
+      <Suspense
+        fallback={
+          <>
+            <SectionSkeleton title="Personal Details" photo />
+            <SectionSkeleton title="Contact & Links" fields={4} />
+          </>
+        }
+      >
         <PersonalSection />
       </Suspense>
     ),
@@ -68,11 +73,6 @@ export function allSections() {
     integrations: (
       <Suspense fallback={<SectionSkeleton title="Integrations" fields={2} />}>
         <IntegrationsSection />
-      </Suspense>
-    ),
-    preferences: (
-      <Suspense fallback={<SectionSkeleton title="Job Preferences" fields={4} />}>
-        <PreferencesSection />
       </Suspense>
     ),
     "auto-apply": (

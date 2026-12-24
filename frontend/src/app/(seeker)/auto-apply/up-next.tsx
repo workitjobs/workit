@@ -337,10 +337,10 @@ function ClosedQueueNotice({
       className="mt-4"
       actions={
         <>
-          <Button variant="section" onClick={() => onShow(!showing)}>
+          <Button variant="ghost" onClick={() => onShow(!showing)}>
             {showing ? "Show All" : "Show Them"}
           </Button>
-          <Button variant="section" onClick={onRemoveAll} className="hover:text-danger">
+          <Button variant="ghost" onClick={onRemoveAll} className="hover:text-danger">
             Remove All
           </Button>
         </>

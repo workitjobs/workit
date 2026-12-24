@@ -21,7 +21,8 @@ reads: it does not click, type or submit.
   year that is not the profile's or a span of months that does not hold
   its month (never a high school's graduation: `verify.OTHER_SCHOOL`), a start date in the past, pay out of the
   posting's range (else off `compensation.fallback_hourly`), and in each
-  essay a wrong pronoun or name for the applicant and another company's
+  essay a wrong pronoun or name for the applicant, an answer written
+  about them (it names them and never says "I", KAN-1072), and another company's
   name (`verify.COMPANIES` and the policies' companies, less any that the
   sources or the posting name). A field that the engine's plan left blank
   because the profile has none of it (no minor: `education.minors: []`)
@@ -43,7 +44,20 @@ reads: it does not click, type or submit.
   the Pre-submit review call (`presubmit.SYSTEM`: contradictions, wrong
   answers); its findings join the flags. Its `<profile>` block holds
   the facts as the plan read them, the Tracker's past applications too
-  (`docs/fill-engine.md`, KAN-753). The review reads no `policies.yaml`,
+  (`docs/fill-engine.md`, KAN-753). **It reads only what the form's answers
+  came from** (KAN-774): the Story bank, Stock answers, Company material
+  and the posting's description only when the form has an essay; else
+  the profile (`essays.profile_sources`), which every one-off draft on
+  the form came from, and the posting's company, role and pay
+  (`description.head`). A form that takes an earlier form's model draft
+  from the Answer bank also gets the Story bank and Stock answers: that
+  draft may quote them, and a false flag would take a true answer out of
+  the bank (`drop_flagged`). A
+  typed field holding a contact detail, a link or a job's description
+  (Workday's Role Description) copied from the profile as it is
+  (`presubmit.copied`) is not sent: the read-back checks it. A field
+  with options always is, since a rule picked it. With no row left, there
+  is no review call. The review reads no `policies.yaml`,
   so a problem it finds with a pay answer the `compensation` policy gave
   (its `expectation`, the Posting's range, or `fallback_hourly` when the
   Posting names no pay) is dropped (`presubmit.backed_by_policies`):
@@ -57,39 +71,22 @@ reads: it does not click, type or submit.
   the Tracker row and the Record (`SENT_ANYWAY`). Nothing else gives way:
   a missing required answer, an application already sent, a press
   already made and a session hold (apply.keepalive) still refuse it.
-- A review finding can name the right answer when the sources give it
-  (`presubmit.Found.fixes`: an internship start in a school's From).
-  For a finding it gives no answer for, Apply asks for one itself
-  (`presubmit.fix`, WorkIt's `presubmit.fix` kind): the same rows and
-  sources, and for each problem the answer to enter, or "yours" when only
-  the applicant knows the fact. Apply fills that answer in place of the
-  wrong one (`_Planned.fix`). It then fills the form again, in a fresh
-  page, reads it back and reviews it again, all before the window shows
-  the form as ready. It does this up to twice (`worker.SELF_FIXES`); what
-  is still wrong then reaches Needs you. Each fix is listed in the
-  window's "fixed" and in the Record's verification. A fix replaces
-  Claude's guesses (its drafts, and its drafts the Answer bank gave back).
-  It replaces an answer from the profile only when it narrows it
-  (`worker._narrows`: Abridge's "New York" for the city, state and country
-  its state question was given), so it states no new fact, with two more
-  exceptions: a legal or eligibility choice (`verify.LEGAL`), and, on the
-  first review, a choice whose review reason rests on the profile ("the
-  profile says ...", or that it contradicts another of the form's answers,
-  which come from the profile; a reason that quotes the question and its repeat
-  under a section, as Oracle's "Application Questions:" shows it, counts
-  for both, `worker._flagged`). The second is a trial: kept only if the next review
-  passes it, else the plan's answer is filled again (`_Planned.unfix`) and
-  the problem holds the form (Pylon's relocate, CesiumAstro's GPA,
-  2026-11-26). A fix to a group of boxes ticks the boxes it names whole,
-  and is no fix if it names anything else (`worker._ticks`). It never
-  replaces Lisul's own answer, an essay, a file or a
-  secret. A question's repeat in another section (Oracle's
-  "Application Questions: <question>", `worker._repeats`) takes the fix
-  its question took, and is undone with it. A
-  Claude draft that a fix replaces leaves the Answer bank. On Workday, the
-  next fill goes Back to the step that holds the fixed answer
-  (`WorkdayFiller._back_to_changed`). A read-back replan also refills
-  this way. Once there, it reloads the page before it fills the step.
+- **The review runs once a form, and what it finds is the student's**
+  (KAN-774, 2026-12-15). Each problem holds the form as "Pre-submit
+  review: <problem>", and the student fixes it on the held page. Apply
+  fills none of the fixes the review's answer gives and asks no fix call.
+  Until then Apply filled the review's fix, asked `presubmit.fix` for a
+  problem with none, filled the form again and reviewed it again, up to
+  twice: three reviews and two fix calls a form, each with the whole
+  Story bank, against the student's daily Usage cap. A model draft that a
+  problem names (its label on one line), this form's or an earlier
+  form's, leaves the Answer bank (`_Planned.drop_flagged`): the student's
+  fix on the page never reaches the bank, so the draft would fill the
+  next form that asks its question. The student's own answer stays. The
+  server keeps its `presubmit.fix` kind only for older app copies.
+- A read-back replan fills the form again. On Workday, that fill goes
+  Back to the step that holds the changed answer
+  (`WorkdayFiller._back_to_changed`). Once there, it reloads the page before it fills the step.
   Back draws a step from what the page kept of it, not from Workday's
   server, and NVIDIA's My Experience, filled again that way, answered
   Save and Continue with Workday's error page (2026-11-10, KAN-758). A
@@ -138,6 +135,12 @@ reads: it does not click, type or submit.
   hold a new run of the same Application: `verify.check(dismissed=...)`
   keeps it in `verification.json` with `dismissed: true`. When every flag
   of a live run's Hold is dismissed, the Hold shows Approve.
+  Approve and submit reads no field again (`Rehearsed.holding`), so a
+  legal flag's hold on Submit stays after the student's fix on the page.
+  The fix lifts it only with the flag's Dismiss, Send anyway, or a Fill
+  again (`reviewed_before` drops a problem whose answer the student typed
+  over). `HELD_FIRST` names the way that always works: check the answer,
+  then dismiss the note.
 - The Record keeps `verification.json` and a Verification section in its
   README.
 
@@ -279,6 +282,242 @@ Review with his answer and no submit. Also each reason a tile offers
 Resume, the `/resume` route, the field-error check on each job system's
 error shapes, and a killed `claude -p`. Run it with `-k`; it opens Chromium.
 
+## Work beside the form: a helper thread with the form's state (KAN-1055)
+
+The form's thread owns its browser: only it reads the page, fills and
+presses (Playwright's sync API answers only the thread that started it).
+Work that needs no page can run beside it on a helper thread
+(`stuck.beside`), which the form takes later (`Pending.take`) or drops
+(`Pending.drop`).
+
+- **What a helper shares.** The form's state is in ContextVars, not the
+  thread's own: `stuck`'s watch, the trace (`trace.Trace`) and the counts
+  (`usage.Counts`: the usage rows and each model adapter's tokens). A helper
+  starts in a copy of the form's context, so it sees the same objects: a
+  Stop reaches it, its rows show in the window, its trace lines and its
+  tokens are the form's. `beside` makes the trace and the counts before it
+  copies, or a helper that counted first would count into its own. The
+  counts hold each adapter's tokens and refused calls by the adapter
+  itself, weakly, never by its `id()`: a Worker's counts last as long as
+  its thread, and a new adapter took a deleted one's id, and its tokens
+  (on CI, one test's `ClaudeCLI` counted another test's ask).
+- **What a helper keeps its own.** Its stoppable depth (0: Resume never
+  stops a helper's wait; Resume on the form's `take` drops it) and its model
+  call's questions (`stuck.asking`: Write It Myself hangs up only the call
+  that carries them).
+- **A new piece of per-form state** that a helper must see is one object
+  in a ContextVar, changed in place, never set again: a `set` in one
+  context stays there. Declare a ContextVar once, at module level: a
+  Context keeps every variable it has seen.
+- **A Playwright listener sees none of it.** Playwright runs each `on`
+  listener and route handler in a greenlet of its own, with an empty
+  context: `trace.watch` gives each listener the Trace it was attached
+  with, before the first Application is traced. A listener that looks
+  state up writes nothing, with no error. Plain Workers have no such
+  listeners, and their events never reached the form's state.
+- **Ending.** A Stop ends the helper at its next look (`stuck.check`), as
+  it ends the form. A drop ends it there too (`Dropped`), and a WorkIt
+  call it has out is hung up, as a Stop's is (KAN-988). Whoever starts a
+  helper drops it in a `finally`.
+
+**A rehearsal fills the rest of its form while WorkIt writes its
+essays** (KAN-1055, built for every job system with a Filler of its
+own). On a Filler with `fill_more` (Greenhouse, Lever, Rippling,
+Workable, Ashby, Eightfold), the first plan of a rehearsal
+(`_Planned.add(later=True)`) starts the essays and short questions on a
+helper and plans the rest at once. The form's thread fills the rest
+(pass 1, "Filling"), waits for the helper ("Writing answers",
+`written_now`), and then fills only the new answers into the same page
+(`fill_more`, pass 2), given pass 1's Readback. Pass 2 reads pass 1's
+fields again (`fill_engine.fill_more`), so the Readback is the page
+after the last fill, as one fill's is: the student can type in the tile
+during the wait, and a site's script can change a field. `fill_more`
+never reloads or opens the form again (Workable's and Eightfold's `fill`
+do), and changes no field it isn't given. Four engines need more:
+
+- **Workable** (`only_given`): its engine blanks each text field of the
+  Question set it isn't given whose value changed since it typed it.
+  Given the whole set, pass 2 blanked what the student fixed during the
+  wait, so its fill gets only the new answers' questions.
+- **Ashby, Workable and Eightfold** (`read_again=False`): pass 1's read
+  stands, since the engine's `readback` can't read those fields as their
+  `fill` does. Ashby's `fill` reads Ashby's saved form, where an answer
+  whose save failed is blank, and its submit sends only what it saved;
+  the engine's `readback` reads only the page, where that answer still
+  shows. Workable's engine reads an entry's field only as it fills it.
+  Eightfold's reads the résumé back only by the planned file's name, and
+  `readback` has no plan, so the résumé read blank and the form was
+  filled again. A change during the wait then reaches the Readback no
+  more than a change after the hold does.
+- **Rippling** reads the phone number as pass 1 did while the page
+  holds its digits: its `fill` words the number as it was planned, its
+  `readback` as "+15165550199", so a profile's "1-516-555-0199" read as
+  another number, which cost a replan and a fill again.
+
+**A form in steps waits on each step** (Workday and Amazon, Fillers with
+`by_step`). Each step's new questions (MoreQuestions) are planned beside
+the fill too, as the first step's are. The Filler fills the rest of the
+step, then asks `stuck.written` with the step's fields before Save and
+Continue (Amazon's Continue): the worker (`_apply`'s `take`, through
+`stuck.by_step`) waits there for the helper ("Writing answers for
+'<step>'") only when it writes one of those fields, and gives back the
+form's answers with them. The Filler fills only the new ones, then reads
+the step back. The wait is before Save and Continue: Workday saves a
+step with a blank essay, or refuses the step when the essay is required,
+and going back to a saved step costs a reload. The time saved is the
+fill of each step's other fields. Answers still being written when the
+fill ends are for questions no step showed: they are planned, with no
+field to fill. A run, and the generic Filler, still write first and fill
+once. The generic Filler's Next is a click path: `by_step` there needs
+the adversarial review (KAN-666).
+
+- Resume during the wait leaves those questions to Lisul, as Resume
+  during the writing always did, and the form goes on from the page as
+  he left it. A one-page form gets pass 2 with nothing to type, which
+  reads pass 1's fields again. It is never filled again from the top:
+  that typed over what he fixed during the wait, and Workable's and
+  Eightfold's `fill` load the form afresh, which wiped an essay he
+  typed. A form in steps reads the step it waits on (`resumed`). On a
+  one-page form, each text field that pass 2 reads otherwise than pass 1
+  did is his answer then (`_typed_over`, through `planned.keep`, as
+  Workday's `resumed` makes a step's). Pass 2 compares with pass 1's read,
+  never the plan's, so only a change made during the wait counts. Before,
+  his fix read as a mismatch: a replan, then a fill again in a new page,
+  over it. Without Resume, a change during the wait still goes to the
+  replan, since Apply can't tell his typing from the site's own script.
+  Only text counts: a pick, a tick or a file reads in the page's words.
+  Ashby, Workable and Eightfold read pass 1's fields only once, so no
+  change during the wait reaches them.
+- After that Resume, pass 2 also reads each Missing fact's text field,
+  blank in pass 1, and one he typed during the wait is his answer the same way:
+  the essays WorkIt had not written are his, and writing one is the
+  likely reason he pressed Resume. Unread, it stayed in Needs you, where
+  an answer given in the window went over his. A field still blank is
+  read, but never counted as a filled field (`Verification.filled`).
+  Only text fields, as `_typed_over` keeps only text: Lever's read throws
+  on a field it can't see, and a throw in pass 2 fills the form again.
+  Greenhouse, Lever and Rippling only, as above.
+- A second plan (MoreQuestions) takes the helper's answers first, or it
+  would write the same essays again.
+- A plan beside the fill keeps what WorkIt wrote for the steps before
+  (`_Planned._wrote`: the drafts, the follow-ups it settled and the
+  essays that `_settle` put over the plan's answers). It once gave the
+  fill the new plan's answers alone: a fill that put those steps again
+  left them blank, and its Readback cost a replan and a fill again.
+- Fill again's answers from the form's memory (`FormMemory`: its essays
+  and drafts, and what the student typed) settle with what the helper
+  writes, so a step waits on them too (`_Planned.writes`). Without the
+  wait, a step that showed only a remembered answer would leave without
+  it, beside an essay still being written. A Resume during that wait, or
+  during any writing, settles them as WorkIt's answers do
+  (`_to_lisul` calls `_settle`, which lists the Missing facts and never
+  ends the form there): they need no model. Before, a Resume dropped
+  them with what WorkIt still wrote, so their fields stayed blank,
+  listed nowhere, and the next attempt wrote them again. A required
+  follow-up ("If yes, ...") to a question that is now the student's
+  (a Resume, Write It Myself) is never `left` blank on purpose: they may
+  answer Yes on the page, and the Pre-submit check then flags the
+  follow-up while it is blank (`verify._blanks` skips what is `left`).
+- However the fill ends, `apply_to` drops the helper in a `finally`, and
+  so does the form's wait (`written_now`) when it ends with neither Resume
+  nor the Usage cap: a Stop as the wait began (`stuck.waiting`'s first
+  look) came before `take`, which drops on its own, and the helper wrote
+  on after the form had ended. The
+  essays it had already written are kept for the next attempt
+  (`unsettled`, with `written`), as a crashed fill's always were. So are
+  those an earlier attempt kept (`taken`), which wait beside the fill till
+  `_settle`: a fill that failed before the helper answered lost them, and
+  the next attempt wrote them again on the student's usage. A
+  dropped helper shows nothing on its tile (`stuck._show`): by its next
+  look, the tile may show the Worker's next form. Its rows leave the tile
+  as it is dropped, from the form's thread (`Pending.drop`, under the
+  watch's `showing` lock, so no show of the helper's comes after): left
+  there, each kept a Write It Myself that no one read. As it ends, it
+  leaves the rows of a helper the next step started (`stuck.writing`
+  clears only its own).
+
+**Tests.** `tests/test_beside.py` (in CI): a helper counts, traces and
+stops as its form does, from a thread with no counts yet; Write It Myself
+on its call leaves the form's own wait alone; a drop and Resume each hang
+up its call; a dropped helper shows nothing on its tile.
+`tests/test_fill_while_writing.py` (in CI): pass 1 before the
+essays, pass 2 with them alone, a field changed during the wait,
+Resume during the wait, a second plan, the drop on a Handoff, on
+a crash and on a Stop as the wait begins, the essays an earlier
+attempt kept, and a form in steps that fills the rest of a step while its
+essay is written and leaves the step once, with it.
+`test_greenhouse_filler.py` (Chromium): `fill_more` reads a
+field changed after pass 1 on a saved Greenhouse form.
+`test_workable_filler.py` (Chromium): `fill_more` leaves a field the
+student changed after pass 1 and keeps pass 1's entries.
+`test_ashby_filler.py` (Chromium): `fill_more` keeps a lost save blank.
+`test_eightfold_filler.py` (in CI): `fill_more` never opens the form
+afresh and keeps pass 1's read of the résumé.
+`test_rippling_filler.py` (Chromium, but this test needs none): `fill_more`
+reads the phone as pass 1 did, and a number changed during the wait as the
+page shows it.
+`test_workday_filler.py` (Chromium): a step asks `stuck.written` once
+the rest of it is filled and before Save and Continue, and saves and
+reads back what it gives; a later change to that essay goes back to
+its step. `test_amazon_filler.py` (Chromium): the same wait before
+Continue.
+`tests/test_trace.py`: listeners attached before the
+Application is traced still write (on Chromium, not in CI).
+
+## Write It Myself: one essay or short question at a time (KAN-1055)
+
+While a rehearsal writes a step's essays and short questions, the student
+sees each one and its stage, and can take any one to write themselves.
+WorkIt then asks the model nothing more for it. `src/apply/stuck.py` holds
+the rules; `essays._answer` reports the stages.
+
+- **The rows.** `worker._Planned.add` wraps `essays.answer` in
+  `stuck.writing(questions)`: one row a question, in the caption's
+  `writing` (`name`, `label`, `stage`, `used`, `text`). The stages
+  (`stuck.stage`): waiting, planning (the probe and the plan), needs facts
+  (an essay waits on a Missing fact), writing, checking (the edit and the
+  repair), ready. The board's own stage is yours. `text` is WorkIt's
+  latest text (`stuck.wrote`). Resume after a pause (a sign-in, a
+  captcha: the same posting filling again) keeps the rows, as it keeps
+  the taken names: cleared with the tile, a row came back only at its
+  next stage, and a press till then was refused.
+- **The press** (`Dashboard.write_myself`, `POST /write-myself`): a
+  rehearsal's filling form only, and only a question that still has a row.
+  The rows go when `writing` ends, before the Worker reads
+  `stuck.yours()`, so every press the board took is read, and a later one
+  is refused.
+- **A taken question is in no later call.** `essays._answer` drops the
+  taken ones at its start and before each stage (`_theirs`, `_kept`).
+  Each model call names its questions (`stuck.asking`, through
+  `essays._asked`): `Waits.ask_kind` refuses to send a call whose every
+  question is taken (`stuck.sending`), and a call to WorkIt's Model route
+  already out hangs up once every question it carries is taken
+  (`stuck._look` in `call`'s wait, the hang-up of KAN-988). A Developer
+  checkout's `claude -p`, Groq or Gemini call is checked only before it is
+  sent, then runs to its end. A call that carries one more question
+  runs to its end: one call writes all of a step's essays and short
+  questions, and hanging it up would lose the rest. The chain then goes
+  on with the questions still WorkIt's.
+- **Usage.** A call sent is spent, whatever the student does after (the
+  token rule of KAN-988), so `sending` marks each row it carries `used`.
+  The window then warns before the press: "WorkIt already sent this
+  question to the model, so today's usage for it is spent." The text
+  WorkIt wrote is shown, and the student's answer box in Needs you
+  starts with it (`Dashboard.update` puts it into `planned`). A question
+  never sent costs nothing.
+- **Then it is theirs, on this form only**, as a question past the Usage
+  cap is (`_Planned._yours`, `asking.ONLY_HERE`): WorkIt's text is not
+  filled, the question waits in Needs you, and the answer goes into no
+  Answer bank. A new posting at the tile clears the board's taken names;
+  the same posting, filled again, keeps them.
+
+**Tests.** `tests/test_write_myself.py` (in CI's fast list): a call out
+hangs up only once every question it asks is taken; a taken essay is in no
+later call and waits in Needs you; the board takes only a question written
+now, and the box starts with WorkIt's text, and Resume after a pause
+keeps its rows; a dropped helper's rows go at once, and never a later
+helper's. Each holds a fault the others don't.
+
 ## Add context and regenerate (KAN-599)
 
 `src/apply/regenerate.py`. While Lisul reviews a rehearsal's held form, each
@@ -323,8 +562,11 @@ writes that one answer again.
 - **What stays off the form.** An answer over the form's cap
   (`gates.over_cap`), or with a name or number no source holds
   (`regenerate.INVENTED`), is not put on the form. The old answer stays and
-  the note says why. Other gate and verifier flags (`verify.essay`), and
-  the truth check's claims (`Essay.claims`), go on the note beside the field.
+  the note says why. Other gate and verifier flags (`verify.essay`), the
+  truth check's claims (`Essay.claims`), and the words that give away how
+  it was written (`Essay.giveaways`, which hold a fresh fill), go on the
+  note beside the field. Until 2026-12-21 Regenerate never read the
+  giveaway words, so such an answer went on the form with no note.
 - **After.** Plain code sets the field with the page's own input events and
   reads it back (`regenerate.done`). The field is editable again. The
   Record is saved again: `answers.json`, `essays.md` and a history line
@@ -841,6 +1083,49 @@ uv run apply fill-again <application id>  # the form on that tile
   can fill it again too: the student window's Try again (KAN-873).
 - `_Kept.hold` takes it at its next turn (`Board.fill_again_asked`) and returns AGAIN, as the page's button
   does. The form fills anew under the same guards. It never submits.
+- **Fill again types the form's answers as they were; no model writes or reviews them again** (KAN-774,
+  2026-12-16). The rehearsal keeps one `worker.FormMemory` for each form: a Python object in Apply's own
+  process, never in Chrome and never on disk, for as long as the form's thread runs. Each fill of the form gets
+  it: Fill again, and the fill after its Chrome closed mid-fill, in whichever Worker fills it. It holds one
+  answer for each question key (the field's name and its label on one line), exactly as it goes on the form,
+  and the last Pre-submit review's problems. A large form's memory is about 16 KB (four 350-word essays).
+  - **What the AI wrote** goes in as it is written: each essay and AI draft, and Regenerate's new answer.
+    After the fill's last read-back (`_Planned.remember_shown`), an answer the page took in other words (a
+    replan's) is kept in those words. One the page did not take stays as it was: the read-back flags it, and
+    the student's fix on the page is what the next fill types. Apply never presses Fill again by itself.
+  - **What the student put on the form** goes in too, and wins over the AI's: what they typed on a held or
+    paused form. The rehearsal reads the form as it hands it over (`as_handed`, with
+    `sent_capture.Capture.read`), and again as the student presses Resume or Fill again: a field whose value
+    changed between the two is theirs, and each later fill of the form keeps it (`_Planned.keep`), the fill
+    right after a Resume too, for every Filler. A value `_Planned.keep` takes from a Filler's own read of a
+    paused step (`resumed`) is not kept past that fill: with no read of the step at the pause, it can be one
+    the job site put there itself. A reopened form's own answers come with each of its fills (`draft`). A
+    field whose value at the hand-over is unknown is never theirs (a step the fill never reached, a fill that
+    failed before it was held): the site may show what it kept itself, and a wrong value would come back on
+    each Fill again. Nor is the AI's own answer that Regenerate put on the page after the hand-over: what
+    Apply or Claude changed on the page is never the student's (KAN-693). A field they cleared is theirs, as
+    a blank, so no fill types it back, but only in the page's document Apply handed over (its
+    `performance.timeOrigin`, read at the hand-over and again), and only while the form still shows another
+    answer it showed then. A page the student reloaded, or the site loaded anew, reads blank where it kept
+    nothing, though it may keep a field (a default, the email from the account); a page the site reset in
+    place reads blank everywhere. Blanks kept from either would leave the form empty on every Fill again. A
+    field cleared on an earlier step of a form whose Next loads a new document is filled again. Never a file,
+    which each fill gives again, nor an attestation, which stays theirs to tick. A multi-select is kept as the
+    list of its picks (`_picks`): the page reads it as one string with "; " between picks, which no Filler
+    can pick, and an untouched one compared as that string with the read-back's list looked changed.
+  - **Only an answer whose field asks the same question now is taken.** The profile's and the Answer bank's
+    answers are not kept: code plans them again, so a fix there, or a changed bank answer, reaches the new
+    fill, unless the student typed over one. A flag never has an answer written again: a flagged answer is
+    typed as it was and flagged again.
+  - **No review on Fill again** while no model wrote for the form since its last review
+    (`_Planned.reviewed_before`): the last review's problems show again, but for one with an answer the
+    student typed over. Each model write makes the memory's last review stale (`FormMemory.problems = None`):
+    an answer to a question the form did not ask before, a replan's wording, and Regenerate's new answer. So
+    the next fill reviews it, even when the fill that wrote it was never reviewed (its review hit the Usage
+    cap, or its read-back failed). A flag shown again is never one for an answer no review read. So Fill again makes no
+    essay, draft or review call, which before cost a form's essays and its review again against the
+    student's daily Usage cap. A form that failed before it was held takes its essays from `apply.unsent`
+    (on disk) as before.
 - A port with several held forms is refused, and the error lists their Application IDs. `into.fill_again`
   never guesses. The command then waits for the new fill to stop and prints how it stopped.
 - Tests: `tests/test_into.py` (in CI), `tests/test_rehearse.py -k "fill_again or try_again"` (Chromium).

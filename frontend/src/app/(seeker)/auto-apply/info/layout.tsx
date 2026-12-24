@@ -9,7 +9,7 @@ import { OutsideApp } from "@/components/workit-app";
 import { getAutofillAnswers } from "@/lib/autofill-answers-actions";
 import { getBank } from "@/lib/bank-actions";
 
-import { FIELD_GRID } from "../../profile/field-styles";
+import { FIELD_GRID } from "../../field-styles";
 import { AnswerBank } from "./answer-bank";
 import { AppAnswers } from "./app-answers";
 import { INFO_CARD } from "./card-head";

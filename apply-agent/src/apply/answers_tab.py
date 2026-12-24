@@ -298,7 +298,8 @@ def saving_answers(tracker: Callable[[], object], tab: AnswersTab) -> Callable[[
     what an essay asked him, in memory for that form's essays alone
     (essays.TOLD), never saved. A
     bare date (From, To) is that form's alone: never saved by its label. So is an
-    answer, or a Skip, AI would have given but for the usage limit (asking.only_here).
+    answer, or a Skip, AI would have given but for the usage limit, or one he took to
+    write himself (Write It Myself; asking.only_here).
     The same for his answer typed on the held form itself (Board.typed).
     An empty answer is his Skip of an optional question (KAN-759): kept as
     an empty answer in his profile, so no later form asks it again. The
@@ -325,8 +326,9 @@ def saving_answers(tracker: Callable[[], object], tab: AnswersTab) -> Callable[[
             return "Kept for this application only: the essay is written with it next time."
         if on_page.bare(question):  # a bare From or To: true of one section of this form only (KAN-595)
             return "Kept on this form only: a bare date isn't saved to your facts without what it is for."
-        if (options := (item.get("choices") or {}).get(question)) and tab.save_pick(question, text, options,
-                                                                                   item.get("company") or ""):
+        offered = (item.get("choices") or {}).get(question)  # {kind, options} (tracker.cell_options)
+        options = offered.get("options") if isinstance(offered, dict) else offered
+        if options and tab.save_pick(question, text, options, item.get("company") or ""):
             return "Saved for this list of options: a form that offers just these gets this answer; your facts stay."
         tab.save_answered(question, text)
         return "Saved to your facts: every form that asks it gets this answer."

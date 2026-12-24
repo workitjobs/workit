@@ -8,7 +8,7 @@ import {
   LinkedInGlyph,
   OtherLinkGlyph,
   WebsiteGlyph,
-} from "@/app/(seeker)/profile/icons";
+} from "@/app/(seeker)/link-glyphs";
 import { MailIcon, PinIcon } from "@/components/icons";
 import { Checkbox } from "@/components/shadcn/checkbox";
 import { FIELD_LABEL, TextInput } from "@/components/ui/text-field";
@@ -27,7 +27,7 @@ import type { Header, HeaderField } from "./model";
  * it; **the value is the profile's**, so a change shows on every resume. The
  * name is not here (the user's call): it always prints, so it needs no box,
  * and a click on it on the page types it like any line. The email is the
- * profile's contact email, else the sign-in address, set on My Profile, so it
+ * profile's contact email, else the sign-in address, set in Settings' Contact & Links, so it
  * shows here read only, as the page never types it either.
  *
  * **Kept plain on purpose** (2026-11-11, the user's call): every field starts
@@ -36,8 +36,8 @@ import type { Header, HeaderField } from "./model";
  * a hint under the Additional Line, and the fields set in from their boxes,
  * read as clutter.
  *
- * Each field is My Profile's and onboarding's own input (`TextInput`, the
- * label in `FIELD_LABEL` with its glyph, `profile/icons.tsx`), and a link is
+ * Each field is onboarding's own input (`TextInput`, the label in
+ * `FIELD_LABEL` with its glyph, `(seeker)/link-glyphs.tsx`), and a link is
  * typed without "https://", as there, which the API adds. A value saves as
  * the student leaves the field (Enter or a click away), never while they
  * type, as a line typed on the page does; it renders and has Undo the same

@@ -57,13 +57,16 @@ docstring first.
     `source`, its Pre-submit `flags` (dismissed ones left out),
     `legal_holds`, `missing` (each question, whether it is required, its
     choices and the planned answer), `essays`, `why_not` (Auto-submit's
-    reason) and the path of its Record's `screenshot`. `applied` lists
+    reason) and the path of its Record's `screenshot`. A filling form has
+    `writing`: each essay and short question WorkIt writes now, with its
+    `stage`, `usage_spent` and the text `written` so far. `applied` lists
     what WorkIt's Tracker says was applied to.
   - `submit <tile> --yes`, `cancel <tile>`, `skip <tile> --yes`,
     `fill-again <tile>`, `resume <tile>` (a paused form, once its step
     is done on its page), `answer <id> "<question>" "<answer>"` (or
-    `--file <path>`), `remove <link>` and `stop --yes` (or `--new-only`)
-    are the page's buttons. Each posts to the route its button posts to,
+    `--file <path>`), `write-myself <tile> <question>` (a question WorkIt
+    writes now: its name from the job's `writing`), `remove <link>` and
+    `stop --yes` (or `--new-only`) are the page's buttons. Each posts to the route its button posts to,
     through `Bridge.request` with the board's token, so it has the same
     checks and refusals. `submit` is Approve and submit: POST /submit, and
     the run presses the form's Submit (`send_button.press`), reads the
@@ -125,7 +128,7 @@ docstring first.
 - Closing the window or quitting the app closes every form held for the
   student, so it asks first only while one is (`guard_close`): pywebview's
   `confirm_close`, with its question naming how many (`close_words`:
-  "Quit WorkIt Auto Apply? Your 3 filled forms waiting for you will
+  "Quit WorkIt? Your 3 filled forms waiting for you will
   close."). The `closing` event sets `confirm_close` just before pywebview
   reads it; on a Mac the question's words are read before that event, so a
   thread sets them again each `CLOSE_GUARD_EVERY`. The count is
@@ -172,7 +175,7 @@ docstring first.
   "Finish in your browser" on a button while "Create Account" still
   showed, read as steps that went nowhere. Connecting agrees to the terms
   (Terms and Privacy, below): no first-run screen asks for them. The browser's page uses the
-  same word (`/app-sign-in`: "Connect WorkIt Auto Apply", the account it
+  same word (`/app-sign-in`: "Connect WorkIt for Mac", the account it
   connects, a Connect button and one safety line), so a change of
   words changes both. Three states, each saying one thing:
   - **First:** "Connect your WorkIt account", what the app uses from
@@ -866,7 +869,8 @@ for a student, not from `dashboard_page.py`.
 - **Auto Apply is the website's Auto Apply** (2026-12-01, the user's
   calls; `src/progress.tsx`, `view.inProgress`): the h1 "Auto Apply" and the
   website's tabs (`ui.Tabs`, `tabs.tsx`'s ruled `TabButtons`), **Queue** and
-  **Application Info**. The website's third, Desktop App, is this app. The
+  **Application Info**, the website's two (its third, Desktop App, offered
+  this app until 2026-12-21, KAN-1126). The
   rail's Answers tile went: Application Info is today's Answers page
   (below), under the tab. A rail with Answers beside Auto Apply read as two
   places for one thing, and the website keeps Application Info under Auto
@@ -1221,7 +1225,7 @@ for a student, not from `dashboard_page.py`.
   - **Your Needs You Answers** is the part's second card, with Edit and
     Remove (`Bridge.changeAnswered`, `POST /answers/answered/{save,delete}`;
     Remove sends `remove_answered`, so the next form asks again), the same
-    rows as the website's Answers From WorkIt Auto Apply. Shown only once it
+    rows as the website's Answers From WorkIt for Mac. Shown only once it
     holds something, as there.
   - **The profile WorkIt gave is read only** (`src/facts.ts`): `CARDS` says
     which card, group and label each fact has, as the website names them. A
@@ -1480,19 +1484,24 @@ for a student, not from `dashboard_page.py`.
   application's essay only (`reuse`).
 - **What we filled** (the Submit and Check cards, `filledIn`): every
   answer the form was filled with, from the tile's `answers`
-  (`worker._Planned.listed`), each with where it came from (Your
-  profile, Your saved answer, Written by WorkIt). The ones worth a
-  glance come first and are marked, in this order: what WorkIt wrote,
-  work authorization and sponsorship, demographics, school and
-  graduation, pay, the files attached (`worker.topic`); the rest are
-  behind "Show the other N answers". An answer longer than 220
-  characters is cut at a word with Show more (`clip`). `listed` never
+  (`worker._Planned.listed`). **Only the answers, never where each came
+  from** (the user's call, 2026-12-16): a "Your profile" line under each
+  told the student nothing to act on. The ones worth a glance come first,
+  in groups named for what they are, in this order: Written answers (what
+  WorkIt wrote), Work authorization, Demographics, Education, Pay, Files
+  (`worker.topic`); the rest are behind "Show the other N answers", as
+  Other answers. Each group is a list with hairlines, never a box per
+  answer: the question in `ink-meta`, the answer beside it in `ink` at
+  600, so the eye runs down one column of answers to check them (the
+  design system's "rank with size and weight before colour"; violet
+  boxes on every answer broke "violet means acts, never important"). An
+  answer over 80 characters runs under its question at the body's
+  weight, and one longer than 220 characters is cut at a word with Show
+  more (`clip`). The columns need 36rem of the list's own width
+  (`@xl/filled`); narrower, every answer runs under its question. `listed` never
   holds a secret (`records.SECRET`: a job-site password Apply made) or
   a file's path, only its name, and it reaches the page only through
-  `/state`. When the Pre-submit review changed answers after checking
-  (the tile's `fixed`, from `_Planned.fix`), the card says "We changed
-  N answers after checking" with each "question: old → new"
-  (`changes`).
+  `/state`.
 - **The Check card** (`toCheck`) lists every flag verifying says needs
   the student, each with its question, in WorkIt's words (`flagged`).
   With no flags it lists each part of the form's reason in the same
@@ -1644,6 +1653,18 @@ for a student, not from `dashboard_page.py`.
   one), and shows in no list while that run goes (`View.over`). A form still
   filling is taken only from a rehearsal's board: a live run looks for no
   Stop, and would send it.
+- **Write It Myself, one essay or short question at a time** (KAN-1055,
+  2026-12-15; `docs/held-forms.md`, "Write It Myself"). While a form
+  fills, its Queue row lists each question WorkIt writes for the step now,
+  with its stage in words (`words.STAGE`: not sent yet, planning, waiting
+  for a fact from you, writing, checking, written, you'll write it) and a
+  quiet Write It Myself. On a question WorkIt already sent to the model,
+  the button first says that today's usage for it is spent, and that the
+  answer box starts with what WorkIt wrote; the student then picks Write
+  It Myself or Keep WorkIt's. The press posts `/write-myself`
+  (`Dashboard.write_myself`): a rehearsal's filling form only, and only a
+  question that still has a row. The rows go when the step's writing ends,
+  so a later press is refused, never lost.
 - **A job paused at a developer's usage limit hears Remove and Stop**
   (`_after_the_limit`'s `ended`; the Usage cap's wait too, till 2026-11-30):
   it slept to the reset, so a run whose last
@@ -1713,8 +1734,8 @@ for a student, not from `dashboard_page.py`.
   refused, never both (`Dashboard.auto_go`).
 - **Review card, Approve and submit** (ADR 0006). A form ready to submit
   is a Review card: what was checked, what the Pre-submit review changed,
-  the answers worth a look (Essays, work authorization, demographics,
-  school, pay, files), and every other answer folded under What we
+  the answers worth a look (written answers, work authorization,
+  demographics, education, pay, files), and every other answer folded under What we
   filled. The decision (Approve and submit, Fix here) sticks to
   the window's foot while the answers scroll by, so it never sits below
   the fold. Approve and submit (`POST /submit`) has the run press the held
@@ -1790,7 +1811,7 @@ for a student, not from `dashboard_page.py`.
   input, so a short answer of two lines could not be typed.
 - **`src/bridge.ts`** is the spec's bridge contract. `routes(token)`:
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
-  `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
+  `/write-myself`, `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
   `Dashboard.respond`. `app`: `app_window.Bridge`'s `js_api` methods (`queue`, `applied`, `matches`, `start`,
   `status`, `usage`, `account`, `photo`, `settings_state` and Settings' own, `open_workit`, `review_report`, `send_report`), feature-detected at
   `pywebviewready`; it never settles in a window that has none. With no

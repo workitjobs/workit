@@ -1,6 +1,7 @@
 """Restart recovery (docs/restart-recovery.md): what survives a quit or a restart of the Mac. No browser."""
 
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -25,7 +26,8 @@ def test_a_form_is_kept_as_it_goes_and_leaves_once_it_went_in(tmp_path):
     [one, two] = batch.forms(path)
     assert (one["application_id"], one["job_system"], one["status"], one["left"]) == ("a1", "workday", "needs sign-in", ["Degree"])
     assert two["link"] == "https://jobs.example/2" and two["worker"] == 1
-    assert oct(path.stat().st_mode & 0o777) == "0o600"
+    if os.name == "posix":  # Windows keeps no Unix mode: the data folder's own access list guards the file
+        assert oct(path.stat().st_mode & 0o777) == "0o600"
     batch.done("https://jobs.example/1", path)
     assert [f["link"] for f in batch.forms(path)] == ["https://jobs.example/2"]
 
@@ -72,6 +74,10 @@ def test_the_reopen_plan_gives_each_workers_forms_back_to_it_the_first_at_once(t
     said = "\n".join(batch.lines(planned))
     assert "4 open forms to reopen here" in said and "APPLY_PROFILES=/elsewhere uv run apply reopen" in said
     assert batch.lines(batch.plan([], Path(FOLDER))) == ["No open form on the list: nothing to reopen."]
+    # The same folder written another way is ours: on Windows FOLDER itself reads C:\Users\x\..., and a temp
+    # folder's 8.3 name (RUNNER~1) resolves to its long one. Fault: plan compared the texts, so all went elsewhere.
+    again = [{"link": "https://f.example/1", "worker": 0, "profiles": FOLDER + "/../profiles", "plain": True}]
+    assert batch.plan(again, Path(FOLDER)).firsts == ["https://f.example/1"]
 
 
 def test_a_reopened_forms_draft_is_its_records_answers_but_no_file_or_secret(tmp_path):

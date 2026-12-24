@@ -197,7 +197,7 @@ def remove_all_data(forget: Callable[[], None], home: Path = HOME, secrets: Secr
     (`client`); a submit WorkIt still can't take is named, since nothing else would remember it was sent.
     Only the Student build, whose data folder is its own (home.APP_FOLDER): a Developer checkout's is the developer's."""
     if not build.STUDENT:
-        return f"Only WorkIt Auto Apply removes its data. This checkout's data folder is yours: {home}"
+        return f"Only the built app removes its data. This checkout's data folder is yours: {home}"
     unsent = _send_waiting(home / QUEUE.name, client)
     forget()
     try:
@@ -207,9 +207,9 @@ def remove_all_data(forget: Callable[[], None], home: Path = HOME, secrets: Secr
         stay = f" Your computer's keychain still holds the item {KEY}, which opens nothing now: you may delete it."
     shutil.rmtree(home, ignore_errors=True)
     if unsent:
-        return (f"Removed.{stay} {UNSENT}: {'; '.join(unsent)}. Mark each one applied on WorkIt, then quit WorkIt "
-                "Auto Apply. Your WorkIt account stays.")
-    return f"Removed.{stay} WorkIt Auto Apply closes now; your WorkIt account stays."
+        return (f"Removed.{stay} {UNSENT}: {'; '.join(unsent)}. Mark each one applied on WorkIt, then quit the "
+                "app. Your WorkIt account stays.")
+    return f"Removed.{stay} The app closes now; your WorkIt account stays."
 
 
 def _send_waiting(queue: Path, client=None) -> list[str]:

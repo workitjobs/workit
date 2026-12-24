@@ -6,7 +6,7 @@ import pytest
 from conftest import FIXTURES, FORMS
 from fake_rippling import FakeRipplingServer
 
-from apply import company, request
+from apply import company, fill_engine, request
 from apply.fill_engine import plan
 from apply.fillers import FILLERS
 from apply.model import FillError, Handoff, Posting, Question
@@ -223,6 +223,24 @@ def test_every_rippling_form_asks_for_text_message_consent_and_lisul_gives_it(on
 def test_a_posting_link_opens_its_form_page():
     # Rippling's Posting page shows the role and an "Apply now" link; the form is at /apply.
     assert RipplingFiller().form_url(RIPPLING_URL) == RIPPLING_URL + "/apply?step=application"
+
+
+def test_fill_more_reads_the_phone_as_the_first_fill_did_while_the_page_holds_its_digits(monkeypatch):
+    """Fault (KAN-1055): fill_more reads the first fill's fields again with the engine's `readback`, which gives the
+    phone as "+<code><digits>" where `fill` gave it as planned, so a profile's "1-516-555-0199" reads otherwise and
+    costs a replan and a fill again; or a number the student changed during the wait reads as the planned one."""
+    shown = {"phone_number": "+15165550199", "first_name": "Test"}
+
+    def call(page, function, site, *args):
+        assert (function, site) == ("readback", "rippling"), f"the engine's {function} was called"
+        return dict(shown)
+
+    monkeypatch.setattr(fill_engine, "call", call)
+    before = {"phone_number": "1-516-555-0199", "first_name": "Test"}
+
+    assert RipplingFiller().fill_more(None, [], {}, before) == before
+    shown["phone_number"] = "+16315550142"  # typed during the wait
+    assert RipplingFiller().fill_more(None, [], {}, before)["phone_number"] == "+16315550142"
 
 
 def test_a_crashed_form_is_loaded_again_and_filled():

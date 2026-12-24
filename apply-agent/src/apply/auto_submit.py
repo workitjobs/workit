@@ -30,7 +30,7 @@ from apply.fill_engine import ATTESTED
 from apply.model import Status, is_company
 
 WAIT_S = 600
-TITLE = "WorkIt Auto Apply"
+TITLE = "WorkIt"
 NOTICE = "Submitting {} in {} minutes. Open Auto Apply to cancel."
 CANCELLED = "Auto-submit cancelled: it's yours to approve."
 CHANGED_SAID = "Auto-submit stopped: an answer changed after the check, so it's yours to approve."

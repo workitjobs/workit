@@ -9,8 +9,8 @@ import { useToast } from "@/components/ui/toast";
 import { type AutofillAnswers, type ProfileQuestion } from "@/lib/autofill-answers";
 import { saveAutofillAnswers } from "@/lib/autofill-answers-actions";
 
-import { FIELD_GRID, FIELD_LABEL } from "../../profile/field-styles";
-import { SectionAction } from "../../profile/section-action";
+import { FIELD_GRID, FIELD_LABEL } from "../../field-styles";
+import { SectionAction } from "../../section-action";
 import { useUnsavedChanges } from "../../settings/unsaved-changes";
 import { AnsweredCount } from "./answered-count";
 import { INFO_CARD, InfoCardHead } from "./card-head";

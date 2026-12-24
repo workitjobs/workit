@@ -18,7 +18,7 @@ import {
 
 import { INFO_CARD, InfoCardHead } from "./card-head";
 import { StyleCard } from "./style-card";
-import { SectionAction } from "../../profile/section-action";
+import { SectionAction } from "../../section-action";
 import { useUnsavedChanges } from "../../settings/unsaved-changes";
 
 /** The API's limits (backend/app/schemas/writing.py). */
