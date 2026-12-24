@@ -50,6 +50,7 @@ from apply.match_queue import match_queue, over_employer_limits
 from apply.model import Posting, Status, one_line
 from apply.one_page import OnePage
 from apply.profile import ApplicantProfile
+from apply.reasons import as_json
 from apply.records import Record
 from apply.request import is_request, resolve
 from apply.tracker import EmployerAccount, Row, options_cell
@@ -238,6 +239,7 @@ class _Run:
                     result = future.result()
                     self._record(posting, result)
                     self._adapters.board.update(worker, status=result.status, why=one_line(result.reason),
+                                                reasons=as_json(result.reasons),
                                                 line=": ".join(filter(None, [result.status, result.reason])),
                                                 drafted=[f"{q} → {a}" for q, a in result.drafted], choices=result.choices,
                                                 required=result.required, where=result.where, essay=result.essay)

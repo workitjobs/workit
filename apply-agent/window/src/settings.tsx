@@ -1,12 +1,15 @@
 // Settings: a page of the window like its others, drawn from app_window.Bridge.settings_state. Each change saves as it
 // is made, and the next Start uses it. Terms and Privacy open in place too; the website's own pages open in the
 // student's browser (Bridge.open_legal).
-import { ArrowSquareOutIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, InfoIcon, WarningIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../../frontend/src/shared-ui/dialog.tsx";
+import { Switch as Toggle } from "../../../frontend/src/shared-ui/switch.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../frontend/src/shared-ui/tooltip.tsx";
 import type { App, Legal, SettingsState } from "./bridge.ts";
 import { canReport, ReportForm } from "./report.tsx";
-import { Button, Select } from "./ui.tsx";
+import { Button, GLYPH, Select, cx } from "./ui.tsx";
 
 const LINK = "-mr-3 inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-control px-3 text-label font-semibold text-brand-ink hover:bg-brand-tint";
 
@@ -54,22 +57,14 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
                 ))}
               </Select>
             </Row>
-            <Row label="Auto-submit" id="auto-submit" note="Presses Submit 10 minutes after a form is ready, unless you press Cancel. Only when nothing is left for you to check or tick.">
-              <Switch id="auto-submit" on={state.auto_submit} set={(on) => change({ auto_submit: on }, () => app.set_auto_submit?.(on))} />
-            </Row>
+            <AutoSubmit app={app} state={state} change={change} />
             <CoverLetters app={app} fail={fail} />
           </Section>
           <Ticks app={app} state={state} change={change} />
           {state.claude && (
             <Section title="Claude (Developer)">
               <Row label="Write essays, cover letters and the final check with Opus 5.5" id="best" note="Off, they run on Sonnet: slower to use up your plan, a little weaker.">
-                <input
-                  id="best"
-                  type="checkbox"
-                  checked={state.claude.best}
-                  onChange={(e) => change({ claude: { ...state.claude!, best: e.target.checked } }, () => app.set_best_model?.(e.target.checked))}
-                  className="size-4.5 accent-brand"
-                />
+                <Switch id="best" on={state.claude.best} set={(on) => change({ claude: { ...state.claude!, best: on } }, () => app.set_best_model?.(on))} />
               </Row>
               <div className="grid gap-1 px-4 py-3 text-detail text-ink-meta select-text">
                 {state.claude.dropped && (
@@ -129,8 +124,76 @@ function CoverLetters({ app, fail }: { app: App; fail: (message: string) => void
       id="cover-letters"
       note={on instanceof Error ? on.message : "When a form asks for one but doesn't require it. Each uses a large part of today's AI. A required one is always written."}
     >
-      <input id="cover-letters" type="checkbox" checked={on === true} disabled={saving || typeof on !== "boolean"} onChange={(e) => toggle(e.target.checked)} className="size-4.5 accent-brand" />
+      <Switch id="cover-letters" on={on === true} disabled={saving || typeof on !== "boolean"} set={toggle} />
     </Row>
+  );
+}
+
+// What Auto-submit does, in the words its info icon and its question both say (the user's, 2026-12-22).
+export const autoSubmitWarning = (minutes: number) =>
+  `This will submit applications for you automatically once a form is completed, after ${minutes} minutes. Make sure to review everything.`;
+
+// Auto-submit (ADR 0006, apply.auto_submit): the website's switch, an info icon with its warning, and the wait it
+// counts down (apply.tick_settings.WAITS). Turning it on asks first, with the same warning, and saves only on Turn On;
+// turning it off saves at once.
+function AutoSubmit({ app, state, change }: { app: App; state: SettingsState; change: Kept["change"] }) {
+  const [asking, setAsking] = useState(false);
+  const warning = autoSubmitWarning(state.auto_submit_wait);
+  const set = (on: boolean) => change({ auto_submit: on }, () => app.set_auto_submit?.(on));
+  const wait = (minutes: number) => change({ auto_submit_wait: minutes }, () => app.set_auto_submit_wait?.(minutes));
+  return (
+    <>
+      <Row
+        label="Auto-submit"
+        id="auto-submit"
+        info={<Info label="About Auto-submit">{warning}</Info>}
+        note="Only a form with nothing left for you to check or tick. Turning it off, or Cancel on a form's card, stops its countdown at once."
+      >
+        <Switch id="auto-submit" on={state.auto_submit} set={(on) => (on ? setAsking(true) : set(false))} />
+      </Row>
+      <Row label="Wait before submitting" id="auto-submit-wait" note="How long a completed form waits for your review, or your Cancel.">
+        <Select id="auto-submit-wait" value={state.auto_submit_wait} onChange={(e) => wait(Number(e.target.value))}>
+          {state.waits.map((n) => (
+            <option key={n} value={n}>
+              {n} minutes
+            </option>
+          ))}
+        </Select>
+      </Row>
+      <Dialog open={asking} onOpenChange={(open) => !open && setAsking(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <WarningIcon weight="fill" aria-hidden className="size-5 shrink-0 text-warning-deep" />
+              Turn On Auto-submit?
+            </DialogTitle>
+            <DialogDescription>{warning}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button size="sm" onClick={() => setAsking(false)}>
+              Cancel
+            </Button>
+            <Button tone="primary" size="sm" onClick={() => (setAsking(false), set(true))}>
+              Turn On
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+// An info icon beside a setting's name, with its words on hover or focus (sign-up.tsx's).
+function Info({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger delay={150} aria-label={label} className={cx(GLYPH, "size-7")}>
+        <InfoIcon className="size-4" />
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6} className="max-w-64 text-left text-label leading-snug">
+        {children}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -144,9 +207,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-// A setting: its name and a line on it, its control (`id`, the control its name labels) at the end, and what it opens
-// under it.
-function Row({ label, id, note, children, under }: { label: string; id?: string; note?: string; children: ReactNode; under?: ReactNode }) {
+// A setting: its name (and an `info` icon beside it) and a line on it, its control (`id`, the control its name labels)
+// at the end, and what it opens under it.
+function Row({ label, id, info, note, children, under }: { label: string; id?: string; info?: ReactNode; note?: string; children: ReactNode; under?: ReactNode }) {
   return (
     <div className="px-4 py-3">
       <div className="relative flex items-center gap-4">
@@ -159,6 +222,7 @@ function Row({ label, id, note, children, under }: { label: string; id?: string;
             ) : (
               <h3 className="font-semibold">{label}</h3>
             )}
+            {info}
           </div>
           {note && <p className="text-detail text-ink-meta">{note}</p>}
         </div>
@@ -190,9 +254,10 @@ function Ticks({ app, state, change }: { app: App; state: SettingsState; change:
   );
 }
 
-// A setting that is on or off, as the Claude section's.
-function Switch({ id, on, set }: { id: string; on: boolean; set: (on: boolean) => void }) {
-  return <input id={id} type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="size-4.5 shrink-0 accent-brand" />;
+// A setting that is on or off: the website's switch (shared-ui/switch.tsx), as its own Settings draws one, never a
+// checkbox (the user's call, 2026-12-23). `id` goes to its hidden input, so the row's label names it.
+function Switch({ id, on, set, disabled }: { id: string; on: boolean; set: (on: boolean) => void; disabled?: boolean }) {
+  return <Toggle id={id} checked={on} disabled={disabled} onCheckedChange={set} />;
 }
 
 // Report a problem with no Application: the same form each Application's card has (report.tsx).

@@ -1,11 +1,13 @@
-"""Auto-submit (ADR 0006): a held form Apply submits by itself, ten minutes after it is ready, unless the student
-presses Cancel first.
+"""Auto-submit (ADR 0006): a held form Apply submits by itself once it is ready, after the wait the student chose in
+Settings (`auto_submit_wait`, 10 minutes unless they picked another), unless they press Cancel first.
 
 It is the `auto_submit` policy: off by default, and turned on by the student in the window's Settings, in the Student
 build too (KAN-1037, D2), where app.json keeps it. A form goes only when nothing about it needs a person:
 
 - it passed the Pre-submit check with no flags: no problem, no Missing fact, no legal hold, no answer left behind,
-  and no reason to hold it (a review flag, an overused answer, the Calibration run);
+  and no reason to hold it (a review flag, an overused answer, the Calibration run): no `Reason` of the form's
+  holds (apply.reasons), read by its kind, never its words, and the words are its reasons joined (words with no
+  Reason hold it). A box ticked from the facts is listed, never a hold;
 - Claude wrote no Essay for it, in a text box or as a file, unless `auto_submit_essays` is on (off, and no switch
   shows it): then an Essay that passed every check (no hold) goes too;
 - it names its company;
@@ -23,17 +25,19 @@ Anything else stays a Review card for the student to approve. The press itself i
 (apply.send_button), with its confirmation and its Handoff when none comes.
 """
 
+import sys
 from datetime import date
 
-from apply import build
-from apply.fill_engine import ATTESTED
+from apply import build, tick_settings
 from apply.model import Status, is_company
+from apply.reasons import joined
 
-WAIT_S = 600
 TITLE = "WorkIt"
 NOTICE = "Submitting {} in {} minutes. Open Auto Apply to cancel."
 CANCELLED = "Auto-submit cancelled: it's yours to approve."
 CHANGED_SAID = "Auto-submit stopped: an answer changed after the check, so it's yours to approve."
+TURNED_OFF = "Auto-submit stopped: you turned it off in Settings, so it's yours to approve."
+SESSION_ENDED = "Auto-submit stopped: the job site ended this form's session, so it can't be sent from here."
 # Job systems that can email a code once Submit is pressed (apply.email_code): never auto-submitted.
 CODES = frozenset({"greenhouse"})
 
@@ -63,9 +67,32 @@ def desktop(notifier):
     return None if sys.platform != "darwin" or isinstance(notifier, MacNotifier) else MacNotifier()
 
 
+def chosen(profile) -> dict:
+    """Auto-submit's switch and wait as Settings keeps them now, read again where `profile`'s policies were read
+    (ApplicantProfile.policies_now: app.json in the Student build; a Developer checkout's policies.yaml, and the one
+    beside its profile), not the copy the run's Start read: a student who turns it off during a run, or picks another
+    wait, is heard by the next countdown, and the switch again just before the press (KAN-1082). One that can't be
+    read is off."""
+    try:
+        rules = profile.policies_now()
+    except Exception as failed:  # a broken app.json or policies.yaml: never a press the student can't stop
+        print(f"Couldn't read Auto-submit's setting ({type(failed).__name__}), so it's off.", file=sys.stderr)
+        rules = {}
+    return {"auto_submit": rules.get(tick_settings.AUTO_SUBMIT) is True,
+            "auto_submit_wait": tick_settings.minutes(rules.get(tick_settings.AUTO_SUBMIT_WAIT))}
+
+
+def wait_s(profile) -> int:
+    """How long a form that can go waits for the student's look or Cancel, in seconds: the wait Settings keeps now
+    (`chosen`), in minutes."""
+    return 60 * chosen(profile)["auto_submit_wait"]
+
+
 def on(profile) -> bool:
-    """Whether Auto Apply auto-submits at all: the policy, set to true on purpose."""
-    return profile.policy("auto_submit") is True
+    """Whether Auto Apply auto-submits now: the policy the run started with, set to true on purpose, and the switch as
+    Settings keeps it now (`chosen`). Both, so neither a switch turned off during the run nor a run started without
+    one presses."""
+    return profile.policy("auto_submit") is True and chosen(profile)["auto_submit"] is True
 
 
 def why_not(done, ready: str, profile, tracker, today: date) -> str:
@@ -77,8 +104,10 @@ def why_not(done, ready: str, profile, tracker, today: date) -> str:
         return NOT_READY
     if done.problems or done.missing or done.legal or done.left_behind:
         return FLAGGED
-    if any(not part.startswith(ATTESTED) for part in done.why.split("; ") if part):
-        return HELD  # a box the plan ticked from the facts is listed for the student, never a hold (KAN-1037, D3)
+    # A box the plan ticked from the facts is listed for the student, never a hold (KAN-1037, D3). Words no Reason
+    # carries (a hold made without its Reason, words written outside Rehearsed.add) hold the form: the gate fails closed.
+    if done.why != joined(done.reasons) or any(reason.holds for reason in done.reasons):
+        return HELD
     if done.no_ai:
         return NO_AI
     essay = done.saved and done.saved.essays or done.form and any(w.essay is not None for w in done.form.written)

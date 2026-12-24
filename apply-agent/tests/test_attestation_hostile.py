@@ -27,6 +27,7 @@ from apply.keychain import InMemoryKeychain
 from apply.model import Handoff, Posting, Question
 from apply.one_page import OnePage
 from apply.profile import ApplicantProfile
+from apply.reasons import Kind, Reason
 from apply.workday import WorkdayFiller
 
 CERTIFY = "I certify that all of the above information is true and complete"
@@ -287,7 +288,7 @@ def test_a_value_lisul_did_not_put_there_leaves_the_attestation_on_the_list(read
     # "No": Workday's read-back of an untouched box. "Yes": a box the page or an earlier draft pre-ticked, read at Resume.
     planned = _planned(Question("a", CERTIFY, "select", True, ("Yes", "No")))
     planned.keep({"a": read})
-    assert planned.to_tick == [f"Yours to tick: {CERTIFY}"], f"gone from the list, answers now {planned.answers}"
+    assert planned.to_tick == [Reason(Kind.TO_TICK, f"Yours to tick: {CERTIFY}")], f"gone from the list, answers now {planned.answers}"
 
 
 # --- KAN-761, as KAN-1037 has it: with no setting, the engine ticks a required box whose every fact the profile backs
@@ -334,8 +335,8 @@ def test_an_attested_box_is_listed_apart_from_the_boxes_left_to_lisul():
     attested = Question("b", NO_SPONSOR, "select", True, ("I Confirm",))
     planned.questions, planned.attested = [*planned.questions, attested], {"b": "you need no visa sponsorship"}
     planned._answers = {"b": "I Confirm"}
-    assert planned.to_tick == [f"Yours to tick: {CERTIFY}"]
-    assert planned.attested_lines == [fill_engine.attested_line(NO_SPONSOR, "you need no visa sponsorship")]
+    assert planned.to_tick == [Reason(Kind.TO_TICK, f"Yours to tick: {CERTIFY}")]
+    assert planned.attested_lines == [Reason(Kind.ATTESTED, fill_engine.attested_line(NO_SPONSOR, "you need no visa sponsorship"))]
 
 
 def test_a_profile_that_needs_sponsorship_leaves_the_same_box_and_nothing_is_sent(tmp_path):

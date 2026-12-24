@@ -52,6 +52,10 @@ _Avoid_: cache, saved answers, FAQ
 The state of a filled Application that waits for Lisul's approval before it is submitted. Every Target company Application, every Application with a High-stakes essay, every Application with an Essay that still fails its code gates after the editor's pass, every Application that fails its Pre-submit check, every Application in the Calibration run, and (with the `unreviewed_answers: hold` policy) every Application that takes an Answer bank draft no one has reviewed is held.
 _Avoid_: draft, pending, queue
 
+**Hold reason**:
+One reason that a filled Application waits, with its kind and its words. Apply decides on the kind, never on the words. A box that Apply ticked from the facts gets a Hold reason too, but that one does not hold the Application (KAN-1082). Words saved without their kinds, such as a Tracker row's, are read by how they begin.
+_Avoid_: hold line, why
+
 **Review card**:
 The Apply window's one card for a Hold: only what needs the student's eyes (flags, Essays, guessed answers, legal and eligibility answers), with every other answer folded under What we filled. Its actions are Approve and submit, Fix, and Let go.
 _Avoid_: quick review, approval screen, summary
@@ -61,7 +65,7 @@ The student's approval of a Hold in the Apply window, after which Apply itself s
 _Avoid_: one-click apply, confirm, send
 
 **Auto-submit**:
-Apply submitting a filled Application with no approval, after a countdown the student can cancel. Only an Application that passed the Pre-submit check with no flags, no Essay and no reason to Hold is eligible. It is a switch in the window's Settings, off until the student turns it on, in the Student build too (KAN-1037).
+Apply submitting a filled Application with no approval, after a countdown the student can cancel. Only an Application that passed the Pre-submit check with no flags, no Essay and no reason to Hold is eligible. It is a switch in the window's Settings, off until the student turns it on, in the Student build too (KAN-1037). The student picks the countdown's length there too: 5, 10, 15, 30 or 60 minutes. Turning the switch off stops every countdown at once.
 _Avoid_: autopilot, full auto, blind submit
 
 **Best model**:

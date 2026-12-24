@@ -176,10 +176,14 @@ target_companies: []
 
 # Auto-submit (ADR 0006, apply.auto_submit): a form that needs nobody (no flag,
 # no Essay, no pause, not a Target company, a job system Apply has submitted to
-# and that emails no code) is submitted 10 minutes after it is ready, unless
-# Cancel is pressed in the Apply window. Off by default: the window's Settings
-# turns it on, in the Student build too (KAN-1037).
+# and that emails no code) is submitted auto_submit_wait minutes after it is
+# ready, unless Cancel is pressed in the Apply window. Off by default: the
+# window's Settings turns it on, in the Student build too (KAN-1037).
 auto_submit: false
+# How many minutes such a form waits for a look or a Cancel before Apply
+# presses Submit. The window's Settings offers 5, 10, 15, 30 and 60
+# (tick_settings.WAITS).
+auto_submit_wait: 10
 # With auto_submit, a form with an Essay may go too, once the essay passed
 # every check.
 auto_submit_essays: false

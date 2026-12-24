@@ -300,8 +300,10 @@ def profile_from_workit(profile: ApplicantProfile, client: WorkIt | None = None)
     except WorkItError as error:
         raise SetupError(f"Your profile didn't come from WorkIt ({error}). Press Start again in a moment.") from None
     got["policies"].pop("how_heard", None)  # "How did you hear about us?" stays Apply's: the extension answers "WorkIt"
-    for own in (tick_settings.TICK, tick_settings.AUTO_SUBMIT):  # the window's Settings own these (KAN-1037): WorkIt's
-        got["policies"].pop(own, None)  # defaults, the extension's, would undo each switch the student changed
+    # The window's Settings own these (KAN-1037): WorkIt's defaults, the extension's, would undo each choice the
+    # student changed there.
+    for own in (tick_settings.TICK, tick_settings.AUTO_SUBMIT, tick_settings.AUTO_SUBMIT_WAIT):
+        got["policies"].pop(own, None)
     profile.refresh(facts, layered(load_policies(), got["policies"]))
     writing = got.get("writing") or {}
     home.WORKIT = home.FromWorkIt(writing.get("story_bank") or "", writing.get("voice") or "")

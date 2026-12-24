@@ -121,14 +121,16 @@ def set_best_model(on: bool, state: Path | None = None) -> bool:
 
 
 def tick_choices(state: Path | None = None) -> dict:
-    """The tick settings and Auto-submit in use (apply.tick_settings): {tick: {category: on}, auto_submit: on}."""
+    """The tick settings and Auto-submit in use (apply.tick_settings): {tick: {category: on}, auto_submit: on,
+    auto_submit_wait: minutes}."""
     import yaml
 
     from apply import profile
 
     defaults = yaml.safe_load(profile.POLICIES.read_text(encoding="utf-8")) or {}
     chosen = tick_settings.resolve(defaults, {} if build.STUDENT else _own_policies(), state or STATE)
-    return {"tick": chosen[tick_settings.TICK], "auto_submit": chosen.get(tick_settings.AUTO_SUBMIT) is True}
+    return {"tick": chosen[tick_settings.TICK], "auto_submit": chosen.get(tick_settings.AUTO_SUBMIT) is True,
+            "auto_submit_wait": tick_settings.minutes(chosen.get(tick_settings.AUTO_SUBMIT_WAIT))}
 
 
 def set_tick(name: str, on: bool, state: Path | None = None) -> dict:
@@ -144,6 +146,15 @@ def set_auto_submit(on: bool, state: Path | None = None) -> bool:
     """Keep Auto-submit's switch (apply.auto_submit) where policies are read, and return it as it is now in use."""
     _choose(lambda kept: kept.update({tick_settings.AUTO_SUBMIT: bool(on)}), state)
     return tick_choices(state)[tick_settings.AUTO_SUBMIT]
+
+
+def set_auto_submit_wait(minutes: int, state: Path | None = None) -> int:
+    """Keep how many minutes Auto-submit waits (apply.auto_submit.wait_s) where policies are read, and return the wait
+    now in use. Only a wait Settings offers (tick_settings.WAITS)."""
+    if minutes not in tick_settings.WAITS:
+        raise ValueError(f"Auto-submit can wait {', '.join(map(str, tick_settings.WAITS))} minutes, not {minutes}.")
+    _choose(lambda kept: kept.update({tick_settings.AUTO_SUBMIT_WAIT: int(minutes)}), state)
+    return tick_choices(state)[tick_settings.AUTO_SUBMIT_WAIT]
 
 
 def _choose(change: Callable[[dict], None], state: Path | None) -> None:

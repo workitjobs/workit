@@ -258,6 +258,8 @@ jobs:
             tests/test_applicant_name.py \
             tests/test_app_control.py \
             tests/test_app_window.py \
+            tests/test_auto_submit.py \
+            tests/test_reasons.py \
             tests/test_site_view.py \
             tests/test_first_run.py \
             tests/test_ask.py \

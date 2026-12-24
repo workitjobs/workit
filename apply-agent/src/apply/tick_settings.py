@@ -1,5 +1,5 @@
 """The tick settings (GLOSSARY, KAN-1037): which kinds of checkbox Auto Apply may tick for the student, one switch for
-each category, and Auto-submit's switch. They replaced the Safety level and its three modes (Careful, Balanced, Full
+each category, and Auto-submit's switch and its wait. They replaced the Safety level and its three modes (Careful, Balanced, Full
 auto) on 2026-12-15.
 
 The Fill engine decides every checkbox, certification and signature by the categories it names, never word by word
@@ -25,7 +25,15 @@ from apply.home import HOME
 
 # Where the window keeps what the first run and Settings chose (apply.first_run's STATE).
 STATE = HOME / "app.json"
-TICK, AUTO_SUBMIT = "tick", "auto_submit"
+TICK, AUTO_SUBMIT, AUTO_SUBMIT_WAIT = "tick", "auto_submit", "auto_submit_wait"
+WAITS = (5, 10, 15, 30, 60)  # the minutes Settings offers for Auto-submit's wait (apply.auto_submit.wait_s)
+DEFAULT_WAIT = 10  # policies.default.yaml's
+
+
+def minutes(wait) -> int:
+    """Auto-submit's wait as it is used, in minutes: a whole number above 0, else the default. A developer's
+    policies.yaml can name any such number; Settings offers only WAITS."""
+    return wait if type(wait) is int and wait > 0 else DEFAULT_WAIT
 # The retired Safety level's key and its Careful level, which an app before 0.2.0 kept in app.json and a Developer
 # checkout in policies.yaml: Careful ticked only what the facts back, so it is every switch off (`resolve`).
 LEVEL, CAREFUL = "safety_level", "careful"
@@ -78,6 +86,8 @@ def resolve(defaults: dict, user: dict, state: Path | None = None) -> dict:
             tick = dict.fromkeys(NAMES, False)
         tick |= {name: on for name, on in (over.get(TICK) or {}).items() if name in NAMES}
     chosen = {AUTO_SUBMIT: kept[AUTO_SUBMIT]} if isinstance(kept.get(AUTO_SUBMIT), bool) else {}
+    if kept.get(AUTO_SUBMIT_WAIT) in WAITS:  # only a wait Settings offers
+        chosen[AUTO_SUBMIT_WAIT] = kept[AUTO_SUBMIT_WAIT]
     return defaults | chosen | user | {TICK: tick}
 
 

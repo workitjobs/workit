@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fake_workit import FakeWorkIt
 
-from apply import app_window, build, dashboard, first_run, workit
+from apply import app_window, auto_submit, build, dashboard, first_run, workit
 from apply.answer_bank import AnswerBank
 from apply.app_window import SHIM, Bridge, first_run_page
 from apply.dashboard import NO_PORT, Dashboard
@@ -1250,7 +1250,9 @@ def test_settings_shows_the_claude_switch_only_to_a_max_plan_developer_window(mo
 
 def test_settings_shows_and_changes_each_tick_setting_and_auto_submit(monkeypatch):
     """Fault: Settings showing another switch than the one read, a category no policy knows kept, a switch with no
-    words, or Auto-submit's switch missing from the Student build (D2)."""
+    words, or Auto-submit's switch or its wait missing from the Student build (D2); turned off, a countdown on screen
+    going on to a press (KAN-1082); or a developer's own wait (policies.yaml) not in the list, or one that isn't a
+    number of minutes shown as another than the countdown uses."""
     from apply import profile
 
     with Dashboard(1, OneFrame(), serve=False) as board:
@@ -1263,9 +1265,23 @@ def test_settings_shows_and_changes_each_tick_setting_and_auto_submit(monkeypatc
         assert bridge.settings_state()["tick"]["marketing"] is True and profile.load_policies()["tick"]["marketing"]
         assert "error" in bridge.set_tick("everything", True)
         assert bridge.set_auto_submit(True) == {"auto_submit": True} and profile.load_policies()["auto_submit"] is True
+        board.update(0, auto_at=9e9)  # a form counting down
+        assert bridge.set_auto_submit(False) == {"auto_submit": False}
+        assert board.state()["tiles"][0]["auto_at"] is None and board.auto_cancel_asked(0)
+        mine = profile.OVERRIDE.read_text(encoding="utf-8")
+        profile.OVERRIDE.write_text(mine + "auto_submit_wait: 20\n", encoding="utf-8")
+        assert (bridge.settings_state()["auto_submit_wait"], bridge.settings_state()["waits"]) == (20, [5, 10, 15, 20, 30, 60])
+        profile.OVERRIDE.write_text(mine + "auto_submit_wait: 0\n", encoding="utf-8")
+        assert bridge.settings_state()["auto_submit_wait"] == 10
+        assert auto_submit.wait_s(profile.ApplicantProfile({}, profile.HOME)) == 600  # WorkIt's profile: no file
+        profile.OVERRIDE.write_text(mine, encoding="utf-8")
         monkeypatch.setattr(build, "STUDENT", True)
         assert bridge.settings_state()["auto_submit"] is False  # app.json's, which keeps none yet
         assert bridge.set_auto_submit(True) == {"auto_submit": True} and bridge.settings_state()["auto_submit"] is True
+        # Auto-submit's wait: one Settings offers is kept, and another refused with words the page can show.
+        assert bridge.settings_state()["waits"] == [5, 10, 15, 30, 60] and bridge.settings_state()["auto_submit_wait"] == 10
+        assert bridge.set_auto_submit_wait(30) == {"auto_submit_wait": 30} and bridge.settings_state()["auto_submit_wait"] == 30
+        assert "not 7" in bridge.set_auto_submit_wait(7)["error"]
 
 
 def test_settings_offers_automatic_workers_until_the_student_picks_a_count(tmp_path, monkeypatch):

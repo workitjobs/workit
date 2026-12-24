@@ -273,7 +273,7 @@ docstring first.
   profile's GET and PATCH), never `settings_state`, which every page reads
   for the rail's Mode: a slow or down WorkIt would hold back or break it.
   The row reads as Settings opens, shows WorkIt's reason when it can't, and
-  takes back a change WorkIt refused. **Its box is off while a save runs,
+  takes back a change WorkIt refused. **Its switch is off while a save runs,
   and the row shows the value WorkIt's reply names**: pywebview runs each
   bridge call on a thread of its own, so two quick clicks sent two saves at
   once, and WorkIt could keep the first while the row showed the second (the
@@ -418,7 +418,21 @@ docstring first.
   (`apply/tick_settings.py`, KAN-1037): "What Auto Apply ticks for you",
   one switch for each kind of box, each with an example of its wording,
   then what no switch changes (`tick_settings.FACTS`, `NEVER`), and the
-  Auto-submit switch under Applying. Each is its default until the student
+  Auto-submit switch and its wait under Applying. **Every on/off setting
+  is the website's switch** (`frontend/src/shared-ui/switch.tsx`, as the
+  website's own Settings draws one; settings.tsx's `Switch`): the tick
+  settings, Auto-submit, Write optional cover letters and the developer's
+  Opus row were checkboxes until 2026-12-23, and beside Auto-submit's
+  switch they read as two kinds of control for one kind of choice (the
+  user's call). Its `id` goes to Base UI's hidden input, so the row's
+  label names it, and a test finds it by role and name (`setting` in
+  `tests/test_app_window_page.py`). Auto-submit has an info icon beside
+  its name: the icon gives the warning ("This will submit
+  applications for you automatically once a form is completed, after N
+  minutes. Make sure to review everything.", the user's words,
+  2026-12-22), and turning the switch on asks first in a dialog with the
+  same words; only Turn On saves it, and turning it off saves at once.
+  Each is its default until the student
   changes it, and a change saves one switch, so the others keep following
   the defaults (`tick_settings.resolve`). No first-run step asks them. In
   a Developer checkout a change is written to policies.yaml too (round
@@ -1504,8 +1518,8 @@ for a student, not from `dashboard_page.py`.
   `/state`.
 - **The Check card** (`toCheck`) lists every flag verifying says needs
   the student, each with its question, in WorkIt's words (`flagged`).
-  With no flags it lists each part of the form's reason in the same
-  words, never "Something went wrong" for a reason that names the
+  With no flags it lists each part of the form's reasons of a kind it
+  checks (`dashboard.to_check`) in the same words, never "Something went wrong" for a reason that names the
   Pre-submit review; with no part left, "One answer doesn't match your
   WorkIt profile." Then "Fix it in the form, then press Submit there." Like every card, it has no
   Submit of its own: Apply never submits.
@@ -1714,8 +1728,12 @@ for a student, not from `dashboard_page.py`.
 - **Auto-submit** (ADR 0006, `apply.auto_submit`). With the Auto-submit
   switch on in Settings (off by default, in the Student build too since
   KAN-1037; a Developer checkout can set `auto_submit: true` in its
-  policies.yaml), a held form that needs nobody counts down ten
-  minutes and then is pressed as Approve and submit presses it. Its Review
+  policies.yaml), a held form that needs nobody counts down the wait
+  the student picked in Settings (`auto_submit_wait`: 5, 10, 15, 30 or
+  60 minutes, `tick_settings.WAITS`; 10 until they pick one) and then is
+  pressed as Approve and submit presses it. Settings keeps the wait as it
+  keeps the switch, and refuses one it doesn't offer, so a hand-edited
+  app.json can't make the wait shorter. Its Review
   card shows "We'll submit this in 9:42 unless you cancel." with Cancel
   (`POST /auto-cancel`) and Submit now, and a notification says it is
   coming ("Open Auto Apply to cancel": macOS notifications from osascript
@@ -1731,7 +1749,21 @@ for a student, not from `dashboard_page.py`.
   has an Essay."). Any answer Apply changes on the page during the wait
   (from the window, Ask Claude or a regenerate) ends the countdown, and a
   Cancel that lands as the wait runs out either stops the press or is
-  refused, never both (`Dashboard.auto_go`).
+  refused, never both (`Dashboard.auto_go`). So does a session the job
+  site ends (`keepalive`, "the job site ended this form's session"): a
+  wait of 15 minutes or more can outlast a site's idle limit.
+  **The switch and the wait are read as Settings keeps them now, not as
+  the Start read them** (`auto_submit.chosen`, KAN-1082 review, from
+  where the profile's policies were read, `ApplicantProfile.policies_now`:
+  app.json, or a Developer checkout's policies.yaml and the one beside
+  its profile): each countdown reads both as it starts, and the switch
+  again just before the press. Turning the switch off ends every
+  countdown on screen at once (`Dashboard.cancel_every_auto`), and the
+  read before the press catches one that started as it was turned off.
+  Before, a student who turned it off during a run saw it off while Apply
+  still pressed Submit. A switch or wait that can't be read is off. A
+  developer's own wait in policies.yaml (any whole minutes above 0) is
+  used and shown in Settings' list too; one that isn't is 10.
 - **Review card, Approve and submit** (ADR 0006). A form ready to submit
   is a Review card: what was checked, what the Pre-submit review changed,
   the answers worth a look (written answers, work authorization,

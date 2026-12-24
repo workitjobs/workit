@@ -122,9 +122,27 @@ the rule in full; in short:
   and Apply lists it on Check before Submit as "Attested from sources:
   <fact> (<label>)" (`_Planned.attested_lines`, `fill_engine.attested_line`).
   **The line holds nothing** (KAN-1037, D3): a live run sends the form,
-  and Auto-submit counts down past it (`auto_submit.why_not` skips its
-  parts of the reason). Under KAN-761 each one held a live run. A "Yours
-  to tick" line (`_Planned.to_tick`) still holds the form and Auto-submit.
+  and Auto-submit counts down past it. Each line of a held form is a
+  `Reason` with a kind (`apply/reasons.py`, KAN-1082), and this one's kind
+  is `ATTESTED`, the only kind that holds nothing: `auto_submit.why_not`
+  reads the kinds, never the words, and holds a form whose words are not
+  its reasons joined: a hold made without its `Reason` holds, never goes
+  unseen. The Record's "Pre-submit check: failed." reads the kinds too
+  (`CHECK` or `REVIEW`, `rehearsal._record_reason`): a hold whose words
+  named "Pre-submit" said the check failed. So does the tile's Check
+  card (`dashboard.to_check`, the kinds in `CHECKS`): each rehearsal and
+  live run writes the reasons into the tile's caption with its words
+  (`reasons.as_json`), and the card reads the kinds while the words are
+  the reasons joined. Read by the words, it left off a failed check's
+  second problem, after its own "; ". Words kept without their kinds (a
+  Tracker row, a handoff, words written after the reasons: the board
+  keeps a caption's keys until the next form) are read by how they begin
+  (`TO_CHECK`), as before. A flag dismissed in the window leaves the
+  reasons and the words alike (`verify.without_dismissed`): cut on "; ",
+  the words kept a graduation date's flag, which has "; " in its own
+  words, on the card after it was dismissed. Under KAN-761 each one held
+  a live run. A "Yours to tick" line (`_Planned.to_tick`, kind `TO_TICK`) still
+  holds the form and Auto-submit.
   It replaced the `attest_from_sources` policy (KAN-761), which ticked
   none until a rule was listed.
 - **Ticked when Lisul allows every category it names**: the `tick`
@@ -138,7 +156,7 @@ the rule in full; in short:
   required, else blank. Apply keeps it out of every answer
   (`_Planned.answers`), Claude fill and the essays, and
   the form holds with a "Yours to tick: <wording>" line on its Check before
-  Submit list (`dashboard` `TO_CHECK`). The pattern is the engine's
+  Submit list (its kind `TO_TICK`, `dashboard.CHECKS`). The pattern is the engine's
   (`asksAttestation`): keep no copy in Apply. Every Filler passes it the
   Posting's company (`fill_engine.attestations(questions, company)`), which
   the engine reads as "the company", as the plan does: without it, Visa's
