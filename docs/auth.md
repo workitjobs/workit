@@ -339,8 +339,9 @@ app      ──POST /apply-app/web-view-code, Bearer (the app's own session)─�
                      a one-time code, its sha256 kept 60 seconds (web_view_codes); 30 an hour
 app      posts code=<code>&next=<page> to https://workitjobs.ai/app-session?load=<random>
          as the web view's own load (never a link, a form or a script on a page)
-POST     /app-session: taken only from a load no page started (Sec-Fetch-Site none, mode
-         navigate, dest document; a browser with no Sec-Fetch headers: no Origin, or null)
+POST     /app-session: taken only from a load no page started, with the app's header
+         (X-WorkIt-App: web-view; Sec-Fetch-Site none, mode navigate, dest document; a browser
+         with no Sec-Fetch headers: no Origin, or null)
          Next server ──POST /apply-app/web-view-session {code}──▶ FastAPI
                      the code goes at the first try; generate_link(magiclink) and /verify as for
                      the app: a new session, its session_id kept as the web view's (kind web_view)
@@ -418,8 +419,11 @@ what that person then saves (login CSRF). Three checks stop it:
 - **Only a load no page started posts a code** (`postedByTheApp`): the
   app's POST is its web view's own load, which WebKit sends as
   `Sec-Fetch-Site: none`, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest:
-  document` and `Origin: null` (checked in WebKit by
-  `apply-agent/tests/test_site_view_webkit.py`). A form on another site,
+  document` and `Origin: null`, with the app's own header
+  `X-WorkIt-App: web-view` (`APP_HEADER`; all checked in WebKit by
+  `apply-agent/tests/test_site_view_webkit.py`). No form or move of a
+  page can send a header, and another site's `fetch()` that adds one is
+  asked first (CORS), which the route never answers. A form on another site,
   or on one of WorkIt's own pages, sends `cross-site`, `same-site` or
   `same-origin`, a script's `fetch()` another mode, and a frame another
   destination: all get a 403. A script's `fetch()` on one of WorkIt's own
@@ -428,10 +432,13 @@ what that person then saves (login CSRF). Three checks stop it:
   the adversarial review). No link can carry a code: a link is a GET,
   and GET answers 405.
 - **The app lets no page reach `/app-session`**: it cancels every move
-  of a page there, a post included, and lets through only the one POST
-  it started (`site_view`'s action policy). A page's post once went
-  through a gate the app opened for the hand-over page's own post, and an
-  error page could open it too (2026-12-24, the adversarial review).
+  of a page there, a post included, in the page or in any frame of it,
+  and lets through only the one POST it started (`site_view`'s action
+  policy). A page's post once went through a gate the app opened for the
+  hand-over page's own post, and an error page could open it too
+  (2026-12-24, the adversarial review); a frame's post went, the gate
+  aside, and only the website's fetch-metadata check refused it (the
+  review's fourth round).
 - **A code lives 60 seconds** and is spent by its first trade.
 
 **Fixed** (2026-12-24; found by the adversarial review, 2026-12-22): a
@@ -442,11 +449,16 @@ app's web view now runs no service worker (WebKit's Service Workers
 switch, off), and a hostile WebKit test with a control run shows it;
 `apply-agent/docs/apply-window.md` has the details and the residual.
 
-**Residual:** a browser that sends no fetch metadata (Safari before 16.4,
-which D18's macOS 13 can still have) takes a POST with no Origin or
-`Origin: null`: a form in a sandboxed frame on another site sends
-`null` there, so for that browser the 60 seconds and the one trade are
-the whole defense.
+**Fixed** (2026-12-24, the review's fourth round): a browser that sends
+no fetch metadata (Safari before 16.4, and the app's own WebKit on
+macOS 13.0 to 13.2, which D18 supports) leaves the route only the
+Origin, and a page makes `Origin: null` at will (a form under
+`no-referrer`, or in a sandboxed frame): such a form signed the visitor
+in to the account its code named. The route now asks every post for
+the app's header too. **Residual:** a script on WorkIt's own origin
+can send that header with a `fetch()` of its own, and in a browser with
+no fetch metadata nothing else tells it from the app; a script there
+already acts as the student, so it gains nothing it lacked.
 
 **The website's Sign Out ends only its own browser's session**
 (`signOut({ scope: "local" })` in `frontend/src/app/actions.ts`,

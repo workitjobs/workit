@@ -43,17 +43,28 @@ export function inAppNext(next: unknown): string {
 }
 
 /**
+ * The header WorkIt for Mac's own post carries (apply-agent's
+ * `site_view.APP_HEADER`; a test there checks the two match). No form or
+ * move of a page can send a header, and another site's fetch() that adds
+ * one is asked first (CORS), which this route never answers.
+ */
+export const APP_HEADER = { name: "X-WorkIt-App", value: "web-view" } as const;
+
+/**
  * Whether this POST is WorkIt for Mac's own load of its web view (D36): the
  * app posts the code in the body of a load no page started, which WebKit
  * sends as `Sec-Fetch-Site: none` (as a typed address), with
  * `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document` and `Origin: null`
- * (tests/test_site_view_webkit.py in apply-agent). A form on any page,
- * another site's or WorkIt's own, sends `cross-site`, `same-site` or
- * `same-origin`, and a script's fetch() another mode and destination: each
- * signed the web view in to the account its code named (login CSRF,
- * 2026-12-03 and 2026-12-22, the adversarial review). A browser that sends
- * no Sec-Fetch headers (Safari before 16.4) is let through only with no
- * Origin or `Origin: null`: another site's form there names its own origin.
+ * (tests/test_site_view_webkit.py in apply-agent), and with APP_HEADER. A
+ * form on any page, another site's or WorkIt's own, sends `cross-site`,
+ * `same-site` or `same-origin`, and a script's fetch() another mode and
+ * destination: each signed the web view in to the account its code named
+ * (login CSRF, 2026-12-03 and 2026-12-22, the adversarial review). A
+ * browser that sends no Sec-Fetch headers (Safari before 16.4, the app's
+ * WebKit on macOS 13.0 to 13.2) leaves only the Origin and APP_HEADER: a
+ * page makes `Origin: null` at will (a form under no-referrer, or in a
+ * sandboxed frame), so APP_HEADER is asked of every post (2026-12-24, the
+ * review's fourth round).
  *
  * The code was in the address's fragment before 2026-12-24, moved into a
  * post by a page this route served; the page the hand-over replaced read
@@ -62,6 +73,7 @@ export function inAppNext(next: unknown): string {
  * address holds it now, and this route serves no page.
  */
 export function postedByTheApp(headers: Headers): boolean {
+  if (headers.get(APP_HEADER.name) !== APP_HEADER.value) return false;
   const site = headers.get("sec-fetch-site");
   const mode = headers.get("sec-fetch-mode");
   const dest = headers.get("sec-fetch-dest");

@@ -1251,8 +1251,14 @@ class Bridge:
         """What the window shows now: the connect screen signed out, first run while a step is left, else the Apply
         window."""
         if not self.signed_in():
-            return sign_in_page()
-        return self._page() if self._first.step() == READY else first_run_page()
+            page = sign_in_page()
+        else:
+            page = self._page() if self._first.step() == READY else first_run_page()
+        # The window's first page comes from here, not _load: a window that opened on the sign-in screen let a rail
+        # press put the web view over it (2026-12-24, the review's fourth round).
+        with self._site_lock:
+            self._on_sign_in = SIGN_IN_SCREEN in page
+        return page
 
 
 # Find jobs (Bridge.matches): a page of it, as many as the website's (PAGE_SIZE, the Jobs page's filter-query.ts), the

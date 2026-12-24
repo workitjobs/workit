@@ -936,7 +936,29 @@ shows it in a window with a stand-in rail and bar.
   `.doc`, `.docx`, `.tex`, `.txt`, `.md`; 2026-12-24): a website page's
   script saved a blob named "Open Me.command" with no press, which a
   double-click in Downloads ran. Each file kept gets macOS's quarantine
-  mark (`_mark_downloaded`), as a browser's downloads do.
+  mark (`_mark_downloaded`), as a browser's downloads do, with the
+  file's address and its page's. **At most one download each
+  `DOWNLOAD_EVERY` (3 s)** (2026-12-24, the review's fourth round): a page's
+  script, with no press, saved a file at each click of a link it made,
+  under any name of a kept kind, with no end.
+  **The fourth round** (2026-12-24) also closed these. A build that ran
+  after `attach` stopped waiting (10 s, a busy main thread) put the web
+  view up, shown and signed in, after the bridge had let go of it, so no
+  hide or sign-out reached it: `attach` now marks that it gave up, and a
+  late build builds nothing (`tests/test_app_window.py`). A frame inside
+  the page posted to `/app-session`, which only the page itself was
+  refused: `decide` refuses the hand-over in every frame, and the
+  response policy shows its answer in none. The app's own post carries
+  `APP_HEADER` (`X-WorkIt-App: web-view`), which the website asks of
+  every hand-over, since a page makes `Origin: null` at will. A late
+  answer to a show's hook call from a web view a sign-out closed loads
+  nothing into the new one, and a window that opens on the sign-in
+  screen marks it, as `_load` does, so no rail press draws the website
+  over it. **Still open:** each hand-over makes a Supabase session for
+  the web view, and nothing ends one: the app's sign-out, an account
+  switch and Remove All My Data drop its cookies on this Mac only, and
+  the website's Sign Out is scope local. A refresh token read once (a
+  proxy the student trusts) outlives every sign-out.
 
 ## Rehearsal records
 

@@ -217,13 +217,27 @@ def test_the_app_and_the_website_name_the_hook_alike():
     assert f'export const APP_HOOK = "{site_view.HOOK}";' in source
 
 
+def test_the_website_asks_for_the_header_the_app_sends():
+    """Fault: the hand-over's header renamed on one side only: the website refuses every hand-over, and no student's
+    web view is ever signed in."""
+    source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "app" / "app-session"
+              / "hand-over.ts").read_text(encoding="utf-8")
+    name, value = site_view.APP_HEADER
+    assert f'export const APP_HEADER = {{ name: "{name}", value: "{value}" }} as const;' in source
+
+
 def test_the_hand_over_loads_only_as_the_apps_own_load():
     """Fault: a page's move or new window to /app-session allowed: the app loaded it, it said "Sec-Fetch-Site: none",
     and the hand-over signed the web view in to the account an attacker's code named (the adversarial review)."""
     for url in ("http://localhost:3000/app-session#code=x&next=/profile", "http://localhost:3000/app-session/x"):
         assert decide(url, SITE, True) == REFUSE
         assert decide(url, SITE, True, hand_over=True) == ALLOW
+        # A frame's post there is no load of the app's, gate or no gate (the review's fourth round): on a WebKit that
+        # sends no fetch metadata it reached the website with "Origin: null" and signed the web view in.
+        assert decide(url, SITE, False) == REFUSE
+        assert decide(url, SITE, False, hand_over=True) == REFUSE
     assert decide("http://localhost:3000/app-sessions", SITE, True) == ALLOW  # only that page and below it
+    assert decide("http://localhost:3000/app-sessions", SITE, False) == ALLOW
 
 
 def test_a_hand_over_after_the_web_view_was_hidden_shows_the_page(monkeypatch):

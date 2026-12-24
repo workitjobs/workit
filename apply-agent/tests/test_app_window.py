@@ -1142,6 +1142,48 @@ def test_a_mac_that_cant_build_the_web_view_opens_the_browser(board, monkeypatch
     assert bridge.show_site("/home") is False and bridge.show_site("/jobs") is False and tries == ["/home"]
 
 
+def test_a_web_view_built_after_attach_gave_up_builds_nothing(board, monkeypatch):
+    """Fault: attach's 10 s wait for the main thread ran out and raised NotBuilt, so the bridge let go of the web view
+    (each press opens the browser), but the build it had queued still ran once the main thread was free: it put the
+    web view over the page area, shown, and posted the student's code into it. No hide, cover or sign-out reached it
+    again, and the next student signed in under the last one's website (2026-12-24, the adversarial review's fourth
+    round). A build that runs after the wait ends builds nothing."""
+    import functools
+    import threading
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    class QuickEvent(threading.Event):  # attach's wait cut to 50 ms: the main thread is busy past it
+        def wait(self, timeout=None):
+            return super().wait(0.05)
+
+    queued: list = []
+    monkeypatch.setattr(site_view, "_main", queued.append)  # the main thread is busy: each call waits in its queue
+    monkeypatch.setattr(site_view, "threading", SimpleNamespace(Event=QuickEvent, Lock=threading.Lock,
+                                                                Thread=threading.Thread, Timer=threading.Timer))
+    monkeypatch.setattr(site_view, "attach", functools.partial(site_view.attach, system="darwin"))
+    built: list = []
+
+    def build(window, view, left, top):  # what _build leaves: the web view in the window's frame
+        built.append(True)
+        view.web = SimpleNamespace(setHidden_=lambda hidden: None)
+
+    posted: list = []
+    monkeypatch.setattr(site_view, "_build", build)
+    monkeypatch.setattr(site_view, "_post", lambda web, url, body: posted.append(body))
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "web_view_link", lambda page, web=None: f"{web}/app-session#code={'B' * 43}&next={page}")
+    bridge = Bridge(board, client, lambda url: None)
+    bridge._window = SimpleNamespace(load_html=lambda page: None)
+    bridge._site = site_view.SiteView(site_view.Site.of(workit.LIVE.web))
+
+    assert bridge.show_site("/jobs") is False and bridge._site is None  # gave up: the rail opens the browser
+    while queued:  # the main thread is free again
+        queued.pop(0)()
+    assert not built and not posted, "the web view was built and signed in after the bridge let go of it"
+
+
 def test_the_web_view_link_takes_only_a_code_of_the_websites_shape(monkeypatch):
     """Fault: an answer with no code, or a code of another shape, put into the hand-over's address unchecked: the
     website refuses it and the press fails, or a stray character changes what the address says."""

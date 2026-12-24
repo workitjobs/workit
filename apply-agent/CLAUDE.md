@@ -204,15 +204,19 @@ has neither.
   (`load_hand_over`): a POST of a one-time code to `/app-session`, the
   code in the body and never in an address (2026-12-24: in the fragment,
   pages read it), at an address of its own each time
-  (`fresh_hand_over`); no page's move there goes, a post included, and an
-  answer from it that is no redirect never shows. **The web view runs
+  (`fresh_hand_over`), with a header no page can send (`APP_HEADER`,
+  which the website asks for); no page's or frame's move there goes, a
+  post included, and an answer from it that is no redirect never shows. **The web view runs
   no service worker** (2026-12-24, `SERVICE_WORKERS_OFF`): one on the
   website's origin answered the hand-over on the Mac and read its code,
   and dropping registrations first didn't stop it; a WebKit with no
   switch for them gets no web view (`NotBuilt`). **A sign-out closes
   the web view and builds a new one** (`forget`): emptying its data
   store left the page running. **Downloads keep only `KEEPS`' kinds of
-  file**, each marked as downloaded.
+  file**, each marked as downloaded, one each `DOWNLOAD_EVERY` at most.
+  **A build that runs after `attach` gave up builds nothing**: the bridge
+  had let go of it, and it showed the last student's website over the
+  next one's window.
   **pywebview's own view loads the window's own page and nothing else, in
   no frame** (`apply.own_page`, 2026-12-22): `own_page.lock()` before
   `webview.start` refuses every move but to `about:blank` and the folder

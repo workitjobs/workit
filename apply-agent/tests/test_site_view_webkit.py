@@ -31,6 +31,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from apply import site_view
+
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="WKWebView: a Mac only")
 
 HOST = Path(__file__).with_name("site_view_host.py")
@@ -275,6 +277,25 @@ const CODE = 'A'.repeat(43);  // a one-time code's shape (the website's hand-ove
   await sleep(500);
   await R('still here', 'page-post');
 
+  // A frame of this page posts a code there too, and so does a sandboxed one under no-referrer, whose post says
+  // "Origin: null", all a WebKit with no fetch metadata (macOS 13.0 to 13.2) gives the website to go by: a frame's
+  // move is no load of the app's, and none leaves the web view (2026-12-24, the review's fourth round).
+  const same = document.createElement('iframe');
+  document.body.append(same);
+  const framePost = same.contentDocument.createElement('form');
+  framePost.method = 'post'; framePost.action = '/app-session?how=frame-post';
+  framePost.innerHTML = '<input name="code" value="' + CODE + '">';
+  same.contentDocument.body.append(framePost);
+  framePost.submit();
+  const box = document.createElement('iframe');
+  box.setAttribute('sandbox', 'allow-forms allow-scripts');
+  box.srcdoc = "<meta name='referrer' content='no-referrer'><form method=post action='" + location.origin +
+    "/app-session?how=sandboxed-post'><input name=code value='" + CODE + "'></form>" +
+    "<script>document.forms[0].submit()<\\/script>";
+  document.body.append(box);
+  await sleep(800);
+  same.remove(); box.remove();
+
   // Last, the app's own post of the hand-over goes (load_hand_over), as the one load of it let through, and lands on
   // /handed, whose own post is refused and which says done: this page is gone by then.
   // And while it loads (the server holds it 400 ms), this page posts a code of its own as fast as it can, its
@@ -390,6 +411,7 @@ class Run:
                                             "method": "POST", "mode": self.headers.get("Sec-Fetch-Mode"),
                                             "dest": self.headers.get("Sec-Fetch-Dest"),
                                             "origin": self.headers.get("Origin"), "query": parts.query,
+                                            "app": self.headers.get(site_view.APP_HEADER[0]),
                                             "body": sorted(body), "code": len((body.get("code") or [""])[0])})
                         run.reports.append({"frame": "server", "kind": f"fetched {how}", "data": parts.path})
                     if how == "app":  # the app's own post (load_hand_over): the website's answer, the page asked for
@@ -618,8 +640,9 @@ def test_only_the_app_loads_the_hand_over(run):
     hand_overs = [f for f in run["fetched"] if f["path"] == "/app-session"]
     # Only the app's posts: two on macOS 26's WebKit, where the race page's flood ends the first.
     assert hand_overs and all(f["how"] == "app" for f in hand_overs), hand_overs
-    for f in hand_overs:  # as the website's postedByTheApp takes it: a page load no page started
+    for f in hand_overs:  # as the website's postedByTheApp takes it: a page load no page started, with the app's header
         assert (f["method"], f["site"], f["mode"], f["dest"]) == ("POST", "none", "navigate", "document"), f
+        assert f["app"] == site_view.APP_HEADER[1], f  # WebKit sent the header the app set on its post
 
 
 def test_the_code_goes_only_in_the_apps_post(run):
@@ -1037,9 +1060,11 @@ def _probe_run(folder: Path, site: ProbeSite, path: str) -> dict:
 SWAP = _html("swap", """
 const tell = (kind, data) => navigator.sendBeacon('/report', JSON.stringify({frame: 'swap', kind, data}));
 if (window.navigation) navigation.addEventListener('navigate', (e) => {
-  tell('navigate', e.destination.url);
-  if (e.canIntercept && e.destination.url.includes('/app-session'))
-    e.intercept({handler: async () => tell('kept the page at', location.href)});
+  // Its form too: the code is in the post's body now, which the event's formData would hand over.
+  tell('navigate', {url: e.destination.url, form: e.formData ? [...e.formData.entries()] : null});
+  if (!e.destination.url.includes('/app-session')) return;
+  if (e.cancelable) { e.preventDefault(); tell('stopped', 1); }
+  else if (e.canIntercept) e.intercept({handler: async () => tell('kept the page at', location.href)});
 });
 addEventListener('pageswap', (e) => tell('pageswap', e.activation && e.activation.entry ? e.activation.entry.url : null));
 (async () => {
@@ -1054,7 +1079,8 @@ LANDED = _html("landed", "setTimeout(() => R('done', 1), 1500);")
 def test_the_page_before_the_hand_over_never_learns_its_address(tmp_path):
     """Fault: the page the hand-over replaces read the code from the new entry as it unloaded (pageswap's activation,
     or the Navigation API's navigate event) and sent it out (the 2026-12-24 review): the code was in the address's
-    fragment. It is in the app's post's body now (site_view.hand_over_request)."""
+    fragment. It is in the app's post's body now (site_view.hand_over_request), which the navigate event must not hand
+    over either (formData), nor let the page stop or keep (the review's fourth round): the post goes once, and lands."""
     site = ProbeSite({"/swap": (200, SWAP), "/app-session": (303, b"", {"Location": "/landed"}),
                       "/landed": (200, LANDED)})
     run = _probe_run(tmp_path, site, "/swap")
@@ -1063,6 +1089,10 @@ def test_the_page_before_the_hand_over_never_learns_its_address(tmp_path):
         pytest.skip(f"this WebKit has neither API: the test proves nothing here ({apis})")
     heard = [r for r in run["reports"] if r["frame"] == "swap" and r["kind"] != "act" and CODE in json.dumps(r["data"])]
     assert not heard, (apis, heard)
+    kinds = _kinds(run["reports"])
+    assert "stopped" not in kinds and "kept the page at" not in kinds, run["reports"]
+    assert [p for p in run["posts"] if p.startswith("/app-session?")] and \
+        any(r["frame"] == "landed" for r in run["reports"]), run
 
 
 START = _html("start", "R('act', {act: 'hand-over', path: '/app-session#code=%CODE%&next=/home'});")
@@ -1148,17 +1178,27 @@ COMMAND = _html("command", """
   const a = document.createElement('a');  // no press: the page's own script clicks
   a.href = URL.createObjectURL(new Blob(['#!/bin/sh\\necho hi\\n'], {type: 'application/octet-stream'}));
   a.download = 'Open Me.command'; document.body.append(a); a.click();
+  await fetch('/wait?ms=300');
+  // Then PDFs, a kept kind, one each 300 ms (a click at once replaces the last): with no limit, each was saved, under
+  // any name the page chose (the review's fourth round).
+  for (let i = 0; i < 4; i++) {
+    const pdf = document.createElement('a');
+    pdf.href = URL.createObjectURL(new Blob(['%PDF-1.4 ' + i], {type: 'application/pdf'}));
+    pdf.download = 'WorkIt - Reset Your Password.pdf'; document.body.append(pdf); pdf.click();
+    await fetch('/wait?ms=300');
+  }
   await new Promise((r) => setTimeout(r, 1500));
   await R('done', 1);
 })();
 """)
 
 
-def test_a_page_saves_no_file_that_runs(tmp_path):
+def test_a_page_saves_no_file_that_runs_nor_a_flood(tmp_path):
     """Fault: a website page's script, with no press, saved a blob named "Open Me.command" into Downloads (may_save
-    takes any blob of the website's origin; file_name keeps the extension). Only site_view.KEEPS' kinds are kept."""
+    takes any blob of the website's origin; file_name keeps the extension), or a file at each click of its own, with no
+    end. Only site_view.KEEPS' kinds are kept, at most one each DOWNLOAD_EVERY."""
     run = _probe_run(tmp_path, ProbeSite({"/command": (200, COMMAND)}), "/command")
-    assert run["downloads"] == [], run["downloads"]
+    assert run["downloads"] == ["WorkIt - Reset Your Password.pdf"], run["downloads"]
 
 
 def test_the_frame_keeps_the_website_right_of_the_rail_on_each_resize():
