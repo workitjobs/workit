@@ -3571,6 +3571,20 @@ selling line that says what the product does** and "See how", a
   `RememberShownList` adds to the first page: written alone, the first page
   cut the list short on Back. It scrolls to the open job only when the job
   changes or the list lands, never on Load More.
+- **The Card View is archived; the split view is the only view**
+  (`CARD_VIEW_LIVE` in `jobs/view.ts`, false; the user's call,
+  2026-12-21). The large cards never got a width that held across
+  screens: they ran to 1,700px on a wide window, and a column beside
+  them (KAN-1132, built and not merged) or the 224px sidebar (KAN-1133)
+  only moved the stretch to another band of widths. Off, `readJobsView`
+  returns the split view whatever the cookie says, so an old `cards`
+  cookie opens the split view, and `ViewSwitch` draws nothing on /jobs
+  and /search. Below `@4xl/main` the split view is the list of compact
+  cards, as it was. The Card View's code, its frames
+  (`JobsListFrame`'s cards branch, `search/search-list-frame.tsx`), its
+  fallback and the cookie stay, and the notes below on the Cards view
+  describe it as it draws when shown. Set the constant to true to bring
+  it all back at once.
 - **The Jobs page's Split view is the job page's frame** (KAN-519,
   `docs/screens.md`, Jobs page): the layout draws the header and rail, /jobs
   draws only the first job, and a click opens that job's page, so Best Match
