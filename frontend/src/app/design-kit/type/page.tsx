@@ -53,8 +53,6 @@ function RoleSpecimen({ row }: { row: RoleRow }) {
       );
     case "ghostButton":
       return <Button variant="ghost">{row.sample}</Button>;
-    case "sectionButton":
-      return <Button variant="section">{row.sample}</Button>;
     case "chip":
       return <Chip>{row.sample}</Chip>;
     case "textLink":

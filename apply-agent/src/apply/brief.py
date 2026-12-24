@@ -35,7 +35,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from apply import build
-from apply.adapters import Claude, ClaudeError, JobSite
+from apply.adapters import AIModelError, Claude, JobSite
 from apply.company import text_of
 from apply.home import HOME
 from apply.model import Posting, Question, host_company, one_line
@@ -228,7 +228,7 @@ def research(posting: Posting, site: JobSite, claude: Claude,
         done = claude.research(model=MODEL, system=BUDGET_SYSTEM if budget else SYSTEM, prompt=prompt, schema=SCHEMA,
                                max_turns=BUDGET_TURNS if budget else MAX_TURNS,
                                max_tokens=BUDGET_TOKENS if budget else MAX_TOKENS)
-    except ClaudeError:
+    except AIModelError:
         return research(posting, site, claude, asks) if budget else None
     if done.output is None:
         return research(posting, site, claude, asks) if budget else None

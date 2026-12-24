@@ -79,7 +79,7 @@ from apply import (
 )
 from apply.adapters import (
     Adapters,
-    ClaudeError,
+    AIModelError,
     Drive,
     SetupError,
     UsageLimitHit,
@@ -97,6 +97,7 @@ from apply.lever import LeverFiller
 from apply.model import Handoff, Posting, Status
 from apply.notify import RecordingNotifier
 from apply.profile import ApplicantProfile
+from apply.reasons import Kind, as_json
 from apply.records import FolderRecords
 from apply.repair import RepairRequests
 from apply.tracker import InMemoryTracker
@@ -117,6 +118,11 @@ class NeverSubmits:
 
     def fill(self, page, questions, answers):
         return self._filler.fill(page, questions, answers)
+
+    def __getattr__(self, name):  # the Filler's fill_more, as a rehearsal sees it (KAN-1055); AttributeError if none
+        if name == "fill_more":
+            return self._filler.fill_more
+        raise AttributeError(name)
 
     def submit(self, page):
         self.submitted = True
@@ -240,7 +246,7 @@ def test_at_a_developers_own_usage_limit_no_form_opens_until_it_resets(monkeypat
     assert board.runs[paused + 1] == {"paused_until": None}
 
 
-@pytest.mark.parametrize("error", [ClaudeError("claude -p failed: overloaded"),  # its probe refused
+@pytest.mark.parametrize("error", [AIModelError("claude -p failed: overloaded"),  # its probe refused
                                    SetupError("Claude isn't logged in")])  # ask_model: claude, logged out
 def test_a_usage_reading_that_fails_never_stops_the_link(monkeypatch, tmp_path, error):
     # Fault: the reading's error reaching the link. Read before the link's try, it ended the link's thread holding
@@ -285,15 +291,22 @@ def test_holds_do_not_stop_a_rehearsal_and_claude_fill_never_clicks_submit(monke
     (tmp_path / "policies.yaml").write_text("calibration_run: 10\n")  # a run would hold its first 10
     claude = FakeClaude(driver=BambooDriver(), essays={"Tell us why": WHY_LUNAR},
                         drive_tokens=[18_000, 31_500], ask_tokens=1_000)
+    board = RecordingBoard()
 
     with FakeBambooServer(LUNAR_FORM) as server:
-        [done] = rehearse([LUNAR_URL], server, profile, claude)
+        [done] = rehearse([LUNAR_URL], server, profile, claude, board=board)
 
     assert (done.posting.job_system, done.outcome) == ("other", "ready to submit")
     # Its High-stakes essay was written and filled anyway; a run would hold it for that, and for the Calibration run.
     assert any(asked["kind"] == "essays.write" for asked in claude.kinds)
     assert f"High-stakes essay: '{ESSAY}'" in done.why
     assert "Calibration run: Application 1 of 10" in done.why
+    # Fault (KAN-1082): a hold the worker leaves out of the reasons, or gives the kind of a note, lets Auto-submit send it.
+    kinds = {r.text.split(":")[0]: r.kind for r in done.reasons}
+    assert (kinds["High-stakes essay"], kinds["Calibration run"]) == (Kind.PLAN, Kind.CALIBRATION)
+    assert "; ".join(r.text for r in done.reasons) == done.why
+    # Fault (KAN-1082): the held form's tile gets its words and not its reasons, and its Check card reads the words.
+    assert board.captions[0]["reasons"] == as_json(done.reasons)
     assert done.missing == ("Date Available",)
     # Two drives, then 1,000 for each other call: the essay's probe, plan, draft, checks and editor's passes, and the review.
     assert done.tokens == 18_000 + 31_500 + 1_000 * (len(claude.calls) + len(claude.kinds) - 2)  # kinds spend too
@@ -301,7 +314,7 @@ def test_holds_do_not_stop_a_rehearsal_and_claude_fill_never_clicks_submit(monke
 
 
 def test_hold_high_stakes_essays_false_holds_no_essay_only_for_review(tmp_path):
-    """Fault: full_auto's hold_high_stakes_essays: false ignored, so every Ashby-like essay still waits for review."""
+    """Fault: hold_high_stakes_essays: false ignored, so every Ashby-like essay still waits for review."""
     profile = profile_with(tmp_path, **{f"answered_questions.{q}": a for q, a in ANSWERED.items()})
     (tmp_path / "policies.yaml").write_text("hold_high_stakes_essays: false\ncalibration_run: 0\n")
     claude = FakeClaude(driver=BambooDriver(), essays={"Tell us why": WHY_LUNAR})
@@ -755,6 +768,10 @@ class MisreadOnce(Counted):
         self.pages.append(page)
         readback = super().fill(page, questions, answers)
         return {**readback, "first_name": ""} if self.fills == 1 else readback
+
+    def fill_more(self, page, questions, answers, before):  # its read of the first fill's fields again (KAN-1055)
+        readback = self._filler.fill_more(page, questions, answers, before)
+        return {**readback, "first_name": ""} if self.fills == 1 and "first_name" in readback else readback
 
 
 def test_a_second_fill_after_a_misread_fills_the_same_window_not_a_new_one(monkeypatch, tmp_path):
@@ -1219,6 +1236,17 @@ class Typed(Counted):
         self.typed.append({labels.get(name, name): value for name, value in answers.items()})
         return super().fill(page, questions, answers)
 
+    def __getattr__(self, name):  # the same fill's second pass, once WorkIt wrote its essays (KAN-1055)
+        if name != "fill_more":
+            raise AttributeError(name)
+        more = self._filler.fill_more
+
+        def fill_more(page, questions, answers, before):
+            labels = {q.name: q.label for q in questions}
+            self.typed[-1] |= {labels.get(name, name): value for name, value in answers.items()}
+            return more(page, questions, answers, before)
+        return fill_more
+
 
 def test_fill_again_types_what_the_first_fill_wrote_and_what_the_student_typed_on_the_held_page(monkeypatch, tmp_path):
     # Fault: each fill of a form gets a memory of its own, or none (rehearsal._one's worker.FormMemory), so Fill
@@ -1249,7 +1277,9 @@ def test_fill_again_types_what_the_first_fill_wrote_and_what_the_student_typed_o
                            with_adapters={"claude": claude})
 
     assert sum("ready to submit" in line for line in lines) == 2  # a summary line for each fill
-    assert {typed[mission] for typed in filler.typed} == {EARLIER}  # each fill typed what the first one wrote
+    # Each fill typed what the first one wrote. A fill's pass the form stopped with more questions before the essays
+    # were written typed none (KAN-1055): the last fill always types it.
+    assert {typed[mission] for typed in filler.typed if mission in typed} == {EARLIER} and mission in filler.typed[-1]
     [last] = [answer for label, answer in filler.typed[-1].items() if label.startswith(hmi)]
     assert last == mine
     assert filler.typed[0]["LinkedIn URL"] and not filler.typed[-1].get("LinkedIn URL")  # cleared: stays clear
@@ -2313,7 +2343,8 @@ def test_stopping_one_application_mid_fill_ends_it_alone_and_the_next_job_fills(
 
         def update(self, worker: int, **caption: object) -> None:
             super().update(worker, **caption)
-            if str(caption.get("doing") or "").startswith("Filling"):
+            # Each form's fill once: a rehearsal fills its essays in a second pass, "Filling" too (KAN-1055).
+            if str(caption.get("doing") or "").startswith("Filling") and worker not in filled:
                 filled.append(worker)
                 if worker == 0:
                     self.pressed = self.pressed | {0}  # the student presses Stop on the first, as it fills
@@ -2988,7 +3019,7 @@ def test_auto_submit_presses_a_clean_held_forms_submit_once_its_wait_is_over(mon
     monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
     monkeypatch.setattr(auto_submit, "on", lambda profile: True)
     monkeypatch.setattr(auto_submit, "why_not", lambda *args: "")
-    monkeypatch.setattr(auto_submit, "WAIT_S", 1)
+    monkeypatch.setattr(auto_submit, "wait_s", lambda profile: 1)
     monkeypatch.setattr(auto_submit, "desktop", lambda notifier: None)  # no real notification from a test
     board, notifier = RecordingBoard(), RecordingNotifier()
     watchdog = threading.Timer(120, _thread.interrupt_main)
@@ -3007,12 +3038,63 @@ def test_auto_submit_presses_a_clean_held_forms_submit_once_its_wait_is_over(mon
     assert [title for title, _ in notifier.sent] == [auto_submit.TITLE]  # told it was coming
 
 
+def test_a_session_the_job_site_ends_stops_auto_submit(monkeypatch, tmp_path):
+    """Fault (KAN-1082 review): the job site ends the held form's session (apply.keepalive), the tile says to fill it
+    again, and Auto-submit still presses Submit on it when its wait is over."""
+    from apply import keepalive
+
+    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
+    monkeypatch.setattr(auto_submit, "on", lambda profile: True)
+    monkeypatch.setattr(auto_submit, "why_not", lambda *args: "")
+    monkeypatch.setattr(auto_submit, "wait_s", lambda profile: 1)
+    monkeypatch.setattr(auto_submit, "desktop", lambda notifier: None)  # no real notification from a test
+
+    class EndsAtOnce:  # the job site ends the session at the hold's first look
+        def __init__(self, company, lost, say, now=None):
+            self._lost, self.over = lost, False
+
+        def tick(self, page, driving=None):
+            if not self.over:
+                self.over = True
+                self._lost("Arc's session ended; press Fill again after signing in")
+
+        def holding(self):
+            return False
+
+        def dismiss(self):
+            pass
+
+    monkeypatch.setattr(keepalive, "Keeper", EndsAtOnce)
+    seen = []
+
+    class Board(RecordingBoard):
+        def let_go_asked(self, worker: int) -> bool:  # well past the wait, the student closes it
+            if self.captions.get(worker, {}).get("auto_said") != auto_submit.SESSION_ENDED:
+                return False
+            seen.append(time.monotonic())
+            return time.monotonic() - seen[0] > 2.5
+
+    board = Board()
+    watchdog = threading.Timer(120, _thread.interrupt_main)
+    watchdog.start()
+    try:
+        with FakeJobServer(ARC_FORM) as fake:
+            rehearsal.rehearse([ARC_URL], adapters(fake, board=board), ApplicantProfile.load(profile_with(tmp_path)),
+                               1, keep_open=True, out=lambda line: None)
+            submissions = fake.submissions
+    finally:
+        watchdog.cancel()
+
+    assert submissions == []
+    assert board.captions[0]["auto_at"] is None and board.captions[0]["auto_said"] == auto_submit.SESSION_ENDED
+
+
 def test_cancel_stops_auto_submit_and_the_form_waits_for_the_student(monkeypatch, tmp_path):
     """ADR 0006. Fault: Cancel in the window doesn't stop the press."""
     monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
     monkeypatch.setattr(auto_submit, "on", lambda profile: True)
     monkeypatch.setattr(auto_submit, "why_not", lambda *args: "")
-    monkeypatch.setattr(auto_submit, "WAIT_S", 1)
+    monkeypatch.setattr(auto_submit, "wait_s", lambda profile: 1)
     monkeypatch.setattr(auto_submit, "desktop", lambda notifier: None)  # no real notification from a test
     seen = []
 

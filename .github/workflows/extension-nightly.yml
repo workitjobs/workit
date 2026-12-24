@@ -28,7 +28,7 @@ jobs:
       run:
         working-directory: autofiller_extension/test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0
@@ -43,7 +43,7 @@ jobs:
           echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
       - uses: ./.github/actions/extension-setup
       - run: npx playwright test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: extension-test-results

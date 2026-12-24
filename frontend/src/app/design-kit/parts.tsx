@@ -186,7 +186,6 @@ export function PopoverSpecimen() {
           <PopoverDescription>Applications sent with it keep their copy.</PopoverDescription>
         </PopoverHeader>
         <ConfirmButtons
-          size="sm"
           act="Delete Resume"
           onKeep={() => setOpen(false)}
           onAct={() => setOpen(false)}

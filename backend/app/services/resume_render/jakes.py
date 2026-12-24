@@ -33,9 +33,12 @@ from app.services.resume_render.fields import (
     details,
     link_text,
     one_row,
+    organization,
     page_heading,
     phone_text,
     skill_lines,
+    tag_link,
+    title_link,
 )
 from app.services.resume_view import ResumeView, ViewEntry, ViewSection, runs
 
@@ -158,11 +161,16 @@ def _entry(entry: ViewEntry, marks: bool, printed: Printed, page: PageSettings) 
         # A project's link is clickable, as the header's are, after what
         # leads the tag: its context, or its tools on a page that puts them
         # after the name (`tools_lead`)
-        if name == "tag" and entry.link and entry.section not in TWO_ROW and entry.section != "certifications":
-            shown = link_text(entry.link)
-            lead = ", ".join(entry.tools) if kinds["tag"] == "tools" else entry.organization
+        if name == "tag" and (link := tag_link(entry)):
+            shown = link_text(link)
+            lead = ", ".join(entry.tools) if kinds["tag"] == "tools" else organization(entry)
             org = escape(lead) + r" $|$ " if lead else ""
-            latex = org + rf"\href{{{escape_url(entry.link)}}}{{\underline{{{escape(shown)}}}}}"
+            latex = org + rf"\href{{{escape_url(link)}}}{{\underline{{{escape(shown)}}}}}"
+        # Or its title is the link (KAN-892), with no underline: an
+        # underline is a box, which never breaks, and a long title wraps
+        # (KAN-807); xdvipdfmx carries a link across the break
+        if name == "title" and (link := title_link(entry)):
+            latex = rf"\href{{{escape_url(link)}}}{{{latex}}}"
         return _marked(entry.id, kinds[name], latex, text, marks, printed)
 
     if entry.section in TWO_ROW and (rights := one_row(h, kinds)) is not None:

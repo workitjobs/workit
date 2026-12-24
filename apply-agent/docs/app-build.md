@@ -19,12 +19,12 @@ no flag: with the Developer ID when the Mac's keychains hold one (only
 `publish-app.yml`'s run does), else ad hoc, and then the app opens on that
 Mac only.
 
-Both write `build/out/WorkIt Auto Apply.app` (about 223 MB) and
-`build/out/WorkIt Auto Apply.dmg` (about 73 MB), and replace the last ones.
+Both write `build/out/WorkIt.app` (about 223 MB) and
+`build/out/WorkIt.dmg` (about 73 MB), and replace the last ones.
 `build/` is git-ignored. Each app names its commit in `Info.plist`
 (`WorkItCommit`; `+changes` on a test build of a changed working tree) and
 whether it is a release (`WorkItRelease`):
-`plutil -p "build/out/WorkIt Auto Apply.app/Contents/Info.plist"`.
+`plutil -p "build/out/WorkIt.app/Contents/Info.plist"`.
 
 A failed check stops the build with one sentence that says what to fix.
 Nuitka's report, `build/out/report.xml`, lists every module it compiled and
@@ -58,7 +58,7 @@ Three lists decide what the app holds. Change only these:
 
 ## Launch and test the built app
 
-`open "build/out/WorkIt Auto Apply.app"` starts it as a student starts it:
+`open "build/out/WorkIt.app"` starts it as a student starts it:
 the compiled Student build, with no uv, Python or source code. After a code
 change, build again before you test: `uv run apply app` runs the checkout's
 source instead, with `STUDENT = False` and the data folder `~/.config/apply`.
@@ -107,13 +107,12 @@ source instead, with `STUDENT = False` and the data folder `~/.config/apply`.
   again. `lsregister -dump URLSchemeBinding | grep workit-auto-apply`
   names the app that gets the link.
 - **To see what it prints**, start its program directly instead of with
-  `open`: `"build/out/WorkIt Auto Apply.app/Contents/MacOS/WorkIt Auto
-  Apply"`. `APPLY_HOME=<folder>` gives it another data folder, never under
+  `open`: `"build/out/WorkIt.app/Contents/MacOS/WorkIt"`. `APPLY_HOME=<folder>` gives it another data folder, never under
   a temp folder for a run (`home.temp_state`).
 - **A Chrome the app started and left behind** (the setup's, a Worker's):
   stop it with `kill -TERM <pid>`, never `-KILL`, which loses its profile's
   last changes. Kill only processes you started.
-- **The DMG:** `open "build/out/WorkIt Auto Apply.dmg"` shows the app, an
+- **The DMG:** `open "build/out/WorkIt.dmg"` shows the app, an
   arrow and the Applications link. A Mac set to show every file extension,
   the path bar or the status bar shows those in this window too; a Mac
   with Apple's defaults shows "WorkIt Auto Apply" and no bars. Once the app
@@ -134,6 +133,12 @@ every installed app installs it, with no question.
    program in the app runs with the hardened runtime").
 2. `gh workflow run publish-app.yml --ref main`. Its rules, and what to do
    when a run fails: `../../.github/CLAUDE.md`, Publish WorkIt Auto Apply.
+
+The website's Download for Mac links
+`https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg`
+(`DESKTOP_DOWNLOAD_URL` in `frontend/src/lib/auto-apply-desktop.ts`, set
+on 2026-12-22, KAN-1045). Each run writes its build to that address, so
+a release reaches the website with no other change.
 
 A test build signs ad hoc, so a developer needs no key. The Developer ID
 certificate, the notarization key and the update key live in Infisical and
@@ -181,22 +186,11 @@ it out of git, and delete the test build afterwards: it allows plain HTTP.
 
 ## Still open
 
-- Step 2 is built (KAN-950) and has never run: the hardened runtime is in
-  every build, and `publish-app.yml` signs with the Developer ID and
-  notarizes. It waits on the Apple enrollment and the five `APPLE_*`
-  secrets (`../../docs/secrets.md`, Load the Apple keys).
-  The first notarized build must be opened on a Mac that never built the
-  app, from the website's link, for W8's "Done when".
+- Step 2 ran: the first notarized release, `202612220306`, went live on
+  2026-12-22 (KAN-1045). It must still be opened on a Mac that never
+  built the app, from the website's link, for W8's "Done when".
 - Step 3: a beta channel for testers is not built. Sparkle and the update
   key are in every build (2026-11-26).
-- Step 4: publishing (above) is built. One build is live, `202611270032`
-  (2026-11-27, before step 2), which macOS blocks: it isn't notarized. The
-  website's Download for Mac links `WorkIt-Auto-Apply.dmg` from KAN-950's
-  merge (`frontend/src/app/(seeker)/auto-apply/desktop/page.tsx`), before
-  W0 and W6, the user's call on 2026-11-27. **Run `publish-app.yml` right
-  after that merge:** until its run passes, the link serves that blocked
-  build. It needs the Apple keys first (`../../docs/secrets.md`, Load the
-  Apple keys).
 - `worker-extension/` leaves `INPUTS` with W6.
 - CDP Workers' Chrome is started by Playwright inside the app, so macOS may
   blame the app for Chrome's updater ("prevented from modifying apps")

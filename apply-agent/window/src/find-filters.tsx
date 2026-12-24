@@ -47,6 +47,7 @@ import {
   type Option,
   type PayPer,
 } from "./find-view.ts";
+import { ScrollEdges } from "../../../frontend/src/shared-ui/scroll-edges.tsx";
 import { Button, cx, useDismiss } from "./ui.tsx";
 
 export const STYLE_ICON: Record<string, Icon> = { onsite: BuildingOfficeIcon, hybrid: ArrowsLeftRightIcon, remote: LaptopIcon };
@@ -327,11 +328,11 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
       onClose={close}
       onMouseDown={(e) => e.target === dialog.current && close()}
       className={cx(
-        "m-auto max-h-[min(44rem,calc(100dvh-2rem))] w-full max-w-[calc(100%-2rem)] overflow-hidden rounded-xl bg-panel p-0 text-body text-ink ring-1 ring-ink/10 backdrop:bg-black/10 backdrop:backdrop-blur-xs open:flex open:flex-col sm:max-w-2xl",
+        "m-auto max-h-[min(44rem,calc(100dvh-2rem))] w-full max-w-[calc(100%-2rem)] overflow-hidden rounded-shell bg-panel p-4 text-body text-ink shadow-dialog backdrop:bg-ink/32 open:flex open:flex-col open:gap-5 sm:max-w-2xl sm:p-6",
         PHOSPHOR,
       )}
     >
-      <div className="flex items-center border-b border-border-subtle px-5 py-3.5 pr-12">
+      <div className="flex shrink-0 items-center pr-8">
         <h2 id="all-filters-title" className="text-title leading-tight">
           All Filters
         </h2>
@@ -341,7 +342,7 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
           type="button"
           aria-label="Close"
           onClick={close}
-          className="absolute top-2 right-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-ink transition-[color,background-color,transform] duration-150 ease-out hover:bg-hover hover:text-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none active:scale-90"
+          className="absolute top-3 right-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-ink transition-[color,background-color,transform] duration-150 ease-out hover:bg-hover hover:text-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none active:scale-90 sm:top-5 sm:right-4"
         >
           <XIcon aria-hidden className="size-4" />
         </button>
@@ -351,9 +352,10 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
       {/* Sized by its content and shrunk to the panel's most (flex-auto, never flex-1): the dialog has no height of its own,
           and WebKit, which draws the app's window, gave a basis-0 body none, so the panel opened as its title and foot
           alone (2026-12-01). Chromium sized it from its content either way. */}
-      <div data-panel-scroll className="min-h-0 flex-auto overflow-y-auto overscroll-none px-5">
+      <ScrollEdges className="-mx-4 -my-1 flex-auto sm:-mx-6">
+      <div data-panel-scroll className="flex min-h-0 flex-auto flex-col gap-6 overflow-y-auto overscroll-none px-4 py-1 *:shrink-0 sm:px-6">
         {retry}
-        <Section Icon={MapPinIcon} label="Location" first>
+        <Section Icon={MapPinIcon} label="Location">
           <Picker
             key={`places-${cleared}`}
             label="Places"
@@ -376,7 +378,7 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
             create={typed.length < CUSTOM_ROLES ? { label: (t) => `Add “${t}” as your own role`, onCreate: (t) => setRoles([...roleValues, CUSTOM + t]) } : undefined}
           />
         </Section>
-        <div className="grid gap-x-6 sm:grid-cols-2">
+        <div className="grid gap-6 sm:grid-cols-2">
           <Section Icon={ClockUserIcon} label="Job Type">
             {chips("job_type", JOB_TYPE)}
           </Section>
@@ -396,7 +398,7 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
         <Section Icon={MoneyIcon} label="Salary">
           <Salary key={`pay-${cleared}`} filters={draft} set={setDraft} />
         </Section>
-        <div className="grid gap-x-6 sm:grid-cols-2">
+        <div className="grid gap-6 sm:grid-cols-2">
           <Section Icon={CalendarBlankIcon} label="Start Date">
             {options.start_terms.length ? (
               <Picker
@@ -422,8 +424,9 @@ function AllFilters({ app, filters, options, loading, retry, close, apply }: { a
           {chips("auto_apply", [{ value: "true", label: "Auto Apply Supported" }], {}, true)}
         </Section>
       </div>
+      </ScrollEdges>
       {/* The foot: Clear All a ghost button, Show a primary one, both the website's sm size (36px, 13px type). */}
-      <div className="flex items-center justify-between gap-3 border-t border-border-subtle px-5 py-3">
+      <div className="flex shrink-0 items-center justify-between gap-3">
         <button type="button" className={cx(BUTTON, "text-brand hover:text-brand-hover")} onClick={() => (setDraft({ ...NO_FILTERS, q: draft.q }), setCleared((c) => c + 1))}>
           Clear All
         </button>
@@ -446,11 +449,11 @@ const PHOSPHOR = "[&_svg[viewBox='0_0_256_256']]:stroke-current [&_svg[viewBox='
 
 type Glyph = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 
-// One field's section (all-filters-dialog.tsx's FilterSection): its glyph and name over its options, ruled from the
-// one before.
-function Section({ Icon, label, first, children }: { Icon: Glyph; label: string; first?: boolean; children: ReactNode }) {
+// One field's section (all-filters-dialog.tsx's FilterSection): its glyph and name over its options, set apart from
+// the next by space.
+function Section({ Icon, label, children }: { Icon: Glyph; label: string; children: ReactNode }) {
   return (
-    <section className={cx("py-4", !first && "border-t border-border-subtle")}>
+    <section>
       <h3 className="mb-2.5 flex items-center gap-2 text-body font-semibold text-ink">
         <Icon aria-hidden className="size-4 shrink-0 text-ink-meta" />
         {label}

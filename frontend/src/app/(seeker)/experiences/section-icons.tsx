@@ -42,7 +42,8 @@ export const SECTION_ICONS: Record<
  *  section list, the Skills dialog, the resume editor's Experiences picker
  *  and onboarding's resume preview. Grey, not brand (docs/design.md,
  *  Settled choices: the icon colour rule has no Experiences exception): it
- *  says what the group is, and brand is for what is on or picked. */
+ *  says what the group is, and brand is for what is on or picked. It names
+ *  a group once, never each entry in it. */
 export function SectionMark({ id, className }: { id: SectionMarkId; className?: string }) {
   const Glyph = SECTION_ICONS[id];
   return (

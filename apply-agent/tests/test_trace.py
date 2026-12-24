@@ -19,10 +19,12 @@ def events(path) -> list[dict]:
 
 
 def test_a_traced_application_keeps_what_its_page_said_and_sent(tmp_path):
+    """Fault: a listener looks the trace up in its greenlet, which sees none of the Worker's context, so it writes
+    nothing; or `tracing` gives its file to a Trace of its own, which listeners attached earlier don't hold."""
     with FakeWorkableServer(PERRY_FORM) as fake:
         with fake.open(PERRY_URL) as page:
+            trace.watch(page.context)  # before its Application is traced, as a Worker's browser is (browsers.open)
             with trace.tracing("request-abc", PERRY_URL, tmp_path, TODAY) as path:
-                trace.watch(page.context)
                 DriveGuard(page)
                 page.evaluate("console.log('hello from the page')")
                 page.evaluate(f"fetch('{WORKABLE_SUBMIT}', {{method: 'POST', body: '{{}}'}}).catch(() => null)")

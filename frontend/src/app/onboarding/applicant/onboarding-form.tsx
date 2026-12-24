@@ -1069,7 +1069,7 @@ export function OnboardingForm({
             <ProgressBar value={progress(step)} />
             <div className="flex items-center gap-3 max-sm:w-full">
               {skipLabel && (
-                <Button variant="section" size="lg" disabled={saving} onClick={skipPage}>
+                <Button variant="ghost" size="lg" disabled={saving} onClick={skipPage}>
                   {skipLabel}
                 </Button>
               )}

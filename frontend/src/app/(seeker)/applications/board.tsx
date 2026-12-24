@@ -113,11 +113,7 @@ function ApplicationCard({
           card carrying a deadline keeps its action; the saved cards' "Apply"
           link and bookmark are dropped, because opening the card can do both
           and neither is time-critical. */}
-      {item.cta && (
-        <Button variant="positive" className="relative w-full">
-          {item.cta}
-        </Button>
-      )}
+      {item.cta && <Button className="relative w-full">{item.cta}</Button>}
     </Card>
   );
 }

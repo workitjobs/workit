@@ -72,9 +72,8 @@ test("Looks right ×N confirms the guessed consent boxes at once, never a self-i
   const page = await coinbase.open(context);
   const job = readFileSync(join(FORMS, "greenhouse-coinbase", "questions.json"), "utf8");
   const saved = new Map(loadHar("greenhouse-coinbase").log.entries.map((e: any) => [e.request.url, e.response.content.text ?? ""]));
-  // A student whose policies (brought from Apply) tick a consent box that is true: WorkIt's own leave it to them.
-  const ticks = { ...STUDENT, fill: { policies: { tick_consent_when_true: true } } };
-  await bridge(page, async (url) => (url.startsWith("https://boards-api.greenhouse.io/") ? job : saved.get(url) ?? ""), ticks);
+  // WorkIt's own tick defaults (POLICIES.tick, KAN-1037) allow a privacy consent.
+  await bridge(page, async (url) => (url.startsWith("https://boards-api.greenhouse.io/") ? job : saved.get(url) ?? ""), STUDENT);
   await inject(page);
   await settled(page);
   // Four more guesses, as another form's would be: two consent boxes, a legal one and a self-identification question.

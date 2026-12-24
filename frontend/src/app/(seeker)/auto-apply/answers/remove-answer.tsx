@@ -89,7 +89,7 @@ export function RemovableAnswer({
     <div className="flex flex-col gap-1.5">
       {children}
       <dd>
-        <Button variant="section" onClick={remove}>
+        <Button variant="ghost" onClick={remove}>
           Remove
         </Button>
       </dd>

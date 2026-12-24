@@ -1,6 +1,8 @@
 // Apply's own lines, in the student's words. A route's refusal, an app method's {error} and the line Bridge.status
 // gives are written for a developer's Apply window; the student page says each the way its own copy does.
 
+import type { Stage } from "./apply.ts";
+
 // Each line Apply can send the window today (dashboard.py's routes, app_window.Bridge), matched from its start.
 const SAID: [RegExp, string | ((raw: string) => string)][] = [
   [/^No run is going\./, "Nothing is being applied to right now."],
@@ -14,7 +16,7 @@ const SAID: [RegExp, string | ((raw: string) => string)][] = [
   [/^Not saved: /, "Your answer wasn't saved. Try again."],
   [/^That is too big to be an answer\./, "That file is too big to attach."],
   [/^That essay is too long\./, "That answer is too long."],
-  [/^Only the Apply window may /, "This window couldn't do that. Quit WorkIt Auto Apply and open it again."],
+  [/^Only the Apply window may /, "This window couldn't do that. Quit WorkIt and open it again."],
   [/^That browser has no window to open/, "That form's window is closed."],
   [/^That form isn't held for you now: it's closed already/, "That form is already closed."],
   [/^That form isn't held for you now/, "That form is closed now, so it can't be tried again."],
@@ -48,3 +50,14 @@ const STEPS: [RegExp, string][] = [
 ];
 
 export const step = (doing?: string): string | undefined => STEPS.find(([pattern]) => pattern.test(doing ?? ""))?.[1];
+
+// Where WorkIt is with one question it writes (stuck.STAGES), in the student's words (KAN-1055).
+export const STAGE: Record<Stage, string> = {
+  waiting: "Not sent to the model yet",
+  planning: "The model is planning it",
+  "needs facts": "Waiting for a fact from you",
+  writing: "The model is writing it",
+  checking: "Checking the answer",
+  ready: "Written",
+  yours: "You'll write it",
+};

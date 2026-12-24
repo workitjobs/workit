@@ -3,6 +3,7 @@
 import { EyeIcon, TagIcon } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
+import { LIST_ROW, listRowFill } from "@/components/dialog-rows";
 import { FieldFacet, type FacetOption } from "@/components/field-facet";
 import { UploadIcon } from "@/components/icons";
 import {
@@ -13,7 +14,9 @@ import {
   type ResumeType,
 } from "@/components/resume-list";
 import { PrimaryBadge, RESUME_ROW, TypeBadge } from "@/components/resume-row";
+import type { ReadingReviewApi } from "@/components/resume-reading/reading-review";
 import { RESUME_ACCEPT, resumeFileError } from "@/components/resume-upload";
+import { ScrollEdges } from "@/components/scroll-edges";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -23,7 +26,7 @@ import { NoMatches } from "@/components/ui/no-matches";
 import { cn } from "@/lib/cn";
 import { headerSummary } from "@/lib/import-summary";
 import { listBuiltResumes, type BuiltResume } from "@/lib/built-resume-actions";
-import { listResumes, replaceResume, uploadResume, type ResumeItem } from "@/lib/resume-actions";
+import { listResumes, type ResumeItem } from "@/lib/resume-actions";
 import { MAX_UPLOADS } from "@/lib/resume-limits";
 
 import { LocalDate } from "../local-time";
@@ -139,10 +142,15 @@ const order = (a: Choice, b: Choice) =>
   Number(b.isDefault) - Number(a.isDefault) ||
   Date.parse(b.at ?? "0") - Date.parse(a.at ?? "0");
 
-/** A pickable card: the Resumes page's card box (`RESUME_ROW`), tinted
- *  while it holds the pick. The Experiences view's All Experiences row draws
- *  itself with it too, since it sits in the same radio group. */
+/** A pickable row on a dialog's sheet (`components/dialog-rows.ts`), tinted
+ *  while it holds the pick. The rows that sit over or under the list in its
+ *  radio group (All Experiences, No Resume) draw themselves with it too. */
 export function pickRowClasses(picked: boolean) {
+  return cn(LIST_ROW, "group @container", listRowFill(picked));
+}
+
+/** The same row on a page (`fill`): the Resumes page's card box. */
+function pickCardClasses(picked: boolean) {
   return cn(
     RESUME_ROW,
     "group cursor-pointer transition-colors duration-150",
@@ -157,11 +165,15 @@ const TYPES: FacetOption[] = [...RESUME_TYPES];
  *  the student's uploads, for the limit; `onUploaded` reads the list again
  *  and picks the new file (or, on a duplicate, the one it matched);
  *  `onBusyChange` says when a file is on its way or waiting to replace
- *  one, so the dialog holds its own button. */
+ *  one, so the dialog holds its own button; `review`, the review the
+ *  screen draws (`useReadingReview`, KAN-895): a dialog of its own on a
+ *  page, a step of the dialog in one (`ReadingStep`), since the list sits
+ *  inside the screen's body and cannot draw over it. */
 export type PickerUpload = {
   uploads: ResumeItem[];
   onUploaded: (uploadedId: string) => Promise<void>;
   onBusyChange: (busy: boolean) => void;
+  review: ReadingReviewApi;
 };
 
 /** Under a page's list: the card's 18px padding and 1px border. */
@@ -172,7 +184,7 @@ const CARD_FOOT = 19;
  * with the search (names and the postings they were tailored for), the
  * Type filter and, in a dialog that takes one, Upload Resume, then one
  * flat list in one scroll five cards high (components/resume-list.tsx),
- * each card the Resumes page's box with a radio and the type's badge. The
+ * each row a radio, the name and the type's badge. The
  * list puts the likely pick first: the resume tailored to this job, then
  * the primary, then the newest. One radio group spans the list, so a
  * click on a card or the arrow keys move the pick. Below a 36rem row the
@@ -274,14 +286,18 @@ export function ResumeLists({
         <NoMatches>None of your resumes match these filters.</NoMatches>
       ) : (
         // Its own scroll, so the dialog's footer stays put under a long list,
-        // or, on a page, so the search above it stays in view.
-        <div className="border-border-subtle rounded-card bg-panel border">
+        // or, on a page, so the search above it stays in view. On a page it
+        // is a card; on a dialog's sheet it has no box (KAN-1138).
+        <ScrollEdges
+          className={fill ? "border-border-subtle rounded-card bg-panel border" : "-mx-3"}
+        >
           <ResumeScroll label="Your resumes" fill={fill} below={fill ? CARD_FOOT : 0}>
             {shown.map((c) => (
               <li key={c.key}>
                 <PickCard
                   choice={c}
                   name={name}
+                  card={fill}
                   picked={picked === c.key}
                   onPick={onPick}
                   onPreview={onPreview}
@@ -289,7 +305,7 @@ export function ResumeLists({
               </li>
             ))}
           </ResumeScroll>
-        </div>
+        </ScrollEdges>
       )}
     </div>
   );
@@ -298,7 +314,7 @@ export function ResumeLists({
 /** `ResumeLists` while `loadChoices` runs (KAN-561): the row's search and
  *  Type filter, then the list's box with three cards, as bars. One skeleton for all three dialogs, in place of the line
  *  "Loading your resumes…" each drew. */
-export function ResumeListsSkeleton() {
+export function ResumeListsSkeleton({ fill = false }: { fill?: boolean }) {
   return (
     <div role="status" className="flex min-w-0 flex-col gap-3">
       <span className="sr-only">Loading your resumes</span>
@@ -308,10 +324,12 @@ export function ResumeListsSkeleton() {
       </div>
       <div
         aria-hidden="true"
-        className="border-border-subtle rounded-card bg-panel border px-3 pt-1 pb-3"
+        className={
+          fill ? "border-border-subtle rounded-card bg-panel border px-3 pt-1 pb-3" : "-mx-3"
+        }
       >
         {Array.from({ length: 3 }, (_, i) => (
-          <div key={i} className={RESUME_ROW}>
+          <div key={i} className={fill ? RESUME_ROW : cn(LIST_ROW, "@container")}>
             <Skeleton className="size-4 shrink-0 rounded-full" />
             <span className="flex min-w-0 flex-1 flex-col gap-1.5 py-0.5">
               <Skeleton className="h-3.5 w-48 max-w-full" />
@@ -337,12 +355,15 @@ export function ResumeListsSkeleton() {
 function PickCard({
   choice: c,
   name,
+  card,
   picked,
   onPick,
   onPreview,
 }: {
   choice: Choice;
   name: string;
+  /** On a page: the Resumes page's box, not a dialog's row. */
+  card: boolean;
   picked: boolean;
   onPick: (key: string) => void;
   onPreview?: (choice: Choice) => void;
@@ -350,7 +371,7 @@ function PickCard({
   const edited = c.madeAt != null && c.at != null && Date.parse(c.at) > Date.parse(c.madeAt);
   const day = c.type === "Uploaded" || edited ? c.at : c.madeAt;
   return (
-    <label className={pickRowClasses(picked)}>
+    <label className={card ? pickCardClasses(picked) : pickRowClasses(picked)}>
       <Radio name={name} value={c.key} checked={picked} onChange={() => onPick(c.key)} />
       <span className="min-w-0 flex-1">
         {/* The Primary badge beside the name, as the Resumes table has it:
@@ -412,12 +433,16 @@ function ThisJob() {
 
 /**
  * Upload Resume in a dialog's list row, the Resumes page's way (KAN-267):
- * under the limit the picked file uploads at once; at the limit it waits
+ * under the limit the picked file is read at once; at the limit it waits
  * under the row (`panel`) until the student picks an upload to replace
- * (Import Updated Resume: the old file's sent resumes keep a frozen copy),
- * since a dialog cannot send them to Resumes to delete one. `onSent` runs
- * once the list has the new file, so the list can clear what would hide
- * it. With no `upload`, the row has no button.
+ * (Import Updated Resume: the old file's sent resumes keep a frozen copy,
+ * and its entries in the bank give way to the new reading, which the panel
+ * says before anything is read), since a dialog cannot send them to Resumes
+ * to delete one. Either way the student checks the reading in the review
+ * (`upload.review`, KAN-895) before it is saved; a cancelled review keeps
+ * the panel, so the student can pick again. `onSent` runs once the list has
+ * the new file, so the list can clear what would hide it. With no
+ * `upload`, the row has no button.
  */
 function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
   const [waiting, setWaiting] = useState<File | null>(null);
@@ -432,7 +457,7 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
 
   if (!upload) return { button: null, panel: null };
-  const { uploads, onUploaded } = upload;
+  const { uploads, onUploaded, review } = upload;
 
   function pickFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -452,22 +477,25 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
 
   async function send(file: File, replace: string | null) {
     setUploading(true);
-    const fd = new FormData();
-    fd.append("file", file);
-    const { resume, error, duplicateOf } = replace
-      ? await replaceResume(replace, fd)
-      : await uploadResume(fd);
-    if (!resume && !duplicateOf) {
+    const old = uploads.find((r) => r.id === replace);
+    // Read, then checked in the review, then saved with that reading
+    const outcome = await review.start(
+      file,
+      replace ? { id: replace, name: old?.original_filename ?? "Uploaded resume" } : null,
+    );
+    if ("cancelled" in outcome) return setUploading(false);
+    if ("error" in outcome) {
       setUploading(false);
-      return setError(error ?? "Could not upload the resume.");
+      return setError(outcome.error);
     }
-    await onUploaded((resume?.id ?? duplicateOf) as string);
+    const resume = "saved" in outcome ? outcome.saved : null;
+    await onUploaded(resume?.id ?? ("duplicate" in outcome ? outcome.duplicate.id : ""));
     onSent();
     setUploading(false);
     setWaiting(null);
     setNote(
-      duplicateOf
-        ? `${error} It is picked under Uploaded.`
+      "duplicate" in outcome
+        ? `${outcome.duplicate.message} It is picked under Uploaded.`
         : // What its header filled on the profile (KAN-436)
           [
             `Uploaded ${file.name}. It is picked under Uploaded.`,
@@ -478,6 +506,9 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
     );
   }
 
+  // "Reading Resume…" while the file is read; the review then says the rest
+  const { reading } = review;
+
   const button = (
     <>
       <Button
@@ -487,7 +518,7 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
         onClick={() => inputRef.current?.click()}
         className="@xl:ml-auto"
       >
-        <UploadIcon className="size-4" /> {uploading ? "Reading Resume…" : "Upload Resume"}
+        <UploadIcon className="size-4" /> {reading ? "Reading Resume…" : "Upload Resume"}
       </Button>
       <input ref={inputRef} type="file" accept={RESUME_ACCEPT} onChange={pickFile} hidden />
     </>
@@ -500,7 +531,9 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
         <>
           <p className="text-note text-ink-muted">
             You have {MAX_UPLOADS} uploaded resumes, the most WorkIt keeps. Pick the one{" "}
-            {waiting.name} replaces. Applications sent with it keep a copy.
+            {waiting.name} replaces. Applications sent with it keep a copy. Its entries and skills
+            in your Experiences, with any edits you made to them, are replaced by what you check and
+            save from {waiting.name}.
           </p>
           <ResumeChoices
             legend="Upload to Replace"
@@ -527,7 +560,7 @@ function useUploadButton(upload: PickerUpload | undefined, onSent: () => void) {
               onClick={() => void send(waiting, replacing)}
               disabled={uploading || replacing == null}
             >
-              {uploading ? "Reading Resume…" : "Replace It"}
+              {reading ? "Reading Resume…" : "Replace It"}
             </Button>
           </div>
         </>

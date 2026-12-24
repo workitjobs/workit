@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { FakeAppHost } from "./host";
 
 export const metadata: Metadata = {
-  title: "Fake WorkIt Auto Apply",
+  title: "Fake WorkIt for Mac",
   robots: { index: false, follow: false },
 };
 

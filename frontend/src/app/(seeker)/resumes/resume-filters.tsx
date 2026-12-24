@@ -87,7 +87,7 @@ function PanelBody({
       onShow={() => onApply(draft)}
       showLabel={`Show ${shown} ${shown === 1 ? "Resume" : "Resumes"}`}
     >
-      <FilterSection Icon={TagIcon} label="Type" first>
+      <FilterSection Icon={TagIcon} label="Type">
         {RESUME_TYPES.map(({ value, label }) => (
           <Chip
             key={value}

@@ -25,6 +25,9 @@ class LeverFiller:
     def fill(self, page: Page, questions: QuestionSet, answers: Answers) -> Readback:
         return fill_engine.fill(page, "lever", questions, answers)
 
+    def fill_more(self, page: Page, questions: QuestionSet, answers: Answers, before: Readback) -> Readback:
+        return fill_engine.fill_more(page, "lever", questions, answers, before)
+
     def submit(self, page: Page) -> None:
         page.get_by_role("button", name="Submit application").click()
         # Lever's "There was an error verifying your application", when its invisible hCaptcha turns the sent form

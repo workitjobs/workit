@@ -52,6 +52,10 @@ _Avoid_: cache, saved answers, FAQ
 The state of a filled Application that waits for Lisul's approval before it is submitted. Every Target company Application, every Application with a High-stakes essay, every Application with an Essay that still fails its code gates after the editor's pass, every Application that fails its Pre-submit check, every Application in the Calibration run, and (with the `unreviewed_answers: hold` policy) every Application that takes an Answer bank draft no one has reviewed is held.
 _Avoid_: draft, pending, queue
 
+**Hold reason**:
+One reason that a filled Application waits, with its kind and its words. Apply decides on the kind, never on the words. A box that Apply ticked from the facts gets a Hold reason too, but that one does not hold the Application (KAN-1082). Words saved without their kinds, such as a Tracker row's, are read by how they begin.
+_Avoid_: hold line, why
+
 **Review card**:
 The Apply window's one card for a Hold: only what needs the student's eyes (flags, Essays, guessed answers, legal and eligibility answers), with every other answer folded under What we filled. Its actions are Approve and submit, Fix, and Let go.
 _Avoid_: quick review, approval screen, summary
@@ -61,7 +65,7 @@ The student's approval of a Hold in the Apply window, after which Apply itself s
 _Avoid_: one-click apply, confirm, send
 
 **Auto-submit**:
-Apply submitting a filled Application with no approval, after a countdown the student can cancel. Only an Application that passed the Pre-submit check with no flags, no Essay and no reason to Hold is eligible; it is an opt-in policy, in a Developer checkout first.
+Apply submitting a filled Application with no approval, after a countdown the student can cancel. Only an Application that passed the Pre-submit check with no flags, no Essay and no reason to Hold is eligible. It is a switch in the window's Settings, off until the student turns it on, in the Student build too (KAN-1037). The student picks the countdown's length there too: 5, 10, 15, 30 or 60 minutes. Turning the switch off stops every countdown at once.
 _Avoid_: autopilot, full auto, blind submit
 
 **Best model**:
@@ -160,6 +164,10 @@ _Avoid_: ban, captcha, stealth
 The action that continues a paused Rehearsal on its open page. A Rehearsal pauses when its fill stops mid-form for Lisul, for example on a step that does not go on. He fixes the page, then presses Resume on its card or Needs you item. Apply reads the page as it is, keeps his fixes and fills the remaining steps. It never starts over, never submits and never asks for a new code. When the tab is closed, the button says why it cannot continue. A filling Rehearsal also shows Resume when Apply waits on Claude, the page shows a field error, or the fill makes no progress for 45 seconds. There, Resume stops the wait and continues from the page as he left it.
 _Avoid_: retry, restart, continue
 
+**Write It Myself**:
+The button on each essay or short question that WorkIt writes for a filling Rehearsal. The window lists each one with its stage: not sent, planning, waiting for a fact, writing, checking or written. The press makes the question the student's, on this form only. WorkIt sends no more model calls for it. A call to WorkIt that carries only taken questions ends at once. The question then waits in Needs you, and its answer goes into no Answer bank. When WorkIt already sent it to the model, the window first says that its usage is spent. The answer box then starts with WorkIt's text.
+_Avoid_: skip essay, skip generation, cancel essay
+
 **Session keep-alive**:
 What Apply does to keep a job site's session open while a form is held for the applicant. It acts on every job site, and its site table adds what is known of each system. It sends a request for the page's own address and a mouse-move event to the page. When the site shows a "session about to expire" dialog, Apply presses only that dialog's stay-signed-in button, with the guards on. The applicant's Submit then stays held until they press Dismiss on the page. It never saves, never sends the Application and never changes a field. When a session ends, the tile and the phone push say to press Fill again.
 _Avoid_: heartbeat, refresh, keep awake
@@ -184,16 +192,16 @@ _Avoid_: session, browser, Chrome profile
 The extension through which a plain Worker reads and fills a form. It lives only in Apply's Worker profiles, never in the applicant's own Chrome.
 _Avoid_: helper extension, plugin, "the extension" (that is WorkIt's)
 
-**Safety level**:
-The one setting "How careful should Auto Apply be?", changed in the window's Settings or as `safety_level` in policies.yaml. It is balanced until the applicant changes it. Careful leaves every attestation and acknowledgment to the applicant. Balanced ticks arbitration and privacy acknowledgments, and answers opinion questions from the closest backed facts. Full_auto also ticks every other agreement, signs, and lifts the High-stakes essay and Calibration run holds; a Developer checkout then auto-submits ready forms. It sets those policies' defaults (`apply.safety`); a key set in policies.yaml wins. No level touches the hard guards: bot checks and captchas, invented facts or essays naming the tools that wrote them, take-home tests, and the company and daily caps.
-_Avoid_: autonomy level, mode, risk setting
+**Tick settings**:
+Eight switches in the window's Settings, one for each kind of box: privacy, truth, policies, texts, job alerts, marketing, checks and signatures. A box is ticked only when the student allows every kind it asks. An opt-in that is off is answered No. Marketing and checks are off until the student turns them on; the others are on. A Developer checkout can set them as `tick` in policies.yaml (`apply.tick_settings`). No switch ticks a legal waiver or a confidentiality agreement, and a required box that only states the profile's facts is ticked and listed. They replaced the Safety level (KAN-1037, 2026-12-15). A Careful level kept from before turns every switch off; a switch turned on since still counts.
+_Avoid_: safety level, mode, consent policy
 
 **Seed**:
 The Worker profile that gets the Worker extension once, by the applicant's own clicks. Each new plain Worker's profile starts as a copy of it.
 _Avoid_: template profile, base profile
 
 **Student build**:
-Apply as the app that students download from WorkIt, named WorkIt Auto Apply. It has no developer parts, signs in only to WorkIt, and makes every model call through WorkIt.
+Apply as the app that students download from WorkIt: **WorkIt for Mac** (the root `GLOSSARY.md`), whose bundle and window are named WorkIt. It was WorkIt Auto Apply until 2026-12-21 (KAN-1126), the name older docs, code comments and its identifiers still carry. It has no developer parts, signs in only to WorkIt, and makes every model call through WorkIt.
 _Avoid_: release, production app, desktop version
 
 **Developer checkout**:

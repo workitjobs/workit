@@ -42,11 +42,13 @@ test("Stop, Approve and submit, Cancel and Remove reach their routes", async () 
   await bridge.letGo("tile-1");
   await bridge.submit("tile-2");
   await bridge.cancelAuto("tile-2");
+  await bridge.writeMyself("tile-1", "question_7");
   assert.deepEqual(sent, [
     { path: "/remove", token: "tok", body: { link: "https://jobs.lever.co/acme/2" } },
     { path: "/let-go", token: "tok", body: { id: "tile-1" } },
     { path: "/submit", token: "tok", body: { id: "tile-2" } },
     { path: "/auto-cancel", token: "tok", body: { id: "tile-2" } },
+    { path: "/write-myself", token: "tok", body: { id: "tile-1", question: "question_7" } },
   ]);
 });
 
@@ -90,7 +92,7 @@ test("an app method that breaks says Apply didn't take it, and one that refuses 
     pywebview: {
       api: {
         start: async () => { throw new Error("Traceback (most recent call last): KeyError 'url'"); },
-        queue: async () => ({ error: "WorkIt Auto Apply couldn't read your queue." }),
+        queue: async () => ({ error: "The app couldn't read your queue." }),
       },
     },
   } as unknown as Window & typeof globalThis;

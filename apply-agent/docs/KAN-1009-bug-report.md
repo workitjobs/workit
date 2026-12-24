@@ -36,7 +36,7 @@ is a Developer checkout, so the flag is `False`.
 When `build.STUDENT` is `False`, the function takes the Rescue path: it asks
 Claude to find the field on the page and type the answer. But `uv run apply
 app` has no Claude — it uses a stand-in called `NoClaude`, whose `drive()`
-method always raises `ClaudeError`.
+method always raises `AIModelError`.
 
 The function catches the error, marks the fill as failed, prints the message,
 and returns. The Fill engine (which can fill the field without any model) is
@@ -67,7 +67,7 @@ Two independent bugs:
 
 ### Fix 1 — Fall back to the Fill engine (in `_fill_answer()`)
 
-When Rescue throws `ClaudeError`, the function now catches it and falls back
+When Rescue throws `AIModelError`, the function now catches it and falls back
 to `_engine_fill()`. This way:
 
 - A developer **with** Claude: Rescue works as before.
@@ -86,7 +86,7 @@ else:
     try:
         rescue = Rescue(adapters.claude, ...)
         filled = rescue.field(...)
-    except ClaudeError:
+    except AIModelError:
         filled = _engine_fill(page, done, question, answer, own)
 ```
 
