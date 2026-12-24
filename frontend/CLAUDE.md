@@ -3290,7 +3290,11 @@ selling line that says what the product does** and "See how", a
   long form of 2026-11-11. **Save is a button, never each pick**: these
   answers go into real applications, and an open picker can change on a
   stray click. Self-Identification alone stays closed until Show
-  (KAN-550). **The layout draws every part, and a part shows by the
+  (KAN-550). **A screener fact's `note` is a claim about the Fill
+  engine** (`SCREENERS` in `lib/autofill-answers.ts`, KAN-1037): the
+  Non-Compete note says a No ticks a required box that certifies it,
+  which the engine's tick rule does (fill-engine `src/tick.ts`, FACTS).
+  Change the note with that rule. **The layout draws every part, and a part shows by the
   column's `data-part` in CSS** (`info-part.tsx`): the parts stay mounted,
   so the menu switches them with `history.replaceState` and an unsaved
   edit survives; a part that worked out its own `hidden` from the address

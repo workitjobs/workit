@@ -178,20 +178,21 @@ def _apply(facts: dict, kind: str, key: str, value: Any) -> None:
 
 def load_policies(path: Path = POLICIES, beside: Path | None = None) -> dict:
     """The policies, for what runs without an Applicant profile (the dry run, the Feed):
-    the defaults, then the Safety level's (apply.safety), then the data folder's policies.yaml and the one
-    `beside` the profile, key by key. The Student build reads no policies.yaml: its level is the one the window
-    keeps in app.json, and its own fixed policies (apply.build.STUDENT_POLICIES) go over the rest."""
-    from apply import safety
+    the defaults, then the window's tick settings and Auto-submit (apply.tick_settings), then the data folder's
+    policies.yaml and the one `beside` the profile, key by key (the tick settings one category at a time). The Student
+    build reads no policies.yaml: its settings are the ones the window keeps in app.json, and its own fixed policies
+    (apply.build.STUDENT_POLICIES) go over the rest."""
+    from apply import tick_settings
 
     rules = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if build.STUDENT:
-        return safety.resolve(rules, {}, safety.STATE) | build.STUDENT_POLICIES
+        return tick_settings.resolve(rules, {}, tick_settings.STATE) | build.STUDENT_POLICIES
     user: dict = {}
     if Path(path).resolve() == POLICIES.resolve() and OVERRIDE.is_file():
         user |= yaml.safe_load(OVERRIDE.read_text(encoding="utf-8")) or {}
     if beside is not None:
         user |= yaml.safe_load(beside.read_text(encoding="utf-8")) or {}
-    return safety.resolve(rules, user, safety.STATE)
+    return tick_settings.resolve(rules, user, tick_settings.STATE)
 
 
 def joins_facts(facts: dict, answer: Any) -> bool:

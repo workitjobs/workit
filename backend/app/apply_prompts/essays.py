@@ -57,7 +57,7 @@ class Question(BaseModel):
     # The field takes only a web address (Ashby's Url field, an input of type="url"): its answer is one bare URL.
     url: bool = False
     # An opinion, preference or personality question Apply's answer_opinion_questions policy answers from the closest
-    # backed facts, never asking the student (Apply's Safety level).
+    # backed facts, never asking the student (on by default in Apply).
     closest_facts: bool = False
 
 

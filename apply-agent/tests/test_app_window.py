@@ -1248,30 +1248,24 @@ def test_settings_shows_the_claude_switch_only_to_a_max_plan_developer_window(mo
         assert bridge.settings_state()["claude"]["best"] is False
 
 
-def test_settings_shows_and_changes_the_safety_level():
-    """Fault: Settings showing another level than the one read, a level no policy knows kept, or a level the rail's
-    Mode menu has no line for."""
+def test_settings_shows_and_changes_each_tick_setting_and_auto_submit(monkeypatch):
+    """Fault: Settings showing another switch than the one read, a category no policy knows kept, a switch with no
+    words, or Auto-submit's switch missing from the Student build (D2)."""
     from apply import profile
 
     with Dashboard(1, OneFrame(), serve=False) as board:
         bridge = Bridge(board, WorkIt(workit.LIVE))
-        assert bridge.settings_state()["safety"] == "balanced"
         state = bridge.settings_state()
-        assert set(state["summaries"]) == set(state["levels"]) and all(state["summaries"].values())
-        assert bridge.set_safety_level("full_auto") == {"safety": "full_auto"}
-        assert bridge.settings_state()["safety"] == "full_auto"
-        assert profile.load_policies()["auto_submit"] is True
-        assert "error" in bridge.set_safety_level("yolo") and bridge.settings_state()["safety"] == "full_auto"
-        assert list(bridge.settings_state()["levels"]) == ["careful", "balanced", "full_auto"]
-
-
-def test_only_a_developer_checkouts_settings_says_full_auto_submits(monkeypatch):
-    """Fault: a student told that Full auto submits without them, which the Student build never does."""
-    with Dashboard(1, OneFrame(), serve=False) as board:
-        bridge = Bridge(board, WorkIt(workit.LIVE))
-        assert "10 minutes" in bridge.settings_state()["differences"][-1][-1]
+        assert state["tick"] == profile.load_policies()["tick"] and state["auto_submit"] is False
+        assert [c["name"] for c in state["categories"]] == list(state["tick"])
+        assert all(c["label"] and c["example"] for c in state["categories"]) and state["facts"] and state["never"]
+        assert bridge.set_tick("marketing", True)["tick"]["marketing"] is True
+        assert bridge.settings_state()["tick"]["marketing"] is True and profile.load_policies()["tick"]["marketing"]
+        assert "error" in bridge.set_tick("everything", True)
+        assert bridge.set_auto_submit(True) == {"auto_submit": True} and profile.load_policies()["auto_submit"] is True
         monkeypatch.setattr(build, "STUDENT", True)
-        assert "10 minutes" not in str(bridge.settings_state())
+        assert bridge.settings_state()["auto_submit"] is False  # app.json's, which keeps none yet
+        assert bridge.set_auto_submit(True) == {"auto_submit": True} and bridge.settings_state()["auto_submit"] is True
 
 
 def test_settings_offers_automatic_workers_until_the_student_picks_a_count(tmp_path, monkeypatch):

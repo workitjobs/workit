@@ -56,8 +56,11 @@ The app fills the forms. The student:
   window.
 
 **Apply presses Submit only on a form the student approved** (ADR 0006,
-2026-11-26; until then it never did). The Student build never
-auto-submits, `live_runs` is fixed off in it, and nothing in it can turn
+2026-11-26; until then it never did), **or, once the student turns on
+Auto-submit in Settings, on a form that needs nobody, after ten minutes
+they can cancel** (KAN-1037, 2026-12-15: a switch any student can turn
+on, off by default; until then the Student build never auto-submitted).
+`live_runs` is fixed off in the Student build, and nothing in it can turn
 it on. W12 removes
 `live_runs` and Rehearsals from Apply altogether.
 
@@ -1308,8 +1311,9 @@ window:
    Terms and Privacy holds both. With that screen went the app's one way
    to show a changed text again; the license's section 13 promises a
    notice in the app before an important change, so the first such change
-   needs one. The Safety level was a step of its own until then too: it is
-   Balanced now for everyone who hasn't changed it in Settings.)
+   needs one. The Safety level was a step of its own until then too; the
+   tick settings that replaced it (KAN-1037) keep their defaults until the
+   student changes them in Settings.)
 2. Screen Recording, on a Mac only: asked once (`Quartz`'s
    `CGRequestScreenCaptureAccess`, which pywebview's pyobjc brings), or
    Not Now. Without it, Fix here's view is about two frames a second (W2).
@@ -1319,8 +1323,8 @@ window:
    the Workers run on Chrome for Testing (`plain_chrome: testing`), which
    loads the worker extension itself.
 
-Chrome and the seed are looked at again at each launch; the Safety level,
-the Screen Recording ask and the Worker count are kept in the data
+Chrome and the seed are looked at again at each launch; the tick
+settings and Auto-submit, the Screen Recording ask and the Worker count are kept in the data
 folder's `app.json`. **The Student build's data folder is
 `home.APP_FOLDER`** (D25): `home.HOME` reads `build.STUDENT` once, at
 import, which the build script writes before it compiles.

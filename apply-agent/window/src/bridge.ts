@@ -92,16 +92,19 @@ export type Who = { name: string; email: string }; // who is signed in (app_wind
 // and the email they chose for new accounts (null: the profile's).
 export type JobSiteAccount = { company: string; site: string; login: string; created: string };
 export type JobSiteAccounts = { accounts: JobSiteAccount[]; chosen: boolean; rule: string; email?: string | null };
-// Settings (app_window.Bridge.settings_state): the Worker count (0 is Automatic, which is `automatic` here), the Safety
-// level, and what each level does: `differences`' rows are what a form asks, its examples, then each level's cell.
+// Settings (app_window.Bridge.settings_state): the Worker count (0 is Automatic, which is `automatic` here), each tick
+// setting (`tick`, by category name) with its words (`categories`), what no switch changes (`facts`, `never`), what a
+// switch that is off does (`off`), and Auto-submit's switch.
+export type TickCategory = { name: string; label: string; example: string };
 export type SettingsState = {
   workers: number;
   automatic: number;
-  safety: string;
-  levels: Record<string, string>;
-  summaries?: Record<string, string>; // each level in one line (safety.SUMMARIES), for the rail's Mode menu
-  differences: string[][];
-  always: string[];
+  tick: Record<string, boolean>;
+  categories: TickCategory[];
+  facts: string;
+  never: string;
+  off: string;
+  auto_submit: boolean;
   claude?: { best: boolean; login: string; dropped?: string | null }; // `apply app --max-plan` only
 };
 // The Privacy Notice (HTML), the license's text, and whether this copy holds the third-party notices.
@@ -158,7 +161,8 @@ export type App = Partial<{
   // Settings (settings.tsx): what it shows, each change as it is made, and what its buttons do.
   settings_state(): Promise<SettingsState>;
   set_workers(count: number): Promise<unknown>; // 0: Automatic
-  set_safety_level(level: string): Promise<unknown>;
+  set_tick(name: string, on: boolean): Promise<unknown>;
+  set_auto_submit(on: boolean): Promise<unknown>;
   set_best_model(on: boolean): Promise<unknown>;
   // Write optional cover letters (KAN-1075): kept on WorkIt, not with the rest, so the website's Settings shows the same.
   cover_letters(): Promise<{ on: boolean }>;
@@ -252,7 +256,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_safety_level", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_tick", "set_auto_submit", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

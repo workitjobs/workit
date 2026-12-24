@@ -1,13 +1,13 @@
 """Auto-submit (ADR 0006): a held form Apply submits by itself, ten minutes after it is ready, unless the student
 presses Cancel first.
 
-It is the `auto_submit` policy, off by default, and a Developer checkout's only: the Student build reads no
-policies.yaml, so it never auto-submits. A form goes only when nothing about it needs a person:
+It is the `auto_submit` policy: off by default, and turned on by the student in the window's Settings, in the Student
+build too (KAN-1037, D2), where app.json keeps it. A form goes only when nothing about it needs a person:
 
 - it passed the Pre-submit check with no flags: no problem, no Missing fact, no legal hold, no answer left behind,
   and no reason to hold it (a review flag, an overused answer, the Calibration run);
-- Claude wrote no Essay for it, in a text box or as a file, unless `auto_submit_essays` is on (the Safety level's
-  full_auto): then an Essay that passed every check (no hold) goes too;
+- Claude wrote no Essay for it, in a text box or as a file, unless `auto_submit_essays` is on (off, and no switch
+  shows it): then an Essay that passed every check (no hold) goes too;
 - it names its company;
 - it never paused for the student (a sign-in, a captcha, an emailed code);
 - it isn't for a Target company;
@@ -25,6 +25,8 @@ Anything else stays a Review card for the student to approve. The press itself i
 
 from datetime import date
 
+from apply import build
+from apply.fill_engine import ATTESTED
 from apply.model import Status, is_company
 
 WAIT_S = 600
@@ -50,19 +52,20 @@ NOT_READY = "it isn't ready to submit"
 
 def desktop(notifier):
     """macOS Notification Center, beside the run's own `notifier` (a checkout's `apply rehearse` only records its
-    notices); None where the run already notifies there, or off a Mac."""
+    notices); None where the run already notifies there, off a Mac, or in the Student build, which compiles no
+    apply.notify (build.DEVELOPER, D10): only the window shows its countdown."""
     import sys
 
+    if build.STUDENT:
+        return None
     from apply.notify import MacNotifier
 
     return None if sys.platform != "darwin" or isinstance(notifier, MacNotifier) else MacNotifier()
 
 
 def on(profile) -> bool:
-    """Whether this checkout auto-submits at all: the policy, set to true on purpose, never in the Student build."""
-    from apply import build
-
-    return not build.STUDENT and profile.policy("auto_submit") is True
+    """Whether Auto Apply auto-submits at all: the policy, set to true on purpose."""
+    return profile.policy("auto_submit") is True
 
 
 def why_not(done, ready: str, profile, tracker, today: date) -> str:
@@ -74,8 +77,8 @@ def why_not(done, ready: str, profile, tracker, today: date) -> str:
         return NOT_READY
     if done.problems or done.missing or done.legal or done.left_behind:
         return FLAGGED
-    if done.why:
-        return HELD
+    if any(not part.startswith(ATTESTED) for part in done.why.split("; ") if part):
+        return HELD  # a box the plan ticked from the facts is listed for the student, never a hold (KAN-1037, D3)
     if done.no_ai:
         return NO_AI
     essay = done.saved and done.saved.essays or done.form and any(w.essay is not None for w in done.form.written)

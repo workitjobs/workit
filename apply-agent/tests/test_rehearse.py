@@ -306,7 +306,7 @@ def test_holds_do_not_stop_a_rehearsal_and_claude_fill_never_clicks_submit(monke
 
 
 def test_hold_high_stakes_essays_false_holds_no_essay_only_for_review(tmp_path):
-    """Fault: full_auto's hold_high_stakes_essays: false ignored, so every Ashby-like essay still waits for review."""
+    """Fault: hold_high_stakes_essays: false ignored, so every Ashby-like essay still waits for review."""
     profile = profile_with(tmp_path, **{f"answered_questions.{q}": a for q, a in ANSWERED.items()})
     (tmp_path / "policies.yaml").write_text("hold_high_stakes_essays: false\ncalibration_run: 0\n")
     claude = FakeClaude(driver=BambooDriver(), essays={"Tell us why": WHY_LUNAR})

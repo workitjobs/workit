@@ -261,8 +261,8 @@ docstring first.
   profile menu opens it. It was a page constant of
   its own that `load_html` put over the window, with its own style and
   Back, and it looked like another app. `Bridge.settings_state` gives all
-  it shows, the Safety levels' words too; each change saves as it is made
-  (`set_workers`, `set_safety_level`, `set_best_model`), and one that
+  it shows, the tick settings' words too; each change saves as it is made
+  (`set_workers`, `set_tick`, `set_auto_submit`, `set_best_model`), and one that
   isn't kept goes back to what was. Add a setting there as a `Row` of a
   `Section`, and its value to `settings_state`. Its Job-site accounts
   section moved to Auto Apply's Job-Site Accounts tab on 2026-12-09
@@ -325,18 +325,10 @@ docstring first.
   (`Bridge.sign_out`). The menu asks `Bridge.status` as it opens, which
   knows of a run before its board does. A Sign Out that is refused anyway
   says why in the toast.
-- **Mode, the Safety level, sits at the rail's foot** (`settings.tsx`'s
-  `Mode`, 2026-12-02, the user's pick, after Claude Code's model menu),
-  above Usage: a tile (`RailFootTile`, passed as the rail's `foot`) with a
-  hand pointing up, for how much is left to the student, over the level in
-  use. A press opens the levels beside the rail, the current one ticked,
-  and "You always press Submit." under them; a level pointed at says in one
-  line what it does, in a card beside the menu (`safety.SUMMARIES`, sent in
-  `settings_state`). The whole table of what each level does stays in
-  Settings. The window keeps the settings once (`useSettings`), for the
-  rail and Settings alike, so the two never show different levels. It sat
-  at the top bar's end, a list with an info icon, until then; a shield and
-  sliders were the icons turned down.
+- **The rail's foot holds Usage alone** (KAN-1037, 2026-12-15). Mode, a
+  tile there that showed the Safety level and opened its menu of three
+  levels (2026-12-02), went with the levels: the tick settings are eight
+  switches, too many for a menu, and they live in Settings only.
 - **The window has the website's sizes** (2026-11-30): a rem is 16px
   (`theme.css`), so a class copied from the website has its size here too.
   It was 14px, which made every size an eighth smaller: the website's 12px
@@ -410,11 +402,11 @@ docstring first.
   - The window still scrolls its document (`scroll.ts`), so the bar sticks
     to the top; the website scrolls only its page.
 - `app.json` is written whole or not at all (`first_run._keep`, the one
-  place that writes it): a level that can't be read is Balanced, so a file
-  a full disk emptied put a Careful student on Balanced, which ticks
-  arbitration agreements (found 2026-11-29).
+  place that writes it): a file a full disk emptied would turn every
+  switch the student turned off back to its default (found 2026-11-29,
+  for the Safety level).
 - First run's steps and the app's settings (`app.json` in the data folder:
-  the Safety level, the Screen Recording ask, the Worker
+  the tick settings and Auto-submit, the Screen Recording ask, the Worker
   count, which is Automatic, from the computer's memory, until Settings
   sets one: D24) are in
   `apply/first_run.py`, each check a callable that tests replace. The seed
@@ -422,20 +414,20 @@ docstring first.
   Google Chrome (`plain_chrome: chrome`, the default). With
   `plain_chrome: testing` or `APPLY_PLAIN_CHROME=testing`, Workers load the
   worker extension with `--load-extension`, so first run skips the step.
-- The Safety level (`apply/safety.py`) is a select in Settings, Balanced
-  until the student changes it. No first-run step asks it (2026-11-29).
-  Its info icon opens what each level does: `safety.DIFFERENCES` and
-  `ALWAYS`, which `tests/test_safety.py` plans on forms' real wordings, so
-  a change to what a level or the Fill engine ticks or signs changes the
-  words too. The screen it replaced said Careful leaves every
-  acknowledgment to the student, and the plan ticks "I understand" and
-  plain privacy consents at every level. The holds and the company and
-  daily caps aren't named: this window holds every form till it is
-  approved, and only `apply run` keeps the caps. In a Developer checkout
-  the Submit row says Full auto's Auto-submit, and the choice
-  is written to policies.yaml too (round trip, comments kept), since a
-  `safety_level` there wins over app.json; the Student build reads only
-  app.json and never auto-submits, whatever the level.
+- **The tick settings and Auto-submit are switches in Settings**
+  (`apply/tick_settings.py`, KAN-1037): "What Auto Apply ticks for you",
+  one switch for each kind of box, each with an example of its wording,
+  then what no switch changes (`tick_settings.FACTS`, `NEVER`), and the
+  Auto-submit switch under Applying. Each is its default until the student
+  changes it, and a change saves one switch, so the others keep following
+  the defaults (`tick_settings.resolve`). No first-run step asks them. In
+  a Developer checkout a change is written to policies.yaml too (round
+  trip, comments kept), since a `tick` or `auto_submit` there wins over
+  app.json; the Student build reads only app.json. They replaced the
+  Safety level (careful, balanced, full_auto, `apply/safety.py`), a select
+  with a table of what each level did, which named groups of boxes the
+  student couldn't pick apart, and which never let the Student build
+  auto-submit.
 - First run's screens (KAN-934) are the student page's too
   (`window/src/first-run.tsx`, `first_run_page` sets
   `window.APPLY_SCREEN = "first-run"`), in the connect screen's frame
@@ -1719,9 +1711,10 @@ for a student, not from `dashboard_page.py`.
   and every later one, to another Worker this run fills in. A link sent
   in for a retired or closed Worker goes to a running one instead, so no
   job waits on a dead Chrome (`tests/test_open_slots.py`).
-- **Auto-submit** (ADR 0006, `apply.auto_submit`). With `auto_submit: true`
-  in a Developer checkout's policies.yaml (off by default; the Student build
-  reads no policies.yaml), a held form that needs nobody counts down ten
+- **Auto-submit** (ADR 0006, `apply.auto_submit`). With the Auto-submit
+  switch on in Settings (off by default, in the Student build too since
+  KAN-1037; a Developer checkout can set `auto_submit: true` in its
+  policies.yaml), a held form that needs nobody counts down ten
   minutes and then is pressed as Approve and submit presses it. Its Review
   card shows "We'll submit this in 9:42 unless you cancel." with Cancel
   (`POST /auto-cancel`) and Submit now, and a notification says it is

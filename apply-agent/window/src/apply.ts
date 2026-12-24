@@ -43,7 +43,7 @@ export type Shown = {
   submit_said?: string; // why Apply didn't press Submit for them (dismiss a note on the form first, say)
   coding?: boolean; // Apply enters the emailed code the student gave, presses Submit and waits for the confirmation
   code_said?: string; // why that code didn't send it (a wrong code, say)
-  auto_at?: number | null; // Auto-submit (a Developer checkout's policy): when Apply presses Submit by itself, epoch seconds
+  auto_at?: number | null; // Auto-submit (the student's switch in Settings): when Apply presses Submit by itself, epoch seconds
   auto_said?: string; // why Auto-submit leaves this one to the student, or that they cancelled it
   application_id?: string;
   questions?: string[];

@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from types import SimpleNamespace
 
-from apply import auto_submit, build
+from apply import auto_submit, build, fill_engine
 from apply.model import Posting, Status
 
 TODAY = date(2026, 11, 26)
@@ -93,7 +93,7 @@ def test_anything_that_needs_a_person_keeps_it_for_the_student():
 
 
 def test_auto_submit_essays_lets_a_checked_essay_go_but_never_a_held_one():
-    """Fault: auto_submit_essays ignored (full_auto still waits on every essay), or sending an essay a check held."""
+    """Fault: auto_submit_essays ignored (auto-submit still waits on every essay), or sending an essay a check held."""
     essay = SimpleNamespace(written=[SimpleNamespace(essay=object())])
     profile = Profile(auto_submit_essays=True)
     assert why(done(form=essay), profile=profile) == ""
@@ -105,12 +105,14 @@ def test_an_account_made_on_an_earlier_day_doesnt_hold_it():
     assert why(done(), before) == ""
 
 
-def test_it_is_off_unless_the_policy_says_true_and_never_in_the_student_build(monkeypatch):
+def test_it_is_on_only_when_the_switch_says_true_in_either_build(monkeypatch):
+    """Fault: Auto-submit on with the switch not turned on, or the Student build refusing a student who turned it on
+    (KAN-1037, D2)."""
     assert auto_submit.on(Profile()) is True
     assert auto_submit.on(Profile(auto_submit=False)) is False
     assert auto_submit.on(Profile(auto_submit="yes")) is False
     monkeypatch.setattr(build, "STUDENT", True)
-    assert auto_submit.on(Profile()) is False
+    assert auto_submit.on(Profile()) is True
 
 
 def countdown(monkeypatch, board):
@@ -148,3 +150,30 @@ def test_the_countdown_presses_once_and_a_hand_approval_ends_it(monkeypatch):
     assert [auto.due(), auto.due()] == [True, False]
     auto = countdown(monkeypatch, board)
     assert [auto.due(asked=True), auto.due()] == [True, False]
+
+
+def test_a_box_ticked_from_the_facts_is_listed_but_a_box_left_to_the_student_waits():
+    """Fault (KAN-1037, D3): an "Attested from sources" line, listed for the student's check, stops the countdown; or a
+    "Yours to tick" line beside it, a box no one ticked, lets the form go."""
+    attested = fill_engine.attested_line("I am 18 or older", "you are 18 or older")
+    assert why(done(why=attested)) == ""
+    assert why(done(why=f"{fill_engine.to_tick('I agree to the arbitration agreement')}; {attested}")) == auto_submit.HELD
+
+
+def test_the_student_builds_countdown_starts_with_no_notification_module(monkeypatch):
+    """Fault: the Student build's first form that can go imports apply.notify, which the app doesn't compile
+    (build.DEVELOPER), and the held form's countdown crashes."""
+    import sys
+    from datetime import datetime
+
+    from fakes import FakeClock, RecordingBoard
+
+    from apply import rehearsal
+
+    monkeypatch.setattr(build, "STUDENT", True)
+    monkeypatch.setitem(sys.modules, "apply.notify", None)  # an import of it raises, as in the app
+    monkeypatch.setattr(auto_submit, "WAIT_S", 0)
+    board = RecordingBoard()
+    run = SimpleNamespace(board=board, clock=FakeClock(datetime(2026, 11, 26, 9)), notifier=None, phone=None)
+    auto = rehearsal._Auto(done(outcome=rehearsal.READY), run, Profile(phone_push=False), 0, Tracker())
+    assert board.captions[0]["auto_at"] and auto.due() is True

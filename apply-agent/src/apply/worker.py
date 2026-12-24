@@ -668,7 +668,8 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                 problems += _unasked(filler, page, questions)
                 if planned.handoffs:  # filled but for what only Lisul may answer; no Claude call
                     checked = ["Pre-submit check failed. " + "; ".join(problems)] if problems else []
-                    return Result(Status.HANDOFF, "; ".join(planned.handoffs + checked + planned.to_tick + [FILLED_BUT]), filled)
+                    return Result(Status.HANDOFF, "; ".join(planned.handoffs + checked + planned.to_tick + planned.attested_lines
+                                                            + [FILLED_BUT]), filled)
                 holds += planned.unreviewed()
                 on_verify(None)  # Verifying: the window shows it while the form is read back and checked
                 found = []
@@ -713,9 +714,9 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                     holds += [verify.PREFIX + f.line() for f in verification.needs
                               if f.kind not in (verify.READBACK, verify.REVIEW)]  # those two hold it already
                 wrong = tuple(planned.unfilled + problems + found) + rescued
-                if rehearse:  # on its last page, never submitted
+                if rehearse:  # on its last page, never submitted; what the plan attested is listed after the holds
                     holds += filter(None, [before_submit()])
-                    return Result(Status.HELD, "; ".join(holds), filled, essay=planned.essay_cell, missing=planned.missing,
+                    return Result(Status.HELD, "; ".join(holds + planned.attested_lines), filled, essay=planned.essay_cell, missing=planned.missing,
                                   choices=planned.choices, required=planned.required, where=planned.where, problems=wrong,
                                   verification=verification, left_behind=behind)
                 if holds:
@@ -914,11 +915,16 @@ class _Planned:
 
     @property
     def to_tick(self) -> list[str]:
-        """The Check before Submit lines for the attestations Lisul has not ticked on a paused step ("Yours to tick: ..."),
-        then each the plan answered from his facts under attest_from_sources ("Attested from sources: ...")."""
-        return [to_tick(wording) for name, wording in self.attestations.items() if name not in self.lisuls] + [
-            attested_line(q.label, self.attested[q.name]) for q in self.questions  # KAN-761: listed for his check
-            if q.name in self.attested and q.name in self._answers and q.name not in self.lisuls]
+        """The Check before Submit lines for the attestations Lisul has not ticked on a paused step ("Yours to tick: ..."):
+        each holds the form, and Auto-submit too."""
+        return [to_tick(wording) for name, wording in self.attestations.items() if name not in self.lisuls]
+
+    @property
+    def attested_lines(self) -> list[str]:
+        """The Check before Submit lines for each box the plan ticked from his facts ("Attested from sources: ..."):
+        listed for his check, never a hold (KAN-1037, D3), so Auto-submit goes on past them."""
+        return [attested_line(q.label, self.attested[q.name]) for q in self.questions
+                if q.name in self.attested and q.name in self._answers and q.name not in self.lisuls]
 
     def keep(self, values: dict, paused: dict | None = None) -> None:
         """Keep what Lisul put on a paused form before Resume (the Filler's
@@ -1470,7 +1476,7 @@ class _Planned:
             writer = "Claude wrote" if self._approved is None else "The approved Essay column has"
             return [f"{writer} nothing for '{one_line(q.label)}'"]
         holds = []
-        # Lifted with hold_high_stakes_essays: false (the Safety level's full_auto); the truth checks below still hold it.
+        # Lifted with hold_high_stakes_essays: false in policies.yaml; the truth checks below still hold it.
         if high_stakes and self._approved is None and self.profile.policy("hold_high_stakes_essays") is not False:
             holds.append(f"High-stakes essay: '{one_line(q.label)}'")
         if essay.needs_applicant:
@@ -1481,7 +1487,7 @@ class _Planned:
             holds.append(f"'{one_line(q.label)}' claims what no source backs: {'; '.join(essay.claims)}")
         if essay.sensitive:  # for Lisul to look at: an essay may mean to say it, so it is never cut here
             holds.append(f"'{one_line(q.label)}' may share something private: {'; '.join(essay.sensitive)}")
-        if tools := essays.names_tools(essay.text):  # a hard guard: no Safety level lifts it
+        if tools := essays.names_tools(essay.text):  # a hard guard: no setting lifts it
             holds.append(f"'{one_line(q.label)}' names {', '.join(tools)}, which says the application was automated")
         if essay.giveaways:
             said = ", ".join(f"'{words}'" for words in essay.giveaways)
