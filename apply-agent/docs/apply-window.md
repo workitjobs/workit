@@ -743,7 +743,11 @@ shows it in a window with a stand-in rail and bar.
   a 1280px window, so `left` is a rule of the window's width
   (`app_window.site_left`), read again on every resize by the frame's
   `resizeSubviewsWithOldSize_`. At a fixed 88px the website covered the
-  panel's names. `tests/test_app_window.py` reads the built page's
+  panel's names. The website's web view has no autoresizing mask, since
+  the frame sets its place: with one, AppKit first gave it a frame between
+  the old and the new, and the website laid out twice on each resize (the
+  adversarial review, 2026-12-24). `tests/test_site_view_webkit.py`
+  resizes a frame through both widths. `tests/test_app_window.py` reads the built page's
   `RAIL_WIDTH` classes, so a change to the rail's widths or breakpoint in
   `shared-ui` fails there until `site_left` matches. The window's content view becomes a frame
   holding the app's web view and this one; `SiteView.cover` raises the

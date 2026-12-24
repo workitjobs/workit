@@ -499,7 +499,9 @@ def _build(window, view: SiteView, left: float | Callable[[float], float], top: 
     bounds = frame.bounds()
     rect = AppKit.NSMakeRect(*page_area(bounds.size.width, bounds.size.height, left, top))
     web = Web.alloc().initWithFrame_configuration_(rect, config)
-    web.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
+    # Not sizable: the frame's resizeSubviewsWithOldSize_ sets its place on each resize. Sizable, AppKit first gave it
+    # a frame between the two (the old left edge, the new width), so the website laid out twice as the rail changed.
+    web.setAutoresizingMask_(AppKit.NSViewNotSizable)
     web.setNavigationDelegate_(delegate)
     web.setUIDelegate_(delegate)
     web.setAllowsBackForwardNavigationGestures_(True)
@@ -538,8 +540,9 @@ def _classes() -> tuple:
             return True
 
         def resizeSubviewsWithOldSize_(self, old):
-            """Each subview resizes as before; then the web view moves to the rail's edge, which is 88px, and 224px
-            from a 1280px window (KAN-1133): at a fixed 88px the website covered the panel's names."""
+            """The app's page resizes by its mask; then the website's web view, which has none, is set to the rail's
+            edge, which is 88px, and 224px from a 1280px window (KAN-1133): at a fixed 88px the website covered the
+            panel's names. tests/test_site_view_webkit.py resizes a frame through both widths."""
             objc.super(WorkItSiteFrame, self).resizeSubviewsWithOldSize_(old)
             if self.site is not None:
                 size = self.bounds().size
