@@ -309,21 +309,15 @@ def test_the_web_view_turns_service_workers_off_through_either_list():
         assert site_view._no_service_workers(prefs) and turned == [(False, "ServiceWorkersEnabled")], listed
 
 
-def test_a_webkit_with_no_switch_gets_no_web_view(monkeypatch):
-    """Fault: a WebKit without the private switch taken for one with it, or built a web view all the same with a
-    warning, its workers on, so a worker could answer the hand-over (2026-12-24, the review's third round): the web view
-    must not be built (NotBuilt), and the window's rail then opens the browser (Bridge.show_site)."""
+def test_a_webkit_with_no_switch_is_told_apart():
+    """Fault: a WebKit without the private switch taken for one with it (2026-12-24, the review's third round): its
+    workers stay on, and a worker could answer the hand-over."""
     from apply import site_view
 
     prefs, turned = _prefs(None, None)
     assert not site_view._no_service_workers(prefs) and turned == []
     prefs, turned = _prefs("_features", None)  # listed, but no setter to call
     assert not site_view._no_service_workers(prefs) and turned == []
-    monkeypatch.setattr(site_view, "_no_service_workers", lambda prefs: False)
-    with pytest.raises(site_view.NotBuilt):
-        site_view._configuration(site_view.SiteView(SITE))
-    monkeypatch.setattr(site_view, "SERVICE_WORKERS_OFF", False)  # the control run's (--keep-workers)
-    assert site_view._configuration(site_view.SiteView(SITE)) is not None
 
 
 def test_a_download_keeps_only_the_websites_kinds_of_file():

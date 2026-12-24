@@ -1201,6 +1201,19 @@ def test_a_page_saves_no_file_that_runs_nor_a_flood(tmp_path):
     assert run["downloads"] == ["WorkIt - Reset Your Password.pdf"], run["downloads"]
 
 
+def test_a_webkit_with_no_switch_gets_no_web_view(monkeypatch):
+    """Fault: a web view built all the same on a WebKit with no service-worker switch, with a warning, its workers on
+    (2026-12-24, the review's third round): the web view must not be built (NotBuilt), and the window's rail then opens
+    the browser (Bridge.show_site). WebKit's own configuration, with no window: tests/test_site_view.py's
+    test_a_webkit_with_no_switch_is_told_apart checks the switch's read on any OS."""
+    site = site_view.Site.of("http://127.0.0.1:3000")
+    monkeypatch.setattr(site_view, "_no_service_workers", lambda prefs: False)
+    with pytest.raises(site_view.NotBuilt):
+        site_view._configuration(site_view.SiteView(site))
+    monkeypatch.setattr(site_view, "SERVICE_WORKERS_OFF", False)  # the control run's (--keep-workers)
+    assert site_view._configuration(site_view.SiteView(site)) is not None
+
+
 def test_the_frame_keeps_the_website_right_of_the_rail_on_each_resize():
     """Fault: the frame's resize override read a wrong ivar or raised, which only a live resize of the window showed,
     or the website's web view kept an autoresizing mask that fought it (KAN-1133, the adversarial review of
