@@ -385,8 +385,8 @@ export default function PrivacyPage() {
           <strong>Stopping it.</strong> &ldquo;Remove all my data&rdquo; in the app&apos;s settings
           deletes everything the app keeps on your computer, its key in the Keychain or Credential
           Manager included. On Windows, uninstalling the app keeps your saved job-site passwords
-          unless you choose to delete them. What the app sent to WorkIt is part of your WorkIt account, which you
-          can delete as below.
+          unless you choose to delete them. What the app sent to WorkIt is part of your WorkIt
+          account, which you can delete as below.
         </li>
       </ul>
 
