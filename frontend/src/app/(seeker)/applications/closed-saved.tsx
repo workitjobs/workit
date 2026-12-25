@@ -5,6 +5,7 @@ import Link from "@/components/intent-link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import { removeAllLabel } from "@/components/closed-postings-row";
 import { TrashIcon } from "@/components/icons";
 import {
   Dialog,
@@ -44,9 +45,13 @@ import { unsaveJob } from "../jobs/actions";
 export function ClosedSavedControl({
   app,
   className,
+  onPage = false,
 }: {
   app: Pick<Application, "id" | "role" | "company">;
   className?: string;
+  /** On the application's own page, whose headline says the posting closed:
+   *  a Remove button alone, and back to the Tracker once the job is gone. */
+  onPage?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -62,8 +67,36 @@ export function ClosedSavedControl({
         return;
       }
       toast.show({ message: `Removed ${app.role}.` });
+      if (onPage) router.replace("/applications");
       router.refresh();
     });
+  }
+
+  const dialog = (
+    <Dialog open={asking} onOpenChange={setAsking}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Remove {app.role}?</DialogTitle>
+          <DialogDescription>
+            Its posting at {app.company} has closed, so you can&apos;t save it again.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <ConfirmButtons act="Remove" onKeep={() => setAsking(false)} onAct={remove} />
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+  if (onPage) {
+    return (
+      <>
+        <Button variant="secondary" size="sm" disabled={pending} onClick={() => setAsking(true)}>
+          <TrashIcon />
+          Remove From Tracker
+        </Button>
+        {dialog}
+      </>
+    );
   }
 
   return (
@@ -85,30 +118,25 @@ export function ClosedSavedControl({
       >
         <TrashIcon />
       </IconButton>
-      <Dialog open={asking} onOpenChange={setAsking}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Remove {app.role}?</DialogTitle>
-            <DialogDescription>
-              Its posting at {app.company} has closed, so you can&apos;t save it again.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <ConfirmButtons act="Remove" onKeep={() => setAsking(false)} onAct={remove} />
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {dialog}
     </div>
   );
 }
 
 /**
- * Remove All for the saved jobs whose postings closed: a text button that
- * asks first, as one row's trash does, since a closed job cannot be saved
- * again. The Tracker's Posting Closed group heading carries it (./list.tsx)
- * and so does the notice over the cards (`ClosedNotice`).
+ * Remove All for the saved jobs whose postings closed: it asks first, as
+ * one row's trash does, since a closed job cannot be saved again. The
+ * Tracker's closed postings row carries it, bordered beside Review
+ * (./list.tsx, components/closed-postings-row.tsx), and so does the notice
+ * over the cards, as text (`ClosedNotice`).
  */
-export function RemoveClosedButton({ apps }: { apps: Pick<Application, "id" | "role">[] }) {
+export function RemoveClosedButton({
+  apps,
+  variant = "ghost",
+}: {
+  apps: Pick<Application, "id" | "role">[];
+  variant?: "ghost" | "secondary";
+}) {
   const query = useApplicationsQuery();
   const router = useRouter();
   const toast = useToast();
@@ -136,12 +164,12 @@ export function RemoveClosedButton({ apps }: { apps: Pick<Application, "id" | "r
   return (
     <>
       <Button
-        variant="ghost"
+        variant={variant}
         disabled={pending}
         onClick={() => setAsking(true)}
-        className="hover:text-danger"
+        className={variant === "secondary" ? "text-danger" : "hover:text-danger"}
       >
-        Remove All
+        {removeAllLabel(count)}
       </Button>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent className="sm:max-w-md">
@@ -170,10 +198,11 @@ export function RemoveClosedButton({ apps }: { apps: Pick<Application, "id" | "r
 /**
  * The saved jobs whose postings closed, as a notice over the table, while
  * there are any and the table does not already gather them (2026-11-10):
- * the list grouped by Status draws them in a Posting Closed group with
- * Remove All on its heading, so the notice shows only over the cards or a
- * list grouped another way. How many, **Show Them** (?closed=1, those
- * alone; Show All undoes it) and **Remove All** (`RemoveClosedButton`).
+ * the list grouped by Status gathers them in one row
+ * (components/closed-postings-row.tsx), so the notice shows only over the
+ * cards or a list grouped another way, where they are spread out. The row's
+ * words and actions: **Review** (?closed=1, those alone; Show All undoes it)
+ * and **Remove All** (`RemoveClosedButton`).
  * They were scattered through the table, each taken out one at a time.
  * The shared amber notice (components/ui/notice.tsx), as Auto Apply's
  * questions waiting: it was a white card with a black pill of its own until
@@ -197,7 +226,7 @@ export function ClosedNotice({ apps }: { apps: Pick<Application, "id" | "role">[
             scroll={false}
             className={buttonClasses({ variant: "ghost" })}
           >
-            {query.closed ? "Show All" : "Show Them"}
+            {query.closed ? "Show All" : "Review"}
           </Link>
           <RemoveClosedButton apps={apps} />
         </>

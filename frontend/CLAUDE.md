@@ -2819,8 +2819,8 @@ selling line that says what the product does** and "See how", a
   `calendar-view.tsx` reads that breakpoint off a probe element, so it
   lives in the class alone. **A kind's
   look is one map**: `KIND_STAGE` for its colour and `KIND_ICON` for its
-  glyph, in `(seeker)/stage-colors.ts`, read by the Calendar, Up Next, the
-  timeline and Interviews & Dates alike; a new kind joins both. **The
+  glyph, in `(seeker)/stage-colors.ts`, read by the Calendar, Up Next and
+  an application's timeline alike; a new kind joins both. **The
   Home's Next Up, Up Next and Waiting are still archived** (KAN-261),
   their code kept; `docs/screens.md`, Seeker Home, says how to bring
   them back, which the email tracker's build order lists next
@@ -3262,18 +3262,21 @@ selling line that says what the product does** and "See how", a
   `/applications/[jobId]` (KAN-256), not a side panel. **Interviewing, Offer
   and Rejected, and dated events, are stored** (KAN-413,
   `../docs/email_tracker.md`): the application's page has the stage menu
-  and Interviews & Dates with Create Event (`applications/[jobId]/tracker-controls.tsx`,
+  (`applications/[jobId]/tracker-controls.tsx`) and one timeline with Create Event
+  (`applications/[jobId]/application-timeline.tsx`,
   the dialog in `applications/create-event.tsx`, which the Calendar's toolbar opens too,
   over `applications/actions.ts`), and the tracker's read joins the events
   from `GET .../events` (`applications/tracked.ts`); a failed read of
   either shows an error, never stand-in cards. **The application's page
-  matches the job page and itself** (KAN-824): its tabs sit beside Back in
-  the action bar for every stage, where the job page's do, and the
-  posting's tab is Overview, the job page's name, open or closed; the stage
-  shows once, in the stage menu (a saved job's reads Saved); Interviews &
-  Dates and What You Sent are each a `Section` over an elevated `Card`,
-  with the same empty row (`applications/[jobId]/empty-slot.tsx`). The tabs
-  moved by stage and had three names until then. **Each tracker write offers
+  is its own design, and each fact shows once on it** (KAN-1162,
+  `docs/screens.md`): a header with the stage menu and View Posting, one
+  headline that says what is next and offers it, one vertical timeline, and
+  What You Sent and Job Posting in a right column. What the headline says and
+  the timeline's order are pure rules in `applications/[jobId]/steps.ts`,
+  tested; change them there, never in a component. It replaced KAN-824's
+  copy of the job page's header and KAN-286's fact cards. Its tabs
+  are Overview (the application) and Job Details (the posting, open or
+  closed). **Each tracker write offers
   Undo or asks first** (KAN-577): a stage pick and an event's Delete say so
   in a toast whose Undo writes the reverse (`applications/[jobId]/undo.ts`,
   tested), and a saved job's stage pick asks in a dialog, since the API
@@ -4264,8 +4267,8 @@ selling line that says what the product does** and "See how", a
   Calendar has no sidebar row** (`CALENDAR_LIVE` in `(seeker)/calendar/live.ts`,
   2026-11-09; greyed out with `disabled` from 2026-11-02): /calendar still
   answers, and Home's Up Next links to it. Off, no line sends a student to
-  it either: Interviews & Dates and Create Event say an event shows on the
-  timeline, and add "and your Calendar" only while it is live (KAN-826).
+  it either: Create Event says an event shows on the
+  timeline, and adds "and your Calendar" only while it is live (KAN-826).
   Set the flag to bring the row and those words back. The landing page
   still describes it. **Help has no row in the account menu** either
   (`HELP_LIVE` in `(seeker)/account-status.tsx`, KAN-826): its page is a

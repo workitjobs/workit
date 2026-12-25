@@ -626,7 +626,7 @@ checked facts by category, each with its source, after the posting's own
 About the Company section under "From the Job Posting" (`companyFromPosting`
 in `[jobId]/description.tsx`, 2026-11-10): it sat folded at the foot of the
 Overview, a tab away from where a student looks for the company, and the
-Overview now leaves it out. The application page's Overview tab,
+Overview now leaves it out. The application page's Job Details tab,
 which has no Company tab, keeps it in its fold. A brief exists only once a
 student's Claude has researched the company, so most jobs show the website
 and the posting's words, or "WorkIt has no notes on … yet" when the posting
@@ -1443,16 +1443,18 @@ filtered.
   the shared heading row (`components/table-group.tsx`: a fold, the
   stage's glyph in its colour, the name and the count), its rows in the
   table's sort. By Status the groups are the stages in the board's order,
-  then **Posting Closed**: the saved jobs whose postings closed, with
-  Remove All at the heading's right (`RemoveClosedButton`, which asks
-  first, since a closed job cannot be saved again). By a field, its values
+  then **Posting Closed**: the saved jobs whose postings closed, as
+  one row until Review (`ClosedPostingsRow`, `docs/design.md`), whose
+  Remove All asks first (`RemoveClosedButton`), since a closed job cannot
+  be saved again. By a field, its values
   A to Z, then Not Listed. Reset Columns leaves the grouping.
 - **Closed postings' notice** (`ClosedNotice` in
   `applications/closed-saved.tsx`): while saved jobs' postings have closed
   and no Posting Closed group gathers them (Card View, or the list
   grouped another way), the shared amber notice (`ui/notice.tsx`, as Auto
-  Apply's questions waiting) over the list says how many, with Show Them
-  (`?closed=1`, those alone; Show All undoes it) and Remove All. It was a
+  Apply's questions waiting) over the list says how many, with the row's
+  own actions: Review (`?closed=1`, those alone; Show All undoes it) and
+  Remove All. It was a
   white card with a black pill of its own until 2026-11-11, a second look
   for the same job; the user asked for the one notice.
 - **The layout is this browser's** (`applications/column-layout.ts`): order,
@@ -1497,24 +1499,29 @@ one link: its role, stretched over it; a row opens on a click anywhere
 
 **An application has its own page, `/applications/[jobId]`** (KAN-256),
 which replaced the side panel: the panel had room for a timeline but not
-for the job. **Its job half is the job page itself**: the pinned action bar,
-the header with its buttons, the tabs and the Overview tab are the parts
-`/jobs/[jobId]` draws
-(`jobs/[jobId]/job-view.tsx`: `loadJobView`, `JobViewActions`,
-`JobViewHeader`, `JobViewBody`), so the two pages look the same and cannot
-drift apart. They share the job page's width too (`JOB_PAGE_WIDTH`, 1120px,
-KAN-279). Only Back differs (to the page that opened it, else the
-tracker, `JobActionBar`'s `back` slot; `(seeker)/back-link.tsx`). No match rail, as on the job page: an earlier draft added the
-Jobs card's ring, which made the same job look different by how it was
-opened. Analytics and explanations go on the Your Application tab only.
-**The tabs sit under the header card, as the job page's do, for every
-stage** (2026-12-15; KAN-824 put them beside Back, and before it they moved
-by stage, into the bar's right end for an applied job and under the header
-for a saved one). A saved job with an open posting keeps the job page's
-buttons under its title, the bar's copy of them on scroll, and its card's
-Ask Scout and Save; an applied job, or a closed posting, has no use for
-Apply, Tailor, Save or Ask Scout, so its card has no buttons row and no
-glyphs, and its bar holds Back alone. Three tabs, each a
+for the job. **It was redrawn from scratch in KAN-1162** (2026-12-25): the
+old Your Application tab said the stage four times, the applied day three
+times and "no resume" twice, all at one weight on a card tinted edge to
+edge, so nothing led. The page answers one question per card now, in the
+order a student asks them, and **each fact shows once**.
+
+**The header is the application's own** (`[jobId]/application-header.tsx`),
+on the page with no card: the logo, the role, and the company with the facts
+the posting states, on one line (a fact it does not state is left out). At
+its end, the **stage menu** as the Tracker's rows draw it (`StageMenu`'s
+`compact`, in `[jobId]/tracker-controls.tsx`) and View Posting, which opens
+the company's own posting in a new tab. A pick says so in a toast ("Moved to
+Offer.") whose Undo puts the stage before it back (KAN-577,
+`[jobId]/undo.ts`); a saved job's pick asks first in a dialog instead, since
+the API never moves a job back to Saved. It drew the job page's header card
+until then (KAN-824), which put the application itself half a screen down.
+The page is 1280px wide (`[jobId]/page-width.ts`), wider than a job's, for
+its two columns; Back goes to the page that opened it, else the tracker
+(`JobActionBar`'s `back` slot; `(seeker)/back-link.tsx`). A saved job with
+an open posting keeps the job page's buttons, in the headline's card, the
+bar's copy of them on scroll, and Save and ⋯ in the header.
+
+The tabs sit under the header for every stage, each a
 URL (`?tab=emails`, `?tab=job`; **Emails**, KAN-413, lists the job's
 emails as the Inbox does, `[jobId]/emails-tab.tsx`, each opening in the
 Inbox) that moves in place (KAN-368,
@@ -1524,103 +1531,96 @@ so a click no longer draws the page again with the scored tracker read and
 the job's reads. The job's buttons take their stage and applied date from the
 tracker row, and the tab title comes from the posting's own read:
 
-- **Your Application**, the default. One card tinted by its stage
-  (`STAGE_COLOR[stage].panel`: violet for Applied, grey for Saved, amber,
-  green and red for the three after), so it
-  reads as the seeker's record rather than a second white card under the
-  job's header. On the tint: the stage, once, in the **stage menu**
-  (KAN-413, `StageMenu` in `[jobId]/tracker-controls.tsx`), its glyph and
-  name: Applied, Interviewing, Offer or Rejected, any way, and "Saved" on a
-  saved job, as the Tracker's rows read, though Saved is no pick, since
-  saved is a bookmark it never goes back to. The stage's glyph on a solid
-  disc and its name sat before the menu until KAN-824, so the card said the
-  stage twice. A pick says so in a toast ("Moved to Offer.") whose Undo
-  puts the stage before it back (KAN-577, `[jobId]/undo.ts`); a saved job's
-  pick asks first in a dialog instead, since the API never moves a job back
-  to Saved, and the menu is off while its write runs; then a one-line status per stage (`HEADLINE`: "Waiting to
-  Hear Back", "In Interviews", "Not Moving Forward"...), the resume sent (and
-  when it was saved, for a saved job), the timeline left to right (`Timeline`'s
-  `horizontal`, a region named Timeline in the tab order, so the keyboard
-  scrolls it; each dot wears its stage's glyph, not a check, KAN-317), and
-  two cards of facts (KAN-286): whether the posting is
-  Open or Closed, then the days since the seeker applied (for a saved job,
-  the days since the posting went up). Each is the app's one stat tile on
-  `tint` (KAN-828: a white box with a hairline, as the match box beside
-  it): Posting over Open and its sentence ("Still taking applications"),
-  and Since You Applied over the days and "Applied Nov 3" (Since It Was
-  Posted and "Posted Oct 28" for a saved job). They were white cards with
-  the figure over its words in a size of their own. The status line drops the applied
-  date, which the card and the timeline already carry. **What one action
-  wrote is one step** (KAN-317): Apply saves, sends the resume and applies
-  within a second, in no fixed order, and sorted by the millisecond the
-  timeline once read Sent, Saved, Applied at one minute. A resume sent
-  within two minutes of applying is now the Applied step's "Resume sent",
-  and a save within five seconds is left out (the same click writes both at
-  one time; a two-minute window once hid a save made a minute before
-  applying); steps further apart keep their own dot,
-  and a tie sorts Saved, Sent, Applied. The application's events follow
-  on the same row (KAN-413): one still ahead is an empty ring, and the
-  first of those is marked Next. A closed posting
-  says so in its card only, with no badge beside the stage. The cards
-  replaced day counts that did not help: save to apply read 0 for every
-  Apply (Apply saves and applies at once), and posted before applying only
-  told the student about the past. A suggested follow-up day was tried and
-  dropped, as any fixed number of days is a guess. A total applicant count
-  would fit, but no hiring system WorkIt reads publishes one; a count of
-  WorkIt's own applicants is possible from `job_applications` and would
-  need a field on the tracker's response. **Interviews & Dates** sits
-  under the card (KAN-413, `TrackerEvents`), built as What You Sent is
-  (KAN-824): a `Section` with Create Event at its heading's end, over an
-  elevated `Card`, and with no events one quiet line with its glyph in that
-  card (`[jobId]/empty-slot.tsx`, shared with What You Sent), where a bare
-  line sat on the grey ground. In the card: every event, soonest first,
-  each with its kind's stage glyph, its day in the viewer's zone, Join
-  Meeting for its link, its note and a Delete (the stage stays; its
-  toast's Undo adds the same event back, KAN-577), and **Add
-  Event**, a dialog: Type (Interview, Assessment, Offer, Rejection,
-  Follow-Up), Title (blank takes the type's name), Date, an optional Time
-  (blank is a whole day, sent as a bare date; a time is the viewer's own,
-  sent as an instant), Meeting Link and Note. Its line says when adding it
-  moves the stage (an interview to Interviewing, unless further along).
-  Each write refreshes the page, so the one tracker read draws it
-  everywhere. Editing an event is not built: delete it and add it again.
-  The cards and the match are
-  rounded white boxes on the tint: each
-  card a `Card`, the match the Jobs page card's `MatchRail` with
-  `standalone` on white, with its reasons (`?scored=true` sends
-  `highlights` with `match`), only when the job's panel above has no
-  match tile (a closed posting): the same ring twice on one page read as a
-  mistake (2026-11-10, `matchAbove`). Ruled, square cells were tried first and read
-  as a spreadsheet next to the app's rounded cards. The match sits right of
-  the rest from 576px of card and under it below that. Under the card,
-  What You Sent has two parts, Resume and Answers (KAN-317). Resume lists
-  every sent resume linked to the posting as a row in the Resumes view's
-  box (`SentResumeRow` in `view-resume.tsx`, on `RESUME_ROW`): the file
-  mark, the name, "Sent Oct 21 · PDF", a Rebuilt tag for a rebuilt upload
-  and, on the one the application names, the Applied status badge (the
-  list's own, not a green Applied With). The whole row opens
-  View Resume's dialog (`useResumeViewer`, shared with the list's button).
-  It was a bare View Resume button with loose tags until KAN-317, unlike a
-  resume anywhere else. Resume and Answers sit in one elevated white card
-  under the heading, as Interviews & Dates' events do (a flat card until
-  KAN-824). With none sent, one quiet line with
-  its glyph says "No resume sent yet", a resume row's height. Answers lists
-  what an application WorkIt Auto Apply filled sent (W11, 2026-11-27,
-  `GET .../applications/{job_id}/sent`, read with the page's other reads):
-  each question over its answer, a multi-select's options joined by "; ",
-  and Written by AI under an answer AI wrote. The app keeps it on WorkIt at
-  the student's Submit, so its Mac keeps no Record. An application sent
-  another way (the extension, by hand) keeps the quiet line, which says
-  where the answers come from; only a 404 is "none kept". Any other failed
-  read is `LoadFailed compact` in its place: shown as the quiet line, a
-  slow API read as lost answers. An answer breaks a long word
-  (`break-words`), as a link answer would run past the card on a phone.
-  Both were dashed boxes, the
-  upload dropzone's outline on the grey ground, until 2026-11-10, and read
-  as places to drop a file.
-- **Overview**, the job page's name for the posting's tab, for an open
-  and a closed posting alike (KAN-824: it was Job Description, and its
-  closed pane About the Role): About the Role alone (`JobViewBody`'s
+- **Overview**, the default, the application itself (Your Application until
+  2026-12-25; `[jobId]/your-application.tsx`). Two
+  columns from 1024px of page: the headline and the timeline, then one 21rem
+  box of what to look up, its parts ruled apart. Below that, one column in the
+  same order. **The boxes line up whatever they hold**: both columns are one
+  height, so the timeline ends where the box does. As a box per part, each as
+  tall as its own words, the gaps and feet of the two columns never met and
+  the page read as a messy bento grid (the user's catch, 2026-12-25). A new
+  part joins the box as a `<section>`, never as a card of its own. Every
+  card is white: the stage's colour is on the menu, the timeline's dots and
+  the headline's square alone, and violet marks only what acts or is on.
+  - **The headline** (`[jobId]/headline.tsx`; its facts and words in
+    `[jobId]/steps.ts`, tested) is the one large line, and says what is
+    next: the next event and the days to it, else the days since the last
+    thing that happened; a saved job counts to its Apply By day, else its
+    closing day. An offer leads until something is ahead of it, and a
+    rejection always does. Beside it a 64px square holds the day, the count
+    or, with neither, the stage's glyph. **What it offers changes with the
+    stage**: a saved job, Apply, Tailor and I Already Applied; an event with
+    a link, Join Meeting; an offer, Add a Deadline (Create Event on
+    Follow-Up, titled Answer the Offer); a rejection, Find Jobs; a saved job
+    whose posting closed, Remove From Tracker, which asks first.
+    An event stays the headline until it ends (an hour on, with no end), so
+    Join Meeting is there when the student is late.
+  - **A reply is one click away** (`[jobId]/reply-buttons.tsx`): under the
+    headline of an applied or interviewing application, Interview,
+    Assessment, Offer and Rejection each open Create Event with that type
+    picked, and today for an offer or a rejection. WorkIt reads no email, so
+    the page is right only if adding a reply is easy.
+  - **One timeline, down the page** (`[jobId]/application-timeline.tsx`,
+    `stepsOf` in `[jobId]/steps.ts`): Upcoming, soonest first, as empty
+    rings; then So Far, latest first, as filled dots, down to Applied and
+    Saved. Each event has its day in the viewer's zone, its link, its note
+    and a Delete (the stage stays; its toast's Undo adds the same event
+    back, KAN-577). The event the headline shows is its title and day alone
+    here. **The latest step never contradicts the stage**: when no dated
+    step says the stage (it was picked in the menu, or moved back), the
+    stage leads So Far as "Current stage", with no day, since WorkIt stores
+    none. An offer or a rejection dated today has arrived; any other event
+    dated today is still ahead. Create Event is at the heading's end.
+    Editing an event is not built: delete it and add it again. **What one
+    action wrote is one step** (KAN-317): Apply saves, sends the resume and
+    applies within a second, in no fixed order, so a resume sent within two
+    minutes of applying is no step of its own, and a save within five
+    seconds of applying is left out (a two-minute window once hid a save
+    made a minute before applying); a tie sorts Saved, Sent, Applied.
+  - **What You Sent** (`[jobId]/what-you-sent.tsx`): every sent resume
+    linked to the posting (`SentResumeRow` in `view-resume.tsx`: its whole
+    name, "Sent with your application" on the one the application names,
+    else its day, Rebuilt for a rebuilt upload, and View, the snapshot's
+    dialog; no download, KAN-267). **With none named it asks which one the
+    student sent** (`[jobId]/choose-resume.tsx`), where it said "No resume
+    sent yet" under an Applied badge: the list and the two writes of "Did
+    You Apply?", which keep a later stage and the first applied day. WorkIt
+    keeps the resume as it is today, and the dialog says so. **A copy kept
+    after the application went out is a later pick, never a send**
+    (`sentWith` in `[jobId]/steps.ts`): it shows only while the application
+    names it, and is no timeline step. Its day read "Sent a Resume" above the
+    day the student applied, and Change left the replaced pick on the page.
+    Change beside View opens it again, but not where WorkIt Auto Apply filled
+    the form: what it attached is a fact. Then the answers an application it filled
+    sent (W11, 2026-11-27, `GET .../applications/{job_id}/sent`), as one row
+    that counts them and opens them in a dialog (`[jobId]/sent-answers.tsx`):
+    each question over its answer, a multi-select's options joined by "; ",
+    and Written by AI under one AI wrote. The app keeps them on WorkIt at the
+    student's Submit, so its Mac keeps no Record. An application sent another
+    way has none, and the part says nothing of them. Only a 404 is "none
+    kept": any other failed read is `LoadFailed compact` in its place. A
+    saved job has this part only once a resume went out for it.
+  - **Your Match**, on a saved, open job alone (`MatchSection` in
+    `[jobId]/posting-sections.tsx`): the score, its band and the match rail's
+    reasons (`MatchReasons`, `jobs/match-rail.tsx`), which help choose to
+    apply. **Job Posting** (`PostingSection`): Open or Closed, the match in one
+    line for every other application, the hiring system, and the posted and
+    closing days, each only when known.
+
+  **What KAN-1162 replaced**: KAN-286's two fact cards (Posting, Since You
+  Applied) and the day counts before them; KAN-824's shared header card, its
+  tinted panel and its elevated What You Sent; the timeline left to right
+  (`Timeline`'s `horizontal`) and KAN-413's Interviews & Dates under it,
+  which drew the same events twice. **What it kept**: no suggested follow-up
+  day, as any fixed number of days is a guess; no applicant count, since no
+  hiring system WorkIt reads publishes one; no dashed empty boxes, which
+  read as places to drop a file, and no ruled square cells, which read as a
+  spreadsheet; the match ring once on a page. **Not built**: notes, contacts
+  and the day each stage began, which need the API to store them.
+- **Job Details**, the posting, open or closed (Overview, as on the job
+  page, from KAN-824 to 2026-12-25: a tab of that name says nothing of the
+  posting beside the application's own, and the description under it opens on
+  an Overview heading too): About the Role alone (`JobViewBody`'s
   `descriptionOnly`). The job page's sent and applied notes and its
   Key Requirements card stay off: they pushed the description down and are
   the application's record, which the first tab already holds.
@@ -1745,7 +1745,7 @@ at the top of the email's column.
   which company it was. Then the sender's line (logo, name, "to me",
   "Tue, Oct 27, 9:42 AM (8 hours ago)", a reply arrow to Gmail) and the
   text. Cancel dismisses it from the tracker; the email stays here. An
-  email's event has no Delete in Interviews & Dates, and the API refuses
+  email's event has no Delete on the application's timeline, and the API refuses
   its delete: every email stays here as a record.
 - **Most emails ask nothing:** the API files an email that changes no
   stage onto its job when it arrives (`needs_review`, `file_email`).
@@ -1973,8 +1973,9 @@ page with one action.
     place ("#1 in Queue") was tried and cut: five fill at once, so it read
     as one at a time.
   - **Posting Closed** (2026-11-10): a job whose posting closed, which can
-    never go out, with no status (the group says it) and **Remove All** at
-    the heading's right (with Undo, as Remove is). It sat in Queued with a
+    never go out, with no status (the group says it), as one row until
+    **Review** (`ClosedPostingsRow`, as the Tracker's), whose **Remove All**
+    has Undo, as Remove does. It sat in Queued with a
     red Posting Closed status and read as waiting its turn.
   **Up Next's toolbar** (`auto-apply/queue-filters.tsx`, 2026-11-10): the
   toolbar every page table has, in the Tracker's two rows (2026-11-11).
@@ -2008,7 +2009,7 @@ page with one action.
   No Matching Jobs with Clear Filters. Under another Group By a row's
   Status cell names what a Status heading would: **Queued** (grey) and
   **Posting Closed** (in ink, as the Tracker's black pill), and the closed
-  jobs get the Tracker's closed notice (shared `ui/notice.tsx`: Show Them
+  jobs get the Tracker's closed notice (shared `ui/notice.tsx`: Review
   sets the Status filter to Posting Closed, and Remove All has Undo).
   Each group heading is the shared row (`components/table-group.tsx`).
   Up Next's heading and Add Jobs shared one centred line until the
@@ -2491,7 +2492,7 @@ now; a link to the Calendar from that page is not built.
 
 **The Calendar** (`(seeker)/calendar/`) shows every application's dates
 (KAN-429): the student's own **Apply By** for a job not applied to yet
-(`job_applications.apply_by`, set under Your Application on its page; it
+(`job_applications.apply_by`, set on its page's Overview tab; it
 saves on a pick and says so in a toast whose Undo puts the day before
 back, KAN-818), the
 posting's **Closes** date where it publishes one (`closes_at`: company
@@ -2515,7 +2516,7 @@ the view switch, the arrows, Today and a day's number move it in place.
 
 **Create Event** (KAN-429, `applications/create-event.tsx`) is the
 toolbar's last control, the page's one filled button, as Google Calendar's
-Create: the same dialog as an application's Interviews & Dates, with an
+Create: the same dialog as an application's timeline opens, with an
 Application to choose first, opening on
 today when today is on screen, else the span's first day. **It is wide,
 not tall**, as Google Calendar's editor: 672px (`sm:max-w-2xl`), the

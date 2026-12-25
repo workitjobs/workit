@@ -8,10 +8,12 @@ import { TabLinks } from "@/components/ui/tabs";
 import { INBOX_LIVE } from "../../inbox/live";
 
 /**
- * The application page's tabs (./page.tsx), Your Application, Emails and
- * Overview (the job page's name for the posting's tab, KAN-824), kept in
- * ?tab= so a tab can be linked to and survives a reload. Emails is hidden while the Inbox is archived (KAN-428), and its
- * ?tab= opens Your Application then.
+ * The application page's tabs (./page.tsx), Overview (the application),
+ * Emails and Job Details (the posting), kept in ?tab= so a tab can be linked
+ * to and survives a reload. They were Your Application and Overview until
+ * 2026-12-25 (KAN-1162): "Overview" named the posting, over a description
+ * whose first heading is Overview too. Emails is hidden while the Inbox is
+ * archived (KAN-428), and its ?tab= opens Overview then.
  *
  * THE TABS MOVE IN PLACE (`shallow`, components/shallow-routing.tsx). The
  * server draws both panes once and hands them to TabPanes, which shows the
@@ -29,7 +31,7 @@ import { INBOX_LIVE } from "../../inbox/live";
  */
 type Tab = "application" | "emails" | "job";
 
-/** The tab the page is showing. Your Application leads: it is what this
+/** The tab the page is showing. Overview leads: it is what this
  *  page adds to the job's own, so any other ?tab= opens it. */
 function useTab(): Tab {
   const tab = useShallowParams().get("tab");
@@ -49,10 +51,10 @@ export function ApplicationTabs({ base, className }: { base: string; className?:
       label="Application Tabs"
       value={useTab()}
       options={[
-        { value: "application", label: "Your Application", href: base },
+        { value: "application", label: "Overview", href: base },
         // Archived with the Inbox (KAN-428, ../../inbox/live.ts).
         ...(INBOX_LIVE ? [{ value: "emails", label: "Emails", href: `${base}?tab=emails` }] : []),
-        { value: "job", label: "Overview", href: `${base}?tab=job` },
+        { value: "job", label: "Job Details", href: `${base}?tab=job` },
       ]}
     />
   );

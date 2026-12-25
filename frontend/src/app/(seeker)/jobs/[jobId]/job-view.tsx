@@ -38,7 +38,7 @@ import { jobLogo } from "@/lib/job-logo";
  * One live role as its job page draws it: the actions, the header and the
  * body (the sent and applied notes, the Key Requirements card, About the
  * Role). /jobs/[jobId] and the application's own page (/applications/[jobId],
- * its Overview tab, KAN-256) both draw the role from here, so the two
+ * its Job Details tab, KAN-256) both draw the role from here, so the two
  * look the same and cannot drift apart. ./page.tsx says what each part does.
  */
 export type JobView = Awaited<ReturnType<typeof loadJobView>>;
@@ -134,8 +134,9 @@ export async function loadJobView(
       fromList ? fromList.match : getJobMatch(jobId),
     ]);
   // The sent resumes linked to this posting, newest first, so the first is
-  // the last one sent.
-  const sentHere = (sent.data ?? []).filter((s) => s.job_posting_id === job?.id);
+  // the last one sent. By the address's id when the posting has closed and
+  // has no job: its application's page still shows them (KAN-1162).
+  const sentHere = (sent.data ?? []).filter((s) => s.job_posting_id === (job?.id ?? jobId));
   return {
     job,
     error,
@@ -401,12 +402,6 @@ export function JobHeaderSkeleton() {
   );
 }
 
-/** The job's header card alone, while the posting loads (the
- *  application's page's loading frame, whose body is its own). */
-export function JobViewHeaderSkeleton() {
-  return <JobPanel header={<JobHeaderSkeleton />} />;
-}
-
 /**
  * The posting as a stack of cards 16px apart (the draft of 2026-12-15, after
  * Glassdoor's): the header's card (JobViewHeader), the Overview and Company
@@ -425,7 +420,7 @@ export function JobPanel({
   children,
   className,
 }: {
-  /** None on the application page's Overview tab, whose header is
+  /** None on the application page's Job Details tab, whose header is
    *  its own panel above the pane. */
   header?: ReactNode;
   /** The job's Overview and Company (./job-tabs), under the header's card,
@@ -452,7 +447,7 @@ export function JobPanel({
 /** Under the header, a card each: what was sent and when it was applied
  *  to, the Key Requirements, and About the Role's sections (./description).
  *  `descriptionOnly` keeps About the Role alone: the application page's
- *  Overview tab (KAN-256), where the notes and the checklist are the
+ *  Job Details tab (KAN-256), where the notes and the checklist are the
  *  application's business, not the posting's, and pushed the description
  *  down. */
 export function JobViewBody({
@@ -484,7 +479,7 @@ export function JobViewBody({
         />
       )}
 
-      {/* Its title is for screen readers: the Overview tab names it, and
+      {/* Its title is for screen readers: the tab names it, and
           the description's own 20px section headings (description.tsx)
           carry it on screen, as Jobright's do. Each of its sections is a
           card of its own. */}
@@ -503,7 +498,7 @@ export function JobViewBody({
               )
             }
             // The job's own page has a Company tab; the application's
-            // Overview tab has none, so it keeps the section.
+            // Job Details tab has none, so it keeps the section.
             companyElsewhere={!descriptionOnly}
           />
         ) : (

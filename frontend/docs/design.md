@@ -1587,7 +1587,7 @@ the server and the browser print the same.
 content looks, or one setting; **tabs** (`ui/tabs.tsx`, `TabLinks`) move
 between different content on one subject. Material Design and Nielsen
 Norman Group draw the line the same way. Tabs: a job's Overview and
-Company, an application's Your Application and Overview, and
+Company, an application's Overview and Job Details, and
 Documents' Resumes and Cover Letters, each a link kept in the URL. **They
 are drawn as the small switcher** (the user's call, 2026-12-21,
 `shared-ui/tabs.tsx`): the 36px track and a white thumb that slides to the
@@ -1599,8 +1599,10 @@ tab's roles, so a screen reader still hears tabs. A
 job's tabs sit on the job panel's rule under its header (KAN-1029, 2026-12-05), over
 the pane they switch; beside Back in the action bar, 10px from it, Back and
 the two tabs read as one row of three choices, though Back leaves the page.
-An application's tabs are still beside Back (KAN-824), the one difference
-between the two pages; the posting's tab has one name on both, Overview. A
+An application's tabs sit under its header too (since 2026-12-15). **Overview
+is the page's own subject on both pages**: the job on a job's page, the
+application on an application's, whose posting is Job Details (the user's
+call, 2026-12-25; the posting was Overview on both). A
 tab is the switch's 12px medium, the open one in ink on the thumb, the
 others in `ink-meta`. From 2026-11-10 to 2026-12-21 it was 16px, the open
 one semibold in brand over a 3px underline: at 13px in ink with a 2px
@@ -1787,8 +1789,17 @@ screen's own `<input>`, `<textarea>` or `FIELD_CONTROL` string:
   heading row only, never up or down the page.
 - **A grouped table draws the shared heading row** (`GroupHeadingRow`): a
   fold, an optional glyph, the name in ink and its count on the row's
-  light band, and the group's own action at its right (Remove All on
-  Posting Closed).
+  light band.
+- **One row speaks for a table's closed postings** (`ClosedPostingsRow`,
+  `components/closed-postings-row.tsx`, 2026-12-25, the user's pick of
+  three): under the Posting Closed heading, what happened, whose postings,
+  then **Review** (shows the jobs under it) and **Remove All N**, bordered
+  and beside the words. Remove All stood at the heading's far right, a
+  page's width from the jobs it removed and with nothing to say why to
+  press it. A blur over the jobs was turned down: it hides what is about to
+  go and reads as a paywall. **A job hidden this way is never picked**: Select
+  All and the selection bar leave it out, or its Remove would take out jobs
+  the student cannot see. A search or a filter shows the jobs.
 - **A notice over a table is `ui/notice.tsx`**: one amber band with a
   glyph, one sentence and the actions that settle it, for something that
   waits on the student (written questions, closed postings). The Tracker's
