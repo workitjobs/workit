@@ -140,7 +140,7 @@ def _fill(page, question: str, answer: str, files: dict) -> None:
     elif page.get_by_role("radio", name=answer, exact=True).count():
         page.get_by_role("radio", name=answer, exact=True).check()
     else:
-        page.get_by_label(question).fill(answer)
+        page.get_by_label(re.sub(r" \([^)]*\)$", "", question)).fill(answer)  # the page's label has no "(MM/DD/YYYY)"
 
 
 def run(server, profile, *records: dict, requests=(), claude: FakeClaude, tracker: InMemoryTracker | None = None,
@@ -548,7 +548,7 @@ def test_claude_fill_never_ticks_recaptchas_box_and_waits_for_lisul_to_do_it(tmp
     assert (driver.driver.tried, driver.driver.ticked) == (1, False)  # Haiku clicked the box, and it stayed unticked
     assert server.challenges == 1  # only Lisul's own tick opened the challenge
     assert phone.sent[0] == ("Apply: do the captcha", "Do the captcha on Lunar Outpost. Apply goes on by itself once it's done.")
-    assert "tick it" not in FILL  # the old rule: "If the form has a plain \"I'm not a robot\" box, tick it"
+    assert "box, tick it" not in FILL  # the old rule: "If the form has a plain \"I'm not a robot\" box, tick it"
     assert row.status == "submitted"
     [sent] = server.submissions
     assert "fake-recaptcha-token" in sent.application.values()

@@ -70,3 +70,9 @@ def test_sparkle_is_in_the_macs_notices_only():
         return {p.name for p in notices.by_hand(set(), notices.LICENSES, system)[0]}
 
     assert "Sparkle" in names("darwin") and "Sparkle" not in names("win32")
+
+
+def test_every_fill_names_a_license_file_that_is_there():
+    """Fault: FILLS names a file legal/licenses/ lacks, so the package still has no text and every release build
+    fails at --strict, as the Mac's did on three pyobjc packages (2026-12-25)."""
+    assert [file for file, _ in notices.FILLS.values() if not (notices.LICENSES / file).is_file()] == []

@@ -658,6 +658,13 @@ left out of the app's build.
   starts a browser outside those two calls `chrome_reaper.watch` itself. Test
   runs leave their `/tmp/apw-*` folders, finished or not; the reaper stops
   processes only.
+- **A test's data folder waits for the helpers earlier tests left running**
+  (`conftest.data_folder`, 2026-12-24). A dropped `stuck.beside` helper is a
+  daemon thread that nothing joins, and it can read the Story bank after its
+  test ends. On Windows, which deletes no open file, the next test's setup
+  then failed (`test_fill_while_writing.py`, every run on a Windows PC). The
+  fixture joins each `beside` thread for up to `HELPER_WAIT` before it
+  deletes the folder.
 - **Open a profile in a test with the `browser_on` fixture** (`conftest.py`,
   KAN-929): `browsers.chrome_pid` counts a `SingletonLock`'s PID only when
   that process is a browser on that profile, so a lock with the test's own
@@ -721,7 +728,7 @@ app's build (W8) finds them.
   does. Code that ships without a Python package (a macOS framework, a
   font, Nuitka's runtime) joins `BY_HAND` in the script, with its license
   text in `legal/licenses/`, and so does the text of a package that
-  ships no license file (`FILLS`: velopack, proxy_tools). A part only one
+  ships no license file (`FILLS`: velopack, proxy_tools, and three of pyobjc's packages on the Mac). A part only one
   OS's app holds names it (`Hand.system`: Sparkle is the Mac's). The
   build runs the script with `--strict` (`--release`), which fails on
   any part with no text, the Python's own too. The

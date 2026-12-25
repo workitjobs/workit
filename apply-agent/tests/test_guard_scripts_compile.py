@@ -25,6 +25,6 @@ SCRIPTS = {
 @pytest.mark.parametrize("name", list(SCRIPTS))
 def test_each_guard_script_compiles(name, tmp_path):
     script = tmp_path / "guard.js"
-    script.write_text(SCRIPTS[name]())
+    script.write_text(SCRIPTS[name](), encoding="utf-8")
     checked = subprocess.run([compute_driver_executable()[0], "--check", str(script)], capture_output=True, text=True)
     assert checked.returncode == 0, checked.stderr[-2000:]

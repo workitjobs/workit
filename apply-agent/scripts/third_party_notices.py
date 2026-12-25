@@ -71,6 +71,11 @@ FILLS = {
     "velopack": ("velopack-LICENSE.txt", "MIT"),  # its wheel ships only an SBOM: LICENSE from its 1.2.161 tag
     # LICENSE.txt from its repository, unchanged since the day 0.1.0 was released; PyPI's metadata says MIT.
     "proxy_tools": ("proxy_tools-LICENSE.txt", "BSD (its LICENSE.txt; PyPI's metadata says MIT)"),
+    # Mac only. Three of pyobjc 13.0's wheels ship no license file (the first Mac release build under the strict
+    # check failed on them, 2026-12-25); every pyobjc package has the same License.txt, from its v13.0 tag.
+    "pyobjc-core": ("pyobjc-LICENSE.txt", "MIT"),
+    "pyobjc-framework-security": ("pyobjc-LICENSE.txt", "MIT"),
+    "pyobjc-framework-uniformtypeidentifiers": ("pyobjc-LICENSE.txt", "MIT"),
 }
 
 

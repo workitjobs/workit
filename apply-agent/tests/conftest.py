@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 from pathlib import Path
 
 import pytest
@@ -234,6 +235,10 @@ def no_network(request):
         pytest.fail("Reached past loopback:\n" + "\n".join(tried), pytrace=False)
 
 
+# The longest wait on a helper an earlier test left running: a test's stand-in model waits 5 s at most.
+HELPER_WAIT = 10
+
+
 @pytest.fixture(autouse=True)
 def data_folder() -> Path:
     """Each test runs on a fresh copy of the Test Person sample data in APPLY_HOME, with the
@@ -241,6 +246,10 @@ def data_folder() -> Path:
     files, briefs, the ledger, Story bank answers) is gone by the next test."""
     if home.HOME.resolve() != TEST_HOME:  # never anything but the folder this run made
         pytest.exit(f"Refusing to delete {home.HOME}: it is not the tests' own data folder.", 2)
+    # An earlier test's dropped helper (stuck.beside) runs on after its test and reads the Story bank: on Windows,
+    # which deletes no open file, the rmtree below then failed the next test (test_fill_while_writing, 2026-12-24).
+    for helper in [t for t in threading.enumerate() if t.name == "beside"]:
+        helper.join(HELPER_WAIT)
     if home.HOME.exists():  # an error names the file: Windows deletes no file a process still holds open
         shutil.rmtree(home.HOME)
     shutil.copytree(home.SAMPLE, home.HOME)
