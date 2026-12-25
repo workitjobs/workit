@@ -5,8 +5,10 @@ chose otherwise: the Cards view got a 1024px column (`max-w-feed`), the
 right column was built and taken out (it took no width from a card on a
 wide window, squeezed one on a 1280px window, and had no room in the split
 view), and the queue's status became a count on the sidebar's Auto Apply
-row, which stays. Read `frontend/CLAUDE.md` (the Cards view) for what is
-built. The original plan follows. It moves the Auto Apply queue into the Jobs
+row, which stays. A right column came back on 2026-12-21 (KAN-1132), only
+from 102rem of page, where the cards keep one row of facts beside it, with
+the queue and Recently Viewed (`frontend/src/app/(seeker)/jobs/feed-columns.tsx`).
+Read `frontend/CLAUDE.md` (the Cards view) for what is built. The original plan follows. It moves the Auto Apply queue into the Jobs
 page as a tab, gives the Jobs page a width limit and a right column, and
 then removes Auto Apply from the sidebar. Read it before changing the
 seeker sidebar, the Jobs page's layout or any `/auto-apply` address.
@@ -33,7 +35,9 @@ Auto Apply is three pages today:
 | Application Info | `/auto-apply/info` | Work authorization, self-identification, application answers, transcript, writing samples, Workday sign-up | **Stays where it is** |
 | Written Answers | `/auto-apply/answers` | The questions a batch's forms ask, and the student's answers | **Stays where it is** |
 
-**Application Info does not go back to Profile.** KAN-550 moved it out of
+**Application Info does not go back to Profile.** (Since 2026-12-21 it is
+in Settings, `/settings/<part>`, and `/auto-apply/info` forwards there:
+`frontend/src/app/(seeker)/settings/application-info/sections.ts`.) KAN-550 moved it out of
 Profile on purpose: only the autofiller and the student's Claude read it,
 and it made Profile a long form the student scrolled past to find their
 own name (`profile/profile-screen.tsx`, "What is not here"). Profile's

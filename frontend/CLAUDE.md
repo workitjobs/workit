@@ -2832,7 +2832,19 @@ selling line that says what the product does** and "See how", a
   bar on the page takes `bg-app`, and a control on the page takes
   `bg-panel`, never `bg-well`. Each
   rail tile is an icon over its name, and below md the rail is a sheet of
-  rows with the same names. **Each section has one name in the panel**
+  rows with the same names. **From xl (1280px windows) the rail is a 224px
+  panel** (KAN-1133, 2026-12-21; from xl, not 2xl, since 2026-12-24, the
+  user's call): each section a 40px row, its 20px icon beside its whole
+  name on one line, the full logo in the top cell and the Auto Apply count
+  at its row's end, all by xl classes (`RAIL_WIDTH`, `RAIL_BUTTON` in
+  `shared-ui/app-sidebar.tsx`), so the server's HTML is already right and
+  nothing flashes on load. The panel is the sidebar on every laptop at its
+  full width; the 88px rail is only for a window made narrower than 1280px.
+  From 2xl no 13" or 14" MacBook (1470px, 1512px) ever showed the panel.
+  The cost, accepted: the panel takes 136px more from the page, so under
+  about 1500px a Card View job card falls under the 1190px where its facts
+  keep one row (241px tall, 295px with two). It never opens over the page. WorkIt Auto
+  Apply's window draws the same panel, its Mode and Usage tiles as rows. **Each section has one name in the panel**
   (Application Tracker, Experiences, Documents), short enough for a tile: a
   `short` for the tile beside a longer name in the sheet ("Applications
   Tracker") read as two sets of names for one app (2026-11-05). A name may
@@ -2875,7 +2887,8 @@ selling line that says what the product does** and "See how", a
   stopped at 86rem, centred), a posting's own page keeps its 1008px column
   (`max-w-feed`) but starts it at the page's left edge, under the title,
   with the spare room on the right, and the Cards view fills the width
-  since 2026-12-16 (below). **A job's page is the
+  since 2026-12-16 until a right column fits beside it (KAN-1132,
+  below). **A job's page is the
   exception: it takes the 1008px column the Cards view had until 2026-12-16, and its card's shape**
   (`max-w-feed`, `JOB_PAGE_WIDTH` in `jobs/[jobId]/job-view.tsx`,
   2026-11-10), shared with the application's own page: the action bar and
@@ -2924,8 +2937,8 @@ selling line that says what the product does** and "See how", a
   **The mode only hides and reroutes; it never grants anything.** A user
   agent can be faked, so no read, write or access check may depend on it;
   the API authorizes as everywhere. In the mode: the Chrome
-  extension's parts go (Add to Chrome, the Written Answers and Workday
-  Sign-Up cards, through `OutsideApp`); `/auto-apply` reads nothing, since
+  extension's parts go (the ask for the extension, the Written Answers and
+  Workday Sign-Up cards, through `OutsideApp`); `/auto-apply` reads nothing, since
   the app draws its own queue over it; and an Auto Apply button, Top
   Matches' Add to Queue and a removal or an Undo change the queue through
   the API as ever, then tell the app (`queue-changed`) where they would ask
@@ -3355,25 +3368,36 @@ selling line that says what the product does** and "See how", a
   bar to those two actions. Auto Apply sends the
   picked ids with no tab open with `run/open`, so the extension
   opens them first and nothing else in a new batch. A select box's click
-  stops in its cell, or the row opens the job posting. **Auto Apply is one section with two tabs** (2026-11-23,
-  `auto-apply/layout.tsx`, `auto-apply-tabs.tsx`, `docs/screens.md`;
-  Desktop App, the third, went on 2026-12-21, KAN-1126):
-  Queue and Application Info, Documents' own tabs
-  (`ui/tabs.tsx`). The layout draws the frame and the tabs, so a page
-  under `auto-apply/` draws neither, and a tab has no Back to Auto Apply
-  and the bar title "Auto Apply" (`isAutoApplyTab` in `bar-title.tsx`,
-  which a new tab joins). A new page of the section is a tab, never a card
-  or a button over the queue: three link cards there (the setup row,
-  2026-11-10) read as three required steps. **The queue is where a student
+  stops in its cell, or the row opens the job posting. **Auto Apply is the
+  queue alone, with no tabs** (2026-12-21, the user's call: the page had
+  too much on it). It had three tabs from 2026-11-23, Queue, Application
+  Info and Desktop App: Application Info moved into Settings (below) and
+  Desktop App's page went for the marketing site's `/download`, the one
+  download page (KAN-1126), so a row of one tab said nothing and
+  `AutoApplyTabs` draws none (`auto-apply-tabs.tsx`, which draws them again
+  when a second page joins its `TABS`). The layout draws the frame, so a
+  page under `auto-apply/` draws none; a second tab also needs the bar title
+  "Auto Apply" (`bar-title.tsx`). A new page of the section is a
+  tab, never a card or a button over the queue: three link cards there
+  (the setup row, 2026-11-10) read as three required steps. **The queue is where a student
   manages each job**, so work a job asks for is a row's status or a notice
   over the queue, never a tab: Written Answers was a tab with a count for
   a few hours and the user took it out. It is a page under the queue, with
   its own bar title and Back, and the tabs are not drawn on it. **Application
-  Info works as Settings does** (2026-11-24, `auto-apply/info/`,
-  `sections.ts` says why): a side menu beside one part at a time, each
-  part at `/auto-apply/info/<part>`, each card an open form with Settings'
-  Save row (`save-row.tsx`: Save off until a change, then Discard beside
-  it) and Settings' unsaved-changes guard (`unsaved.tsx`). **The form and
+  Info is in Settings** (2026-12-21, the user's call; `settings/application-info/`,
+  `sections.ts` says why): its five parts are Settings sections under an
+  "Application Info" heading in Settings' menu, each at `/settings/<part>`
+  (`settings/[part]/page.tsx`, which a section's own folder wins over),
+  each card an open form with Settings' Save row (`save-row.tsx`: Save off
+  until a change, then Discard beside it) and Settings' own unsaved-changes
+  guard, which asks before the modal closes or a link in it leaves
+  Settings (`useLinkGuard` in `settings-modal.tsx`: following one unmounts
+  the modal with every edit in it). Its old addresses forward:
+  `/auto-apply/info/<part>` on the server, and the bare `/auto-apply/info`
+  by its hash in the browser (`hashHref`), since the Chrome extension still
+  opens `/auto-apply/info#writing-samples`. It worked as Settings does
+  since 2026-11-24, as a tab of Auto Apply with its own menu and guard.
+  **The form and
   the page go together**: a card that reads first is short and fits one
   page with the others (2026-11-23, for a day); a card that is an open
   form is tall and gets a page. Application Info sets WorkIt up, so its
@@ -3386,23 +3410,29 @@ selling line that says what the product does** and "See how", a
   engine** (`SCREENERS` in `lib/autofill-answers.ts`, KAN-1037): the
   Non-Compete note says a No ticks a required box that certifies it,
   which the engine's tick rule does (fill-engine `src/tick.ts`, FACTS).
-  Change the note with that rule. **The layout draws every part, and a part shows by the
-  column's `data-part` in CSS** (`info-part.tsx`): the parts stay mounted,
-  so the menu switches them with `history.replaceState` and an unsaved
-  edit survives; a part that worked out its own `hidden` from the address
+  Change the note with that rule. **Settings draws every part in one block, and a part shows
+  by the column's `data-part` in CSS** (`application-info.tsx`,
+  `info-part.tsx`): the three answer parts share one copy of the answer
+  bank, so the block is not three sections; the parts stay mounted, so
+  the menu switches them with `history.replaceState` and an unsaved edit
+  survives; a part that worked out its own `hidden` from the address
   hydrated wrong when it streamed in after the address had moved, and the
   page was empty. The part's `page.tsx` draws nothing. Three short cards
   (Transcript, Writing Samples, Workday Sign-Up) share the Files & Sign-Up
-  part, since a page each was a card over an empty screen. **A page has no
-  one door to guard**, so the guard catches a click on any link that
-  leaves Application Info while something is unsaved; the browser's Back
-  is not caught. **Every card there has one head** (`info/card-head.tsx`):
+  part, since a page each was a card over an empty screen. **Every card
+  there has one head** (`application-info/card-head.tsx`):
   the card's glyph on the option row's grey tile, the title over its
   description, the card's actions at the right, and the body starting
   where the title does (`INFO_CARD`). A card keeps that head in every
   state: an empty one puts a bordered button in its body, never a centred
-  empty state in the card's place, which made two looks in one stack. The setup banner shows only what Auto Apply can't run
-  without (the Chrome extension, `auto-apply/extension-notice.tsx`) and hides once it is there; an optional
+  empty state in the card's place, which made two looks in one stack.
+  **The Chrome extension is asked for when a student presses Auto Apply
+  without it** (`auto-apply/extension-dialog.tsx`, 2026-12-21, the user's
+  call): a dialog with Add to Chrome, once a tab for a job's own Auto
+  Apply and Add Jobs (the job is queued either way) and every time for Up
+  Next's Auto Apply. It was a yellow notice over the queue while the
+  extension was missing (`ExtensionNotice`, 2026-11-23), which the user
+  found cluttered the page. An optional
   step (a default resume, the Claude MCP) shows on the rows it helps,
   never as a banner step or a header button that stays. A table row that opens
   nothing carries no `group/row`, or its frozen cell tints alone on hover.
@@ -3419,7 +3449,7 @@ selling line that says what the product does** and "See how", a
   Claude could not answer (KAN-566); then only the notice did, so with
   nothing waiting the saved answers and their Delete were out of reach.
   **Application Info's Written Answers card closes that gap** (2026-11-27,
-  `auto-apply/info/written-answers-link.tsx`, in the Answer Bank part): it
+  `settings/application-info/written-answers-link.tsx`, in the Answer Bank part): it
   always links here, so the saved answers and their Remove are reachable
   with no question waiting. **The page says it is the Chrome extension's**
   (a quiet line under Back, with the extension's puzzle-piece glyph, as the
@@ -3653,6 +3683,20 @@ selling line that says what the product does** and "See how", a
   `RememberShownList` adds to the first page: written alone, the first page
   cut the list short on Back. It scrolls to the open job only when the job
   changes or the list lands, never on Load More.
+- **The Card View is archived; the split view is the only view**
+  (`CARD_VIEW_LIVE` in `jobs/view.ts`, false; the user's call,
+  2026-12-21). The large cards never got a width that held across
+  screens: they ran to 1,700px on a wide window, and a column beside
+  them (KAN-1132, built and not merged) or the 224px sidebar (KAN-1133)
+  only moved the stretch to another band of widths. Off, `readJobsView`
+  returns the split view whatever the cookie says, so an old `cards`
+  cookie opens the split view, and `ViewSwitch` draws nothing on /jobs
+  and /search. Below `@4xl/main` the split view is the list of compact
+  cards, as it was. The Card View's code, its frames
+  (`JobsListFrame`'s cards branch, `search/search-list-frame.tsx`), its
+  fallback and the cookie stay, and the notes below on the Cards view
+  describe it as it draws when shown. Set the constant to true to bring
+  it all back at once.
 - **The Jobs page's Split view is the job page's frame** (KAN-519,
   `docs/screens.md`, Jobs page): the layout draws the header and rail, /jobs
   draws only the first job, and a click opens that job's page, so Best Match
@@ -3749,7 +3793,27 @@ selling line that says what the product does** and "See how", a
   cookie and the `new-look` variant are gone.
 - **The Cards view fills the page's column** (`max-w-dashboard`,
   2026-12-16, as /search's does), and a wide card is shorter, not
-  emptier. From 2026-11-09 it stopped at 1008px (`max-w-feed`), since a
+  emptier. **From 102rem of page it stops at 80rem beside a right
+  column** (KAN-1132, 2026-12-21, `jobs/feed-columns.tsx`, on /jobs and
+  /search alike): 1632px of page, a 1728px window less the 88px rail and
+  the page's 8px scroll bar. The column is 21rem, Home's, sticky level
+  with the search row, and holds the student's search
+  (`jobs/feed-aside.tsx`): the Auto Apply queue (how many wait, how many
+  need the student, the newest three, read once a request with the
+  sidebar's count through React's `cache`, `getQueuePreview`, and again
+  on a stage change, as the badge is) and Recently Viewed (KAN-1070's
+  five, from this browser). The breakpoint is where the cards keep one
+  row of facts beside it (1208px, 241px tall); narrower, the column
+  would squeeze them to two rows (295px), which took out the 2026-11-09
+  column (below), so below it there is no column and the cards fill the
+  page. With it, a 1920px window's card was 1760px wide, its title and
+  match tile about 1,500px apart; with the cap it is 1280px, and the
+  room past both columns stays on the right (KAN-1069). The feed's
+  sticky header bleeds only into the 24px gap on its right
+  (`BESIDE_ASIDE`), or its white band and rule crossed the column. The
+  split view has no column. Measured 2026-12-21: 1280 x 241 at 1800 and
+  1920, 1208 x 241 at 1728, the column hidden and cards full width
+  (241px) from 1366 to 1720. From 2026-11-09 it stopped at 1008px (`max-w-feed`), since a
   card 1376px wide set its two rows of facts about 1,000px apart; that
   left 448px of bare ground on the right of a 1512px window, which the
   user disliked. Now, on a card wider than about 1190px, the six facts
@@ -3839,7 +3903,9 @@ selling line that says what the product does** and "See how", a
   cards was tried the same day and taken out: it took no width from a card
   on a wide window and squeezed one to two button rows on a 1280px one,
   and the split view had no room for it. The queue's status is the count on
-  the sidebar's Auto Apply row instead (`(seeker)/queue-badge.tsx`).
+  the sidebar's Auto Apply row instead (`(seeker)/queue-badge.tsx`). A
+  right column came back on 2026-12-21 (KAN-1132, above) only from the
+  page width where it takes no row of facts from a card.
 - **The feed's loading state is its last first page** (KAN-287,
   `jobs/feed-fallback.tsx`): `FeedList` keeps the first page it drew as a
   snapshot (`jobs/feed-pages.ts`), and the Suspense fallback draws it while
@@ -4952,8 +5018,8 @@ are in `docs/auth.md`.
   location and the four links). Contact & Links had been edited only on
   My Profile, and Auto Apply, the extension and the resume header read
   it, so it moved before the page went. `/profile` is a client page that
-  forwards to Home, and `/profile#writing-samples` to Application Info
-  (Writing samples, below): a hash never reaches the server, so
+  forwards to Home, and `/profile#writing-samples` to Writing Samples in
+  Settings' Files & Sign-Up (below): a hash never reaches the server, so
   `next.config.ts` cannot do it. The page's cache (`profile-cache.tsx`)
   and its one server action (`getProfilePage`) went with it. **No account
   data in a module variable**: it outlives a sign-out and shows one
@@ -4962,10 +5028,12 @@ are in `docs/auth.md`.
 - **Application Info is what the autofiller reads** (KAN-550,
   `docs/screens.md`, Auto Apply): the work authorization and
   self-identification answers, Application Answers, the Answer Bank
-  (W11), the Transcript and Writing Samples (`/auto-apply/info`,
-  `(seeker)/auto-apply/info/`), one white card each, under the feature
-  that uses them: on My Profile they made a long form the student
-  scrolled past to find their own name. A new fact that only forms ask
+  (W11), the Transcript and Writing Samples (`/settings/<part>`,
+  `(seeker)/settings/application-info/`), one white card each: on My
+  Profile they made a long form the student scrolled past to find their
+  own name, and under Auto Apply (2026-11-24 to 2026-12-21) they were a
+  tab beside the queue. In Settings since, beside Personal Details, which
+  holds the contact details the extension fills too. A new fact that only forms ask
   goes in Application Info. **The self-identification card is closed
   while reading** (`concealed`): it says how many are answered, and Show
   Answers opens it, since race and disability in plain view showed on
@@ -5312,7 +5380,8 @@ are in `docs/auth.md`.
   as far as the search stands above it: with none, the stuck menu sat on
   the line itself (the user's catch, 2026-12-21), while a jumped-to card
   landed 16px below it. Beside the cards, the shared side menu
-  (`components/side-nav.tsx`, Settings' and Application Info's, with each
+  (`components/side-nav.tsx`, Settings', whose Application Info items sit
+  under a group name from `sm` up (`group`, 2026-12-21), with each
   section's count under the pick) stands under the toolbar, lights the
   section in view and glides to a card on a click (`useSectionSpy` in
   `section-nav.tsx`); only the cards move. Its column is 15rem, for

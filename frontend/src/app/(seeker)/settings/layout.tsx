@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import HomePage from "../home/page";
+import { ApplicationInfo } from "./application-info/application-info";
 import { allSections } from "./sections";
 import { SettingsModal } from "./settings-modal";
 
@@ -35,7 +36,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
         <HomePage />
       </div>
       {children}
-      <SettingsModal sections={allSections()} closeTo="/home" />
+      <SettingsModal sections={allSections()} info={<ApplicationInfo />} closeTo="/home" />
     </>
   );
 }

@@ -1,5 +1,4 @@
-import type { Metadata } from "next";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Card } from "@/components/ui/card";
@@ -13,89 +12,62 @@ import { FIELD_GRID } from "../../field-styles";
 import { AnswerBank } from "./answer-bank";
 import { AppAnswers } from "./app-answers";
 import { INFO_CARD } from "./card-head";
-import { InfoNav } from "./info-nav";
 import { InfoPart, InfoParts } from "./info-part";
 import { AnswerCards } from "./info-screen";
 import { Transcript } from "./transcript";
-import { InfoDiscardBar, InfoUnsaved } from "./unsaved";
 import { WorkdaySignup } from "./workday-signup";
 import { WritingSamples } from "./writing-samples";
 import { WrittenAnswersLink } from "./written-answers-link";
 
-export const metadata: Metadata = {
-  title: "Application Info",
-  description: "The answers and files WorkIt fills into your applications.",
-};
-
 /**
- * /auto-apply/info — Application Info (KAN-550): everything the extension
- * and the student's Claude fill into a form that is not on a resume. It all
- * sat on My Profile until KAN-550, which made that page a long form the
- * student scrolled past to find their own name and links: what an employer
- * sees stays there, and what only the autofiller reads moved here, under
- * the feature that uses it. It is Auto Apply's Application Info tab: the
- * frame and the tabs over the menu are ../layout.tsx's.
- *
- * IT WORKS AS SETTINGS DOES (2026-11-24, ./sections.ts says why): a menu
- * (./info-nav.tsx) beside one part at a time, each part at its own address
- * (`/auto-apply/info/<part>`), each card an open form with Save. **The
- * parts are drawn here, in the layout, all at once**, and stay mounted,
- * shown only while open (./info-part.tsx), so the menu switches them with no
- * read and an unsaved edit in one survives a look at another. The part's
- * page (./[section]/page.tsx) draws nothing: a layout stays mounted while
- * the part in the address changes, and a page would be drawn again, and
- * drop its forms' edits, on every refresh of a different part's address.
+ * Application Info (KAN-550): everything the extension and the student's
+ * Claude fill into a form that is not on a resume, as Settings sections
+ * since 2026-12-21 (./sections.ts says why). Settings draws this once, in
+ * its own box beside the other sections (../settings-modal.tsx), and each
+ * part shows by the address (./info-part.tsx): the three answer parts share
+ * one copy of the answer bank (./info-screen.tsx), so they are not three
+ * separate sections. Every part stays mounted, as every section does, so
+ * the menu switches them with no read and an unsaved edit in one survives
+ * a look at another; Settings' own guard asks before the modal closes on
+ * one (../unsaved-changes.tsx).
  *
  * Work Authorization, Voluntary Self-Identification (closed until Show)
  * and Application Answers read the answer bank here, on the server, with
  * the experience bank, whose education entries give Application Answers'
  * School Year (a failed bank read leaves School Year unknown, not the
- * page). They stream in their own boundary, so the menu and the files
- * never wait on them. Transcript (./transcript.tsx), Writing Samples
+ * part). They stream in their own boundary, so Settings never waits on
+ * them. Transcript (./transcript.tsx), Writing Samples
  * (./writing-samples.tsx) and Workday Sign-Up (./workday-signup.tsx, which
  * opens the extension's own page) read their own, as Answer Bank
- * (./answer-bank.tsx, W11) does. A failed answers read
- * shows the failed read's card with Try Again (KAN-819), never a form of
- * "Not Answered" that would pass for the student's real answers.
- *
- * On a phone the menu is a row above the part.
+ * (./answer-bank.tsx, W11) does. A failed answers read shows the failed
+ * read's card with Try Again (KAN-819), never a form of "Not Answered"
+ * that would pass for the student's real answers.
  *
  * In WorkIt Auto Apply's window (D36) the two Chrome extension cards go
  * (`OutsideApp`): Written Answers, the extension's essays, and Workday
  * Sign-Up, which opens the extension's own page.
  */
-export default function ApplicationInfoLayout({ children }: { children: ReactNode }) {
+export function ApplicationInfo() {
   return (
-    <InfoUnsaved>
-      <div className="grid gap-6 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-8">
-        <InfoNav />
-        {/* At most 48rem, design.md's settled form width (2026-11-11): at the
-            page's full width a card's two columns of fields sat far apart and
-            its description ran past 150 characters a line. */}
-        <InfoParts>
-          <Suspense fallback={<AnswersLoading />}>
-            <Answers />
-          </Suspense>
-          <InfoPart name="answer-bank">
-            <AnswerBank />
-            <AppAnswers />
-            <OutsideApp>
-              <WrittenAnswersLink />
-            </OutsideApp>
-          </InfoPart>
-          <InfoPart name="files">
-            <Transcript />
-            <WritingSamples />
-            <OutsideApp>
-              <WorkdaySignup />
-            </OutsideApp>
-          </InfoPart>
-          {/* The part's page: nothing, or the 404 of an unknown part. */}
-          {children}
-          <InfoDiscardBar />
-        </InfoParts>
-      </div>
-    </InfoUnsaved>
+    <InfoParts>
+      <Suspense fallback={<AnswersLoading />}>
+        <Answers />
+      </Suspense>
+      <InfoPart name="answer-bank">
+        <AnswerBank />
+        <AppAnswers />
+        <OutsideApp>
+          <WrittenAnswersLink />
+        </OutsideApp>
+      </InfoPart>
+      <InfoPart name="files">
+        <Transcript />
+        <WritingSamples />
+        <OutsideApp>
+          <WorkdaySignup />
+        </OutsideApp>
+      </InfoPart>
+    </InfoParts>
   );
 }
 

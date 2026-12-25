@@ -14,7 +14,7 @@ const SELF_ID_QUESTIONS = PROFILE_QUESTIONS.filter((q) => SELF_ID_KEYS.includes(
 
 /**
  * The three parts of Application Info that read the answer bank
- * (./layout.tsx): Work Authorization, Voluntary Self-Identification and
+ * (./application-info.tsx): Work Authorization, Voluntary Self-Identification and
  * Application Answers, each its own part (./info-part.tsx). One copy of
  * the bank for all three: a Save hands the whole bank back (the PATCH
  * answers it), and every card counts its answers from it.

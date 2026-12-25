@@ -46,12 +46,8 @@ export default function ApplicationLoading() {
 
         {/* The tabs (./tab-panes.tsx), ruled, as the job page's skeleton
             draws its own. */}
-        <div
-          aria-hidden="true"
-          className="border-border-subtle mt-6 flex h-9.5 items-center gap-7 border-b"
-        >
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-4 w-18" />
+        <div aria-hidden="true" className="border-border-subtle mt-6 border-b pb-3">
+          <Skeleton className="h-9 w-60 rounded-full" />
         </div>
 
         <Card aria-hidden="true" className="@container mt-4">

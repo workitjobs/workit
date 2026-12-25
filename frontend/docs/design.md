@@ -736,11 +736,15 @@ between wide empty margins once the rail freed the room, which the user
 found flawed. A block of prose keeps a readable measure, since text past
 about 90 characters a line is hard to follow: a wider page never means
 longer lines of text. **The rule for a page's
-width** (2026-11-10): the Jobs page and a posting's own page, which read one
-posting at a time, take the Cards view's column (`max-w-feed`, 944px of
-content), started at the page's left edge under the bar's title, its spare
-room on the right (KAN-1069: centred, it stood far right of the title on a
-wide screen); every other seeker page is a workspace of tables, grids or
+width** (2026-11-10): a posting's own page, which reads one posting,
+takes the 1008px column the Cards view had until 2026-12-16 (`max-w-feed`,
+944px of content), started at the page's left edge under the bar's title,
+its spare room on the right (KAN-1069: centred, it stood far right of the
+title on a wide screen). The Jobs page's Cards view and /search's fill the
+page, and from 102rem of page stop at 80rem beside a 21rem right column
+(KAN-1132, `jobs/feed-columns.tsx`): wider than about 1280px a card only
+spreads its parts apart, and the column fills the room a cap alone would
+leave bare. Every other seeker page is a workspace of tables, grids or
 columns (Home, Tracker, Auto Apply, Documents, Experiences, Profile,
 Tailor) and takes `max-w-dashboard`. **A job's page is one white panel**
 (`JobPanel`, after Jobright's): the header beside the match tile, then
@@ -804,7 +808,11 @@ the phone's sheet shows the same one: until 2026-11-05 the sheet showed
 longer names ("Applications Tracker"), two sets for one app. Page titles,
 the bar's title and Back links use the same names. The rail's icons draw a
 lighter line than the app's other icons (about 1.7px against 2px), which
-read heavy at 24px. The logo is the mark alone, in a 64px header. Below md it is
+read heavy at 24px. The logo is the mark alone, in a 64px header. **From xl
+(1280px windows) it is a 224px panel** (KAN-1133; from 1536px until
+2026-12-24, when no 13" or 14" MacBook showed it): rows of a 20px icon beside
+the whole name, the full logo, and the Auto Apply count at its row's end. The
+88px rail is only for a window made narrower than 1280px. Below md it is
 shadcn's sheet, with an icon beside each full name. `RailSidebarProvider`
 (`app-sidebar.tsx`) holds shadcn's provider open, so the bar's toggle shows
 below md only and opens the sheet. **The phone bar holds the toggle, the
@@ -1552,16 +1560,24 @@ content looks, or one setting; **tabs** (`ui/tabs.tsx`, `TabLinks`) move
 between different content on one subject. Material Design and Nielsen
 Norman Group draw the line the same way. Tabs: a job's Overview and
 Company, an application's Your Application and Overview, and
-Documents' Resumes and Cover Letters, each a link kept in the URL, drawn as
-text with a brand underline on the open one, never the switcher's pill. A
+Documents' Resumes and Cover Letters, each a link kept in the URL. **They
+are drawn as the small switcher** (the user's call, 2026-12-21,
+`shared-ui/tabs.tsx`): the 36px track and a white thumb that slides to the
+open tab, over a hairline where the row heads a page or a pane. Until then
+they were text with a brand underline, never the switcher's pill, so the
+two never looked alike; the user found that row plain, with no motion, and
+picked the switch's slide over five animated underlines. They keep a
+tab's roles, so a screen reader still hears tabs. A
 job's tabs sit on the job panel's rule under its header (KAN-1029, 2026-12-05), over
 the pane they switch; beside Back in the action bar, 10px from it, Back and
 the two tabs read as one row of three choices, though Back leaves the page.
 An application's tabs are still beside Back (KAN-824), the one difference
 between the two pages; the posting's tab has one name on both, Overview. A
-tab is 16px: the open one semibold in brand over a 3px underline, the
-others medium in `ink-meta` (2026-11-10). At 13px in ink with a 2px
-underline they read as small print beside the job bar's 36px buttons.
+tab is the switch's 12px medium, the open one in ink on the thumb, the
+others in `ink-meta`. From 2026-11-10 to 2026-12-21 it was 16px, the open
+one semibold in brand over a 3px underline: at 13px in ink with a 2px
+underline they read as small print beside the job bar's 36px buttons. The
+switch is as tall as those buttons, so it holds its own beside them.
 
 **A table's cells are plain text** (2026-11-10, the Tracker, Documents and
 Auto Apply): the column's heading names a value, so a cell has no glyph of
