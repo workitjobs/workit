@@ -308,7 +308,7 @@ class Bridge:
         self._forward = forward  # the window brought in front of the browser
         self._name = name or queued_names.namer(self._client)
         self._running = threading.Event()  # a run is going
-        self._said = ""  # why the last run couldn't start or stopped
+        self._said = ""  # why the last run couldn't start or stopped, or which of its jobs didn't go through
         self._queued: dict[str, dict] = {}  # each queued job (QUEUED_JOB) by its link, for a run's window (KAN-871)
         self._jobs: dict[str, str] = {}  # each queued job's WorkIt id by its link (Posting.job_id), for the run
         self._find_kept: dict = {}  # Find jobs' filters, picks and hidden jobs, over a load of the window's page
@@ -867,12 +867,16 @@ class Bridge:
         self._find_kept = self._find_kept | {"picked": [job for job in self._find_kept.get("picked") or [] if job.get("url") not in links]}
 
     def _run(self, links: list[str]) -> None:
+        boards = []
+
         def show(board: Dashboard) -> None:
+            boards.append(board)
             self._unpick(links)  # only once the run has a board: a run that can't start leaves them picked
             self.show_board(board)
 
         try:
             self._start(links, show, {link: self._jobs[link] for link in links if link in self._jobs})
+            self._said = " ".join(filter(None, (board.unsent() for board in boards)))
         except SetupError as error:  # no engine (W7), a Worker profile in use, no Chrome: one sentence
             self._said = str(error)
         except Exception as error:

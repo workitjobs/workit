@@ -205,6 +205,7 @@ JOB_SYSTEMS = {"greenhouse": "Greenhouse", "ashby": "Ashby", "lever": "Lever", "
 # A reason that is a raw Python or Playwright error, "TimeoutError: Page.goto: ...", and the plain words for its kinds.
 RAW_ERROR = re.compile(r"^[A-Z]\w*(Error|Exception|Interrupt|Exit)\b:?")
 CAUSES = [(re.compile(p, re.IGNORECASE), cause) for p, cause in [
+    (r"CERTIFICATE_VERIFY_FAILED", "this computer couldn't check the job site's security certificate"),
     (r"timeout|timed out", "the page took too long to respond"),
     (r"net::|ERR_|connection|unreachable", "the page couldn't be reached"),
     (r"closed|crash|disconnected", "the browser closed before it finished"),
@@ -839,6 +840,27 @@ class Dashboard:
         """`remove(link)` takes the job of `link` out of the run before it starts, and says whether it could (False:
         it started already): Remove in the student's window (KAN-874), through POST /remove."""
         self._remove = remove
+
+    def unsent(self) -> str:
+        """Which of the run's jobs didn't go through, and why, in one line for the window once the run is over: the
+        idle board that follows lists none of them. "" when each was sent or let go. A job that failed and then went
+        through is told by its newest ending."""
+        with self._lock:
+            newest: dict[object, dict] = {}
+            for item in reversed(self._items):
+                newest.setdefault(item.get("posting_url") or item["id"], item)
+            ended = [(item, self._queued_job(item.get("link")) or self._queued_job(item.get("posting_url")))
+                     for item in newest.values()]
+        lines = []
+        for item, job in reversed(ended):
+            shown = verdict(item)
+            if item.get("let_go") or shown.get("kind") not in ("failed", "skipped"):
+                continue
+            why = "today's AI usage is up" if item.get("status") == "paused" \
+                else shown["label"].removeprefix(f"{WORDS['failed'][0]}: ").removeprefix("Skipped: ")
+            lines.append(f"{item.get('company') or job.get('company') or 'A job'} didn't go through: {why.rstrip('.')}.")
+        more = len(lines) - NOTICE_NAMES
+        return " ".join(lines[:NOTICE_NAMES] + ([f"And {more} more."] if more > 0 else []))
 
     def later(self, links: list[str]) -> None:
         """`links` wait for this run to end, and start the next one (app_window.Bridge): the list itself, not a copy,
