@@ -2303,8 +2303,8 @@ Under it stands the app's real window on Auto Apply's Queue, in a
 that says "Windows coming soon", with no link** (`DownloadButton` with a
 null `href`), so nothing offers a file that does not exist, the layout does not
 move at a launch, and the one violet button is the one a student can
-press. Windows has none yet (KAN-859): give its button the Setup's address
-once it is published, and what it needs in the line under it. Then one
+press. Both systems have a build since 2026-12-25 (`WINDOWS_DOWNLOAD_URL`),
+and the line under the buttons names what each needs (Windows 11). Then one
 section as Claude sets them: a hairline above, the heading and its line on
 the left and the table on the right from lg. **Pick your version went**
 (2026-12-24): a card for each way to fill the queue, which without

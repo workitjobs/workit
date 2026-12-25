@@ -2099,9 +2099,12 @@ selling line that says what the product does** and "See how", a
   Overview, a second link home beside the logo. A footer link is a page
   the visitor cannot reach from where they stand, never a repeat.
 - **The desktop app is offered for Mac and Windows** (KAN-1154,
-  2026-12-23): `/download` draws a button for each system, and the
-  Windows one says coming soon with no link (`href={null}` in its
-  `page.tsx`) until KAN-859's first Setup is published. A signed-in page
+  2026-12-23): `/download` draws a button for each system. The Windows
+  one links to the Setup since its first publish (2026-12-25,
+  `WINDOWS_DOWNLOAD_URL` in `lib/auto-apply-desktop.ts`, which each run of
+  `publish-app.yml` points at its newest build); set it to null to say
+  coming soon again. The line under the buttons says Windows 11, the one
+  version the team ran the app on. A signed-in page
   or a legal page for both systems says "the WorkIt app" (Application
   Info, Settings, the Connect page, Privacy, Terms), and the marketing
   pages say "the desktop app"; no page for both says "WorkIt for Mac".
@@ -2121,8 +2124,8 @@ selling line that says what the product does** and "See how", a
   was a 404), and read as the launch page before the build too (the
   user's call, 2026-12-21): the headline is Download WorkIt and the hero's
   two buttons are the Mac's and Windows'. A system with no build has a grey
-  button that says it is coming soon, with no link (Windows today,
-  KAN-859). Once set, the Mac's is a link to the file, so
+  button that says it is coming soon, with no link (Windows until
+  2026-12-25). Once set, the Mac's is a link to the file, so
   the app is easy to find: a header link,
   /login's Download desktop app button and a public `/download` page.
   A page gives no limit on who may download: a public link reaches
