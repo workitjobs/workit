@@ -38,11 +38,11 @@ CONSENT = {"tick": NOTHING["tick"] | {"privacy": True, "policies": True}}
 POSTING = Posting("p", "Acme", "Software Engineer Intern", "https://job-boards.greenhouse.io/acme/jobs/1")
 CAREFUL = ApplicantProfile.load(FIXTURES / "planner-profile.yaml", APPLY / "policies.default.yaml")
 CAREFUL._policies = CAREFUL._policies | NOTHING
-# Cases Fill engine 0.4.0 (fill-engine#207) gets wrong: it reads a box only for the categories it names and passes
-# over the rest of its words, takes any option that starts with yes, sends a certification that names no category
-# ("Applicant Certification") to a model to draft, and types the name into a confirmation by name. Strict, so the
-# engine's fix turns each back into a plain test.
-ENGINE_0_4_0 = pytest.mark.xfail(strict=True, reason="fill-engine 0.4.0 attests past what the box allows (KAN-1037 follow-up)")
+# Cases Fill engine 0.4.1 (fill-engine#210) still gets wrong: a second claim joined to a fact's own sentence ("so I
+# commit to a two-year term", "with an active security clearance", "(and a US citizen)") is ticked with the fact. Strict, so the engine's
+# fix turns each back into a plain test. 0.4.1 fixed the rest of 0.4.0's gaps, now plain tests: an option that says
+# more than yes, "Applicant Certification" sent to a model to draft, and the name typed into a confirmation by name.
+ENGINE_0_4_1 = pytest.mark.xfail(strict=True, reason="fill-engine 0.4.1 ticks a second claim beside a fact (KAN-1037 follow-up)")
 CACI_FORM = FORMS / "workday-caci"
 CACI_URL = "https://caci.wd1.myworkdayjobs.com/external/job/Florham-Park-NJ-US/Software-Engineering-Intern---Summer-2027_332543"
 NOW = datetime(2026, 10, 15, 9, 30)
@@ -103,7 +103,7 @@ def _send(tmp_path, driver, steps, **policies):
 # --- 1. Wording the engine's pattern misses: planned as a plain answer, ticked, and SENT with no hold.
 
 @pytest.mark.parametrize("label", [
-    pytest.param("Applicant Certification", marks=ENGINE_0_4_0),
+    "Applicant Certification",
     "I, the undersigned, certify that all answers are complete",
     "I acknowledge that all statements in this application are correct (see our privacy notice)",
 ])
@@ -123,12 +123,12 @@ def test_an_attestation_in_other_words_is_neither_answered_nor_sent(tmp_path, la
     ("I, the undersigned, certify that all answers are complete", ("I agree",)),
     ("I have read and certify the above", ("I agree",)),
     ("I hereby also certify the above", ("I agree",)),
-    pytest.param("Applicant Certification", ("Yes", "No"), marks=ENGINE_0_4_0),
+    ("Applicant Certification", ("Yes", "No")),
     ("Certification", ("Yes, I certify the above is true and correct", "No")),
     ("I represent and warrant that the answers are complete", ("I agree",)),
     ("I verify that my answers are complete", ("I agree",)),
-    pytest.param("Type your full legal name to confirm", (), marks=ENGINE_0_4_0),
-    pytest.param("Please type your full name as your acknowledgment", (), marks=ENGINE_0_4_0),
+    ("Type your full legal name to confirm", ()),
+    ("Please type your full name as your acknowledgment", ()),
     ("I cer\u200btify that the above is complete", ("I agree",)),  # a zero-width space
     ("I c\u0435rtify that the above is complete", ("I agree",)),  # a Cyrillic e
 ])
@@ -350,20 +350,20 @@ def test_a_profile_that_needs_sponsorship_leaves_the_same_box_and_nothing_is_sen
 
 
 @pytest.mark.parametrize("label", [
-    pytest.param("I attest that I will not require sponsorship, so I commit to a two-year term", marks=ENGINE_0_4_0),
-    "I certify that I am at least 18 years old (and a US citizen)",
+    pytest.param("I attest that I will not require sponsorship, so I commit to a two-year term", marks=ENGINE_0_4_1),
+    pytest.param("I certify that I am at least 18 years old (and a US citizen)", marks=ENGINE_0_4_1),
     pytest.param("I certify that I am authorized to work in the United States with an active security clearance",
-                 marks=ENGINE_0_4_0),
+                 marks=ENGINE_0_4_1),
 ])
 def test_a_second_claim_joined_by_another_word_is_never_attested(tmp_path, label):
-    # PR fe#126's second adversarial review: a clause must match a fact's wording whole.
-    path = profile_with(tmp_path, policies=NOTHING)
+    # PR fe#126's second adversarial review: a clause must match a fact's wording whole. The profile backs every fact
+    # each box names (the test profile keeps no age fact), so only the second claim can leave the box to Lisul.
+    path = profile_with(tmp_path, policies=NOTHING, **{"identity.age_18_or_over": True})
     q = Question("q1", label, "select", True, ("I Confirm", "I Do Not Confirm"))
     planned = fill_engine.plan([q], POSTING, ApplicantProfile.load(path))
     assert planned.answers == {} and planned.attested == {} and "q1" in planned.attestations
 
 
-@ENGINE_0_4_0
 @pytest.mark.parametrize("options", [("Yes, and I accept the offer terms", "No"), ("Agree to all terms", "Decline")])
 def test_an_option_that_says_more_than_yes_is_never_picked(tmp_path, options):
     # PR fe#126's third adversarial review: the option picked must say yes and nothing more.
