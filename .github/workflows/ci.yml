@@ -1,8 +1,11 @@
 name: CI
 
 # Every pull request, stacked ones too: a PR on another PR's branch got no checks, and failures sat unseen on it.
+# A draft PR runs no job, to save minutes (KAN-1035): each job with no `needs` checks `draft`, and the jobs that need
+# one of them skip with it. ready_for_review is not a default type: without it, marking a PR ready starts no run.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 # A new push to a PR stops the run of the push before it. One group per PR, so PRs never stop each other.
 # The PR's number, not its branch name: two forks can use the same branch name.
@@ -12,6 +15,7 @@ concurrency:
 
 jobs:
   frontend:
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -31,6 +35,7 @@ jobs:
   # Whether FILL_ENGINE_TOKEN (read access to the private fill-engine submodule) is set. Without it the
   # jobs and steps below that need the engine are skipped, and this job's summary says SKIPPED.
   engine:
+    if: github.event.pull_request.draft == false
     uses: ./.github/workflows/engine-token.yml
     with:
       skipped: the extension's Playwright suite and the Chrome Web Store package build
@@ -88,6 +93,7 @@ jobs:
 
   # Which parts a PR touches, so a job can skip a PR that can't break it.
   changes:
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -531,6 +537,7 @@ jobs:
   # The API's Cloudflare Worker (KAN-169): a type error here would otherwise
   # surface only when the deploy on main fails.
   api-worker:
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -623,6 +630,7 @@ jobs:
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
 
   scraper:
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     defaults:
       run:
