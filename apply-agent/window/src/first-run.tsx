@@ -25,6 +25,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { StageCoin } from "./coin.tsx";
 import { ArrowButton, Frame, H1, LINK, SUB } from "./frame.tsx";
+import { LINUX, MAC } from "./os.ts";
 
 // app_window.Bridge's first-run state (apply.first_run.FirstRun.state).
 export type FirstRunState = {
@@ -263,9 +264,9 @@ function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boole
 // folder and breaks only after a slash, never mid-name (cut at its start, it lost where it was), with an icon-only
 // Copy at its end. The
 // setup puts the path on the clipboard already; Copy is for a student who copied something else since.
-const MAC = /^Mac/.test(navigator.platform);
-// GTK's folder picker takes a path only after Ctrl+L, and opens it only from a real folder, not from Recent (KAN-1094).
-const LINUX = /^Linux/.test(navigator.platform);
+//
+// On Linux, Home and Ctrl+L come before the path: GTK's folder picker takes a path only after Ctrl+L, and opens it only
+// from a real folder, not from Recent (KAN-1094).
 
 // On Linux Chrome opens on a new tab: it takes no chrome:// address from its command line (KAN-1094).
 const DEVELOPER_MODE = LINUX

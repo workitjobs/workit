@@ -165,6 +165,9 @@ docstring first.
   - The page's `overscroll-behavior-y` is `auto` on `html`
     (`window/src/main.tsx`): with base.css's `none`, WebKitGTK never
     scrolls the page with the mouse wheel.
+  - The page says "this computer" and "your keyring" where the Mac's says
+    "this Mac" and "your Keychain" (`window/src/os.ts`, KAN-860). The Privacy
+    Notice and the EULA still name the Mac: legal text, which the team words.
   - `keep_wakeup` sets the signals' wakeup descriptor again once GTK's loop
     runs. PyGObject's loop takes it as it starts, and `kill` and Ctrl-C then
     did nothing. Test: `tests/test_each_os.py`.
@@ -1106,7 +1109,10 @@ for a student, not from `dashboard_page.py`.
     skeletons hold the place.
   - **Notices** over the toolbar are the website's amber notice
     (`ui.Notice`): today's use at the Usage cap (`AI_UP`), why a run couldn't
-    start (`status.said`; Chrome missing is `ChromeNotice`, the same look
+    start, or which of its jobs didn't go through and why once it is over
+    (`status.said`, from `Dashboard.unsent`: the idle board that follows a
+    run lists none of them, so a run whose jobs all failed ended with no
+    word, 2026-12-22; Chrome missing is `ChromeNotice`, the same look
     with Download Chrome), "N applications didn't go through." with See Why
     (the to-do page's list), and a queue WorkIt didn't answer. On Linux,
     the same notice is on top of every page when the app is to be updated

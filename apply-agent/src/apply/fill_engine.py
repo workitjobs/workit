@@ -49,7 +49,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from apply import asking, build, stuck, tracker
+from apply import asking, build, os_words, stuck, tracker
 from apply.adapters import JobSite, SetupError
 from apply.answer_bank import AnswerBank
 from apply.model import (
@@ -467,7 +467,7 @@ def _as_home_address(question: Question) -> Question:
 
 
 # Why a field was left blank rather than given a file's path (KAN-785).
-LOCAL_PATH = "A file on this Mac goes only into an upload, never typed into a field"
+LOCAL_PATH = f"A file on {os_words.computer()} goes only into an upload, never typed into a field"
 # A path on this Mac or a teammate's Windows PC: never "/r/cscareerquestions", which may answer How did you hear.
 LOCAL = re.compile(r"^(~/|/(Users|private|tmp|var|Volumes|home|opt)/|[A-Za-z]:\\|file:)", re.IGNORECASE)
 

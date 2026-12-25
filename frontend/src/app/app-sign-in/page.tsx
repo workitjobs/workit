@@ -1,18 +1,25 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { AuthCard } from "@/components/auth-card";
+import { appName } from "@/lib/app-name";
 import { getSessionUser } from "@/lib/session";
 import { appSignInPath } from "@/lib/sign-in-next";
 
 import { switchAccount } from "./actions";
 import { SignInForm } from "./sign-in-form";
 
-export const metadata: Metadata = {
-  title: "Connect WorkIt for Mac",
-  description: "Connect WorkIt for Mac, the desktop app, to your WorkIt account.",
-};
+const thisApp = async () => appName((await headers()).get("user-agent"));
+
+export async function generateMetadata(): Promise<Metadata> {
+  const app = await thisApp();
+  return {
+    title: `Connect ${app}`,
+    description: `Connect ${app}, the desktop app, to your WorkIt account.`,
+  };
+}
 
 /** RFC 7636's S256 challenge: base64url with no padding, 43 characters. */
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
@@ -37,6 +44,7 @@ export default async function AppSignInPage({ searchParams }: PageProps<"/app-si
   const challenge = typeof raw === "string" && CHALLENGE.test(raw) ? raw : null;
 
   const wantsCode = code === "1";
+  const app = await thisApp();
 
   const user = await getSessionUser();
   if (!user && challenge)
@@ -45,14 +53,14 @@ export default async function AppSignInPage({ searchParams }: PageProps<"/app-si
   if (!challenge || !user)
     return (
       <AuthCard
-        title="Connect WorkIt for Mac"
-        subtitle={<span role="alert">This link is broken. Start again from WorkIt for Mac.</span>}
+        title={`Connect ${app}`}
+        subtitle={<span role="alert">This link is broken. Start again from {app}.</span>}
       />
     );
 
   return (
     <AuthCard
-      title="Connect WorkIt for Mac"
+      title={`Connect ${app}`}
       subtitle={
         user.email ? (
           <>
@@ -67,6 +75,7 @@ export default async function AppSignInPage({ searchParams }: PageProps<"/app-si
           `notYou`: a browser signed in to another WorkIt account than the student meant signs this browser out
           and comes back here (actions.ts); the form shows it before Connect only. */}
       <SignInForm
+        app={app}
         challenge={challenge}
         wantsCode={wantsCode}
         notYou={

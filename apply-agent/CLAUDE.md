@@ -126,7 +126,11 @@ has neither.
   ours downloads or replaces a file: `Bridge.start` refuses below WorkIt's
   minimum version, or once the `VERSION` file beside the program isn't the
   one the app opened with (its text, inode or time: two package releases
-  can carry one version), and never because WorkIt didn't answer. A new Chrome path or OS
+  can carry one version), and never because WorkIt didn't answer. What a
+  message calls the computer and its keychain ("this Mac" and "Keychain", on
+  Linux "this computer" and "your keyring") comes from `os_words.py`, and in
+  the window's page from `window/src/os.ts`, the one place the page asks which
+  OS it is on (KAN-860). A new Chrome path or OS
   call goes into one of these places, with a case for each OS in
   `tests/test_each_os.py` (in CI); never a `/Applications/` path, `open`,
   `osascript`, `ps`, `fcntl`, `os.kill(pid, 0)` or a Unix socket anywhere else.
@@ -1041,7 +1045,7 @@ change nothing in it. How they are tested and published:
 - **Nix** (`packaging/nix/`, KAN-1101): the flake's package, checks and
   modules, which `flake.nix` imports. It wraps the tarball; it is not a
   source build (`LICENSE` lets no student make one). After a change there,
-  run `nix flake check`: its stand-in program proves the patching, the
+  run `nix flake check` (CI runs it too, `nix-flake.yml`): its stand-in program proves the patching, the
   typelibs, TLS and the PATH with no release. Keep the program unrenamed
   and its libraries in its run path: Chrome starts it without the wrapper.
   Everything it copies out of the store is read-only, folders too.

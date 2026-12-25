@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { TEXT } from "../../../frontend/src/shared-ui/text-roles.ts";
 import type { App, JobSiteAccount, JobSiteAccounts as View } from "./bridge.ts";
 import { copyText } from "./jobs-ui.tsx";
+import { COMPUTER } from "./os.ts";
 import { Button, cx } from "./ui.tsx";
 
 const TH = `px-4 ${TEXT.columnHeader}`;
@@ -30,7 +31,7 @@ export function JobSiteAccounts({ app }: { app: App }) {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 text-ink-meta">The email and password Auto Apply signs in to each job site with. They stay on this Mac, encrypted.</p>
+        <p className="min-w-0 flex-1 text-ink-meta">The email and password Auto Apply signs in to each job site with. They stay on this {COMPUTER}, encrypted.</p>
         {accounts && !adding && (
           <Button size="sm" onClick={() => (setAdding(true), say(""))}>
             Add Account

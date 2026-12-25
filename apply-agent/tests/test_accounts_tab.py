@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from apply import os_words
 from apply.accounts import RULE
 from apply.accounts_tab import AccountsTab
 from apply.chrome_finder import NO_CHROME
@@ -447,7 +448,7 @@ def test_a_settings_write_that_fails_leaves_the_account_as_it_was():
     keychain.mark_failed(ASML.site)
     app = bridge(AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account))
     keychain.locked = True
-    assert "Unlock Keychain" in app.change_email(ASML.site, "lisul.old@example.com")["error"]
+    assert f"Unlock {os_words.keychain()} and" in app.change_email(ASML.site, "lisul.old@example.com")["error"]
     assert listed.employer_accounts() == [ASML] and keychain.failed(ASML.site)
     keychain.locked = False
     assert "said" in app.change_email(ASML.site, "lisul.old@example.com")  # the retry goes through

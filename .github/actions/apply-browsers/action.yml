@@ -1,7 +1,7 @@
 name: Apply's browsers
 description: >-
   Playwright's Chromium and Chrome for Testing, for the jobs that run Apply's
-  browser tests (ci.yml's apply and apply-hostile, apply-nightly.yml; KAN-780),
+  browser tests (ci.yml's apply and apply-hostile, apply-nightly.yml's on macOS and Ubuntu; KAN-780, KAN-860),
   after apply-setup. Never in ci.yml's apply-fast, which runs the fast tests and
   the tile's: some of their files have browser cases that skip without a
   browser, and with one installed first they ran in parallel and hung the fast
@@ -13,11 +13,19 @@ runs:
     # pins. A miss costs one download.
     - uses: actions/cache@v4
       with:
-        path: ~/Library/Caches/ms-playwright
+        path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
         key: chrome-for-testing-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apply-agent/uv.lock') }}
     - shell: bash
       working-directory: apply-agent
       run: uv run playwright install chromium
+    # What that Chromium links on Ubuntu, and Xvfb for its windows. Ubuntu 24.04 also stops the sandbox of a Chrome that
+    # isn't in /opt, till this setting is off (apply-agent/README.md, Tests).
+    - if: runner.os == 'Linux'
+      shell: bash
+      working-directory: apply-agent
+      run: |
+        uv run playwright install-deps chromium
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     # The plain-Worker tests skip without it, so a failed install fails the job here instead.
     - name: Chrome for Testing is installed
       shell: bash

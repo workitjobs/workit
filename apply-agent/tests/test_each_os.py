@@ -41,6 +41,7 @@ from apply import (
     linux_window,
     native_host,
     notify,
+    os_words,
     title_bar,
 )
 from apply.browsers import WorkerBrowsers
@@ -426,6 +427,12 @@ def test_on_the_mac_a_double_click_on_the_bar_does_what_system_settings_says(mon
     title_bar._double_click(SimpleNamespace(styleMask=lambda: 0, performZoom_=lambda _: did.append("zoom"),
                                             performMiniaturize_=lambda _: did.append("minimize")))
     assert did == does
+
+
+def test_a_message_names_the_mac_and_keychain_everywhere_but_on_linux():
+    """Fault: a Linux student reads "Unlock Keychain", a program their computer doesn't have."""
+    assert [(os_words.computer(system), os_words.keychain(system)) for system in ("darwin", "win32", "linux")] == [
+        ("this Mac", "Keychain"), ("this Mac", "Keychain"), ("this computer", "your keyring")]
 
 
 def test_only_linux_opens_a_keyring_first_and_only_the_secret_service(monkeypatch):
@@ -1090,3 +1097,23 @@ def test_a_kill_reaches_the_app_while_gtks_main_loop_runs():
         signal.signal(signal.SIGTERM, before)
         os.close(read)
         os.close(write)
+
+
+def test_linux_names_the_systems_certificate_authorities_where_python_finds_none(tmp_path, monkeypatch):
+    """Fault (the packaged app on NixOS, 2026-12-22): every form failed with CERTIFICATE_VERIFY_FAILED, since the app's
+    Python looks only where NixOS keeps nothing. A file the student named, or one Python finds, stays."""
+    import ssl
+
+    from apply import linux_desktop
+
+    file = tmp_path / "ca.crt"
+    file.write_text("", encoding="utf-8")
+    monkeypatch.setattr(linux_desktop, "AUTHORITIES", (str(tmp_path / "none.crt"), str(file)))
+    found = ssl.DefaultVerifyPaths("/its/own.pem", None, "SSL_CERT_FILE", "", "SSL_CERT_DIR", "")
+    for paths, named, then in ((found._replace(cafile=None), "", str(file)), (found, "", ""),
+                               (found._replace(cafile=None), "/mine.pem", "/mine.pem")):
+        monkeypatch.setattr(ssl, "get_default_verify_paths", lambda paths=paths: paths)
+        monkeypatch.setenv("SSL_CERT_FILE", named)
+        monkeypatch.delenv("SSL_CERT_DIR", raising=False)
+        linux_desktop.trust_the_systems_authorities()
+        assert linux_desktop.os.environ["SSL_CERT_FILE"] == then

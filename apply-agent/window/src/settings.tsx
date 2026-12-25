@@ -17,6 +17,7 @@ import {
 } from "../../../frontend/src/shared-ui/dropdown-menu.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../frontend/src/shared-ui/tooltip.tsx";
 import type { App, Legal, SettingsState } from "./bridge.ts";
+import { COMPUTER, KEYRING } from "./os.ts";
 import { canReport, ReportForm } from "./report.tsx";
 import { Button, GLYPH, Select, cx, useDismiss } from "./ui.tsx";
 
@@ -114,9 +115,9 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
       {state && !(state instanceof Error) && (
         <>
           <Section title="Applying">
-            <Row label="Workers at once" id="workers" note="Each one is a full Chrome, about 0.5 to 1 GB of memory. Automatic fits this Mac's memory.">
+            <Row label="Workers at once" id="workers" note={`Each one is a full Chrome, about 0.5 to 1 GB of memory. Automatic fits this ${COMPUTER}'s memory.`}>
               <Select id="workers" value={state.workers} onChange={(e) => change({ workers: Number(e.target.value) }, () => app.set_workers?.(Number(e.target.value)))}>
-                <option value={0}>Automatic ({state.automatic} for this Mac)</option>
+                <option value={0}>Automatic ({state.automatic} for this {COMPUTER})</option>
                 {[1, 2, 3, 4].map((n) => (
                   <option key={n}>{n}</option>
                 ))}
@@ -354,7 +355,7 @@ export function TermsAndPrivacy({ app, fail }: { app: App; fail: (message: strin
     <Section title="Terms and Privacy">
       {legal && (
         <>
-          <Opens label="Privacy Notice" note="What the app keeps on your Mac, and what it sends.">
+          <Opens label="Privacy Notice" note={`What the app keeps on your ${COMPUTER}, and what it sends.`}>
             {/* app_window.PRIVACY_NOTICE, the app's own words, as sign-in shows them. */}
             <div
               dangerouslySetInnerHTML={{ __html: legal.privacy }}
@@ -405,23 +406,23 @@ function Account({ app }: { app: App }) {
   };
   return (
     <Section title="Account and data">
-      <Row label="Sign Out" note="Signs the app out of your WorkIt account on this Mac.">
+      <Row label="Sign Out" note={`Signs the app out of your WorkIt account on this ${COMPUTER}.`}>
         <Button size="sm" disabled={busy} onClick={() => act(() => app.sign_out?.())}>
           Sign Out
         </Button>
       </Row>
       <Row
         label="Remove All My Data"
-        note="Deletes what the app keeps on this Mac. Your WorkIt account, and what it holds, stays."
+        note={`Deletes what the app keeps on this ${COMPUTER}. Your WorkIt account, and what it holds, stays.`}
         under={
           asking && (
             <div role="alertdialog" aria-labelledby="remove-title" className="mt-3 rounded-card bg-danger-tint p-4">
               <p id="remove-title" className="font-semibold">
-                Remove all of the app's data from this Mac? This deletes:
+                Remove all of the app's data from this {COMPUTER}? This deletes:
               </p>
               <ul className="mt-1.5 grid list-disc gap-0.5 pl-5 text-ink-muted">
                 <li>The Chrome windows it fills forms in, with every job site you signed in to there</li>
-                <li>The job-site accounts' passwords it made for you, and their key in your Keychain</li>
+                <li>The job-site accounts' passwords it made for you, and their key in your {KEYRING}</li>
                 <li>Its WorkIt sign-in: you sign in again the next time you open it</li>
                 <li>Any form still open, with what was filled in it</li>
               </ul>

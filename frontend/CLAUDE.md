@@ -2020,6 +2020,13 @@ selling line that says what the product does** and "See how", a
   sixth feature page, since it sells a download, not a feature. To see
   it before launch, set the constant to any address locally and put it
   back.
+- **Download for Linux waits behind `LINUX_LIVE`** (KAN-860,
+  `app/(landing)/download/live.ts`), false until the Linux packages are
+  published, which needs its own approval. Off, `/download` is unchanged;
+  on, the hero has a third button and the page an Install on Linux
+  section. The steps are data in `download/linux.ts`; `linux.test.ts`
+  compares them with `apply-agent/packaging/` and `docs/linux_desktop.md`,
+  so change them together.
 - **The Pricing page, `app/(landing)/pricing/`, shows the team's plans.**
   **It is hidden for now** (KAN-1044, the user's call, 2026-12-08):
   `PRICING_LIVE` in `pricing/live.ts` is false, so no header, phone menu

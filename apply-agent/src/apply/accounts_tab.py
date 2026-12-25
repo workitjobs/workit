@@ -25,7 +25,7 @@ from contextlib import suppress
 from datetime import date
 from urllib.parse import urlsplit
 
-from apply import build, captcha, fill_engine
+from apply import build, captcha, fill_engine, os_words
 from apply.accounts import RULE, broken_rule
 from apply.adapters import Keychain
 from apply.answers_tab import Refused
@@ -74,7 +74,7 @@ class AccountsTab:
                 return "Saved. Apply makes each new account with your profile's email. Accounts made before keep their own."
             self._keychain.save(NEW_EMAIL, email := _email(email))
         except RuntimeError:
-            raise Refused("Apply did not save the email. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply did not save the email. Unlock {os_words.keychain()} and try again.", 502) from None
         return f"Saved. Apply makes each new account with {email}. Accounts made before keep their own."
 
     def add(self, link: object, email: object, password: object) -> str:
@@ -90,7 +90,7 @@ class AccountsTab:
         try:
             self._keychain.save(site, password)  # first: a listed account Apply has no password for would be made anew
         except RuntimeError:
-            raise Refused("Apply did not save the account. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply did not save the account. Unlock {os_words.keychain()} and try again.", 502) from None
         try:
             put(EmployerAccount("", site, email, date.today()))
         except (OSError, RuntimeError):
@@ -120,7 +120,7 @@ class AccountsTab:
             if password is not None:
                 self._keychain.save(account.site, password)  # the one write of a password clears its failure
         except RuntimeError:
-            raise Refused("Apply did not save the email. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply did not save the email. Unlock {os_words.keychain()} and try again.", 502) from None
         try:
             put(dataclasses.replace(account, login=email))
         except (OSError, RuntimeError):
@@ -147,7 +147,7 @@ class AccountsTab:
         try:
             self._keychain.save(CHOSEN, password)
         except RuntimeError:
-            raise Refused("Apply did not save the password. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply did not save the password. Unlock {os_words.keychain()} and try again.", 502) from None
         return "Saved. Apply uses this password for each new account. Accounts made before keep their own."
 
     def change(self, site: object, password: object) -> str:
@@ -164,7 +164,7 @@ class AccountsTab:
                 raise Refused("That is the password Apply has now. Type the new one you set on the site.", 400)
             self._keychain.save(account.site, password)
         except RuntimeError:
-            raise Refused("Apply did not save the password. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply did not save the password. Unlock {os_words.keychain()} and try again.", 502) from None
         return f"Saved. Apply signs in to {account.company or account.site} with this password from now on."
 
     def show(self, site: object) -> str:
@@ -179,7 +179,7 @@ class AccountsTab:
         try:
             password = self._keychain.password(CHOSEN)
         except RuntimeError:
-            raise Refused("Apply could not read the password. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply could not read the password. Unlock {os_words.keychain()} and try again.", 502) from None
         if not password:
             raise Refused("No general job-site password is set yet.", 404)
         return password
@@ -208,7 +208,7 @@ class AccountsTab:
         try:
             password = self._keychain.password(account.site)
         except RuntimeError:  # Keychain is locked, or Lisul denied it the key
-            raise Refused("Apply could not read the password. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply could not read the password. Unlock {os_words.keychain()} and try again.", 502) from None
         if not password:
             raise Refused(f"Apply has no password for {account.site}. Apply made no password for it, "
                           "or it was made with Google.", 404)

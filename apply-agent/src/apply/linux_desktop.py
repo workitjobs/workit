@@ -6,6 +6,8 @@ Each program is a program every distro packages and none is a library to bundle:
 on a working computer: that never stops a run, and is said."""
 
 import html
+import os
+import ssl
 import subprocess
 import sys
 from collections.abc import Callable
@@ -17,6 +19,22 @@ NAME = "WorkIt"  # as the window's title (app_window.TITLE)
 NOTICE_WAIT = 5  # s: a notification service that never answers holds a Worker's thread no longer
 SCREEN_WAIT = 5  # s: a desktop that never answers holds a run's start no longer
 FOLDER_WAIT = 5  # s: xdg-open's failures come sooner; with no desktop environment it stays as long as the file manager
+
+# Each distro's file of the certificate authorities it trusts: Debian, Ubuntu, Arch and NixOS, then Fedora's two.
+AUTHORITIES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
+               "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem")
+
+
+def trust_the_systems_authorities() -> None:
+    """Name the system's certificate authorities to OpenSSL (SSL_CERT_FILE) where the app's Python finds none. It looks
+    for /etc/ssl/cert.pem, else for a folder of hashed names, and NixOS has neither: each form failed as Apply read its
+    questions (CERTIFICATE_VERIFY_FAILED, 2026-12-22), though sign-in worked, since WorkIt's own calls pin their
+    authorities (workit._pinned). A file the student named stays."""
+    paths = ssl.get_default_verify_paths()
+    if os.environ.get(paths.openssl_cafile_env) or os.environ.get(paths.openssl_capath_env) or paths.cafile:
+        return
+    if found := next((file for file in AUTHORITIES if os.path.isfile(file)), None):
+        os.environ[paths.openssl_cafile_env] = found
 
 
 def hold_screen(connect: Callable | None = None) -> Callable[[], None]:

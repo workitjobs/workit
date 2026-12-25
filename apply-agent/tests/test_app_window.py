@@ -383,6 +383,29 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
     assert bridge.status() == {"running": False, "said": "WorkIt refused this Fill engine."}
 
 
+def test_a_run_whose_jobs_failed_says_which_and_why_once_it_is_over(board):
+    """Fault (the packaged app on NixOS, 2026-12-22): each job failed in a second, the window went back to the idle
+    board, which lists none of them, and nothing said why. One that failed and then went through, or was let go, is
+    not named."""
+    def start(links, show, jobs):
+        with Dashboard(1, OneFrame(), serve=False) as run_board:
+            show(run_board)
+            for n, status, why in ((1, "failed", "URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed>"),
+                                   (2, "failed", "TimeoutError: goto"), (2, "submitted", ""), (3, "closed", "")):
+                url = f"https://jobs.lever.co/acme/{n}"
+                run_board.update(0, status="filling", company="" if n == 1 else f"Company {n}", posting_url=url)
+                run_board.update(0, status=status, why=why, posting_url=url)
+
+    bridge = Bridge(board, WorkIt(workit.LIVE), start=start)
+    bridge._window = Window()
+    bridge._queued["https://jobs.lever.co/acme/1"] = {"company": "Acme", "title": "Intern"}
+    bridge._running.set()
+    bridge._run(["https://jobs.lever.co/acme/1"])
+    assert bridge.status() == {"running": False, "said": (
+        "Acme didn't go through: this computer couldn't check the job site's security certificate. "
+        "Company 3 didn't go through: no longer taking applications.")}
+
+
 def test_stop_applying_through_the_bridge_returns_the_window_to_the_queue(board):
     """KAN-874. Fault: the shim can't reach /stop, or the window stays on a stopped run's board."""
     import threading

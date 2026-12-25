@@ -159,3 +159,19 @@ def test_the_question_types_come_from_workit_and_stay_when_it_is_down():
     assert answering.classify("Why do you want to work at Figma?") == "why-company"
     answering.refresh(WorkIt(Unreachable("api.workitjobs.ai: 503", 503)))  # the copy Apply has stays
     assert answering.classify("Why do you want to work at Figma?") == "why-company"
+
+
+def test_application_info_shows_before_the_first_start_fetched_the_types(tmp_path):
+    """Fault (found on the Linux guests, 2026-12-22): Application Info said "Apply didn't take that. Is it still
+    running?" till the first Start, with no Answer bank and no profile, on any OS."""
+    from apply.adapters import SetupError
+    from apply.answer_bank import AnswerBank
+    from apply.answers_tab import AnswersTab
+    from apply.profile import ApplicantProfile
+
+    answering.CACHE.unlink()
+    answering._served.cache_clear()
+    answering._patterns.cache_clear()
+    with pytest.raises(SetupError):
+        answering.load()
+    assert AnswersTab(AnswerBank(), ApplicantProfile({}, tmp_path, {})).view()["stock_offers"] == []
