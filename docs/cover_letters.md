@@ -3,7 +3,14 @@
 Status: **step 1 built, 2026-11-11; steps 2 to 4 a draft for review.**
 The Cover Letters tab lists the letters WorkIt wrote
 (`frontend/src/app/(seeker)/cover-letters/`). The team decides the open
-questions at the end before step 2 starts.
+questions at the end before step 2 starts. **Steps 2 and 3 have a proposed
+screen on mock data** (2026-12-25): `/cover-letters/mock` under `npm run
+dev` (`frontend/docs/screens.md`, "Experiences and Documents"). It assumes
+a letter may have no job (question 3) and five uploads (question 5), and
+names the types Tailored, Pasted and Uploaded. It also lets a student
+rename and delete any letter, as they can a resume, so a letter WorkIt wrote
+needs a name of its own and a delete that `written_answers` does not have
+today. None of these is decided.
 
 ## What exists today
 

@@ -629,10 +629,13 @@ export function RenameField({
   name,
   rename,
   size = "default",
+  label = "Resume name",
 }: {
   name: string;
   rename: Rename;
   size?: "default" | "lg";
+  /** The field's name for a screen reader. */
+  label?: string;
 }) {
   const [draft, setDraft] = useState(name);
   const trimmed = draft.trim();
@@ -647,7 +650,7 @@ export function RenameField({
     <form onSubmit={submit} className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
       <div className="min-w-0 flex-1 basis-36">
         <TextInput
-          aria-label="Resume name"
+          aria-label={label}
           size={size}
           autoFocus
           required

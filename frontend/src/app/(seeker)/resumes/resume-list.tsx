@@ -50,11 +50,15 @@ import { RESUME_GRID } from "./view";
  */
 export function ResumeList({
   grid = false,
+  label = "Your Resumes",
   selectAll,
   children,
 }: {
   /** The grid of first pages (KAN-766), not the table. */
   grid?: boolean;
+  /** The table's name; Documents' cover letters are drawn in it too
+   *  (../cover-letters/mock/letters-screen.tsx). */
+  label?: string;
   /** The Name heading's select box (2026-11-11, as Up Next's Role
    *  heading's): checked while every shown row is picked, a dash while
    *  some are; a click picks every row, or unpicks while any is picked. */
@@ -65,7 +69,7 @@ export function ResumeList({
   if (grid) {
     return (
       <section className="@container mt-4">
-        <ul role="list" aria-label="Your Resumes" className={RESUME_GRID}>
+        <ul role="list" aria-label={label} className={RESUME_GRID}>
           {children}
         </ul>
       </section>
@@ -77,7 +81,7 @@ export function ResumeList({
           the search and the filters above stay in view
           (components/fill-page.ts). */}
       <Table
-        aria-label="Your Resumes"
+        aria-label={label}
         containerRef={fill}
         containerClassName={TABLE_FILL}
         className="table-fixed"
