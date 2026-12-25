@@ -178,15 +178,47 @@ def test_only_the_websites_own_files_are_saved(url, saved):
 
 def test_a_download_never_leaves_the_downloads_folder_or_replaces_a_file(tmp_path):
     """Fault: the page's suggested name used as it came, which can name another folder, a hidden file or a file that
-    is already there, or one a download still under way will write."""
+    is already there."""
     assert file_name("../../.zshrc", tmp_path) == tmp_path / "zshrc"
     assert file_name("Resume.pdf", tmp_path) == tmp_path / "Resume.pdf"
     (tmp_path / "Resume.pdf").write_text("kept", encoding="utf-8")
     assert file_name("Resume.pdf", tmp_path) == tmp_path / "Resume (1).pdf"
-    under_way = {tmp_path / "Resume (1).pdf"}  # a download that began and has written nothing yet
-    assert file_name("Resume.pdf", tmp_path, under_way) == tmp_path / "Resume (2).pdf"
     assert file_name("", tmp_path) == tmp_path / "download"
     assert file_name("a:b\x00.pdf", tmp_path) == tmp_path / "a_b_.pdf"
+
+
+def test_a_download_s_name_fits_the_disk_in_any_letters(tmp_path):
+    """Fault: the name cut at 200 characters: 130 emoji are 520 bytes, past the disk's 255, and the look for a file of
+    that name raised inside WebKit's call (the review's seventh round)."""
+    long = file_name("\U0001f600" * 130 + ".pdf", tmp_path)
+    assert len(long.name.encode("utf-8")) <= site_view.NAME_BYTES and long.name.endswith(".pdf")
+    assert not long.exists()  # the disk takes the name: no OSError
+    long.write_bytes(b"%PDF")
+    again = file_name("\U0001f600" * 130 + ".pdf", tmp_path)
+    assert again != long and len(again.name.encode("utf-8")) <= site_view.NAME_BYTES + len(" (1)")
+
+
+def test_a_finished_download_goes_into_downloads_under_a_free_name_and_never_over_a_file(tmp_path):
+    """Fault: a finished download moved over a file of its name, or two of one name given the same file. Each part is
+    alone in a folder of its own (PARTS), and only such a folder is ever deleted."""
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    (downloads / "Resume.pdf").write_bytes(b"the student's own")
+    kept = []
+    for text in (b"first", b"second"):
+        folder = downloads / f"{site_view.PARTS}{text.decode()}"
+        folder.mkdir()
+        (folder / "Resume.pdf").write_bytes(text)
+        kept.append(site_view._place(folder / "Resume.pdf", "Resume.pdf", downloads))
+        site_view._clear(folder)
+    assert [p.name for p in kept] == ["Resume (1).pdf", "Resume (2).pdf"]
+    assert [p.read_bytes() for p in kept] == [b"first", b"second"]
+    assert (downloads / "Resume.pdf").read_bytes() == b"the student's own"
+    assert sorted(p.name for p in downloads.iterdir()) == ["Resume (1).pdf", "Resume (2).pdf", "Resume.pdf"]
+    other = tmp_path / "Not a part"
+    other.mkdir()
+    site_view._clear(other)
+    assert other.exists()
 
 
 def test_the_try_out_never_runs_against_the_live_website(tmp_path):

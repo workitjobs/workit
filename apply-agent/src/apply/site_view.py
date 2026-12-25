@@ -27,16 +27,20 @@ is tested in WebKit on a Mac (tests/test_site_view_webkit.py), with hostile page
 """
 
 import json
+import os
 import queue
 import re
 import secrets
+import shutil
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
-from collections.abc import Callable, Collection
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit, urlunsplit
 
 HANDLER = "workitApp"  # the one message handler the website's pages see (window.webkit.messageHandlers.workitApp)
@@ -93,6 +97,15 @@ DOWNLOADS_AT_ONCE = 5
 DOWNLOAD_EVERY = 1.0
 DOWNLOADS_MOST = 100
 DOWNLOAD_LARGEST = 10 * 1024 * 1024
+# Each download writes into a hidden folder of its own in Downloads (PARTS), looked at each DOWNLOAD_WATCH seconds,
+# and goes into Downloads under a free name only once it finishes within DOWNLOAD_LARGEST. Written straight into
+# Downloads, a page filled the disk all the same (2026-12-25, the review's seventh round): a download that failed
+# kept its part at any size, one with no length or a gzip one (whose length is the packed one) was checked only at
+# its end, a stream with no end never, and one ran on after a sign-out; and a part could not be told from another
+# file of its name, which a cancel must never delete.
+DOWNLOAD_WATCH = 0.25
+PARTS = ".WorkIt download "
+NAME_BYTES = 200  # a file's name, in UTF-8 bytes: the disk takes 255, and 200 characters of emoji were 800
 
 
 class Allowance:
@@ -349,19 +362,79 @@ def may_save(url: str, site: Site) -> bool:
     return site.owns(url) or (url.lower().startswith("blob:") and site.owns(url[5:]))
 
 
-def file_name(suggested: str | None, folder: Path, taken: Collection[Path] = ()) -> Path:
-    """Where a download goes: its suggested name, made safe (no folder, no hidden file), never over a file there nor
-    one in `taken`, the downloads still under way: two that began before the first wrote its file got the same name,
-    and WebKit failed the second, the student's two quick Downloads of one resume keeping one (CI, 2026-12-25)."""
+def file_name(suggested: str | None, folder: Path) -> Path:
+    """Where a download goes: its suggested name, made safe (no folder, no hidden file, at most NAME_BYTES bytes),
+    never over a file there. A name cut at 200 characters was past the disk's 255 bytes in emoji, and the look for a
+    file there raised inside WebKit's call (the review's seventh round)."""
     # ":" goes first: Windows reads "a:" as a drive, and Path.name dropped it there, so each OS named it apart
     name = Path(str(suggested or "").replace(":", "_")).name.strip().lstrip(".")
-    name = re.sub(r"[\x00-\x1f\x7f/:]", "_", name)[:200] or "download"
+    name = re.sub(r"[\x00-\x1f\x7f/:]", "_", name) or "download"
     stem, dot, ext = name.rpartition(".")
     stem, ext = (stem, dot + ext) if stem else (name, "")
-    target, n = folder / name, 1
-    while target.exists() or target in taken:
+    ext = _cut(ext, 16)
+    stem = _cut(stem, NAME_BYTES - len(ext.encode("utf-8"))) or "download"
+    target, n = folder / f"{stem}{ext}", 1
+    while target.exists():
         target, n = folder / f"{stem} ({n}){ext}", n + 1
     return target
+
+
+def _cut(text: str, most: int) -> str:
+    """`text` cut to at most `most` bytes of UTF-8, never inside a letter."""
+    return text.encode("utf-8")[:most].decode("utf-8", "ignore")
+
+
+class _Saving(NamedTuple):
+    """A download under way."""
+
+    part: Path  # the file WebKit writes, alone in a folder of its own (PARTS)
+    name: str  # the name the website gave it, for its place in Downloads
+    source: str  # the file's address, and the page's, for its mark (_mark_downloaded)
+    page: str
+
+
+def _size(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
+def _clear(folder: Path) -> None:
+    """Delete a download's own folder (PARTS) and what it holds; never another folder."""
+    if folder.name.startswith(PARTS):
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _clear_parts(downloads: Path) -> None:
+    """The folders downloads left when the app stopped before they finished."""
+    try:
+        for folder in downloads.glob(PARTS + "*"):
+            if folder.is_dir() and not folder.is_symlink():
+                _clear(folder)
+    except OSError:
+        pass
+
+
+def _place(part: Path, name: str, folder: Path) -> Path:
+    """Put a finished download's file into `folder` under file_name's free name, by a link, which fails on a name that
+    is there where a move would replace it. Named one at a time, at the finish, no two get one name, whatever their
+    case: named as they began, two of one name at once got the same file and WebKit failed the second (CI and the
+    review's seventh round, 2026-12-25)."""
+    for _ in range(1000):
+        target = file_name(name, folder)
+        try:
+            os.link(part, target)
+            return target
+        except FileExistsError:
+            continue  # a file of that name came in between
+    raise OSError(f"no free name in {folder} for {name}")
+
+
+def _after(delay: float, call: Callable[[], object]) -> None:
+    from PyObjCTools import AppHelper
+
+    AppHelper.callLater(delay, call)
 
 
 class SiteView:
@@ -390,7 +463,9 @@ class SiteView:
         # post through opened for an error answer too (2026-12-24, the adversarial review's third round).
         self._hand_over: str | None = None
         self._shown: str | None = None  # the address the newest show asked for
-        self._saving: dict = {}  # each download under way (WKDownload): the file it writes, and where it came from
+        self._saving: dict = {}  # each download under way (WKDownload): its _Saving
+        self._watching = False  # _watch is due
+        self._cleared = False  # the folders a stopped app's downloads left are gone (_clear_parts)
         self._calls: queue.Queue = queue.Queue()
         threading.Thread(target=self._call_back, daemon=True, name="site-view").start()
 
@@ -494,11 +569,91 @@ class SiteView:
         def go() -> None:
             self._hand_over = None
             self._shown = None
+            for item in list(self._saving):  # they ran on after the web view closed (the review's seventh round)
+                self._drop(item, "signed out")
             self._downloads = _downloads()  # the next student's own
             if self.web is not None:
                 _replace_web(self)
 
         _main(go)
+
+    # Downloads, on the main thread: WebKit's download delegate and the watch.
+    def _start_download(self, item, response, name: str | None) -> Path | None:
+        """The file WebKit writes `item` into, or None to refuse it: a kind the web view keeps (KEEPS), not past
+        DOWNLOAD_LARGEST by the size it gives, within the allowance; alone in a folder of its own (PARTS)."""
+        named = file_name(name, self.downloads)
+        if not may_keep(named):  # KEEPS: nil cancels the download, and nothing is written
+            self._say("refused download", named.name)
+            return None
+        size = response.expectedContentLength() if response is not None else None
+        if _too_large(size):
+            self._say("refused download", f"too large ({size} bytes): {named.name}")
+            return None
+        if not self._downloads.take(time.monotonic()):
+            self._say("refused download", f"too many: {named.name}")
+            return None
+        if not self._cleared:
+            self._cleared = True
+            _clear_parts(self.downloads)
+        folder = Path(tempfile.mkdtemp(prefix=PARTS, dir=self.downloads))
+        try:
+            source = response.URL().absoluteString() if response is not None and response.URL() else None
+            saving = _Saving(folder / named.name, str(name or ""), str(source or ""), self.url())
+            if not self._watching:
+                _after(DOWNLOAD_WATCH, self._watch)
+                self._watching = True
+        except Exception:
+            _clear(folder)
+            raise
+        self._saving[item] = saving
+        self._say("download", named.name)
+        return saving.part
+
+    def _watch(self) -> None:
+        """Cancel each download past DOWNLOAD_LARGEST as it writes, and look again in DOWNLOAD_WATCH seconds while one
+        is under way."""
+        for item, saving in list(self._saving.items()):
+            if _too_large(_size(saving.part)):
+                self._drop(item, "too large while written")
+        if self._saving:
+            _after(DOWNLOAD_WATCH, self._watch)
+        else:
+            self._watching = False
+
+    def _drop(self, item, why: str) -> None:
+        """Cancel `item` and delete what it wrote: the app resumes no download."""
+        saving = self._saving.pop(item, None)
+        if saving is None:
+            return
+        self._say("refused download", f"{why}: {saving.part.name}")
+        try:
+            item.cancel_(lambda _data: _clear(saving.part.parent))
+        except Exception:
+            _broke("a download's cancel")
+        _clear(saving.part.parent)  # at once as well: the cancel's answer can come late, or never
+
+    def _finish(self, item) -> None:
+        """A download is written: into Downloads under a free name, marked as downloaded, if it is within
+        DOWNLOAD_LARGEST (a size unknown as it began, its last part past the watch's last look)."""
+        saving = self._saving.pop(item, None)
+        if saving is None:
+            return
+        try:
+            if not saving.part.exists():
+                self._say("download failed", f"nothing written: {saving.part.name}")
+            elif _too_large(_size(saving.part)):
+                self._say("refused download", f"too large once written: {saving.part.name}")
+            else:
+                _mark_downloaded(saving.part, saving.source, saving.page)  # marked before Downloads shows it
+                self._say("downloaded", _place(saving.part, saving.name, self.downloads).name)
+        finally:
+            _clear(saving.part.parent)
+
+    def _failed(self, item, why: str) -> None:
+        saving = self._saving.pop(item, None)
+        if saving is not None:
+            _clear(saving.part.parent)  # a part never stays: the app resumes no download
+        self._say("download failed", why)
 
     def prefetch(self, path: str) -> None:
         """Have the website's page fetch `path` ahead of a press (the pointer rests on its rail row). Nothing loads or
@@ -959,43 +1114,28 @@ def _classes() -> tuple:
             parts = urlsplit(url)
             self.view._later(self.view.on_page, parts.path + (f"?{parts.query}" if parts.query else ""))
 
-        # WKDownloadDelegate: into the Downloads folder, under a name no file there has.
+        # WKDownloadDelegate: each download in a folder of its own, then into Downloads under a free name (SiteView's
+        # downloads). Nothing raises into WebKit: a name the disk refused raised there (the review's seventh round).
         def download_decideDestinationUsingResponse_suggestedFilename_completionHandler_(self, item, response,
                                                                                          name, handler):
-            target = file_name(name, self.view.downloads, {saving[0] for saving in self.view._saving.values()})
-            if not may_keep(target):  # KEEPS: nil cancels the download, and nothing is written
-                self.view._say("refused download", target.name)
-                handler(None)
-                return
-            size = response.expectedContentLength() if response is not None else None
-            if _too_large(size):
-                self.view._say("refused download", f"too large ({size} bytes): {target.name}")
-                handler(None)
-                return
-            if not self.view._downloads.take(time.monotonic()):
-                self.view._say("refused download", f"too many: {target.name}")
-                handler(None)
-                return
-            self.view._say("download", target.name)
-            source = response.URL().absoluteString() if response is not None and response.URL() else None
-            self.view._saving[item] = (target, str(source or ""), self.view.url())
-            handler(Foundation.NSURL.fileURLWithPath_(str(target)))
+            try:
+                part = self.view._start_download(item, response, name)
+            except Exception:
+                _broke("a download")
+                part = None
+            handler(Foundation.NSURL.fileURLWithPath_(str(part)) if part is not None else None)
 
         def downloadDidFinish_(self, item):
-            saving = self.view._saving.pop(item, None)
-            if saving is not None and saving[0].exists() and _too_large(saving[0].stat().st_size):
-                saving[0].unlink()  # its size was unknown as it began: the file this download wrote, no other
-                self.view._say("refused download", f"too large once written: {saving[0].name}")
-                return
-            if saving is not None:
-                _mark_downloaded(*saving)
-            self.view._say("downloaded", "done")
+            try:
+                self.view._finish(item)
+            except Exception:
+                _broke("a finished download")
 
         def download_didFailWithError_resumeData_(self, item, error, data):
-            saving = self.view._saving.pop(item, None)
-            if saving is not None and saving[0].exists():  # a part a failed download left is marked as one too
-                _mark_downloaded(*saving)
-            self.view._say("download failed", str(error.localizedDescription()))
+            try:
+                self.view._failed(item, str(error.localizedDescription()))
+            except Exception:
+                _broke("a failed download")
 
         # WKUIDelegate: no new windows; a page of the website's own stays here, another site's goes to the browser.
         def webView_createWebViewWithConfiguration_forNavigationAction_windowFeatures_(self, web, config, action,

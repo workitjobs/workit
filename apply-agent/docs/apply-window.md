@@ -806,10 +806,9 @@ shows it in a window with a stand-in rail and bar.
 - **What the web view does itself:** a file box opens an `NSOpenPanel`
   sheet (only for the website's own page), a download the website's page
   asks for (Download PDF's blob link with a name, a response marked as an
-  attachment) goes into the Downloads folder under a name no file there
-  has and no download still under way will write (`file_name`: two of one
-  name that began before the first wrote its file got the same one, and
-  WebKit failed the second; CI, 2026-12-25), and only the website's own
+  attachment) is written into a hidden folder of its own in Downloads
+  (`PARTS`), then goes into Downloads under a name no file there has
+  (`file_name`, `_place`) once it finishes, and only the website's own
   files and blobs are saved
   (`may_save`, for an asked download too: never a data: file, which saved
   "Open Me.command", or another site's, which a frame of another site
@@ -966,9 +965,19 @@ shows it in a window with a stand-in rail and bar.
   size still let a page fill the disk. A press can't tell the page's
   downloads from the website's: the website saves its file after an
   await on its server, and WebKit no longer counts that as the student's
-  press. A size WebKit knows as the download begins is refused then; an
-  unknown one is checked once written, and the file goes. A sign-out's
-  new web view starts the total again, as does the app's next launch.
+  press. A size WebKit knows as the download begins is refused then; the
+  watch (`_watch`, each `DOWNLOAD_WATCH`, 0.25 s) cancels one that grows
+  past it as it writes, and a finished one is checked again, so a
+  length WebKit doesn't know, a gzip answer's packed length or a stream
+  with no end fills nothing. A cancelled, failed or refused download
+  leaves nothing: what it wrote is alone in its own folder, which goes
+  whole, so no other file of its name is ever touched. A sign-out
+  cancels the downloads under way (`forget`), and its new web view
+  starts the total again, as does the app's next launch. A finished file
+  is marked, then linked into Downloads under a free name, one at a
+  time, so two of one name at once, in any case, never share a file.
+  A name is cut to `NAME_BYTES` (200 bytes of UTF-8), since 200
+  characters of emoji were past the disk's 255.
   A refused download is only printed: the student sees no word of it,
   which the website's own pace (one each 1.5 s at most) never meets.
   **The fourth round** (2026-12-24) also closed these. A build that ran
@@ -1008,6 +1017,19 @@ shows it in a window with a stand-in rail and bar.
   left the mark of one page and the window on the other. A build that
   fails once its web view is in closes that web view, since the bridge
   lets go of it.
+  **The seventh round** (2026-12-25) closed these. `WorkIt.sign_out`
+  took no part in the login's lock: a token refresh under way (the
+  window's Usage read, near the hour) saved the rotated login back after
+  a Sign Out, and after Remove All My Data made the data folder again
+  for it. It now holds the lock throughout, so it waits for the refresh
+  and ends the session that refresh gave. Downloads still filled the
+  disk: a failed one kept its part, a gzip one or one with no length was
+  checked only at its end and an endless one never, and one ran on after
+  a sign-out; the watch, the downloads' own folders and the cancel at
+  `forget` closed them (above). A name of 130 emoji raised inside
+  WebKit's call: every download callback now refuses on an error. CI's
+  flood test kept 3 of 12 since two downloads of one name, begun at
+  once, got one file, and WebKit failed the second.
   **Still open** (KAN-1158): each hand-over makes a Supabase session for
   the web view, and nothing ends one: the app's sign-out, an account
   switch and Remove All My Data drop its cookies on this Mac only, and

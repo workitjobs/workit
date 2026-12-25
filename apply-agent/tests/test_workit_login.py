@@ -239,3 +239,94 @@ def test_sign_out_ends_the_session_at_supabase_and_forgets_it_here(tmp_path):
         with pytest.raises(WorkItError):
             client.sign_out()
         assert workit._ACCESS.get(fake.site.auth) is None
+
+
+def _slow_refresh(fake: FakeWorkIt, seconds: float):
+    """Supabase's refresh answers after `seconds`, as a slow network does; the event is set once one is asked."""
+    import threading
+    import time
+
+    from fake_workit import _token
+
+    asked = threading.Event()
+
+    def slow(seen, fake_):
+        asked.set()
+        time.sleep(seconds)
+        return _token(seen, fake_)
+
+    fake.route("POST", "/auth/v1/token", slow)
+    return asked
+
+
+def test_a_sign_out_during_a_refresh_stays_signed_out(tmp_path):
+    """Fault: sign_out took no part in the login's lock. The window's Usage read refreshed the hour-old token on its
+    own thread; Sign Out, pressed meanwhile, sent no logout (no fresh token) and forgot the login; then the refresh
+    saved the rotated one back, and the app was signed in again under the sign-in screen (the review's seventh
+    round)."""
+    import threading
+
+    with FakeWorkIt() as fake:
+        client = WorkIt(fake.site, tmp_path / "workit-login.json", fake.keychain)
+        workit.login(client, fake.browser)
+        fake.expire()
+        workit._ACCESS.clear()  # the hour is up: the next call refreshes
+        asked = _slow_refresh(fake, 1.0)
+        usage = threading.Thread(target=client.me, daemon=True)  # any call of the window's: Usage, the account
+        usage.start()
+        assert asked.wait(5)
+        client.sign_out()
+        usage.join(10)
+        assert fake.keychain.password(fake.site.auth) is None and workit._ACCESS.get(fake.site.auth) is None
+        assert any(r.path.startswith("/auth/v1/logout") for r in fake.requests)  # the refreshed session ended too
+
+
+def test_remove_all_my_data_during_a_refresh_leaves_no_login_on_disk(tmp_path, monkeypatch):
+    """Fault: the same refresh under Remove All My Data saved its login after the data folder went: the lock made
+    the folder again, a new key went into the keychain and a new secrets file held the login, under "Removed."
+    (the review's seventh round)."""
+    import threading
+
+    from keyring.errors import PasswordDeleteError
+
+    from apply import first_run
+    from apply.keychain import WORKIT, Secrets, SecretsFile
+
+    class Ring:  # a keyring in a dict, as macOS's acts: removing no item raises
+        def __init__(self):
+            self.items = {}
+
+        def get_password(self, service, user):
+            return self.items.get((service, user))
+
+        def set_password(self, service, user, password):
+            self.items[(service, user)] = password
+
+        def delete_password(self, service, user):
+            if self.items.pop((service, user), None) is None:
+                raise PasswordDeleteError(service)
+
+    monkeypatch.setattr(build, "STUDENT", True)  # remove_all_data only runs in the Student build
+    home = tmp_path / "WorkIt"
+    home.mkdir()
+    secrets = SecretsFile(home / "secrets.bin", Ring())
+    with FakeWorkIt(https=True) as fake:
+        fake.pinned(monkeypatch)  # the Student build sends only to a pinned host, as to the live API
+        client = WorkIt(fake.site, home / "workit-login.json", Secrets(WORKIT, secrets))
+        workit.login(client, fake.browser)
+        fake.expire()
+        workit._ACCESS.clear()
+        asked = _slow_refresh(fake, 1.0)
+        usage = threading.Thread(target=client.me, daemon=True)
+        usage.start()
+        assert asked.wait(5)
+
+        def forget():  # Bridge._forget
+            try:
+                client.sign_out()
+            except WorkItError:
+                pass
+
+        said = first_run.remove_all_data(forget, home=home, secrets=secrets)
+        usage.join(10)
+        assert said.startswith("Removed") and not home.exists() and not client.logged_in()

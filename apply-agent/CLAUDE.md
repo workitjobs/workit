@@ -218,7 +218,10 @@ has neither.
   store left the page running. **Downloads keep only `KEEPS`' kinds of
   file**, each marked as downloaded, `DOWNLOADS_AT_ONCE` at once,
   then one each `DOWNLOAD_EVERY`, `DOWNLOADS_MOST` in all for a web
-  view, none past `DOWNLOAD_LARGEST` (`Allowance`). **A build that runs after
+  view, none past `DOWNLOAD_LARGEST` (`Allowance`), each written alone
+  in a hidden folder of its own (`PARTS`), watched as it writes and
+  named into Downloads only once it finishes; a cancel, a failure or a
+  sign-out deletes that folder whole. **A build that runs after
   `attach` gave up builds nothing**: the bridge had let go of it, and it
   showed the last student's website over the next one's window. **No
   rail press shows the website over a page that is not the Apply

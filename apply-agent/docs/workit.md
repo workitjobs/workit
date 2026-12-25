@@ -66,7 +66,9 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
   login. `WorkIt.sign_out` drops this process's access token even when
   the keychain refuses to forget the refresh token (2026-12-24): kept,
   it still got codes for the website's web view after Remove All My
-  Data. The file Apply kept before 2026-11-15
+  Data. It holds the login's lock throughout, as a refresh does: a
+  refresh under way saved the rotated login back after a sign-out
+  (2026-12-25). The file Apply kept before 2026-11-15
   (`workit-login.json`) goes at the next save. Tests give `WorkIt` a
   keychain (`fake.keychain`, `InMemoryKeychain`).
 - The API checks the bearer token (`backend/app/deps.py`, `security.py`).

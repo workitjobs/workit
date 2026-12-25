@@ -469,19 +469,24 @@ class WorkIt:
 
     def sign_out(self) -> None:
         """End this login: its session at Supabase Auth (this one only, scope=local), then the keychain's item and
-        this process's access token. WorkIt not answering still forgets it here."""
-        if token := self._fresh():
+        this process's access token. WorkIt not answering still forgets it here. It holds the login's lock throughout,
+        as a refresh does: a refresh under way (the window's Usage read, near the hour) saved the rotated login back
+        after the forget, and after Remove All My Data made the data folder again for it (2026-12-25, the review's
+        seventh round). It waits for that refresh, then ends the session the refresh gave."""
+        with self._locked():
+            if token := self._fresh():
+                try:
+                    _send("POST", self.site.auth + "/auth/v1/logout?scope=local", None, token,
+                          apikey=self.site.anon_key)
+                except Unreachable:
+                    pass  # forgotten here all the same; the session ends with its refresh token unused
             try:
-                _send("POST", self.site.auth + "/auth/v1/logout?scope=local", None, token, apikey=self.site.anon_key)
-            except Unreachable:
-                pass  # forgotten here all the same; the session ends with its refresh token unused
-        try:
-            self.keychain.forget(self.site.auth)
-        except RuntimeError as error:
-            raise WorkItError(str(error)) from None
-        finally:  # a keychain that refused (locked, or the student pressed Deny) left this process signed in
-            _ACCESS.pop(self.site.auth, None)
-            self._account = None
+                self.keychain.forget(self.site.auth)
+            except RuntimeError as error:
+                raise WorkItError(str(error)) from None
+            finally:  # a keychain that refused (locked, or the student pressed Deny) left this process signed in
+                _ACCESS.pop(self.site.auth, None)
+                self._account = None
 
     def _bearer(self, refresh: bool) -> str:
         if not refresh and (fresh := self._fresh()):
