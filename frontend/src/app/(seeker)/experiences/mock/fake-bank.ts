@@ -3,8 +3,8 @@ import type { Bank, BankEntry, CustomSection, EntryFields, Skill } from "@/lib/b
 /**
  * The mock Experiences page's bank (./page.tsx): a made-up student with every
  * section filled, to review the page's look without anyone's real data. Each
- * state a row can take is here once: a role that runs to Present (the filled
- * dot), a degree still to come (the ring), past rows, a school with no
+ * state a row can take is here once: a role that runs to Present (the green
+ * badge), a degree still to come (Expected), past rows, a school with no
  * dates (its "No Dates" badge), a card with more rows than it shows (Work
  * Experience's four), a project's tools and link, a school's GPA,
  * coursework and honors, tiles for Awards and Certifications, three skill

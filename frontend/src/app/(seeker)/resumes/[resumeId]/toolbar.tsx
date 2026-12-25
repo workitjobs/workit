@@ -7,13 +7,13 @@ import {
   ArrowUUpRightIcon,
   ArrowUpIcon,
   CircleNotchIcon,
+  FolderUserIcon,
   LightbulbIcon,
   ListBulletsIcon,
   QuestionIcon,
   TextAaIcon,
   ScissorsIcon,
   SidebarSimpleIcon,
-  StackIcon,
 } from "@phosphor-icons/react/ssr";
 import Link from "@/components/intent-link";
 import { useRouter } from "next/navigation";
@@ -380,7 +380,7 @@ export function Bar({
               <FoldButton
                 label="Add Experiences"
                 hint="Pick what this resume shows"
-                icon={<StackIcon aria-hidden />}
+                icon={<FolderUserIcon aria-hidden />}
                 fold={FOLD.word}
                 render={
                   <Button
@@ -744,7 +744,7 @@ function MoreMenu({
               checked={experiences.picker.open}
               onCheckedChange={experiences.picker.onToggle}
             >
-              <StackIcon aria-hidden /> Add Experiences
+              <FolderUserIcon aria-hidden /> Add Experiences
             </DropdownMenuCheckboxItem>
           )}
           {experiences?.cut && away.has("cut") && (

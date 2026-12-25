@@ -3146,6 +3146,11 @@ every section to reach a resume, and the page read as two pages in one.
 **The page was `/bank` until KAN-440**; `next.config.ts` redirects it, query
 included, so old links and `?import=1` land. The API's route stays `/bank`.
 
+**The page's own icon is a folder with a person** (Phosphor `FolderUser`,
+KAN-1164), the student's own file: in the sidebar, WorkIt for Mac's rail and
+the editor's Add Experiences. It was `Stack`, which reads as layers in a
+design tool.
+
 **Each experience group wears one icon** (`section-icons.tsx`, KAN-440) in
 the side menu and the section nav, on its card and in the resume editor's
 panel. **It is grey** (the design review of 2026-12-03, the settled rule
@@ -3181,12 +3186,26 @@ Scout's intake and onboarding's resume preview (`SECTIONS` in
 "Experience 14" in the section nav read as a count for the whole page. Its
 entries are still a "Job" ("Add Job", "Edit Job"), and a printed resume,
 like the editor's Sections outline of it, keeps the heading "Experience"
-(`SECTION_LABELS` in `resumes/[resumeId]/model.ts`). Its mark is a path
-(Phosphor `Path`), not the desk it had for a day, which read as a table.
+(`SECTION_LABELS` in `resumes/[resumeId]/model.ts`). Its mark is
+buildings (Phosphor `Buildings`, KAN-1164), the places worked at: the desk it
+had for a day read as a table, and the path after it as a squiggle at 18px.
+**Projects' mark is a cube** (Phosphor `Cube`, KAN-1164), a thing made, for
+any major: the rocket before it said launch, among marks that are plain
+objects, and crowded at 18px.
 
 **Sections the student names** (KAN-498, `../../docs/custom_sections.md`)
-follow Skills (KAN-814), each with the one mark every custom section wears
-(`SECTION_ICONS.custom`) and a link in the side menu and the section nav.
+follow Skills (KAN-814), each with a link in the side menu and the section
+nav. **A custom section's icon comes from its name** (`customMark` in
+`sections.ts`, KAN-1164): a paragraph mark for a Summary, a heart for
+Volunteering, the translate glyph for Languages, a palette for Interests and
+an open book for Publications, the names Add a Section offers and close ones
+("Volunteer Experience", "Hobbies"). Any other name wears three shapes
+(`SECTION_ICONS.custom`), never a guess, so names match whole ("Programming
+Languages" is not spoken languages), but for a Summary, which is any name
+that prints first on a resume (`readsAsSummary`, shared with the editor's
+`printedOrder`). The student picks no icon: it never prints, and a pick would
+need a column. All wore one bulleted list before, the editor's own Sections
+button.
 **Add a Section** is the last row of Add Experience's menu, in the held
 toolbar, so it is in reach from anywhere on the page: a section of the
 student's own is rare, and a button of its own would outweigh every
@@ -3234,16 +3253,17 @@ folds** (the user's call, 2026-12-21): it had Show More and Show Less, the
 first bullet cut to two lines, and a student had to press once per row to
 read their own bank. A card still lists its first three rows, then Show
 All. To see every section filled, open `/experiences/mock` under `npm run
-dev`: the page on a fake bank, where nothing opens or saves. **The dot says when**: a filled green
-dot runs to Present, a brand ring is a degree still to come (Expected,
-"on"), and a grey ring is the past; an empty section's card draws one
-dashed dot by its line. **A Present row says so in words** (2026-12-21):
-its dates end in a green Present badge, "Sep 2026 –" then the badge, since
-only the dot's colour told it apart. The badge and the dot are both
-`positive`, the user's picks over the brand's purple, so the row's state
-is one colour. A pale halo round the dot that rippled out as the page
-opened was tried the same day and taken out (the user's call): the badge
-does the job, and the dot stays plain. **No icon or logo on an entry**
+dev`: the page on a fake bank, where nothing opens or saves. **The dot carries no state**
+(KAN-1164, the user's pick, 2026-12-25): every entry, dated or not, draws
+one 8px grey dot (`ink-faint`), and an empty section's card draws none. It
+had three looks for four days: a grey ring for the past, a brand ring for
+Expected and a filled green dot for Present. Empty, outlined, then filled
+read as steps not started, active and done, so a finished job looked
+unfinished; an application's timeline fills what is done and rings what is
+ahead, the reverse; and an entry with no dates wore the past's ring. **The
+words say when**: the dates, "Expected", and the green Present badge
+(`positive`, the user's pick over the brand's purple) that ends a current
+row's dates, "Sep 2026 –" then the badge. **No icon or logo on an entry**
 (the user's catch, 2026-12-21): a small grey tile of the section's glyph
 stood beside the organization, in the place of a company's logo. WorkIt
 holds no logos for a bank's employers and schools, so every row of a

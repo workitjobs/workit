@@ -6,8 +6,8 @@ import {
   DotsSixVerticalIcon,
   FileArrowDownIcon,
   FilePdfIcon,
+  FolderUserIcon,
   PencilSimpleIcon,
-  StackIcon,
 } from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
@@ -319,7 +319,7 @@ function ResumeScene() {
           />
           <ArrowUUpRightIcon className="text-ink-faint size-[0.85em]" />
           <span className="flex h-[1.5em] items-center gap-[0.3em] rounded-[0.4em] border border-slate-900/15 px-[0.45em]">
-            <StackIcon className="size-[0.75em]" />
+            <FolderUserIcon className="size-[0.75em]" />
             <span className="text-[0.6em] font-medium whitespace-nowrap">Add Experiences</span>
           </span>
           <span className="bg-brand ml-auto grid size-[1.5em] place-items-center rounded-[0.4em] text-white">

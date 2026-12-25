@@ -4,12 +4,12 @@ import {
   ArrowUUpLeftIcon,
   ArrowUUpRightIcon,
   DotsSixVerticalIcon,
+  FolderUserIcon,
   MinusIcon,
   PencilSimpleIcon,
   PlusIcon,
   RowsIcon,
   SidebarSimpleIcon,
-  StackIcon,
   TextAaIcon,
   XIcon,
 } from "@phosphor-icons/react/ssr";
@@ -329,7 +329,7 @@ function Bar() {
       />
       <ArrowUUpRightIcon className="text-ink-faint size-[1em]" />
       {rule}
-      <Tool icon={<StackIcon className="size-[0.9em]" />}>Add Experiences</Tool>
+      <Tool icon={<FolderUserIcon className="size-[0.9em]" />}>Add Experiences</Tool>
       <div className="ml-auto flex items-center gap-[0.55em]">
         <span className="tool-wide items-center gap-[0.55em]">
           <MinusIcon className="text-ink-muted size-[0.8em]" />

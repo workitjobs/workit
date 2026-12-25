@@ -2,9 +2,9 @@ import {
   BriefcaseIcon,
   CalendarDotsIcon,
   FileTextIcon,
+  FolderUserIcon,
   HouseIcon,
   ListChecksIcon,
-  StackIcon,
   TrayIcon,
 } from "@phosphor-icons/react/ssr";
 import type { CSSProperties, ReactNode } from "react";
@@ -158,7 +158,7 @@ export function seekerRail({
         { href: "/jobs", also: ["/search"], label: "Jobs", Icon: BriefcaseIcon },
         { href: "/auto-apply", label: "Auto Apply", Icon: LightningRoundedIcon },
         { href: "/applications", label: "Application Tracker", Icon: ListChecksIcon },
-        { href: "/experiences", label: "Experiences", Icon: StackIcon },
+        { href: "/experiences", label: "Experiences", Icon: FolderUserIcon },
         { href: "/resumes", also: ["/cover-letters"], label: "Documents", Icon: FileTextIcon },
         ...(inbox ? [{ href: "/inbox", label: "Inbox", Icon: TrayIcon }] : []),
         ...(calendar ? [{ href: "/calendar", label: "Calendar", Icon: CalendarDotsIcon }] : []),

@@ -5374,8 +5374,12 @@ are in `docs/auth.md`.
   the whole page; a printed resume and the editor's Sections outline of it
   keep "Experience" (`SECTION_LABELS` in `resumes/[resumeId]/model.ts`,
   mirroring the API's `fields.py`), and its entries stay a "Job". Its mark
-  is Phosphor `Path` in `section-icons.tsx` and `intake-steps.tsx`, which
-  change together.
+  is Phosphor `Buildings` and Projects' is `Cube` (KAN-1164) in
+  `section-icons.tsx` and `intake-steps.tsx`, which change together, with
+  WorkIt for Mac's own copy of the marks it draws (`HEADS`,
+  `../apply-agent/window/src/profile.tsx`). A custom section's mark comes
+  from its name (`customMark` in `sections.ts`, `docs/screens.md`): a name
+  added to `SUGGESTED_SECTIONS` needs one there too.
 - **The Experiences view has one toolbar, held, and a side menu** (the
   design review of 2026-12-03, `(seeker)/experiences/bank-screen.tsx`). The
   toolbar is every page table's (`../docs/design.md`): the search with Add
@@ -5468,10 +5472,13 @@ are in `docs/auth.md`.
   needs the guard too. A new state a row can show joins `fake-bank.ts`. It
   sits under `/experiences`, not `/dev`, so the sidebar lights Experiences,
   and `experiences/loading.tsx` is the right skeleton for it.
-  **Colour on a card is an entry's state and nothing else** (the user's
-  picks, 2026-12-21): a green dot and a green Present badge (`positive`) on
-  an entry that runs to Present, a brand ring on an Expected one, a grey
-  ring on the past. The marks,
+  **An entry's dot is one small grey dot, whatever its dates** (KAN-1164,
+  the user's pick, 2026-12-25): it marks where the entry starts and carries
+  no state, and the words say when (the dates, "Expected", the green Present
+  badge). A grey ring for the past, a brand ring for Expected and a filled
+  green dot for Present read as steps of a progress bar, so a finished job
+  looked unfinished. **Colour on a card is a badge's**: green Present
+  (`positive`) and the amber badge for a missing fact. The marks, dots,
   chevrons and bullet dots are grey and the skill chips are Profile's pill
   (`Badge` `tag` `pill`): purple on all of them read as a page of links,
   and the settled rule (`../docs/design.md`) gives Experiences no

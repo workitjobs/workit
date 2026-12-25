@@ -125,6 +125,68 @@ export const SUGGESTED_SECTIONS: readonly { name: string; layout: SectionLayout 
   { name: "Publications", layout: "entries" },
 ];
 
+// Backend `resume_render._LEADS`: keep the two the same
+const SUMMARY_WORDS = ["summary", "objective", "profile", "about me"];
+
+/** Whether a custom section's name says it sums the student up: it prints
+ *  first on a resume, and wears the Summary icon. */
+export function readsAsSummary(name: string): boolean {
+  const said = name.toLowerCase();
+  return SUMMARY_WORDS.some((word) => said.includes(word));
+}
+
+/** What a custom section's icon says it is (KAN-1164): one of the names Add
+ *  Section offers, or "custom" for any other. */
+export type CustomMark =
+  "summary" | "volunteering" | "languages" | "interests" | "publications" | "custom";
+
+/** The names each icon answers to, whole: "Programming Languages" is not
+ *  spoken languages, so a word inside a name is not enough. */
+const CUSTOM_NAMES: Partial<Record<CustomMark, readonly string[]>> = {
+  volunteering: [
+    "volunteering",
+    "volunteer",
+    "volunteer experience",
+    "volunteer work",
+    "volunteer service",
+    "volunteering experience",
+    "community service",
+  ],
+  languages: [
+    "languages",
+    "language",
+    "language skills",
+    "foreign languages",
+    "spoken languages",
+    "languages spoken",
+  ],
+  interests: [
+    "interests",
+    "personal interests",
+    "hobbies",
+    "hobbies and interests",
+    "interests and hobbies",
+  ],
+  publications: [
+    "publications",
+    "publication",
+    "selected publications",
+    "research publications",
+    "publications and presentations",
+    "papers",
+  ],
+};
+
+/** A custom section's icon, read from its name, since the student never
+ *  picks one: it never prints. Case, spacing and "&" do not matter, and a
+ *  name it does not know is "custom", never a guess. */
+export function customMark(name: string): CustomMark {
+  if (readsAsSummary(name)) return "summary";
+  const said = name.toLowerCase().replaceAll("&", " and ").trim().split(/\s+/).join(" ");
+  const known = Object.entries(CUSTOM_NAMES).find(([, names]) => names.includes(said));
+  return known ? (known[0] as CustomMark) : "custom";
+}
+
 /** An entry of a fixed section: what intake and its questions read. */
 export function isFixed(entry: BankEntry): entry is BankEntry<Section> {
   return entry.section !== "custom";

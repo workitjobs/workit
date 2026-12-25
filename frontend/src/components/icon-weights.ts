@@ -54,5 +54,5 @@ export const ICON_WEIGHTS = {
     "Warning",
     "WarningCircle",
   ],
-  duotone: ["FileArrowUp", "NotePencil", "Scan", "Scissors", "Stack", "Warning"],
+  duotone: ["FileArrowUp", "FolderUser", "NotePencil", "Scan", "Scissors", "Warning"],
 } satisfies Record<"bold" | "fill" | "duotone", string[]>;

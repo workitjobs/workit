@@ -113,7 +113,8 @@ function EntryBars({ school }: { school: boolean }) {
   return (
     <div className="pl-6">
       <div className="relative flex h-4 items-center">
-        <TimelineDot className="ring-panel bg-panel border-ink/10 absolute top-px -left-[22px] size-3.5 border-2 ring-4" />
+        {/* Solid, not the bars' see-through grey: the line runs behind it */}
+        <TimelineDot className="ring-panel bg-border-surface absolute top-1 -left-[19px] size-2 ring-4" />
         <Skeleton className="h-3 w-48 max-w-full" />
       </div>
       {/* The title, with the dates at its right from @xl/main up and under
