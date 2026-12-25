@@ -32,7 +32,8 @@ const PAGES: [RegExp, string][] = [
   [/^\/resumes\/uploaded\/[^/]+$/, "Uploaded Resume"],
   [/^\/resumes\/[^/]+$/, "Resume Editor"],
   [/^\/experiences$/, "Experiences"],
-  [/^\/cover-letters$/, "Cover Letters"],
+  // The mock too (app/(mock)/, `next dev` only)
+  [/^\/cover-letters(\/mock)?$/, "Cover Letters"],
   [/^\/settings$/, "Settings"],
   [/^\/help$/, "Help"],
 ];

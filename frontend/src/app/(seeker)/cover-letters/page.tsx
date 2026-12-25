@@ -18,8 +18,8 @@ export const metadata: Metadata = {
 
 /**
  * /cover-letters, Documents' second tab (KAN-766), beside Resumes: every
- * cover letter WorkIt wrote, as written answers on the applications whose
- * forms asked for one (`GET /applicants/{id}/cover-letters`, step 1 of
+ * cover letter on the applications whose forms asked for one, saved as a
+ * written answer or sent by WorkIt for Mac (`GET /applicants/{id}/cover-letters`, step 1 of
  * `docs/cover_letters.md`), in ./cover-letters.tsx. Uploads, the letter
  * each application sent and writing one in WorkIt are the design's later
  * steps. Live from the API; when it fails the page says so and offers a

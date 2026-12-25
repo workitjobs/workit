@@ -5454,7 +5454,10 @@ are in `docs/auth.md`.
   was bare on its right side (the user's catch, 2026-12-21). Below that
   they drop under the title, where beside it they would squeeze a long
   title, and `experiences/loading.tsx` draws them the same two ways.
-  **`/experiences/mock` is the page on a fake
+  **A new page on made-up data goes in
+  `app/(mock)/`**, which needs no sign-in: under `(seeker)` its layout sends
+  a signed-out reviewer to /login (2026-12-25). Never put a page there that
+  reads or saves real data. **`/experiences/mock` is the page on a fake
   bank** (`(seeker)/experiences/mock/`, a 404 in any build but `next dev`,
   as `/dev/app-host` is): every section filled and each state a row takes,
   to review the look without real data. `BankScreen`'s `demo` stops every

@@ -47,8 +47,8 @@ import { STAGE_COLOR, STAGE_LABEL, type StageKey } from "../stage-colors";
 
 /**
  * Documents' Cover Letters tab (KAN-766, step 1 of `docs/cover_letters.md`):
- * every cover letter WorkIt wrote, as a written answer on an application
- * whose form asked for one, last saved first. Read-only.
+ * every cover letter on an application whose form asked for one, saved as a
+ * written answer or sent by WorkIt for Mac, newest first. Read-only.
  *
  * **It is the Resumes table** (`resumes/resume-list.tsx`), so the two tabs
  * read as one page: the search on the header's row, one white card, grey

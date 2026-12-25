@@ -3,7 +3,15 @@
 Status: **step 1 built, 2026-11-11; steps 2 to 4 a draft for review.**
 The Cover Letters tab lists the letters WorkIt wrote
 (`frontend/src/app/(seeker)/cover-letters/`). The team decides the open
-questions at the end before step 2 starts.
+questions at the end before step 2 starts. **Steps 2 and 3 have a proposed
+screen on mock data** (2026-12-25): `/cover-letters/mock` under `npm run
+dev` (`frontend/docs/screens.md`, "Experiences and Documents"). It assumes
+a letter may have no job (question 3) and five uploads (question 5), and
+names the types Tailored and Uploaded, with Upload Cover Letter as its one
+button: generating a letter there is step 4. It also lets a student
+rename and delete any letter, as they can a resume, so a letter WorkIt wrote
+needs a name of its own and a delete that `written_answers` does not have
+today. None of these is decided.
 
 ## What exists today
 
@@ -48,6 +56,15 @@ Each step is one PR and works without the next.
   the plan's type nor the label's class is a column. Ordered by
   `answered_at`, last saved first. `own` is in the response but the tab
   does not show it yet. Tests: `backend/tests/test_pasted_answers.py`.
+- **WorkIt for Mac's letters too** (built 2026-12-25, no migration). The app
+  saves nothing in `written_answers`: at the student's Submit it sends each
+  question and answer to `sent_applications`, a letter as its whole text even
+  when the form took it as a PDF. The tab read `written_answers` alone, so
+  those letters showed only on the application's page. Now
+  `written.cover_letters` reads both, and an application that sent a letter
+  lists that one. Two limits: a letter from the app shows only once the
+  student submits, and a file the student put in the form themselves is kept
+  by its name alone, so it is not listed.
 
 ### Step 2: Upload your own (migration)
 
