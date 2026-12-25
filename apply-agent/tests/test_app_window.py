@@ -1179,11 +1179,47 @@ def test_no_rail_press_draws_the_website_over_a_screen_with_no_rail(board, monke
     assert bridge.show_site("/jobs") and did == []
     bridge._load(app_window.student_page(board))  # signed in: the Apply window
     assert bridge.show_site("/jobs") and did[-1] == ("show", "/jobs")
+    forget = bridge._forget_site
+
+    def forget_then_press(off=False):  # a press that takes the lock as the forget lets it go (the sixth round)
+        forget(off=off)
+        bridge.show_site("/applications")
+
+    monkeypatch.setattr(bridge, "_forget_site", forget_then_press)
     assert bridge.remove_data()["said"].startswith("Removed")
-    removed = did.index(("load", True))
-    assert ("forget",) in did[:removed], did  # the website's session goes before the Removed screen shows
+    forgot, removed = did.index(("forget",)), did.index(("load", True))
+    assert forgot < removed, did  # the website's session goes before the Removed screen shows
     assert bridge.show_site("/jobs")  # the press that went out before the Removed screen loaded
-    assert not [d for d in did[removed + 1:] if d[0] in ("show", "hand-over")], did
+    assert not [d for d in did[forgot + 1:] if d[0] in ("show", "hand-over")], did
+
+
+def test_two_loads_at_once_leave_the_window_and_its_mark_on_the_same_page(board):
+    """Fault: _load set the window's mark (_site_off, _on_sign_in) under the lock but loaded the page after letting it
+    go, so two loads at once (a run's end showing the Apply window, while account() found the sign-in ended) left the
+    mark of one page and the window on the other: a press drew the website over the sign-in screen, or the Apply
+    window's rail lit rows over a blank page and account() never showed the sign-in (the review's sixth round)."""
+    import threading
+    from types import SimpleNamespace
+
+    sign_in, apply_window = app_window.sign_in_page(), app_window.student_page(board)
+    shown, first_loading, second_loading = [], threading.Event(), threading.Event()
+
+    def load_html(page):
+        if page is sign_in:
+            first_loading.set()
+            second_loading.wait(0.5)  # the other load, if it can get in now
+        else:
+            second_loading.set()
+        shown.append(page)
+
+    bridge = Bridge(board, WorkIt(workit.LIVE), lambda url: None)
+    bridge._window = SimpleNamespace(load_html=load_html)
+    other = threading.Thread(target=lambda: (first_loading.wait(5), bridge._load(apply_window)))
+    other.start()
+    bridge._load(sign_in)
+    other.join(5)
+    assert len(shown) == 2 and bridge._site_off == (app_window.APPLY_WINDOW not in shown[-1]), (bridge._site_off,
+                                                                                                 shown[-1][:80])
 
 
 def test_a_press_behind_one_whose_web_view_was_not_built_attaches_nothing(board, monkeypatch):
@@ -1240,7 +1276,8 @@ def test_a_web_view_built_after_attach_gave_up_builds_nothing(board, monkeypatch
     (each press opens the browser), but the build it had queued still ran once the main thread was free: it put the
     web view over the page area, shown, and posted the student's code into it. No hide, cover or sign-out reached it
     again, and the next student signed in under the last one's website (2026-12-24, the adversarial review's fourth
-    round). A build that runs after the wait ends builds nothing."""
+    round). A build that runs after the wait ends builds nothing; and one that fails once its web view is in closes
+    it, since the bridge lets go of it all the same (the sixth round)."""
     import functools
     import threading
     from types import SimpleNamespace
@@ -1275,6 +1312,17 @@ def test_a_web_view_built_after_attach_gave_up_builds_nothing(board, monkeypatch
     while queued:  # the main thread is free again
         queued.pop(0)()
     assert not built and not posted, "the web view was built and signed in after the bridge let go of it"
+
+    def fails(web, url, body):
+        raise RuntimeError("the post failed")  # any error once the web view is built
+
+    closed: list = []
+    monkeypatch.setattr(site_view, "_main", lambda call: call())  # the main thread free
+    monkeypatch.setattr(site_view, "_post", fails)
+    monkeypatch.setattr(site_view, "_close_web", lambda web, delegate: closed.append(web))
+    bridge._site = view = site_view.SiteView(site_view.Site.of(workit.LIVE.web))
+    assert bridge.show_site("/jobs") is False and bridge._site is None
+    assert closed and view.web is None, "a web view attach built, then failed, stayed up with no one to hide it"
 
 
 def test_the_web_view_link_takes_only_a_code_of_the_websites_shape(monkeypatch):

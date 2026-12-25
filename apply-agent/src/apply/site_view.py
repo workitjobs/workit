@@ -80,31 +80,47 @@ OUTSIDE = ("http", "https", "mailto")  # what the default browser may be handed
 IN_FRAMES = ("http", "https", "about", "blob", "data")  # what a frame inside the page may load: it never reaches HANDLER
 DEFAULT_PORTS = {"http": 80, "https": 443}
 OUTSIDE_EVERY = 1.0  # at most one page opened in the default browser a second, so a page can't flood it
-# Downloads: DOWNLOADS_AT_ONCE at once, then one each DOWNLOAD_EVERY (Allowance). A website page's script, with no
-# press, saved a file each time it clicked a link it made, under any name of a kept kind ("WorkIt - Reset Your
-# Password.pdf", then " (1)", " (2)"...), with no end (2026-12-24, the review's fourth round). One each 3 s with no
-# allowance dropped the website's own second download, the resume editor's Word file a second after its PDF, with no
-# word to anyone (the fifth round). A press can't tell them apart: the website saves its file after an await on its
-# server, which WebKit no longer counts as the student's press.
-DOWNLOADS_AT_ONCE = 3
-DOWNLOAD_EVERY = 3.0
+# Downloads: DOWNLOADS_AT_ONCE at once, then one each DOWNLOAD_EVERY, DOWNLOADS_MOST in all for a web view (a
+# sign-out's new one, or the app's next launch, starts again), each DOWNLOAD_LARGEST at most (Allowance,
+# _too_large). A website page's script, with no press, saved a file each time it clicked a link it made, under any
+# name of a kept kind ("WorkIt - Reset Your Password.pdf", then " (1)", " (2)"...), with no end (2026-12-24, the
+# review's fourth round); one each 3 s with no allowance dropped the website's own second download, the resume
+# editor's Word file a second after its PDF, with no word to anyone (the fifth); and a rate with no total, and no
+# size, still filled the disk, 1200 files an hour of any size (the sixth). A press can't tell them apart: the website
+# saves its file after an await on its server, which WebKit no longer counts as the student's press. The website's
+# resumes are well under a megabyte.
+DOWNLOADS_AT_ONCE = 5
+DOWNLOAD_EVERY = 1.0
+DOWNLOADS_MOST = 100
+DOWNLOAD_LARGEST = 10 * 1024 * 1024
 
 
 class Allowance:
-    """At most `at_once` takes at once, then one each `every` seconds: a token bucket, on the caller's clock."""
+    """At most `at_once` takes at once, then one each `every` seconds, and `most` in all: a token bucket, on the
+    caller's clock."""
 
-    def __init__(self, at_once: int, every: float):
-        self.at_once, self.every = at_once, every
-        self.left, self.at = float(at_once), None
+    def __init__(self, at_once: int, every: float, most: int):
+        self.at_once, self.every, self.most = at_once, every, most
+        self.left, self.at, self.taken = float(at_once), None, 0
 
     def take(self, now: float) -> bool:
         if self.at is not None:
             self.left = min(float(self.at_once), self.left + (now - self.at) / self.every)
         self.at = now
-        if self.left < 1:
+        if self.left < 1 or self.taken >= self.most:
             return False
         self.left -= 1
+        self.taken += 1
         return True
+
+
+def _downloads() -> Allowance:
+    return Allowance(DOWNLOADS_AT_ONCE, DOWNLOAD_EVERY, DOWNLOADS_MOST)
+
+
+def _too_large(size: int | None) -> bool:
+    """A download past DOWNLOAD_LARGEST; an unknown size (None, or WebKit's -1) is checked once it is written."""
+    return size is not None and size > DOWNLOAD_LARGEST
 
 
 # The header the app's own hand-over post carries (_post), which the website's /app-session asks for
@@ -366,7 +382,7 @@ class SiteView:
         self.catch = catch
         self.web = self.frame = self.app = self._delegate = self.panel = None
         self._outside_at = 0.0
-        self._downloads = Allowance(DOWNLOADS_AT_ONCE, DOWNLOAD_EVERY)
+        self._downloads = _downloads()
         # The hand-over address the app itself is posting (load_hand_over), let through once. No page's move there
         # goes, a post included: the website's hand-over page once posted the code itself, and the gate that let its
         # post through opened for an error answer too (2026-12-24, the adversarial review's third round).
@@ -476,6 +492,7 @@ class SiteView:
         def go() -> None:
             self._hand_over = None
             self._shown = None
+            self._downloads = _downloads()  # the next student's own
             if self.web is not None:
                 _replace_web(self)
 
@@ -556,6 +573,13 @@ def attach(window, view: SiteView, path: str = "/", left: float | Callable[[floa
                 _load(view.web, view.site.url(path))
         except Exception as error:  # raised on the calling thread below: on the main thread it would end the app
             failed.append(error)
+            # A web view built before the error is closed here: the bridge lets go of a view whose attach failed, so
+            # nothing would ever hide it or forget its session (2026-12-24, the review's sixth round).
+            if view.web is not None:
+                try:
+                    _close_web(view.web, view._delegate)
+                finally:
+                    view.web = None
         finally:
             done.set()
 
@@ -941,8 +965,13 @@ def _classes() -> tuple:
                 self.view._say("refused download", target.name)
                 handler(None)
                 return
+            size = response.expectedContentLength() if response is not None else None
+            if _too_large(size):
+                self.view._say("refused download", f"too large ({size} bytes): {target.name}")
+                handler(None)
+                return
             if not self.view._downloads.take(time.monotonic()):
-                self.view._say("refused download", f"too many at once: {target.name}")
+                self.view._say("refused download", f"too many: {target.name}")
                 handler(None)
                 return
             self.view._say("download", target.name)
@@ -952,6 +981,10 @@ def _classes() -> tuple:
 
         def downloadDidFinish_(self, item):
             saving = self.view._saving.pop(item, None)
+            if saving is not None and saving[0].exists() and _too_large(saving[0].stat().st_size):
+                saving[0].unlink()  # its size was unknown as it began: the file this download wrote, no other
+                self.view._say("refused download", f"too large once written: {saving[0].name}")
+                return
             if saving is not None:
                 _mark_downloaded(*saving)
             self.view._say("downloaded", "done")

@@ -938,15 +938,22 @@ shows it in a window with a stand-in rail and bar.
   script saved a blob named "Open Me.command" with no press, which a
   double-click in Downloads ran. Each file kept gets macOS's quarantine
   mark (`_mark_downloaded`), as a browser's downloads do, with the
-  file's address and its page's. **`DOWNLOADS_AT_ONCE` (3) downloads at
-  once, then one each `DOWNLOAD_EVERY` (3 s)** (`Allowance`, 2026-12-24,
-  the review's fourth and fifth rounds): a page's script, with no press,
-  saved a file at each click of a link it made, under any name of a kept
-  kind, with no end; and one each 3 s with no allowance dropped the
+  file's address and its page's. **`DOWNLOADS_AT_ONCE` (5) downloads at
+  once, then one each `DOWNLOAD_EVERY` (1 s), `DOWNLOADS_MOST` (100) in
+  all for a web view, none past `DOWNLOAD_LARGEST` (10 MB)** (`Allowance`,
+  `_too_large`, 2026-12-24, the review's fourth to sixth rounds): a page's
+  script, with no press, saved a file at each click of a link it made,
+  under any name of a kept kind, with no end; one each 3 s dropped the
   website's own second download (the resume editor's Word file a second
-  after its PDF) with no word to anyone. A press can't tell the two
-  apart: the website saves its file after an await on its server, and
-  WebKit no longer counts that as the student's press.
+  after its PDF) with no word to anyone; and a rate with no total and no
+  size still let a page fill the disk. A press can't tell the page's
+  downloads from the website's: the website saves its file after an
+  await on its server, and WebKit no longer counts that as the student's
+  press. A size WebKit knows as the download begins is refused then; an
+  unknown one is checked once written, and the file goes. A sign-out's
+  new web view starts the total again, as does the app's next launch.
+  A refused download is only printed: the student sees no word of it,
+  which the website's own pace (one each 1.5 s at most) never meets.
   **The fourth round** (2026-12-24) also closed these. A build that ran
   after `attach` stopped waiting (10 s, a busy main thread) put the web
   view up, shown and signed in, after the bridge had let go of it, so no
@@ -973,6 +980,17 @@ shows it in a window with a stand-in rail and bar.
   a press queued behind one whose web view was not built attaches
   nothing, and any error from `attach` (a window closing under it) is
   the browser's, never a raw toast on the rail.
+  **The sixth round** (2026-12-24) closed these. Remove All My Data
+  closed the rail only once its Removed screen loaded, and never in the
+  branch that quits in 2 s: a press between the forget and that load,
+  with the app's sign-out refused at the keychain (locked, or a Deny),
+  signed the new web view in again. `_forget_site(off=True)` now closes
+  the rail with the forget, and `WorkIt.sign_out` drops this process's
+  access token even when the keychain refuses. `_load` marks the window
+  and loads its page under one hold of the lock, since two loads at once
+  left the mark of one page and the window on the other. A build that
+  fails once its web view is in closes that web view, since the bridge
+  lets go of it.
   **Still open** (KAN-1158): each hand-over makes a Supabase session for
   the web view, and nothing ends one: the app's sign-out, an account
   switch and Remove All My Data drop its cookies on this Mac only, and

@@ -320,19 +320,22 @@ def test_a_webkit_with_no_switch_is_told_apart():
     assert not site_view._no_service_workers(prefs) and turned == []
 
 
-def test_downloads_take_a_few_at_once_then_one_each_few_seconds():
+def test_downloads_take_a_few_at_once_then_one_a_second_and_a_hundred_in_all():
     """Fault: one download each 3 s with no allowance dropped the website's own second download, the resume editor's
-    Word file a second after its PDF, with no word to anyone (the review's fifth round); or no limit, so a website
-    page's script saved a file at each click of its own with no end (the fourth round)."""
+    Word file a second after its PDF, with no word to anyone (the review's fifth round), and three at once still lost
+    the sixth of two resumes' PDF, Word and LaTeX (the sixth); or no limit, or a rate with no total, so a website page's
+    script saved a file at each click of its own with no end (the fourth and sixth rounds)."""
     from apply import site_view
 
-    downloads = site_view.Allowance(site_view.DOWNLOADS_AT_ONCE, site_view.DOWNLOAD_EVERY)
-    assert site_view.DOWNLOADS_AT_ONCE >= 2  # the website's PDF, then its Word file
-    assert all(downloads.take(100.0 + i * 0.3) for i in range(site_view.DOWNLOADS_AT_ONCE))
-    assert not downloads.take(101.0)  # a flood stops here
-    assert downloads.take(101.0 + site_view.DOWNLOAD_EVERY) and not downloads.take(101.1 + site_view.DOWNLOAD_EVERY)
-    later = 1000.0  # a long time idle gives back the allowance, never more
-    assert sum(downloads.take(later + i * 0.01) for i in range(10)) == site_view.DOWNLOADS_AT_ONCE
+    downloads = site_view._downloads()
+    # Resumes in each kind, one each 1.5 s for half a minute: a menu pick and the server's render, as fast as the
+    # website's own Download goes.
+    assert all(downloads.take(100.0 + i * 1.5) for i in range(20))
+    downloads = site_view._downloads()
+    assert sum(downloads.take(100.0) for _ in range(10)) == site_view.DOWNLOADS_AT_ONCE  # a flood stops here
+    assert downloads.take(100.0 + site_view.DOWNLOAD_EVERY) and not downloads.take(100.0 + site_view.DOWNLOAD_EVERY)
+    kept = sum(downloads.take(200.0 + i * 0.1) for i in range(36_000))  # an hour of a click each 0.1 s
+    assert kept == site_view.DOWNLOADS_MOST - site_view.DOWNLOADS_AT_ONCE - 1, kept  # DOWNLOADS_MOST in all, then none
 
 
 def test_a_download_keeps_only_the_websites_kinds_of_file():

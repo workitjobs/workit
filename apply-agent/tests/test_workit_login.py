@@ -11,7 +11,14 @@ from fake_workit import FakeWorkIt
 
 from apply import build, workit
 from apply.home import CODE
-from apply.workit import LoginExpired, NotLoggedIn, SignInOver, Unreachable, WorkIt
+from apply.workit import (
+    LoginExpired,
+    NotLoggedIn,
+    SignInOver,
+    Unreachable,
+    WorkIt,
+    WorkItError,
+)
 
 
 def logged_in(fake, tmp_path) -> WorkIt:
@@ -210,7 +217,9 @@ def test_requests_name_apply_not_python(tmp_path):
 
 
 def test_sign_out_ends_the_session_at_supabase_and_forgets_it_here(tmp_path):
-    """Fault: a sign-out that leaves the refresh token in the keychain, or the session alive at Supabase."""
+    """Fault: a sign-out that leaves the refresh token in the keychain, or the session alive at Supabase; or one the
+    keychain refused (locked, or a Deny) that kept this process's access token, so Remove All My Data's window still
+    got a code for the web view (2026-12-24, the web view's review, sixth round)."""
     with FakeWorkIt() as fake:
         client = logged_in(fake, tmp_path)
         client.me()
@@ -219,3 +228,14 @@ def test_sign_out_ends_the_session_at_supabase_and_forgets_it_here(tmp_path):
         assert not client.logged_in() and fake.keychain.password(fake.site.auth) is None
         with pytest.raises(NotLoggedIn):
             client.me()
+    with FakeWorkIt() as fake:
+        client = logged_in(fake, tmp_path)
+        client.me()  # an access token, held in this process
+
+        def locked(name):
+            raise RuntimeError("the keychain is locked")
+
+        fake.keychain.forget = locked
+        with pytest.raises(WorkItError):
+            client.sign_out()
+        assert workit._ACCESS.get(fake.site.auth) is None

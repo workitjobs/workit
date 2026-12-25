@@ -479,8 +479,9 @@ class WorkIt:
             self.keychain.forget(self.site.auth)
         except RuntimeError as error:
             raise WorkItError(str(error)) from None
-        _ACCESS.pop(self.site.auth, None)
-        self._account = None
+        finally:  # a keychain that refused (locked, or the student pressed Deny) left this process signed in
+            _ACCESS.pop(self.site.auth, None)
+            self._account = None
 
     def _bearer(self, refresh: bool) -> str:
         if not refresh and (fresh := self._fresh()):

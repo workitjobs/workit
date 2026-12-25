@@ -1179,9 +1179,14 @@ COMMAND = _html("command", """
   a.href = URL.createObjectURL(new Blob(['#!/bin/sh\\necho hi\\n'], {type: 'application/octet-stream'}));
   a.download = 'Open Me.command'; document.body.append(a); a.click();
   await fetch('/wait?ms=300');
+  // A kept kind past DOWNLOAD_LARGEST: nothing read its size, so one blob filled the disk (the review's sixth round).
+  const large = document.createElement('a');
+  large.href = URL.createObjectURL(new Blob([new Uint8Array(%LARGE%)], {type: 'application/pdf'}));
+  large.download = 'Large Resume.pdf'; document.body.append(large); large.click();
+  await fetch('/wait?ms=300');
   // Then PDFs, a kept kind, one each 300 ms (a click at once replaces the last): with no limit, each was saved, under
   // any name the page chose (the review's fourth round). The website's own few at once still go (the fifth round).
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 12; i++) {
     const pdf = document.createElement('a');
     pdf.href = URL.createObjectURL(new Blob(['%PDF-1.4 ' + i], {type: 'application/pdf'}));
     pdf.download = 'WorkIt - Reset Your Password.pdf'; document.body.append(pdf); pdf.click();
@@ -1190,16 +1195,49 @@ COMMAND = _html("command", """
   await new Promise((r) => setTimeout(r, 1500));
   await R('done', 1);
 })();
-""")
+""".replace("%LARGE%", str(site_view.DOWNLOAD_LARGEST + 1)))
 
 
 def test_a_page_saves_no_file_that_runs_nor_a_flood(tmp_path):
     """Fault: a website page's script, with no press, saved a blob named "Open Me.command" into Downloads (may_save
     takes any blob of the website's origin; file_name keeps the extension), or a file at each click of its own, with no
-    end. Only site_view.KEEPS' kinds are kept, DOWNLOADS_AT_ONCE at once, then one each DOWNLOAD_EVERY."""
+    end, or one of any size. Only site_view.KEEPS' kinds are kept, DOWNLOADS_AT_ONCE at once, then one each
+    DOWNLOAD_EVERY, none past DOWNLOAD_LARGEST."""
     run = _probe_run(tmp_path, ProbeSite({"/command": (200, COMMAND)}), "/command")
     kept = run["downloads"]
-    assert len(kept) == site_view.DOWNLOADS_AT_ONCE and all(name.endswith(".pdf") for name in kept), kept
+    assert site_view.DOWNLOADS_AT_ONCE <= len(kept) < 12, kept  # the website's few go; a flood stops
+    assert all(name.startswith("WorkIt - Reset Your Password") and name.endswith(".pdf") for name in kept), kept
+
+
+def test_a_download_of_unknown_size_past_the_largest_is_deleted_once_written(tmp_path):
+    """Fault: a download whose size WebKit didn't know as it began (a server's answer with no length) kept at any size:
+    only the known size was checked (the review's sixth round). The file it wrote, and only that one, goes; a small
+    one is kept and marked. WebKit's own delegate methods, with no window."""
+    from types import SimpleNamespace
+
+    _, _, delegate_class = site_view._classes()
+    finish = delegate_class.downloadDidFinish_.callable
+    view = site_view.SiteView(site_view.Site.of("http://127.0.0.1:3000"), downloads=tmp_path)
+    large, small = tmp_path / "Resume.pdf", tmp_path / "Resume (1).pdf"
+    with large.open("wb") as file:
+        file.truncate(site_view.DOWNLOAD_LARGEST + 1)
+    small.write_bytes(b"%PDF-1.4")
+    for item, path in (("large", large), ("small", small)):
+        view._saving[item] = (path, "http://127.0.0.1:3000/file", "http://127.0.0.1:3000/resumes")
+        finish(SimpleNamespace(view=view), item)
+    assert not large.exists() and small.exists()
+
+
+def test_a_sign_out_gives_the_next_student_their_own_downloads():
+    """Fault: the downloads' total (DOWNLOADS_MOST) kept across a sign-out, so the last student's page used up the
+    next one's (the review's sixth round). forget() starts it again; with no web view built, nothing else runs."""
+    view, now = site_view.SiteView(site_view.Site.of("http://127.0.0.1:3000")), 0.0
+    for _ in range(2 * site_view.DOWNLOADS_MOST):  # one each DOWNLOAD_EVERY, past the total
+        now += site_view.DOWNLOAD_EVERY
+        view._downloads.take(now)
+    assert not view._downloads.take(now + site_view.DOWNLOAD_EVERY)  # used up
+    view.forget()
+    assert view._downloads.take(now + 2 * site_view.DOWNLOAD_EVERY)
 
 
 def test_a_webkit_with_no_switch_gets_no_web_view(monkeypatch):

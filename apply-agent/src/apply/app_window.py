@@ -955,12 +955,16 @@ class Bridge:
         # Under the rail press's lock, the mark first: a press either ends before the web view is hidden, or sees the
         # sign-in screen and shows nothing (show_site). Set after the press's check, a press that waited on WorkIt for
         # a code showed the website over the sign-in screen (2026-12-24, the review's third round).
+        # The load goes under the lock too (pywebview's load_html only queues it on the main thread, which never
+        # takes the lock): two loads at once left the mark from one page and the window on the other, so a press drew
+        # the website over the sign-in screen, or the Apply window's rail lit rows over a blank page (2026-12-24, the
+        # review's sixth round).
         with self._site_lock:
             self._on_sign_in = SIGN_IN_SCREEN in page
             self._site_off = APPLY_WINDOW not in page
             self._site_signed = False  # a sign-in, first run or Removed: the next account may be another one
             self.hide_site()
-        self._window.load_html(page)
+            self._window.load_html(page)
 
     def show_site(self, path: str) -> bool:
         """The website's page `path` (a path on its own origin) in the page area, beside the rail and under the bar
@@ -1015,10 +1019,15 @@ class Bridge:
         with self._site_lock:  # after a press's own mark: a hand-over that failed fast ends signed out
             self._site_signed = False
 
-    def _forget_site(self) -> None:
+    def _forget_site(self, off: bool = False) -> None:
         """The window's student signed out, or a student signed in: the web view drops the website session it held,
-        or with no code from WorkIt the next student saw the last one's pages (2026-12-03, the adversarial review)."""
+        or with no code from WorkIt the next student saw the last one's pages (2026-12-03, the adversarial review).
+        `off`: no rail press shows the website from now on (Remove All My Data), set with the forget: a press between
+        them signed the new web view in again when the app's sign-out had failed at the keychain (the review's sixth
+        round)."""
         with self._site_lock:
+            if off:
+                self._site_off = True
             self._site_signed = False
             self._site_failed = 0.0  # the next student's first press asks WorkIt for a code at once
             if self._site is not None and self._site_in:
@@ -1186,7 +1195,7 @@ class Bridge:
             return {"said": said}
         # The website's session goes too, as at a sign-out: it stayed in the web view, its page running, under the
         # Removed screen (2026-12-24, the review's fifth round).
-        self._forget_site()
+        self._forget_site(off=True)
         if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
             self._load(REMOVED.replace("{said}", html.escape(said)))
         else:
