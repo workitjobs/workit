@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  ArrowSquareOutIcon,
-  ClipboardTextIcon,
-  FileArrowDownIcon,
-} from "@phosphor-icons/react/ssr";
+import { ArrowSquareOutIcon, FileArrowDownIcon } from "@phosphor-icons/react/ssr";
 import { useRef } from "react";
 
 import { EllipsisIcon, PencilIcon, TrashIcon } from "@/components/icons";
@@ -22,10 +18,9 @@ import { useToast } from "@/components/ui/toast";
 import type { Letter, LetterType } from "./fake-letters";
 
 /** The Type filter's options and the Type column's words, with the Resumes
- *  tab's glyphs for the two types it shares. */
+ *  tab's glyphs. */
 export const LETTER_TYPES = [
   { value: "tailored", label: "Tailored", Icon: RESUME_TYPE_ICON.tailored },
-  { value: "pasted", label: "Pasted", Icon: ClipboardTextIcon },
   { value: "uploaded", label: "Uploaded", Icon: RESUME_TYPE_ICON.uploaded },
 ] as const;
 

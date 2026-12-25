@@ -4,21 +4,21 @@ import type { ApplicationStage } from "@/lib/cover-letter-actions";
  * The mock Cover Letters tab's letters (./page.tsx): the made-up student of
  * the mock Experiences page (../../experiences/mock/fake-bank.ts) and what
  * they sent, to review the design with no one's real data. Each state a
- * letter can take is here once: WorkIt wrote it, the student pasted it, the
- * student uploaded it; sent with one application, with several, or with
- * none yet. A stage shows on neither page; the delete question reads it. The
- * employers are real names, as a student's would be; the postings and the
- * letters are made up.
+ * letter can take is here once: written for a job, or the student's upload;
+ * sent with one application, with several, or with none yet. A stage shows on
+ * neither page; the delete question reads it. The employers are real names, as
+ * a student's would be; the postings and the letters are made up.
  *
  * `Letter` is the shape the design needs, not the API's: today's
  * `CoverLetter` (@/lib/cover-letter-actions) has no uploads and one job per
  * letter (docs/cover_letters.md, steps 2 and 3).
  */
 
-/** How a letter got here. "Pasted" is GLOSSARY.md's word for an answer the
- *  student pasted; the other two are the Resumes tab's, where Tailored is
- *  made for one job. */
-export type LetterType = "tailored" | "pasted" | "uploaded";
+/** Written for one job, or the student's own file: the Resumes tab's words.
+ *  A letter the student pasted for a job is Tailored too: how its text came
+ *  in is nothing to sort by, and WorkIt can't always tell (a letter WorkIt
+ *  for Mac sent keeps only whether AI wrote it). */
+export type LetterType = "tailored" | "uploaded";
 
 /** An application a letter belongs to. */
 export type LetterApplication = {
@@ -52,14 +52,9 @@ const job = (
   stage: ApplicationStage,
 ): LetterApplication => ({ id, role, company, domain, stage });
 
-const written = (
-  modifiedAt: string,
-  application: LetterApplication,
-  text: string,
-  type: LetterType = "tailored",
-): Letter => ({
+const written = (modifiedAt: string, application: LetterApplication, text: string): Letter => ({
   id: `mock-letter-${application.id}`,
-  type,
+  type: "tailored",
   name: `${application.company} Cover Letter`,
   file: null,
   text,
@@ -153,7 +148,6 @@ I would like to work on a product that has thought about this longer than I have
 
 Sincerely,
 Alex Rivera`,
-    "pasted",
   ),
   written(
     "2026-12-08T16:45:00Z",

@@ -3014,8 +3014,8 @@ split them again: Experiences is the source, not a kind of document, the
 switcher (for two looks of the same content) sat where a tab should, and
 cover letters needed a home beside the resumes. **Cover Letters**
 (`cover-letters/cover-letters.tsx`, step 1 of `docs/cover_letters.md`)
-lists every cover letter WorkIt wrote as a written answer, in the
-Resumes table's card, headings and column widths: Job (logo, role over
+lists every cover letter WorkIt wrote as a written answer or WorkIt for
+Mac sent, in the Resumes table's card, headings and column widths: Job (logo, role over
 company), Status (the stage badge), Date Written and Copy, under a search
 over the job and the text. A row opens the letter read-only in a dialog
 with Copy and Open Application. Both Copies say "Cover letter copied." in
@@ -3031,8 +3031,13 @@ nothing saved. **It is the Resumes tab's table** (`ResumeList`, 2026-12-25,
 the user's call): a select box, Name, Target Job, Type, Date Modified and ⋮,
 with the same toolbar, group setting and bar for picked rows. One list holds
 every letter. A letter written for a job is "<company> Cover Letter" and its
-type is Tailored, as a resume made for one job is, or Pasted; an upload is
-named by its file and has no target job. ⋮ holds Open, Rename, Download
+type is Tailored, as a resume made for one job is; an upload is named by
+its file and has no target job. **Two types, no Pasted** (the user's
+question, 2026-12-25): how a letter's text came in is nothing a student
+sorts by, and WorkIt can't always tell. **Its one button is Upload Cover
+Letter**, not Generate as on Resumes (the user's call, the same day):
+nothing writes a letter from this page yet, and a button never promises
+what it can't do. ⋮ holds Open, Rename, Download
 and Delete, for every letter, and nothing copies its text (the user's call);
 Delete says so when an application not sent yet would lose its letter. The first design had its own columns
 (the company's logo and name, Status, a Copy button on each row), and the

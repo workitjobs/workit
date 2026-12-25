@@ -70,9 +70,9 @@ type Sort = (typeof SORTS)[number]["value"];
  * (./page.tsx). **It is the Resumes tab's table** (`ResumeList`, the user's
  * call, 2026-12-25), so the two tabs read as one page: a select box, Name,
  * Target Job, Type, Date Modified and ⋮, with the same toolbar and the same
- * bar for picked rows. One list holds every letter: the ones WorkIt wrote,
- * the ones the student pasted and their uploads. A click opens the letter's
- * own page (./letter-page.tsx), as a resume's row opens the resume.
+ * bar for picked rows. One list holds every letter: the ones written
+ * for a job and the student's uploads. A click opens the letter's own page
+ * (./letter-page.tsx), as a resume's row opens the resume.
  */
 export function LettersScreen() {
   const toast = useToast();
@@ -454,7 +454,7 @@ function LetterRow({
         )}
       </TableCell>
       <TableCell className={cn(RESUME_TD, RESUME_TYPE_COL)}>
-        <span className="hidden @2xl:inline-flex">
+        <span className="hidden @2xl:flex">
           <LetterTypeLabel type={letter.type} />
         </span>
       </TableCell>

@@ -301,8 +301,10 @@ export function ResumeCard({
         {role && <TargetJob role={role} company={company} className="hidden @4xl:flex" />}
       </TableCell>
       <TableCell className={cn(RESUME_TD, RESUME_TYPE_COL)}>
+        {/* flex, never inline-flex: on the text's baseline the 16px glyph
+            lifted the word 2px above the date beside it (2026-12-25). */}
         {type && (
-          <span className="hidden @2xl:inline-flex">
+          <span className="hidden @2xl:flex">
             <TypeLabel type={type} />
           </span>
         )}
