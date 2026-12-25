@@ -1623,13 +1623,23 @@ tracker row, and the tab title comes from the posting's own read:
   an Overview heading too): About the Role alone (`JobViewBody`'s
   `descriptionOnly`). The job page's sent and applied notes and its
   Key Requirements card stay off: they pushed the description down and are
-  the application's record, which the first tab already holds.
+  the application's record, which the first tab already holds. **A closed
+  posting keeps its description** (`job-details.tsx`, KAN-1163), under one
+  quiet line that says when it closed and that this is the last version
+  WorkIt read: with the company's page gone, it is the student's only copy
+  to prepare for an interview from. Nothing in it links to the posting, and
+  its places read "Listed in", not "Open in". It said the description was
+  "no longer on WorkIt" until 2026-12-25, which was never true. With no
+  description to show, the tab says why: none saved, a job the student
+  added by its link, or a read that failed (the last two read as "This
+  posting has closed" too).
 
 The application comes from `getTracker`, so its score, resume and stage
 match its row. A job the seeker has not saved or applied to is not found. A
 closed posting has no job page (`GET /jobs/{id}` answers 404), so the header
-shows what the tracker knows, marked Closed, and the description tab says it
-is gone. The cards round elapsed time, as "8 days ago" does: cut,
+shows what the tracker knows, with no View Posting, Job Posting says Closed
+and Closed On, and the description comes from the application's own read
+(`GET /applicants/{id}/applications/{job_id}`). The cards round elapsed time, as "8 days ago" does: cut,
 an application sent 47 hours ago read as waiting 1 day.
 
 ## Inbox (`/inbox`)

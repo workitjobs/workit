@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { LoadFailed } from "@/components/ui/load-failed";
-import { Section } from "@/components/ui/section";
 import { apiGet } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { getApplicantSession } from "@/lib/session";
@@ -16,9 +16,7 @@ import { JobActionBar } from "../../jobs/[jobId]/action-bar";
 import {
   JobBarSummary,
   JobViewActions,
-  JobViewBody,
   JobCardActions,
-  JobPanel,
   loadJobView,
   type KnownApplication,
 } from "../../jobs/[jobId]/job-view";
@@ -27,6 +25,7 @@ import { getEmailsOnce, getNow, getTracker } from "../data";
 import { AlreadyApplied } from "./already-applied";
 import { ApplicationHeader } from "./application-header";
 import { EmailsTab } from "./emails-tab";
+import { JobDetails } from "./job-details";
 import { APPLICATION_PAGE_WIDTH } from "./page-width";
 import type { SentAnswer } from "./sent-answers";
 import { ApplicationTabs, TabPanes } from "./tab-panes";
@@ -49,14 +48,16 @@ export async function generateMetadata({
   const { jobId } = await params;
   const { job, error } = await getJobListing(jobId);
   if (job) return { title: `${job.title} at ${job.company}` };
-  const closed = error == null ? await getClosedApplication(jobId) : null;
-  return { title: closed ? `${closed.job.title} at ${closed.job.company}` : "Application" };
+  const stored = error == null ? await getStored(jobId) : null;
+  return { title: stored ? `${stored.job.title} at ${stored.job.company}` : "Application" };
 }
 
-/** The seeker's saved or applied application for a job posting that has
- *  closed, for its title (GET .../applications/{job_id}, unscored); null
- *  when there is none or it can't be read. */
-async function getClosedApplication(jobId: string): Promise<Stored | null> {
+/** The seeker's saved or applied application with its posting, description
+ *  and all (GET .../applications/{job_id}, unscored), for a posting the Jobs
+ *  page has none of: one that has closed, or one the seeker added by its
+ *  link. Null when there is none or it can't be read. Kept for the request:
+ *  the title and the page both ask. */
+const getStored = cache(async (jobId: string): Promise<Stored | null> => {
   try {
     const { id, token } = await getApplicantSession();
     const res = await apiGet(`/applicants/${id}/applications/${encodeURIComponent(jobId)}`, token);
@@ -66,7 +67,7 @@ async function getClosedApplication(jobId: string): Promise<Stored | null> {
   } catch {
     return null;
   }
-}
+});
 
 /** What the application sent, as WorkIt Auto Apply kept it at the student's
  *  Submit (W11, GET .../applications/{job_id}/sent); null when none was
@@ -120,9 +121,8 @@ async function getSentAnswers(jobId: string): Promise<SentAnswers> {
  * no saved or applied job for is not found.
  *
  * A CLOSED POSTING HAS NO JOB PAGE: `GET /jobs/{id}` answers 404 once it
- * closes. The header then has no View Posting, Job Posting says
- * Closed, the Job Details tab says the description is gone, and Overview
- * still works.
+ * closes. The header then has no View Posting and Job Posting says Closed,
+ * but its description stays (`getStored`, ./job-details.tsx).
  */
 export default async function ApplicationPage({ params }: PageProps<"/applications/[jobId]">) {
   const { jobId } = await params;
@@ -140,10 +140,15 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
       appliedAt: row.appliedOn,
     };
   });
-  const [{ applications, error }, view, { emails }, answers] = await Promise.all([
+  // Next shares this read of the job with loadJobView's own.
+  const unlisted = getJobListing(jobId).then(({ job, error }) =>
+    job || error != null ? null : getStored(jobId),
+  );
+  const [{ applications, error }, view, stored, { emails }, answers] = await Promise.all([
     tracker,
     // About the Role alone on its tab, so no Key Requirements read.
     loadJobView(jobId, { descriptionOnly: true, application: known }),
+    unlisted,
     // No emails are read while the Inbox is archived (KAN-428).
     INBOX_LIVE ? getEmailsOnce() : { emails: null },
     getSentAnswers(jobId),
@@ -189,7 +194,7 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
         application={
           <YourApplication
             app={app}
-            job={job}
+            job={job ?? stored?.job ?? null}
             match={
               view.match ??
               (app.match == null ? null : { score: app.match, highlights: app.highlights ?? [] })
@@ -224,19 +229,7 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
             />
           )
         }
-        job={
-          job ? (
-            <JobPanel className="mt-4 max-w-[59rem]">
-              <JobViewBody view={view} job={job} descriptionOnly />
-            </JobPanel>
-          ) : (
-            <Section title="Job Details">
-              <p className="text-body text-ink-meta mt-3">
-                This posting has closed, so its description is no longer on WorkIt.
-              </p>
-            </Section>
-          )
-        }
+        job={<JobDetails view={view} app={app} stored={stored?.job ?? null} />}
       />
     </div>
   );

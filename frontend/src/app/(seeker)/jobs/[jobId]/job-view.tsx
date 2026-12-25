@@ -454,10 +454,13 @@ export function JobViewBody({
   view,
   job,
   descriptionOnly = false,
+  closed = false,
 }: {
   view: JobView;
   job: JobListing;
   descriptionOnly?: boolean;
+  /** The posting has closed: its text shows with no link to its page. */
+  closed?: boolean;
 }) {
   const { sent, applied, requirements } = view;
   const lastSent = sent[0];
@@ -489,12 +492,14 @@ export function JobViewBody({
           <JobDescription
             text={job.description}
             company={job.company}
-            applyUrl={job.apply_url}
+            applyUrl={closed ? null : job.apply_url}
             pay={factText(listingFacts(job).salary) || null}
             // The card names one place and how many more; here, all of them.
             lead={
               places.length > 1 && (
-                <p className="text-ink text-base">Open in {places.join(" · ")}.</p>
+                <p className="text-ink text-base">
+                  {closed ? "Listed in" : "Open in"} {places.join(" · ")}.
+                </p>
               )
             }
             // The job's own page has a Company tab; the application's
