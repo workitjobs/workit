@@ -399,7 +399,7 @@ PR moves it for all three. Nothing moves it for you: a merge in
    `git show --stat HEAD` then lists one path,
    `autofiller_extension/fill-engine`. Nothing else changes with the
    pointer.
-4. **Decide two things in the same PR.**
+4. **Decide three things in the same PR.**
    - **Can the apps that students have run it?** When the engine needs
      something that only a newer WorkIt Auto Apply has, raise
      `backend/app/scripts/engine_min_app.txt` to that app version. Older
@@ -408,6 +408,29 @@ PR moves it for all three. Nothing moves it for you: a merge in
      extension: Store users get the engine with the next `store/store.json`
      bump. To ship it now, raise `version` there in this PR
      (`../.github/CLAUDE.md`, "Publish extension to Chrome Web Store").
+   - **Can the Store's engine still read the new Rules table?** The API
+     serves the pointer's `dist/rules-table.json` from the merge, but a Store
+     user runs the engine of the version live in the Store until Chrome
+     updates it, hours to days later. An engine refuses a table that names a
+     value function it lacks, and a refused table is a basic fill on every
+     posting. Check it: load the new table into the live version's
+     `dist/engine.store.js` with `loadRules`. When it refuses, serve the old
+     table to the versions that need it, by the `X-WorkIt-Extension` header,
+     and raise the Store version in the same PR (e4ba603ad in #939 is a
+     start; it was reverted unused). Load each old version's own engine with
+     that table: one engine version number can cover several builds that
+     take different tables (1.0.8 to 1.0.11 all say 0.3.58, but 1.0.8 and
+     1.0.9 refuse the table 1.0.10 takes). Publishing the Store version
+     first does not help: a Store build carries main's pointer, so it ships
+     with the merge that serves the new table, and its new engine may refuse
+     the old one (0.4.0 refuses 0.3.58's). **Take the live version from the Developer
+     Dashboard or Chrome's update service**
+     (`https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx3&prodversion=131.0&x=id%3Dnejadaaigpkenldhafhhogbmhlfhabda%26uc`
+     answers `version="…"`), never from `store/store.json`: a merge raises
+     that file whether the upload lands or not. On 2026-12-23 it said 1.0.12
+     while the Store served 1.0.1, its uploads failing since November, and
+     #939 nearly shipped a fix for Store users who did not exist. 1.0.1
+     (engine 0.3.5) fetches no table at all.
 5. **Try it on your Mac.** Reload the unpacked extension in
    `chrome://extensions` and fill a posting that the change touches. For
    Apply, run `uv run apply rehearse <url>` from `apply-agent/`: a

@@ -246,6 +246,18 @@ body:has([data-shell="company"]) {
   background: var(--color-app);
 }
 
+/* How wide the marketing pages and the sign-in frame are, the 2rem of
+ * padding each side included (`CONTAINER` in app/(landing)/layout-parts.tsx,
+ * the header, the footer, components/grid-frame.tsx and its rails): one
+ * number, so a rail stands in one place from page to page. After
+ * claude.com's (2026-12-24, the user: "consider reducing the margin space"):
+ * content up to 90rem wide with 4rem beside it. It was 72rem at every size,
+ * which left 408px empty on each side of a 1920px window. Under 76rem of
+ * window it is the window's width, as before. */
+:root {
+  --page: clamp(72rem, 100vw - 4rem, 94rem);
+}
+
 /* The marketing pages' headline face, Plus Jakarta Sans (app/fonts.ts):
  * on their h1 to h3 by landing.css, and on a display line that is no
  * heading by this class. The face's variable is set only on the layouts

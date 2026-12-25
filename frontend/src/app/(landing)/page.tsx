@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { CSSProperties } from "react";
 
-import { DESKTOP_DOWNLOAD_URL } from "@/lib/auto-apply-desktop";
 import { cn } from "@/lib/cn";
 import { SHARE_DEFAULTS, SHARE_IMAGE } from "@/lib/share-card";
 
@@ -86,7 +84,7 @@ export default function LandingPage() {
             <div className="relative z-[2] mx-auto w-full pt-14 text-center sm:pt-20 lg:pt-24">
               {/* One line from lg up, sized by the window's width (4.6vw,
                   48 to 68px: the line is about 15.4em wide, so 71% of the
-                  window, and 1047px at most in a column of 1088px), so it
+                  window, and 1047px at most in a column up to 1440px), so it
                   stays inside the rails and its own box. At 72px in a box
                   held to 64rem it ran 86px past the box's right edge on a
                   wide screen: off centre, and its last words cut off until
@@ -111,25 +109,15 @@ export default function LandingPage() {
               >
                 {hero.subtitle}
               </p>
-              {/* One call to action (get-started-button.tsx), then a quiet
-                  link to the Mac app's page, only while there is a build
-                  (lib/auto-apply-desktop.ts). The app was a third button
-                  here, for one kind of computer, as loud as signing up and
-                  on phones too (KAN-1126). */}
+              {/* One call to action (get-started-button.tsx) and nothing
+                  under it: the header's Download offers the desktop app
+                  (the user's call, 2026-12-24, KAN-1126). */}
               <div
                 data-hero-box
-                className="hero-reveal mt-7 flex w-full flex-col items-center gap-3"
+                className="hero-reveal mt-7 flex w-full justify-center"
                 style={{ "--rd": ".4s" } as CSSProperties}
               >
                 <GetStartedButton />
-                {DESKTOP_DOWNLOAD_URL && (
-                  <Link
-                    href={site.download.href}
-                    className="text-ink-meta hover:text-ink relative text-sm underline decoration-slate-300 underline-offset-4 transition-colors after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:decoration-current"
-                  >
-                    Also available for Mac
-                  </Link>
-                )}
               </div>
             </div>
             {/* The city's room under the text: it is scaled to the panel's

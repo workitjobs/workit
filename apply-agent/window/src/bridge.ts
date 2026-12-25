@@ -108,6 +108,7 @@ export type SettingsState = {
   auto_submit_wait: number;
   waits: number[];
   claude?: { best: boolean; login: string; dropped?: string | null }; // `apply app --max-plan` only
+  uninstall?: boolean; // the Windows app Velopack installed: Settings has Uninstall
 };
 // The Privacy Notice (HTML), the license's text, and whether this copy holds the third-party notices.
 export type Legal = { privacy: string; license: string; notices: boolean };
@@ -199,7 +200,9 @@ export type App = Partial<{
   choose_email(email: string): Promise<{ said: string }>;
   add_account(link: string, email: string, password: string): Promise<{ said: string }>;
   sign_out(): Promise<{ said?: string }>; // the window then shows the sign-in page
-  remove_data(): Promise<{ said?: string }>;
+  remove_data(): Promise<{ said?: string; error?: string }>;
+  // Settings' Uninstall, only in the Windows app (SettingsState.uninstall): `passwords` is its tick box.
+  uninstall(passwords: boolean): Promise<{ said?: string; error?: string }>;
   // A job's posting in the student's own browser: only a link a tile or item of this run lists. False: it opened nothing.
   open_posting(url: string): Promise<boolean>;
   // Report a problem, with one Application or none (its id "") (D26): what the report holds, a line each; then Send Report sends that
@@ -259,7 +262,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_tick", "set_auto_submit", "set_auto_submit_wait", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_tick", "set_auto_submit", "set_auto_submit_wait", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "uninstall", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {
