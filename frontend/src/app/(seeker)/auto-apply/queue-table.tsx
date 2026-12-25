@@ -11,6 +11,7 @@ import Link from "@/components/intent-link";
 import { useCallback, useState, type ComponentType, type ReactNode } from "react";
 
 import { ClickableRow } from "@/components/clickable-row";
+import { ClosedPostingsRow, removeAllLabel } from "@/components/closed-postings-row";
 import { CompanyLogo } from "@/components/company-logo";
 import { PlusIcon } from "@/components/icons";
 import { MATCH_BAND_GLYPH, MatchBadge } from "@/components/match-badge";
@@ -249,6 +250,8 @@ export function QueueTable({
   onResume,
   onRemove,
   onRemoveAll,
+  closedHidden,
+  onReview,
 }: {
   rows: QueueRow[];
   /** How the rows go under headings (./queue-layout.ts). */
@@ -259,17 +262,24 @@ export function QueueTable({
   onAction: (row: QueueRow) => void;
   onResume: (row: QueueRow) => void;
   onRemove: (row: QueueRow) => void;
-  /** Every closed posting's job out of the queue at once, from its group's
-   *  heading (with Undo, as Remove is). */
-  onRemoveAll?: (rows: QueueRow[]) => void;
+  /** Every closed posting's job out of the queue at once, from the row that
+   *  speaks for them (with Undo, as Remove is). */
+  onRemoveAll: (rows: QueueRow[]) => void;
+  /** Whether the closed postings are that one row alone
+   *  (components/closed-postings-row.tsx), and its Review and Hide, left out
+   *  while a search or a filter shows them. */
+  closedHidden: boolean;
+  onReview?: () => void;
 }) {
   const [folded, fold] = useFolds();
   const [clipped, tableRef] = useClipped();
   // The queue scrolls inside its card, down to the page's foot, so the setup
   // row and Up Next's heading stay in view (components/fill-page.ts).
   const fill = useFillPage();
-  const all = rows.length > 0 && rows.every((row) => picked.has(row.id));
-  const some = rows.some((row) => picked.has(row.id));
+  // Select All never picks a job hidden behind the closed postings' row.
+  const pickable = closedHidden ? rows.filter((row) => row.group !== "closed") : rows;
+  const all = pickable.length > 0 && pickable.every((row) => picked.has(row.id));
+  const some = pickable.some((row) => picked.has(row.id));
 
   function pick(row: QueueRow, on: boolean) {
     onPick(on ? [...picked, row.id] : [...picked].filter((id) => id !== row.id));
@@ -316,7 +326,7 @@ export function QueueTable({
                         indeterminate={some && !all}
                         // As the Inbox's: a click picks every row, or unpicks while any is picked,
                         // which is how a pick is cleared (the bar has no Clear).
-                        onCheckedChange={() => onPick(some ? [] : rows.map((row) => row.id))}
+                        onCheckedChange={() => onPick(some ? [] : pickable.map((row) => row.id))}
                         aria-label={some ? "Unselect All" : "Select All"}
                       />
                     </PickBox>
@@ -337,9 +347,9 @@ export function QueueTable({
         <TableBody>
           {sectionsOf(rows, groupBy).map(({ id, label, rows: members, Icon, ink }) => {
             const open = label == null || !folded.has(id);
+            const closed = id === "closed";
             return [
-              // The shared heading (components/table-group.tsx); Posting
-              // Closed's with Remove All.
+              // The shared heading (components/table-group.tsx).
               label != null && (
                 <GroupHeadingRow
                   key={id}
@@ -350,17 +360,27 @@ export function QueueTable({
                   count={members.length}
                   open={open}
                   onToggle={() => fold(id)}
-                  action={
-                    id === "closed" &&
-                    onRemoveAll && (
-                      <Button variant="ghost" onClick={() => onRemoveAll(members)}>
-                        Remove All
-                      </Button>
-                    )
+                />
+              ),
+              open && closed && (
+                <ClosedPostingsRow
+                  key="closed-postings"
+                  colSpan={COLUMNS.length}
+                  jobs={members}
+                  reviewing={!closedHidden}
+                  onReview={onReview}
+                  removeAll={
+                    <Button
+                      variant="secondary"
+                      className="text-danger"
+                      onClick={() => onRemoveAll(members)}
+                    >
+                      {removeAllLabel(members.length)}
+                    </Button>
                   }
                 />
               ),
-              ...(open
+              ...(open && !(closed && closedHidden)
                 ? members.map((row, i) => (
                     <Reflow key={row.id}>
                       <Row

@@ -367,7 +367,7 @@ export const ROLE_GROUPS: { title: string; note?: string; rows: RoleRow[] }[] = 
         name: "<SectionHeading>",
         part: "sectionHeading",
         role: "A section's or a card's heading",
-        sample: "Interviews & Dates",
+        sample: "What You Sent",
       },
     ],
   },

@@ -1,0 +1,100 @@
+"use client";
+
+import { ProhibitIcon } from "@phosphor-icons/react/ssr";
+import { useSyncExternalStore, type ReactNode } from "react";
+
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/cn";
+
+import { STAGE_COLOR, STAGE_ICON, type StageKey } from "../../stage-colors";
+import { headlineWords, type Headline as Facts, type HeadlineWords } from "./steps";
+
+const noSubscription = () => () => {};
+
+/**
+ * The page's one headline (KAN-1162): what this application is waiting on,
+ * large, with its day or its day count in a square beside it, then what the
+ * student can do about it. The words are `headlineWords`' (./steps.ts):
+ * the next event, else the days since anything happened, else the stage.
+ *
+ * Read twice, as `<When>` is: the server's words in UTC first, then the
+ * viewer's own clock. The snapshot is a string, so a render inside the same
+ * minute gives an equal value and React does not loop.
+ *
+ * A WHITE CARD, NEVER THE STAGE'S TINT. The whole card wore it, with two
+ * white tiles inside, so the colour was louder than the words and said what
+ * the stage pill above already says. The stage shows here only as the
+ * square's glyph, when there is no day to put in it.
+ */
+export function Headline({
+  facts,
+  stage,
+  now,
+  change,
+  note,
+  actions,
+  children,
+}: {
+  facts: Facts;
+  stage: StageKey;
+  /** The request's time, ISO: what the server's words were read against. */
+  now: string;
+  /** A control on the line itself: Change, beside the Apply By day. */
+  change?: ReactNode;
+  /** The next event's note. */
+  note?: string | null;
+  /** The buttons, the first of them the page's one filled button. */
+  actions?: ReactNode;
+  /** Under a rule at the foot: the reply buttons. */
+  children?: ReactNode;
+}) {
+  const { title, line, more, tile } = JSON.parse(
+    useSyncExternalStore(
+      noSubscription,
+      () => JSON.stringify(headlineWords(facts, new Date())),
+      () => JSON.stringify(headlineWords(facts, new Date(now), true)),
+    ),
+  ) as HeadlineWords;
+  // A closed posting wears the closed pill's own mark, not Saved's.
+  const Glyph = facts.kind === "closed" ? ProhibitIcon : STAGE_ICON[stage];
+
+  return (
+    <Card as="section" padding="lg" aria-labelledby="application-headline" className="@container">
+      <div className="flex items-start gap-4">
+        <div
+          className={cn(
+            "rounded-card flex size-16 shrink-0 flex-col items-center justify-center",
+            tile ? "bg-well" : cn(STAGE_COLOR[stage].tint, STAGE_COLOR[stage].onTint),
+          )}
+        >
+          {tile ? (
+            <>
+              <span className="text-title text-ink tabular-nums">{tile.big}</span>{" "}
+              <span className="text-note text-ink-meta">{tile.small}</span>
+            </>
+          ) : (
+            <Glyph aria-hidden className="size-7" />
+          )}
+        </div>
+        <div className="flex min-h-16 min-w-0 flex-1 flex-col justify-center">
+          <h2 id="application-headline" className="text-title text-ink text-balance break-words">
+            {title}
+          </h2>
+          <p className="text-body text-ink-muted mt-0.5">
+            {line}
+            {change && <> {change}</>}
+            {more && <> {more}</>}
+          </p>
+        </div>
+      </div>
+
+      {note && (
+        <p className="text-body text-ink mt-4 max-w-[68ch] break-words whitespace-pre-line">
+          {note}
+        </p>
+      )}
+      {actions && <div className="mt-5">{actions}</div>}
+      {children && <div className="border-border-subtle mt-5 border-t pt-4">{children}</div>}
+    </Card>
+  );
+}

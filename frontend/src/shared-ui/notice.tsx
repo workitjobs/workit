@@ -14,7 +14,7 @@ import { cn } from "./cn.ts";
  *
  * The actions follow the button rule (frontend/docs/design.md): bordered
  * for one that goes somewhere new (Write Answers), text for one that acts
- * on what is shown (Show Them, Remove All). The sentence takes at least
+ * on what is shown (Review, Remove All). The sentence takes at least
  * 15rem; narrower, the actions take a line of their own rather than
  * squeezing it into a column. role="status": news, not an interruption.
  *

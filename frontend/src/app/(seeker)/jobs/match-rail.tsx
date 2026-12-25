@@ -138,6 +138,45 @@ function Dot() {
   );
 }
 
+/** Why a job fits, a tick for each reason in its favour and a dot for each
+ *  worth weighing: the rail's list, and an application page's Your Match
+ *  (../applications/[jobId]/posting-sections.tsx). */
+export function MatchReasons({
+  highlights,
+  className,
+}: {
+  highlights: Highlight[];
+  className?: string;
+}) {
+  return (
+    <ul className={cn("flex flex-col gap-1.5", className)}>
+      {highlights.map((highlight) => (
+        <li key={highlight.text} className="flex items-start gap-1.5">
+          {/* The tick and the dot are the whole distinction on screen, so the
+    same distinction is spelled out for anyone not seeing them. */}
+          <span className="sr-only">{highlight.met ? "In your favour:" : "Worth weighing:"}</span>
+          {highlight.met ? (
+            <CheckIcon className="text-positive-ink mt-0.5 size-4 shrink-0" />
+          ) : (
+            <Dot />
+          )}
+          {/* A short label (the API's `text`), its whole sentence in
+      the tooltip (`detail`); two lines at most, in case a long
+      skill or field name stretches one. A sentence that ran to
+      four lines made the rail, and so the card, taller than the
+      job's own content. */}
+          <span
+            title={highlight.detail ?? highlight.text}
+            className={cn("text-label line-clamp-2", highlight.met ? "text-ink" : "text-ink-muted")}
+          >
+            {highlight.text}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function MatchRail({
   score,
   highlights,
@@ -236,36 +275,7 @@ export function MatchRail({
             // ring and tier instead of against the tile's left edge, with no
             // rule: on the grey tile a hairline only cut it in two
             // (2026-11-09).
-            <ul className="mt-1 flex w-fit max-w-full flex-col gap-1.5">
-              {highlights.map((highlight) => (
-                <li key={highlight.text} className="flex items-start gap-1.5">
-                  {/* The tick and the dot are the whole distinction on screen, so the
-                same distinction is spelled out for anyone not seeing them. */}
-                  <span className="sr-only">
-                    {highlight.met ? "In your favour:" : "Worth weighing:"}
-                  </span>
-                  {highlight.met ? (
-                    <CheckIcon className="text-positive-ink mt-0.5 size-4 shrink-0" />
-                  ) : (
-                    <Dot />
-                  )}
-                  {/* A short label (the API's `text`), its whole sentence in
-                  the tooltip (`detail`); two lines at most, in case a long
-                  skill or field name stretches one. A sentence that ran to
-                  four lines made the rail, and so the card, taller than the
-                  job's own content. */}
-                  <span
-                    title={highlight.detail ?? highlight.text}
-                    className={cn(
-                      "text-label line-clamp-2",
-                      highlight.met ? "text-ink" : "text-ink-muted",
-                    )}
-                  >
-                    {highlight.text}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <MatchReasons highlights={highlights} className="mt-1 w-fit max-w-full" />
           )}
         </div>
       </div>

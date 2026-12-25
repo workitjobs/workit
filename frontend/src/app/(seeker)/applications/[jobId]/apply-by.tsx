@@ -1,101 +1,84 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 
 import { DateField } from "@/components/date-field";
+import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { cn } from "@/lib/cn";
 
-import { When } from "../../local-time";
 import { setApplyBy } from "../actions";
 
 /**
- * A saved job's Apply by (KAN-429): the student's own day to apply by,
- * which the Calendar and Upcoming show. It is theirs, not the posting's: a
- * student applies well before a closing date, and most scraped postings
- * publish none. The posting's own closing date, where it has one, is named
- * beside it as the hard limit. Saved on a pick (no Save button), and
- * cleared with the picker's Clear; a refused save puts the field back and says so.
+ * Change, on a saved job's headline: the student's own day to apply by
+ * (KAN-429). It is theirs, not the posting's: a student applies well before
+ * a closing date, and most scraped postings publish none. The headline says
+ * the day and the days left (./steps.ts), so this is only the control that
+ * opens WorkIt's calendar, never the day a second time in a field
+ * (KAN-1162; it was a labelled field until then).
+ *
+ * Saved on a pick (no Save button), and cleared with the picker's Clear.
  * Each save or clear says so in a toast with Undo, which writes the day
  * before back (KAN-818): it acts at once, so it never asks first
  * (docs/design.md, "A write that cannot be taken back asks first or offers
- * Undo"). A failed Undo says so in a toast and leaves the new day.
- * Shown only until the job is applied to, as the Calendar shows it.
+ * Undo").
  */
 export function ApplyBy({
   jobId,
   applyBy,
-  closesAt,
 }: {
   jobId: string;
   /** "YYYY-MM-DD", or null while none is set. */
   applyBy: string | null;
-  /** The posting's closing instant, where it says. */
-  closesAt: string | null;
 }) {
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
-  const [value, setValue] = useState(applyBy ?? "");
+  const value = applyBy ?? "";
 
   function save(next: string) {
-    const before = value;
-    if (next === before) return;
-    setValue(next);
+    if (next === value) return;
     start(async () => {
       const { error } = await setApplyBy(jobId, next || null);
       if (error) {
-        setValue(before);
-        toast.show({ message: `Couldn't save your Apply By date. ${error}` });
+        toast.show({ message: `Couldn't save your Apply By day. ${error}` });
         return;
       }
       router.refresh();
       toast.show({
-        message: next ? "Your Apply By date is saved." : "Your Apply By date is cleared.",
-        action: { label: "Undo", onClick: () => restore(before) },
+        message: next ? "Your Apply By day is saved." : "Your Apply By day is cleared.",
+        action: { label: "Undo", onClick: restore },
       });
     });
   }
 
   /** The toast's Undo: the day before the pick, or none, written back. */
-  async function restore(before: string) {
-    const { error } = await setApplyBy(jobId, before || null);
+  async function restore() {
+    const { error } = await setApplyBy(jobId, applyBy);
     if (error) {
-      toast.show({ message: `Couldn't put your Apply By date back. ${error}` });
+      toast.show({ message: `Couldn't put your Apply By day back. ${error}` });
       return;
     }
-    setValue(before);
     router.refresh();
   }
 
   return (
-    <div
-      className={cn("mt-4 flex flex-wrap items-center gap-x-3 gap-y-2", pending && "opacity-70")}
-    >
-      {/* WorkIt's own date picker (@/components/date-field), never the
-          browser's: a native date input opened the OS's picker, in none of
-          WorkIt's type or colours. Clear is in its popover. */}
-      <div className="w-56">
-        <DateField
-          id="apply-by"
-          label="Apply By"
-          value={value}
-          onValueChange={save}
-          placeholder="Pick a day"
-          clearable
-          disabled={pending}
-        />
-      </div>
-      <p className="text-note text-ink-meta basis-full">
-        {closesAt ? (
-          <>
-            The posting closes <When at={closesAt} />. Pick a day before it to apply by.
-          </>
-        ) : (
-          "The posting gives no closing date. Pick the day you mean to apply by."
-        )}
-      </p>
-    </div>
+    <DateField
+      id="apply-by"
+      label="Apply By"
+      value={value}
+      onValueChange={save}
+      clearable
+      disabled={pending}
+      trigger={
+        <Button
+          variant="ghost"
+          className="text-brand hover:text-brand-hover align-baseline"
+          aria-label={value ? "Change your Apply By day" : undefined}
+        >
+          {value ? "Change" : "Pick a Day"}
+        </Button>
+      }
+    />
   );
 }
