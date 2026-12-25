@@ -218,7 +218,8 @@ with the failure it prevents.
   section order or import's headings.
 - `docs/cover_letters.md` — KAN-766's cover letters design, step 1 built:
   the Documents page's Cover Letters tab lists the letters WorkIt wrote
-  as written answers (`GET /applicants/{id}/cover-letters`). The rest is
+  as written answers, and those WorkIt for Mac sent
+  (`GET /applicants/{id}/cover-letters`). The rest is
   a draft for review: uploads (a new `cover_letters` table), then the
   letter each application sent (`sent_cover_letter_id`), then writing one
   in WorkIt. Read it before building any of it.

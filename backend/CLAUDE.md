@@ -870,8 +870,16 @@ Find files with a directory listing; these are the rules for where code goes.
   saved answer asked in words whose Question type is `cover-letter`, read
   per row as the plan's `type`, else `question_types.classify(label)`
   (`written.question_type`), at any stage, last saved first, with the
-  posting's logo and the application's stage. Read-only. Tests:
-  `tests/test_pasted_answers.py`.
+  posting's logo and the application's stage. **And every letter WorkIt
+  Auto Apply sent** (2026-12-25): the Mac app never writes
+  `written_answers`; it keeps what a form sent in `sent_applications` at the
+  student's Submit, a letter's whole text even when the form took a PDF, so
+  its letters never reached the tab. A sent answer keeps no field kind, so
+  it counts as a letter only when its question's words class as
+  `cover-letter` and it has `LETTER_WORDS` (30) words: the same question
+  also holds the name of the student's own file, or a "Yes". An
+  application that sent a letter lists that one, not an answer saved for the
+  job before. Read-only. Tests: `tests/test_pasted_answers.py`.
 - **Problem reports from the extension's panel** (KAN-403, fix reports
   KAN-369; `routers/fill_reports.py` over `queries/fill_reports.py`, table
   `fill_reports`, migrations `c4e1a9f2d803`, `e5b8d2a7c914`): `POST

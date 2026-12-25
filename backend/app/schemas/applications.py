@@ -414,11 +414,13 @@ class PostingAnswers(BaseModel):
 
 
 class CoverLetter(BaseModel):
-    """A cover letter WorkIt wrote, as the Cover Letters tab lists it
-    (KAN-766): a saved written answer whose Question type is
-    `cover-letter`. `name` and `job_id` are the answer's key; `closed` when
-    the Jobs page no longer lists the posting, so its page is a 404;
-    `own` when the student wrote it."""
+    """A cover letter on an application, as the Cover Letters tab lists it
+    (KAN-766): a saved written answer whose Question type is `cover-letter`,
+    or the letter WorkIt Auto Apply sent. `job_id` and `name` tell it apart:
+    a written answer's own `name`, or `sent-<place on the form>`.
+    `answered_at` is when it was saved, or sent; `closed` when the Jobs page
+    no longer lists the posting, so its page is a 404; `own` when the
+    student wrote it."""
 
     job_id: uuid.UUID
     name: str
