@@ -2014,7 +2014,11 @@ selling line that says what the product does** and "See how", a
   all four tour visuals and motion loaded on every marketing page
   (`/privacy` loaded 340 KB compressed of JavaScript, the same as a
   feature page), and each feature page carried the ones it does not show.
-  A new animation joins `animations.tsx` the same way. The template wraps
+  A new animation joins `animations.tsx` the same way. **Its
+  first render never reads reduced motion**: the server cannot know it, so
+  the heroes that drew their rest scene at once failed hydration for every
+  visitor with that setting (fixed 2026-12-24); `useMounted` first, or an
+  effect. The template wraps
   it in `FeatureMotion` (`MotionConfig reducedMotion="user"`) and `Fit`.
   **A page never ships a placeholder** (KAN-579, design audit marketing
   H1: empty icon tiles read as an unfinished site): `animation` and every
