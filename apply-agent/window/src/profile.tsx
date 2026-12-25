@@ -4,6 +4,7 @@
 // them. The website's Application Info shows the same Needs you answers, with the same Edit and Remove
 // (frontend/src/app/(seeker)/auto-apply/info/app-answers.tsx).
 import {
+  BuildingsIcon,
   ChatCenteredTextIcon,
   ChatsTeardropIcon,
   EyeIcon,
@@ -11,7 +12,6 @@ import {
   FolderSimpleIcon,
   GraduationCapIcon,
   IdentificationCardIcon,
-  PathIcon,
   PencilSimpleIcon,
   PenNibIcon,
   SealQuestionIcon,
@@ -100,7 +100,7 @@ const HEADS: Record<CardKey, { Icon: Icon; title: string; about: string }> = {
   "self-identification": { Icon: UserFocusIcon, title: "Voluntary Self-Identification", about: "The equal opportunity questions U.S. employers ask. Answering is optional." },
   "application-answers": { Icon: ChatCenteredTextIcon, title: "Application Answers", about: "The facts screening questions ask." },
   education: { Icon: GraduationCapIcon, title: "Education", about: "Your school, degree and grades." },
-  experience: { Icon: PathIcon, title: "Work Experience", about: "Your jobs and skills, for forms that ask for them beside your resume." },
+  experience: { Icon: BuildingsIcon, title: "Work Experience", about: "Your jobs and skills, for forms that ask for them beside your resume." },
   files: { Icon: FolderSimpleIcon, title: "Files", about: "What is attached to a form that asks for it." },
 };
 

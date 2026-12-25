@@ -37,17 +37,16 @@ export const ENTRY_RAIL = { dot: "18px", top: "26px", bottom: "16px" } as const;
  * written, and a fold hid most of it behind a press per row; the side menu
  * and the section nav keep a long page one click from end to end.
  *
- * Its dot says when it is: a filled green dot for a role that runs to
- * Present, a brand ring for a degree still to come (Expected, "on":
- * docs/design.md, brand means on), and a grey ring for the past. A Present
- * row also says so in words: its dates end in a green Present badge ("Sep
- * 2026 –", then the badge), since the dot's colour alone told no one what it
- * meant. Both are `positive`, so the row's state is one colour (the user's
- * picks over the brand's purple, 2026-12-21). The dot's green (#17b076) is
- * 2.8:1 on white, under the 3:1 a mark that alone carries a meaning needs;
- * it can be, since the badge says Present in words. A halo round the dot
- * that rippled out as the page opened was tried the same day and taken out
- * (the user's call): the badge does the job, and the dot stays plain.
+ * **Its dot says nothing about it** (KAN-1164, the user's pick,
+ * 2026-12-25): one small grey dot on every entry, dated or not, that only
+ * marks where the entry starts on the line. The words say when: the dates,
+ * "Expected", and the green Present badge that ends a current row's dates.
+ * It had three looks for four days (a grey ring for the past, a brand ring
+ * for Expected, a filled green dot for Present). Empty, outlined, then
+ * filled read as steps not started, active and done, so a finished job
+ * looked unfinished; an application's timeline fills what is done and rings
+ * what is ahead, the reverse; and an entry with no dates wore the past's
+ * ring. A dot here never takes an entry's state again.
  */
 export function TimelineEntry({ entry }: { entry: TimelineFields }) {
   const dates = formatDates(entry);
@@ -62,18 +61,10 @@ export function TimelineEntry({ entry }: { entry: TimelineFields }) {
 
   // The dot sits on the entry's first line, its centre on that line's
   // middle: the organization's or, with none, the title's. The column is
-  // 18px wide and the dot 14px, so it sits 2px in from the column's left.
+  // 18px wide and the dot 8px, so it sits 5px in from the column's left.
   const dot = (top: string) => (
     <TimelineDot
-      className={cn(
-        "ring-panel absolute -left-[22px] size-3.5 ring-4",
-        top,
-        now
-          ? "bg-positive"
-          : entry.end_kind === "expected"
-            ? "border-brand bg-panel border-2"
-            : "border-ink-faint bg-panel border-2",
-      )}
+      className={cn("bg-ink-faint ring-panel absolute -left-[19px] size-2 ring-4", top)}
     />
   );
   // "Sep 2026 – Present", its end a badge: read aloud, the same words
@@ -90,7 +81,7 @@ export function TimelineEntry({ entry }: { entry: TimelineFields }) {
     <div className="pl-6">
       {place && (
         <p className="text-note text-ink-meta relative break-words">
-          {dot("top-px")}
+          {dot("top-1")}
           {place}
         </p>
       )}
@@ -103,7 +94,7 @@ export function TimelineEntry({ entry }: { entry: TimelineFields }) {
           few letters wide. */}
       <div className={cn("flex items-baseline gap-4", place && "mt-1.5")}>
         <p className="relative flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-          {!place && dot("top-1")}
+          {!place && dot("top-[7px]")}
           <span className="text-subtitle text-ink min-w-0 break-words">{entry.title}</span>
           {gaps.map((gap) => (
             <Badge key={gap} variant="tag" tone="warning">

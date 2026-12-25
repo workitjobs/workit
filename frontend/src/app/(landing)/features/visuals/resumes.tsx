@@ -1,9 +1,9 @@
 import {
+  BuildingsIcon,
   CheckIcon,
+  CubeIcon,
   GraduationCapIcon,
-  PathIcon,
   PlusIcon,
-  RocketLaunchIcon,
   UploadSimpleIcon,
 } from "@phosphor-icons/react/ssr";
 import type { ReactNode } from "react";
@@ -34,9 +34,9 @@ const BUILD = {
 
 const ENTRIES = [
   { icon: GraduationCapIcon, title: "B.S. Computer Science", detail: "Northview University" },
-  { icon: PathIcon, title: "Teaching Assistant", detail: "Data Structures" },
-  { icon: PathIcon, title: "IT Support Intern", detail: "Campus Help Desk" },
-  { icon: RocketLaunchIcon, title: "Budget Tracker", detail: "React, Node.js" },
+  { icon: BuildingsIcon, title: "Teaching Assistant", detail: "Data Structures" },
+  { icon: BuildingsIcon, title: "IT Support Intern", detail: "Campus Help Desk" },
+  { icon: CubeIcon, title: "Budget Tracker", detail: "React, Node.js" },
 ];
 const SKILLS = ["Python", "SQL", "React", "Git"];
 

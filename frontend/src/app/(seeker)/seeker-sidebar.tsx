@@ -59,8 +59,9 @@ import { INBOX_LIVE } from "./inbox/live";
  * beside the work they feed: every application goes out with a resume, and
  * every resume is made from the experiences. Experiences (/experiences,
  * where resume facts are kept, KAN-206) comes first, as the source; its
- * glyph is Stack, entries kept one on another. Resumes & Letters is one row for
- * its two tabs, Resumes (/resumes, with the resume editor under it) and
+ * glyph is FolderUser, the student's own file (KAN-1164). It was Stack,
+ * which reads as layers in a design tool. Resumes & Letters is one row
+ * for its two tabs, Resumes (/resumes, with the resume editor under it) and
  * Cover Letters (/cover-letters), lit on either (`also`); its glyph is
  * FileText, the one on Generate Resume. Resumes and Experiences were two
  * rows (Experience Bank, My Resumes) until KAN-249, one row behind a

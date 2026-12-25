@@ -5,8 +5,8 @@ import {
   ArrowUpIcon,
   CaretLeftIcon,
   CloudSlashIcon,
+  FolderUserIcon,
   ScissorsIcon,
-  StackIcon,
 } from "@phosphor-icons/react/ssr";
 import localFont from "next/font/local";
 import {
@@ -221,7 +221,7 @@ const CUT_MARK = (
  *  button's glyph, so what opened it is what it wears, and not Scout's. */
 const EXPERIENCES_MARK = (
   <span className="bg-brand-tint text-brand rounded-control flex size-8 shrink-0 items-center justify-center">
-    <StackIcon aria-hidden className="size-4.5" weight="duotone" />
+    <FolderUserIcon aria-hidden className="size-4.5" weight="duotone" />
   </span>
 );
 
@@ -3572,7 +3572,7 @@ export function Editor({
               >
                 {sample ? (
                   <>
-                    <Notice Icon={StackIcon}>
+                    <Notice Icon={FolderUserIcon}>
                       Practice: these are examples. Nothing you tick here is saved.
                     </Notice>
                     <ExperiencesPicker

@@ -66,7 +66,8 @@ under any other heading the parser found.
 ## The screens
 
 - **Experiences view**: a card per custom section after the fixed ones
-  and Skills (KAN-814), with the section mark every custom section wears.
+  and Skills (KAN-814), with an icon its name gives it (KAN-1164: one for
+  each suggested name and close ones, three shapes for any other).
   Add a Section is a text button under the side menu, and the last row of
   Add Experience's menu; its card takes a name (with
   Summary, Volunteering, Languages, Interests and Publications offered) and

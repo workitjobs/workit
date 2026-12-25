@@ -3,7 +3,7 @@ import type { ChoicesUpdate, Choices, RenderBox } from "@/lib/built-resume-actio
 import type { ApplicantProfile } from "@/lib/profile-actions";
 
 import { ALL, rowsOf, skillCopies, type BankRow } from "../../experiences/holdings.ts";
-import { NOUNS, SECTIONS } from "../../experiences/sections.ts";
+import { NOUNS, readsAsSummary, SECTIONS } from "../../experiences/sections.ts";
 import { unmarked } from "./text-marks.ts";
 
 /**
@@ -143,16 +143,12 @@ export function groupsOf(bank: Pick<Bank, "sections">): Group[] {
   ];
 }
 
-// A custom section the order does not name prints first when its name says
-// it sums the student up (backend `resume_render._LEADS`)
-const LEADS = ["summary", "objective", "profile", "about me"];
-
 /** Every block's key in print order (backend `resume_render.printed_order`):
  *  the page's order, with each custom group it does not name first when it
  *  reads as a summary, else last, in the bank's order. */
 export function printedOrder(order: string[], custom: Group[]): string[] {
   const unnamed = custom.filter((g) => !order.includes(g.id));
-  const leads = unnamed.filter((g) => LEADS.some((w) => g.label.toLowerCase().includes(w)));
+  const leads = unnamed.filter((g) => readsAsSummary(g.label));
   return [
     ...leads.map((g) => g.id),
     ...order,

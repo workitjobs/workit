@@ -7,6 +7,7 @@ import {
   changesOf,
   concentrationText,
   coursesOf,
+  customMark,
   degreeLine,
   draftOf,
   graduationEnd,
@@ -19,6 +20,7 @@ import {
   offersOrganizationNote,
   rowGaps,
   splitList,
+  SUGGESTED_SECTIONS,
   TOOL_COMMA,
   toolsLine,
 } from "./sections.ts";
@@ -195,6 +197,28 @@ test("a new custom entry names its section; a fixed one names none", () => {
   assert.equal(emptyDraft("projects").custom_section_id, null);
   assert.equal(isFixed(savedCustom), false);
   assert.equal(isFixed({ ...savedCustom, section: "projects" } as BankEntry), true);
+});
+
+test("every name Add Section offers has an icon of its own", () => {
+  const marks = SUGGESTED_SECTIONS.map((s) => customMark(s.name));
+  assert.deepEqual(marks, ["summary", "volunteering", "languages", "interests", "publications"]);
+});
+
+test("a custom section's icon reads close names, whatever their case or spacing", () => {
+  assert.equal(customMark("  VOLUNTEER   Experience "), "volunteering");
+  assert.equal(customMark("Community Service"), "volunteering");
+  assert.equal(customMark("Hobbies & Interests"), "interests");
+  assert.equal(customMark("Hobbies&Interests"), "interests");
+  assert.equal(customMark("Foreign Languages"), "languages");
+  // The names that print first on a resume (`printedOrder`)
+  assert.equal(customMark("Professional Summary"), "summary");
+  assert.equal(customMark("About Me"), "summary");
+});
+
+test("a name the icons do not know wears the shapes, never a guess", () => {
+  for (const name of ["Military Service", "Programming Languages", "Languages and Tools", ""]) {
+    assert.equal(customMark(name), "custom", name);
+  }
 });
 
 test("a row's gaps are badge labels: dates, organization and bullets", () => {
