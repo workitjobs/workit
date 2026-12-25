@@ -310,7 +310,9 @@ def screen(bridge) -> dict:
     """What the window shows as a whole: sign-in, first run, or the Apply window; and whether a run goes."""
     from apply.first_run import READY
 
-    shows = "sign-in" if not bridge.signed_in() else "apply" if bridge._first.step() == READY else "first-run"
+    # The sign-in screen also shows over a login that WorkIt refused for good (Bridge.account), which is still saved.
+    signed_out = bridge._on_sign_in or not bridge.signed_in()
+    shows = "sign-in" if signed_out else "apply" if bridge._first.step() == READY else "first-run"
     return {"pid": os.getpid(), "shows": shows} | bridge.status()
 
 
