@@ -20,6 +20,7 @@ import { cn } from "@/lib/cn";
 import { FaviconLogo } from "../../favicon-logo";
 import { candidate, followedJob } from "../../feature-data";
 import { Act, During } from "./scene";
+import { SwitchTabs } from "./switch-tabs";
 import { JobFacts, LIST, MatchTile } from "./tracker-jobs";
 import { EDGE } from "./tracker-parts";
 
@@ -41,7 +42,7 @@ import { EDGE } from "./tracker-parts";
 export const HIGH = {
   bar: 3,
   job: 13.2,
-  tabs: 2.3,
+  tabs: 2.9,
   gap: 0.9,
   status: 13.6,
   over: 1.2,
@@ -155,13 +156,10 @@ export function JobHeader() {
 /** The application's two tabs, on their rule. */
 export const PageTabs = () => (
   <div
-    className="border-border-subtle flex items-center gap-[1.5em] border-b"
+    className="border-border-subtle flex items-start border-b"
     style={{ height: `${HIGH.tabs}em`, marginBlock: `${HIGH.gap}em` }}
   >
-    <span className="border-brand text-brand flex h-full items-center border-b-[0.12em]">
-      <span className="text-[0.76em] font-medium">Your Application</span>
-    </span>
-    <span className="text-ink-meta text-[0.76em] font-medium">Overview</span>
+    <SwitchTabs names={["Your Application", "Overview"]} />
   </div>
 );
 

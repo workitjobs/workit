@@ -119,7 +119,7 @@ export function AnswerVisual() {
               `${DECK} + ${u(WINDOW.pad + SLOT[i].x)}`,
               WINDOW.top + SLOT[i].y - (i ? 0 : WINDOW.back),
             ]}
-            weight={600}
+            starts={600}
           />
         ))}
         <Student />
@@ -619,7 +619,7 @@ function Keep() {
       at={T.keep}
       from={[word, CARD.top + CARD.options + CARD.option / 2, 0.8]}
       to={[`var(--left) + ${u(BANK.pad)}`, BANK.top + BANK.answer]}
-      weight={500}
+      starts={500}
       lands={600}
     />
   );
@@ -630,13 +630,14 @@ function Going({
   at,
   from,
   to,
-  weight,
+  starts,
   lands = 400,
 }: {
   at: number;
   from: [x: string, y: number, font: number];
   to: [x: string, y: number];
-  weight: number;
+  /** The word's font weight as it leaves, and as it lands. */
+  starts: number;
   lands?: number;
 }) {
   return (
@@ -652,7 +653,7 @@ function Going({
             "--dx": `calc(${from[0]} - (${to[0]}))`,
             "--dy": `${from[1] - to[1]}em`,
             "--size": from[2] / FIELD.font,
-            "--weight": weight,
+            "--weight": starts,
             "--tone": "var(--color-ink)",
           }),
         } as CSSProperties

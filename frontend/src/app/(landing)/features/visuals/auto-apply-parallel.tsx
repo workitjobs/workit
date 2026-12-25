@@ -116,8 +116,8 @@ const FORMS: { site: string; submit: string; button: string; asks: Ask[] }[] = [
 
 /** The queue's page on the canvas, down from the box's top: the frame, then
  *  the page's own rows. */
-const PAGE = { top: 1.4, rim: 0.55, tabs: 2.9, bar: 3.3, heads: 1.9, band: 2, row: 3.5 };
-const ROWS = PAGE.top + PAGE.rim + PAGE.tabs + PAGE.bar + PAGE.heads + PAGE.band;
+const PAGE = { top: 1.4, rim: 0.55, bar: 3.3, heads: 1.9, band: 2, row: 3.5 };
+const ROWS = PAGE.top + PAGE.rim + PAGE.bar + PAGE.heads + PAGE.band;
 const rowY = (row: number) => ROWS + PAGE.row * (row + 0.5);
 /** A row's select box and its logo, in from the frame's left edge. */
 const BOX_X = 2.78;
@@ -125,7 +125,7 @@ const LOGO_X = 4;
 const LOGO = 2;
 /** The selection bar's Auto Apply, in from there, and its middle. */
 const APPLY = { x: 1.35, wide: 7 };
-const BAR_Y = PAGE.top + PAGE.rim + PAGE.tabs + PAGE.bar / 2;
+const BAR_Y = PAGE.top + PAGE.rim + PAGE.bar / 2;
 
 /** A company's window: its height, and how far down it things stand. */
 const WINDOW = { tall: 24.8, strip: 2.2, site: 1.8, pad: 0.7, head: 5.55, asks: 7.4, ask: 3.45 };
@@ -200,18 +200,6 @@ function Queue() {
   return (
     <div className="apply-recede absolute inset-0" style={when(T.go + 0.1, 0.75)}>
       <Frame className="top-[1.4em] bottom-[1.4em] left-(--left) w-(--wide)">
-        <div
-          className="border-border-subtle mx-[0.8em] flex items-end gap-[1.5em] border-b"
-          style={{ height: `${PAGE.tabs}em` }}
-        >
-          <span className="relative flex h-[2.2em] items-center">
-            <span className="text-[0.82em] font-semibold">Queue</span>
-            <span className="bg-brand absolute inset-x-0 -bottom-px h-[0.14em] rounded-full" />
-          </span>
-          <span className="text-ink-meta flex h-[2.2em] items-center">
-            <span className="text-[0.82em] font-medium whitespace-nowrap">Application Info</span>
-          </span>
-        </div>
         <div className="relative mx-[0.8em]" style={{ height: `${PAGE.bar}em` }}>
           <Act leave at={T.tick[0] + 0.05} length={0.15} className="absolute inset-0">
             <Filters />
@@ -229,7 +217,7 @@ function Queue() {
         </div>
         <div
           className="border-border-surface absolute inset-x-[0.8em] bottom-0 overflow-hidden rounded-t-[0.8em] border border-b-0"
-          style={{ top: `${PAGE.tabs + PAGE.bar}em` }}
+          style={{ top: `${PAGE.bar}em` }}
         >
           <div
             className={cn(COLUMNS, "border-border-subtle text-ink-meta border-b")}

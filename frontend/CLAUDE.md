@@ -1320,7 +1320,10 @@ selling line that says what the product does** and "See how", a
     Answer Bank and out to later forms) and `auto-apply-submit` (the student
     presses one form's Submit, then approves WorkIt's card and WorkIt
     presses the other). Each company stands on the hiring system it is on in
-    `scraper/boards.csv`. **WorkIt never submits in a picture before the
+    `scraper/boards.csv`. **A picture follows the app's screen when it
+    changes**: the queue drew an Application Info tab, and two pictures the
+    old underlined tabs, on the day the app dropped both, so tabs are one
+    drawing now (`switch-tabs.tsx`). **WorkIt never submits in a picture before the
     student approves**, and Auto-submit is not drawn until its build is
     published. **A word that travels never crosses other words**: what is in
     its way clears first; and a new window slides in solid, never faded, or

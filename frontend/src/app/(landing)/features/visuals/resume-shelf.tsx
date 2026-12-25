@@ -26,6 +26,7 @@ import { candidate, matchingFeature } from "../../feature-data";
 import { Keyword } from "./keyword";
 import { Line, LineBullet, LineName, LineRow, PageSection, Sheet } from "./resume-page";
 import { Act, During, Frame, Moves, Pointer, Scene, Typed } from "./scene";
+import { SwitchTabs } from "./switch-tabs";
 
 /** When each thing happens, in seconds, one at a time. */
 const T = {
@@ -282,23 +283,10 @@ function Header() {
   return (
     <div className="absolute inset-x-[1em] top-0">
       <div
-        className="border-border-subtle flex items-end gap-[1.6em] border-b"
+        className="border-border-subtle flex items-center border-b"
         style={{ height: `${TABS}em` }}
       >
-        {["Resumes", "Cover Letters"].map((tab, i) => (
-          <span
-            key={tab}
-            className={cn(
-              "relative flex h-[2.1em] items-center whitespace-nowrap",
-              i ? "text-ink-meta" : "text-brand",
-            )}
-          >
-            <span className={cn("text-[0.8em]", i ? "font-medium" : "font-semibold")}>{tab}</span>
-            {!i && (
-              <span className="bg-brand absolute inset-x-0 -bottom-px h-[0.17em] rounded-full" />
-            )}
-          </span>
-        ))}
+        <SwitchTabs names={["Resumes", "Cover Letters"]} />
       </div>
       <div
         className="absolute inset-x-0 flex items-center gap-[0.6em]"
