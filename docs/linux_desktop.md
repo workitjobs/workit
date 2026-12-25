@@ -352,6 +352,13 @@ all five rows.** On NixOS the link failed as first packaged (L15).
   Remove All My Data passed on Ubuntu 24.04, Fedora and Arch as packaged
   (section 4), and with a second app open. The same with a held form is not
   yet checked.
+- **Certificate authorities:** the app's Python looks for
+  `/etc/ssl/cert.pem`, else for hashed names in `/etc/ssl/certs`. NixOS has
+  neither, so every form failed with `CERTIFICATE_VERIFY_FAILED` as Apply
+  read its questions (2026-12-22). Sign-in worked, since WorkIt's own calls
+  pin their authorities.
+  `linux_desktop.trust_the_systems_authorities` names the distro's own file
+  in `SSL_CERT_FILE` as the app starts. Not yet checked in a packaged build.
 - **Tiles:** `plain/window_capture.mode` is "extension" off the Mac, as on
   Windows: nothing to do.
 

@@ -22,6 +22,7 @@ from apply import (
     build,
     captcha,
     home,
+    linux_desktop,
     local_data,
     rehearsal,
     tailored,
@@ -367,6 +368,8 @@ def app() -> None:
     """WorkIt Auto Apply, once: a second start brings the open window forward and ends (app_window.only_one)."""
     with app_window.only_one() as first:
         if first:
+            if sys.platform == "linux":
+                linux_desktop.trust_the_systems_authorities()
             _app()
         else:
             print("WorkIt Auto Apply is open already: its window comes forward.")
