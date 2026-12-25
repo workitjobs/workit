@@ -29,7 +29,7 @@ export function SentAnswersRow({ answers, company }: { answers: SentAnswer[]; co
         render={
           <button
             type="button"
-            className="group focus-visible:ring-brand-ring rounded-control flex w-full cursor-pointer items-center justify-between gap-3 text-left focus-visible:ring-2 focus-visible:outline-none"
+            className="group hit-area focus-visible:ring-brand-ring rounded-control relative flex w-full cursor-pointer items-center justify-between gap-3 text-left focus-visible:ring-2 focus-visible:outline-none"
           >
             <span className="min-w-0">
               <span className="text-body text-ink group-hover:text-brand block font-medium transition-colors duration-150">

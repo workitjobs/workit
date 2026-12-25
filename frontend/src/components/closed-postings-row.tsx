@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { TableCell, TableRow } from "@/components/shadcn/table";
 import { Button } from "@/components/ui/button";
@@ -42,21 +42,23 @@ export function ClosedPostingsRow({
   onReview?: () => void;
   removeAll: ReactNode;
 }) {
+  const said = useId();
   return (
     <TableRow className="hover:bg-transparent">
       <TableCell colSpan={colSpan} className="px-4 py-3 whitespace-normal">
         <div className="sticky left-4 flex w-fit max-w-[calc(100cqw-4rem)] flex-wrap items-center gap-x-8 gap-y-3">
           <div className="min-w-0">
-            <p className="text-label text-ink font-medium">
+            <p id={said} className="text-label text-ink font-medium">
               {jobs.length === 1
                 ? "You can no longer apply to this job."
                 : `You can no longer apply to these ${jobs.length} jobs.`}
             </p>
             <p className="text-note text-ink-meta mt-0.5 break-words">{closedSummary(jobs)}</p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          {/* Named by the words beside them: "Review" alone says nothing. */}
+          <div role="group" aria-labelledby={said} className="flex shrink-0 items-center gap-2">
             {onReview && (
-              <Button variant="secondary" onClick={onReview}>
+              <Button variant="secondary" aria-expanded={reviewing} onClick={onReview}>
                 {reviewing ? "Hide" : "Review"}
               </Button>
             )}
