@@ -1207,7 +1207,10 @@ def test_a_page_saves_no_file_that_runs_nor_a_flood(tmp_path):
     DOWNLOAD_EVERY, none past DOWNLOAD_LARGEST."""
     run = _probe_run(tmp_path, ProbeSite({"/command": (200, COMMAND)}), "/command")
     kept, said = run["downloads"], [e for e in run["events"] if "download" in e[0]]  # the view's own word on each
-    assert site_view.DOWNLOADS_AT_ONCE <= len(kept) < 12, (kept, said)  # the website's few go; a flood stops
+    # How many of the page's clicks begin a download is the machine's: on CI's, WebKit dropped a click that came
+    # before its last one's decision, and 3 or 4 began (2026-12-25). The website's few at once are counted with
+    # WebKit's own downloads (test_a_few_downloads_at_once_go_and_a_flood_stops).
+    assert 1 <= len(kept) < 12, (kept, said)
     assert all(name.startswith("WorkIt - Reset Your Password") and name.endswith(".pdf") for name in kept), kept
 
 
@@ -1375,6 +1378,10 @@ class _Files(BaseHTTPRequestHandler):
             body = gzip.compress(b"\0" * (3 * site_view.DOWNLOAD_LARGEST))
             self._head({"Content-Encoding": "gzip", "Content-Length": str(len(body))})
             self.wfile.write(body)
+        elif self.path == "/small.pdf":
+            body = b"%PDF-1.4"
+            self._head({"Content-Length": str(len(body))})
+            self.wfile.write(body)
         elif self.path == "/slow.pdf":  # no length, a MB each 50 ms till 4x the largest or told to stop
             self._head({"Transfer-Encoding": "chunked"})
             for _ in range(4 * site_view.DOWNLOAD_LARGEST // MB):
@@ -1451,6 +1458,20 @@ def _biggest(folder: Path) -> int:
 
 def _left(folder: Path) -> list[str]:
     return sorted(str(p.relative_to(folder)) for p in folder.rglob("*"))
+
+
+def test_a_few_downloads_at_once_go_and_a_flood_stops(webkit):
+    """Fault: one each 3 s dropped the website's own second download (the review's fifth round), and with no allowance
+    a page saved a file at each click, with no end (the fourth). Real WebKit: twelve downloads begun at once, as no
+    click can be, so the count is the allowance's, not the machine's. Each kept one has a name of its own."""
+    for _ in range(12):
+        _download(webkit, "/small.pdf")
+    _spin(lambda: sum(kind in ("downloaded", "refused download", "download failed")
+                      for kind, _ in webkit["events"]) >= 12, 30)
+    kept = _left(webkit["downloads"])
+    assert site_view.DOWNLOADS_AT_ONCE <= len(kept) < 12, webkit["events"]
+    assert any(kind == "refused download" and detail.startswith("too many") for kind, detail in webkit["events"])
+    assert kept[0] == "Resume (1).pdf" and "Resume.pdf" in kept and all(name.endswith(".pdf") for name in kept)
 
 
 def test_a_download_cut_off_past_the_largest_leaves_nothing(webkit):
