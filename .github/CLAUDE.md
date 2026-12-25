@@ -1307,7 +1307,8 @@ drop that line once OpenNext brings 5.51.3 or later. CI never runs
 
 `main` takes changes only through a PR: no direct push, force-push or
 deletion. A PR needs no approval (each person merges their own) but needs
-CI's `frontend` and `api-worker` checks, the two jobs that run on every PR that is not a draft.
+CI's `frontend` and `api-worker` checks, the two jobs that run on every PR
+that is not a draft.
 Repo admins may bypass only through a PR ("Merge without waiting for
 requirements"), which is how a bot PR merges: a PR the workflows open with
 `GITHUB_TOKEN` (`harvest-commoncrawl.yml`, `discover-boards.yml`,
