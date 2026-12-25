@@ -10,8 +10,7 @@ import { cn } from "@/lib/cn";
  * second and third consumer of the exact same shape.
  *
  * `action` is the section's one way onward, at its heading's right end
- * (`SectionHeading`'s slot): an application's Interviews & Dates puts
- * Create Event there, so it is built as What You Sent is (KAN-824).
+ * (`SectionHeading`'s slot).
  */
 export function Section({
   title,

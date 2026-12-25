@@ -220,7 +220,9 @@ def test_apply_fill_engine_points_apply_at_another_engine_checkout(tmp_path):
 
 
 def test_apply_fill_engine_may_start_at_the_home_folder(tmp_path):
-    assert engine_bundle(APPLY_FILL_ENGINE="~/fill-engine", HOME=str(tmp_path)) == str(tmp_path / "fill-engine" / "dist" / "engine.js")
+    # "~" is HOME on macOS and Linux, USERPROFILE on Windows
+    home = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    assert engine_bundle(APPLY_FILL_ENGINE="~/fill-engine", **home) == str(tmp_path / "fill-engine" / "dist" / "engine.js")
 
 
 def test_past_applications_and_interviews_at_the_company_come_from_the_tracker_too():

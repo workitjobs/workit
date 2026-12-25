@@ -3,9 +3,10 @@
 import { formatDistanceToNowStrict } from "date-fns";
 import { useState, type ElementType, type ReactNode } from "react";
 
+import { CloudSlashIcon } from "@phosphor-icons/react/ssr";
+
 import { BellIcon } from "./icons.tsx";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "./popover.tsx";
-import { Badge } from "./badge.tsx";
 import { Button } from "./button.tsx";
 import { EmptyState } from "./empty-state.tsx";
 import { IconButton } from "./icon-button.tsx";
@@ -55,9 +56,18 @@ export type NotificationItem = {
  * "Your 4 Best Matches Today" rows, each opening the same page. The row is
  * unread while any of its items is, and opening it marks them all read.
  *
+ * A ROW'S PARTS (KAN-1161): the title, with a violet dot at its right end
+ * while it is unread ("Unread" to a screen reader), the body, then its time
+ * and its earlier alerts in one grey line. Unread was a 5% violet tint on the
+ * row, which measured 1.07:1 on white and said nothing to a screen reader,
+ * and the time was a grey pill beside the title, which read as a button and
+ * took a third of the title's line.
+ *
+ * It never says "You're All Caught Up" for rows it could not read: `status`
+ * tells it apart (KAN-1161).
+ *
  * Each item is a `Link` with IconButton's focus ring (inset, since the list
- * clips what reaches past it) and its time ("5 minutes ago") beside the
- * title. It was a plain `<a>` with no ring and no time, so a keyboard user
+ * clips what reaches past it) and its time ("5 minutes ago"). It was a plain `<a>` with no ring and no time, so a keyboard user
  * could not see which item was focused and a click loaded the whole app
  * again. The popover is held open here so a click on an item can close it:
  * a client navigation leaves the bar, and the popover with it, in place.
@@ -81,6 +91,8 @@ export function NotificationsMenu({
   unreadCount = 0,
   onRead,
   onMarkAllRead,
+  status = "ready",
+  onRetry,
   linkAs: LinkAs = "a",
 }: {
   children: ReactNode;
@@ -94,6 +106,10 @@ export function NotificationsMenu({
   onRead?: (ids: string[]) => void;
   /** Mark All Read; the button shows only with this and something unread. */
   onMarkAllRead?: () => void;
+  /** Whether the rows were read; without rows, what the menu says. */
+  status?: "loading" | "failed" | "ready";
+  /** Try Again, after a failed read. */
+  onRetry?: () => void;
   /** What a row renders as its link (see above). */
   linkAs?: ElementType;
 }) {
@@ -120,21 +136,46 @@ export function NotificationsMenu({
           </IconButton>
         }
       />
-      <PopoverContent align="end" sideOffset={8} className="w-72 gap-0 p-0">
-        <div className="border-border-subtle flex items-baseline justify-between gap-4 border-b px-3 py-2.5">
-          <PopoverTitle className="text-subtitle text-ink">Notifications</PopoverTitle>
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        className="w-80 max-w-[calc(100vw-1rem)] gap-0 p-0"
+      >
+        <div className="border-border-subtle flex items-baseline justify-between gap-4 border-b px-4 py-3">
+          <PopoverTitle className="text-subtitle text-ink font-semibold">
+            Notifications
+          </PopoverTitle>
           {onMarkAllRead && unreadCount > 0 && (
-            <Button variant="section" onClick={onMarkAllRead}>
+            <Button variant="ghost" onClick={onMarkAllRead}>
               Mark All Read
             </Button>
           )}
         </div>
-        {items.length === 0 ? (
-          <EmptyState Icon={BellIcon} title="You're All Caught Up" className="border-0">
+        {status === "loading" ? (
+          <p role="status" className="text-body text-ink-meta px-4 py-6 text-center">
+            Loading your notifications…
+          </p>
+        ) : status === "failed" ? (
+          <EmptyState
+            compact
+            Icon={CloudSlashIcon}
+            title="Notifications Aren't Loading Right Now"
+            action={
+              onRetry && (
+                <Button variant="secondary" size="sm" onClick={onRetry}>
+                  Try Again
+                </Button>
+              )
+            }
+          >
+            Check your connection, then try again.
+          </EmptyState>
+        ) : items.length === 0 ? (
+          <EmptyState compact Icon={BellIcon} title="You're All Caught Up">
             {children}
           </EmptyState>
         ) : (
-          <ul className="divide-border-subtle max-h-80 divide-y overflow-y-auto py-1">
+          <ul className="divide-border-subtle max-h-96 divide-y overflow-y-auto overscroll-none rounded-b-xl">
             {groupRepeats(items).map(([item, ...earlier]) => {
               const unread = item.unread || earlier.some((repeat) => repeat.unread);
               return (
@@ -145,23 +186,22 @@ export function NotificationsMenu({
                       setOpen(false);
                       if (unread) onRead?.([item, ...earlier].map(({ id }) => id));
                     }}
-                    className={cn(
-                      "hover:bg-hover focus-visible:ring-brand-ring flex flex-col gap-0.5 px-3 py-2.5 no-underline transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-                      unread && "bg-brand/5",
-                    )}
+                    className="hover:bg-hover focus-visible:ring-brand-ring flex flex-col gap-1 px-4 py-3 no-underline transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                   >
-                    <span className="flex items-start justify-between gap-2">
-                      <span className="text-label text-ink font-medium">{item.title}</span>
-                      <Badge variant="tag" tone="inert">
-                        {formatDistanceToNowStrict(new Date(item.createdAt), { addSuffix: true })}
-                      </Badge>
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="text-label text-ink font-semibold">{item.title}</span>
+                      {unread && (
+                        <span className="bg-brand size-2 shrink-0 rounded-full">
+                          <span className="sr-only">Unread</span>
+                        </span>
+                      )}
                     </span>
                     <span className="text-note text-ink-muted">{item.body}</span>
-                    {earlier.length > 0 && (
-                      <span className="text-note text-ink-meta">
-                        {earlier.length} earlier {earlier.length === 1 ? "one" : "ones"} like this
-                      </span>
-                    )}
+                    <span className="text-note text-ink-meta">
+                      {formatDistanceToNowStrict(new Date(item.createdAt), { addSuffix: true })}
+                      {earlier.length > 0 &&
+                        ` · ${earlier.length} earlier ${earlier.length === 1 ? "alert" : "alerts"}`}
+                    </span>
                   </LinkAs>
                 </li>
               );

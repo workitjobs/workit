@@ -28,7 +28,7 @@ def up_next(queue):
 def rail(page, name):
     """A page's tile on the window's left rail, the website's own (shared-ui/app-sidebar.tsx, KAN-944): a link, named
     by its label after any count on its icon ("2 waiting on you Auto Apply"), as the website's queue count is."""
-    return page.get_by_role("navigation", name="WorkIt Auto Apply").get_by_role(
+    return page.get_by_role("navigation", name="WorkIt").get_by_role(
         "link", name=re.compile(rf"(^|\s){re.escape(name)}$"))
 
 
@@ -36,6 +36,12 @@ def application_info(page):
     """Auto Apply's Application Info tab (progress.tsx's AutoApply), where the window's answers are."""
     rail(page, "Auto Apply").click(timeout=5000)
     page.get_by_role("tab", name="Application Info").click(timeout=5000)
+
+
+def job_site_accounts(page):
+    """Auto Apply's Job-Site Accounts tab, headed by Job-Site Sign-Up (sign-up.tsx, there since 2026-12-22)."""
+    rail(page, "Auto Apply").click(timeout=5000)
+    page.get_by_role("tab", name="Job-Site Accounts").click(timeout=5000)
 
 
 def in_menu(page, job, item):
@@ -89,7 +95,7 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         "matches": {"jobs": [], "more": False, "empty_bank": False},
         "usage": {"used": 72000, "cap": 80000, "resets_at": "2026-11-16T00:00:00Z"},
         "status": {"running": False, "said": ""},
-        "legal": {"license": "WorkIt Auto Apply: End User License Agreement", "notices": True},
+        "legal": {"license": "WorkIt for Mac: End User License Agreement", "notices": True},
     }
     with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
         bridge = Bridge(board, WorkIt(workit.LIVE))  # the page's own requests (its state poll) get real answers
@@ -231,6 +237,11 @@ def settings(page):
     page.get_by_role("menuitem", name="Settings").click()
 
 
+def setting(page, label):
+    """A Settings row's switch, by its row's name: every on/off setting is the website's switch."""
+    return page.get_by_role("switch", name=label, exact=True)
+
+
 def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(monkeypatch):
     """Fault: the top bar's profile shows no photo or initials, or its menu another account, stays open past a press
     outside or Escape, Open WorkIt opens nothing, a Sign Out that was refused says nothing, or Sign Out can be pressed
@@ -314,7 +325,7 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
         page.wait_for_function("document.querySelector('header img')?.naturalWidth === 1", timeout=5000)
         # WorkIt not answering: no made-up name, and the way out still there.
         who.clear()
-        who["error"] = "WorkIt Auto Apply couldn't read your account."
+        who["error"] = "The app couldn't read your account."
         page = opened()
         page.get_by_role("button", name="Account menu").click(timeout=5000)
         page.get_by_role("menuitem", name="Sign Out").wait_for(timeout=5000)  # the menu opens as it animates
@@ -326,7 +337,9 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
 def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
     """Fault: Settings loads a page of its own over the window, with its own Back; a control there shows a value other
     than the one kept, or saves another; Write optional cover letters keeps a change WorkIt refused, or takes a second
-    change while one saves (two saves at once can reach WorkIt in either order); or one press of Remove removes."""
+    change while one saves (two saves at once can reach WorkIt in either order); Auto-submit turns on with no warning,
+    its warning or info icon names another wait than the one chosen, or its Cancel turns it on; or one press of Remove
+    removes."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -338,7 +351,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
     answers = {
         "queue": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
         "review_report": {"parts": ["Your words"]}, "send_report": {"said": said},
-        "set_workers": {"workers": 4}, "set_safety_level": {"error": "That level couldn't be kept."},
+        "set_workers": {"workers": 4}, "set_tick": {"error": "That switch couldn't be kept."},
         "set_best_model": {"best": False}, "sign_out": {"error": "A run is going: close its forms first."},
         "cover_letters": {"on": True}, "set_cover_letters": {"error": "WorkIt couldn't save that setting."},
     }
@@ -368,48 +381,55 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         assert page.is_visible("nav >> text=Tracker") and not page.get_by_role("button", name="Back").count()
         page.wait_for_selector("#workers", timeout=5000)
         assert page.input_value("#workers") == "3"
-        assert page.locator("#workers option").all_inner_texts() == ["Automatic (2 for this Mac)", "1", "2", "3", "4"]
+        assert page.locator("#workers option").all_inner_texts() == ["Automatic (2 for this computer)", "1", "2", "3", "4"]
         page.select_option("#workers", "4")
         assert page.input_value("#workers") == "4"
-        # A level that couldn't be kept goes back to the one that is, and says so.
-        page.select_option("#safety", "full_auto")
-        page.wait_for_selector("text=That level couldn't be kept.", timeout=5000)
-        assert page.input_value("#safety") == "balanced"
+        # A switch that couldn't be kept goes back to the one that is, and says so.
+        setting(page, "Privacy and data").uncheck()
+        page.wait_for_selector("text=That switch couldn't be kept.", timeout=5000)
+        assert setting(page, "Privacy and data").is_checked() and not setting(page, "Marketing").is_checked()
         # Write optional cover letters shows WorkIt's choice (KAN-1075); one WorkIt refused goes back and says so.
-        page.wait_for_selector("#cover-letters:enabled", timeout=5000)
-        assert page.is_checked("#cover-letters")
+        letters = setting(page, "Write optional cover letters")
+        expect(letters).to_be_enabled(timeout=5000)
+        assert letters.is_checked()
         page.evaluate("""() => { const bridge = window.__bridge; window.__bridge = (name, args) => name !== 'set_cover_letters'
             ? bridge(name, args) : new Promise(done => setTimeout(() => done(bridge(name, args)), 300)); }""")
-        page.click("#cover-letters")
-        assert page.is_disabled("#cover-letters")  # no second save while this one runs
+        letters.click()
+        assert letters.is_disabled()  # no second save while this one runs
         page.wait_for_selector("text=WorkIt couldn't save that setting.", timeout=5000)
-        page.wait_for_selector("#cover-letters:enabled", timeout=5000)
-        assert page.is_checked("#cover-letters")
+        expect(letters).to_be_enabled(timeout=5000)
+        assert letters.is_checked()
         # One that fails late takes back only itself.
         page.evaluate("""() => { const bridge = window.__bridge; window.__bridge = (name, args) => name !== 'set_workers'
             ? bridge(name, args) : new Promise(done => setTimeout(() => done({error: 'Full disk.'}), 300)); }""")
         page.select_option("#workers", "1")
-        page.uncheck("#best")
+        best = setting(page, "Write essays, cover letters and the final check with Opus 5.5")
+        best.uncheck()
         page.wait_for_selector("text=Full disk.", timeout=5000)
-        assert page.input_value("#workers") == "4" and not page.is_checked("#best")
-        page.check("#best")
-        # The info icon opens what each level does; Escape or a click beside it closes it.
-        info = page.locator("main").get_by_role("button", name="What each level does")
-        info.click()
-        assert page.locator("thead th").all_inner_texts()[1:] == ["Careful", "Balanced", "Full auto"]
-        assert "10 minutes" in page.locator("tbody tr:last-child td").last.inner_text()  # a Developer checkout's Auto-submit
-        page.mouse.wheel(0, 300)  # its table scrolls under the header, never over it
-        page.wait_for_function("scrollY > 0", timeout=5000)
-        assert page.evaluate("!!document.elementFromPoint(640, 26).closest('header')")
-        page.evaluate("scrollTo(0, 0)")
-        page.keyboard.press("Escape")
-        assert not page.is_visible("table")
-        info.click()
-        page.click("h1")
-        assert not page.is_visible("table")
+        assert page.input_value("#workers") == "4" and not best.is_checked()
+        best.check()
+        # Auto-submit is the student's own switch, off until they turn it on (D2). Its info icon and its question
+        # give the wait chosen; Cancel turns nothing on, and only Turn On saves. What no switch changes is said.
+        toggle = setting(page, "Auto-submit")
+        assert toggle.get_attribute("aria-checked") == "false" and page.input_value("#auto-submit-wait") == "10"
+        page.select_option("#auto-submit-wait", "30")
+        warning = "This will submit applications for you automatically once a form is completed, after 30 minutes. " \
+                  "Make sure to review everything."
+        page.get_by_label("About Auto-submit").hover()
+        page.get_by_text(warning).wait_for(timeout=5000)  # the info icon's (no dialog is open yet)
+        toggle.click()
+        question = page.get_by_role("dialog", name="Turn On Auto-submit?")
+        assert question.get_by_text(warning).is_visible()
+        question.get_by_role("button", name="Cancel").click()
+        question.wait_for(state="detached", timeout=5000)
+        assert toggle.get_attribute("aria-checked") == "false"
+        toggle.click()
+        question.get_by_role("button", name="Turn On").click()
+        expect(toggle).to_be_checked(timeout=5000)
+        assert page.is_visible("text=you have no non-compete") and page.is_visible("text=confidentiality agreement")
         assert page.is_visible("text=Claude signs in with your setup token in Keychain.")
         assert page.is_visible("text=Opus paused: near the 5-hour limit.")
-        page.uncheck("#best")
+        best.uncheck()
         # Terms and Privacy opens in place too, and the website's pages in the browser.
         page.get_by_role("button", name="Show Privacy Notice").click()
         assert page.is_visible("dt:text-is('Job sites')")
@@ -437,11 +457,14 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.click("nav >> text=Tracker")
         page.wait_for_selector("h1:text-is('Settings')", state="detached", timeout=5000)
         browser.close()
-    changes = [c for c in calls if c[0] in ("set_workers", "set_safety_level", "set_cover_letters", "set_best_model",
-                                            "open_legal", "remove_data", "sign_out", "review_report", "send_report")]
-    assert changes == [["set_workers", 4], ["set_safety_level", "full_auto"], ["set_cover_letters", False],
+    changes = [c for c in calls if c[0] in ("set_workers", "set_tick", "set_auto_submit", "set_auto_submit_wait",
+                                            "set_cover_letters",
+                                            "set_best_model", "open_legal", "remove_data", "sign_out", "review_report",
+                                            "send_report")]
+    assert changes == [["set_workers", 4], ["set_tick", "privacy", False], ["set_cover_letters", False],
                        ["set_best_model", False],
-                       ["set_best_model", True], ["set_best_model", False],
+                       ["set_best_model", True], ["set_auto_submit_wait", 30], ["set_auto_submit", True],
+                       ["set_best_model", False],
                        ["open_legal", "notices"], ["sign_out"],
                        ["review_report", "app", "The window froze.", False, "", True],
                        ["review_report", "app", "The window froze twice.", False, "", True], ["send_report", ""]]
@@ -449,10 +472,11 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
 
 
 def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accounts(monkeypatch):
-    """Fault (2026-12-09): in Application Info's Job-Site Sign-Up, the email for new accounts not reaching the
-    secrets or not shown in its box once saved, or the general job-site password unmarked while unset, with no info
-    icon, out of reach while WorkIt's answers can't be read, kept to no rule, not reaching the secrets, in the page
-    before a press, its dots showing nothing when pressed, or its Change opening no form."""
+    """Fault (2026-12-09): in Job-Site Sign-Up, the email for new accounts not reaching the secrets or not shown in its
+    box once saved, or the general job-site password with no info icon, out of reach while WorkIt's answers can't be
+    read, kept to no rule, not reaching the secrets, in the page before a press, its dots showing nothing when pressed,
+    or its Change opening no form. It heads Job-Site Accounts since 2026-12-22: the Mac app's web view shows the
+    website's Application Info, which has none, and a new student could start no run."""
     from apply import dashboard
     from apply.accounts_tab import AccountsTab
     from apply.keychain import CHOSEN, NEW_EMAIL, InMemoryKeychain
@@ -478,11 +502,9 @@ def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accoun
         page.expose_function("__bridge", call)
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
-        # The general job-site password is in Application Info (2026-12-09), marked required until set, with an info
-        # icon, and kept to the rule. Its part shows with no Answer bank from WorkIt: the password is this Mac's.
-        application_info(page)
-        menu = page.get_by_label("Your answers")
-        menu.get_by_role("button", name=re.compile(r"Job-Site Sign-Up.*required")).click(timeout=5000)
+        # The general job-site password heads Job-Site Accounts, with an info icon, and kept to the rule. It shows with
+        # no Answer bank from WorkIt: the password is this Mac's.
+        job_site_accounts(page)
         page.wait_for_selector("text=Not set yet. Auto Apply starts no run until you set it.", timeout=5000)
         # The email for new accounts, beside it: the profile's until another is chosen, then that one in its box.
         page.wait_for_selector("text=Your profile's email. Change it", timeout=5000)
@@ -501,7 +523,6 @@ def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accoun
         page.get_by_label("General job-site password", exact=True).fill("Fake!Chosen7xQ")
         page.get_by_role("button", name="Save").click()
         page.wait_for_selector("text=Apply uses this password for each new account", timeout=5000)
-        assert menu.get_by_role("button", name="Job-Site Sign-Up", exact=True).count() == 1  # no longer marked
         # Set, it shows in its box as dots, not in the page, until they or the eye are pressed; Change opens its form.
         dots = page.get_by_role("button", name="General job-site password, hidden: show it")
         assert "Fake!Chosen7xQ" not in page.content()
@@ -517,8 +538,7 @@ def test_job_site_sign_up_sets_the_email_and_the_general_password_for_new_accoun
         expect(dots).to_have_text("••••••••••••", timeout=5000)  # never the old one it showed before Change
         assert "Fake!Chosen7xQ" not in page.content()
         page.get_by_role("tab", name="Queue").click()  # opened again with a password set: dots, nothing read
-        application_info(page)
-        menu.get_by_role("button", name="Job-Site Sign-Up", exact=True).click(timeout=5000)
+        page.get_by_role("tab", name="Job-Site Accounts").click(timeout=5000)
         expect(dots).to_have_text("••••••••••••", timeout=5000)
         assert "Fake!Second8yR" not in page.content()
         browser.close()
@@ -584,11 +604,11 @@ def test_the_job_site_accounts_tab_shows_copies_and_edits_a_password_only_when_p
         assert "Fake-Made-Pw-7x!Q" not in page.inner_text("main")
         password = page.get_by_label("Your password for asml.wd3.myworkdayjobs.com")
         password.fill("Fake-Made-Pw-7x!Q")
-        page.get_by_role("button", name="Save").click()
+        page.get_by_role("table").get_by_role("button", name="Save").click()
         page.wait_for_selector("[role=alert] >> text=That is the password Apply has now", timeout=5000)
         page.get_by_label("Your email for asml.wd3.myworkdayjobs.com").fill("lisul.old@example.com")
         password.fill("site's own pw")
-        page.get_by_role("button", name="Save").click()
+        page.get_by_role("table").get_by_role("button", name="Save").click()
         page.wait_for_selector("text=with this password from now on", timeout=5000)
         page.wait_for_function("document.querySelector('[aria-label=\"Email for asml.wd3.myworkdayjobs.com\"]')"
                                ".innerText === 'lisul.old@example.com'", timeout=5000)
@@ -607,9 +627,9 @@ def test_the_job_site_accounts_tab_shows_copies_and_edits_a_password_only_when_p
         (asml.site, "lisul.old@example.com"), ("kla.wd1.myworkdayjobs.com", "kla@example.com")]
     assert errors == []
 
-def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkeypatch, tmp_path):
-    """Fault: the rail's Mode shows another level than the one kept or than Settings' (a change in one left the other
-    as it was), a level in its menu has no card that says what it does, or the bar runs past the smallest window."""
+def test_settings_switches_keep_what_they_show_and_the_bar_fits_the_smallest_window(monkeypatch, tmp_path):
+    """Fault: a tick switch in Settings shows another setting than the one kept, or its change isn't kept; a setting is
+    a checkbox, not the website's switch; or the bar runs past the smallest window."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -621,7 +641,7 @@ def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkey
         bridge = Bridge(board, WorkIt(workit.LIVE))
 
         def call(name, args):
-            real = name in ("request", "settings_state", "set_safety_level")
+            real = name in ("request", "settings_state", "set_tick", "set_auto_submit")
             return getattr(bridge, name)(*args) if real else answers.get(name, NOTHING.get(name, {}))
 
         browser = playwright.chromium.launch()
@@ -632,43 +652,34 @@ def test_the_rails_mode_shows_and_changes_the_safety_level_settings_shows(monkey
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         page.wait_for_selector("nav >> text=To-dos", timeout=5000)
-        mode = page.get_by_role("button", name=re.compile(r"^Mode: "))
-        mode.wait_for(timeout=5000)
-        assert mode.get_attribute("aria-label") == "Mode: Balanced" and first_run.safety_level() == "balanced"
-        assert mode.bounding_box()["y"] + mode.bounding_box()["height"] <= 600  # at the rail's foot, on screen
         assert page.evaluate("[...document.querySelectorAll('header button')].at(-1).getBoundingClientRect().right <= innerWidth")
         # The bar's title (the website's, shared-ui/shell.tsx) stays on one line in the bar at the smallest window.
         title = page.locator("header h1, header p").first
         assert title.bounding_box()["height"] <= 40
-        mode.click()
-        levels = page.get_by_role("menuitemradio")
-        levels.first.wait_for(timeout=5000)
-        assert levels.all_inner_texts() == ["Careful", "Balanced", "Full auto"]
-        levels.first.hover()
-        page.get_by_text("You answer every consent").wait_for(timeout=5000)  # its card, beside it
-        levels.last.click()
-        page.wait_for_function("document.querySelector('[aria-label^=\"Mode: \"]').ariaLabel === 'Mode: Full auto'",
-                               timeout=5000)
-        page.keyboard.press("Escape")
-        page.get_by_role("menu").wait_for(state="detached", timeout=5000)
         settings(page)
-        page.wait_for_selector("#safety", timeout=5000)
-        assert page.input_value("#safety") == first_run.safety_level() == "full_auto"
-        page.select_option("#safety", "careful")
-        assert mode.get_attribute("aria-label") == "Mode: Careful"
+        setting(page, "Marketing").wait_for(timeout=5000)
+        assert [setting(page, name).is_checked() for name in ("Privacy and data", "Marketing")] == [True, False]
+        setting(page, "Marketing").check()
+        setting(page, "Texts about your application").uncheck()
+        for _ in range(100):  # each change is a call the page makes on its own; wait until the last one is kept
+            if first_run.tick_choices()["tick"]["texts"] is False:
+                break
+            page.wait_for_timeout(50)
         browser.close()
-    assert first_run.safety_level() == "careful" and errors == []
+    kept = first_run.tick_choices()["tick"]
+    assert (kept["marketing"], kept["texts"], kept["privacy"]) == (True, False, True) and errors == []
 
 
 def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypatch):
     """Fault: a window with a web view opens on its own copy of Jobs, not the website's; the website's Home is named
-    "Home" in the bar where the website greets the student; a website row (Documents,
+    "Home" in the bar where the website greets the student; a website row (Resumes & Letters,
     Tracker) or Auto Apply's Application Info tab opens the browser or the window's own copy while the window has a web
     view, or shows the website with the rail and bar naming another page; the window's own page stays drawn under it
     (the website can't show through where a menu raises the window's page); a menu of the window's opens under the
     website (no cover) or leaves it covered once shut; the website's sign-in leaves its blank page over the page area
     with no word of why; the rail doesn't follow the website's own moves, or keeps the website over the window's own
-    Queue; or a window with no web view opens nothing, or not its own Tracker."""
+    Queue or Job-Site Accounts (the website's tab of it, drawn only in the app, 2026-12-22); or a window with no web
+    view opens nothing, or not its own Tracker."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -707,12 +718,12 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
         assert next(c for c in calls if c[0] == "show_site") == ["show_site", "/jobs"]  # the window opens on it
         assert page.locator("header").inner_text().startswith("Jobs")
         assert rail(page, "Jobs").get_attribute("aria-current") == "page"
-        rail(page, "Documents").click(timeout=5000)
+        rail(page, "Resumes & Letters").click(timeout=5000)
         until(lambda: ["show_site", "/resumes"] in calls)
-        page.wait_for_function("document.querySelector('header').innerText.startsWith('Documents')", timeout=5000)
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Resumes & Letters')", timeout=5000)
         assert not [c for c in calls if c[0] == "open_workit"]
-        assert rail(page, "Documents").get_attribute("aria-current") == "page"
-        assert page.locator("header").inner_text().startswith("Documents")
+        assert rail(page, "Resumes & Letters").get_attribute("aria-current") == "page"
+        assert page.locator("header").inner_text().startswith("Resumes & Letters")
         assert page.locator("main").inner_text() == ""  # nothing of the window's own under the website
         assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgba(0, 0, 0, 0)"
         page.get_by_role("button", name=re.compile("account menu")).click()
@@ -722,10 +733,10 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
         page.get_by_role("menu").wait_for(state="detached", timeout=5000)
         until(lambda: covers() == [["cover_site", True], ["cover_site", False]])
         page.evaluate("window.workitSiteSignedOut()")  # the website went to its sign-in, which the window never shows
-        page.get_by_text("WorkIt's pages aren't signed in").wait_for(timeout=5000)
+        page.get_by_text("This Page Isn't Signed In").wait_for(timeout=5000)
         assert calls[-1] == ["hide_site"] and not page.evaluate("document.documentElement.hasAttribute('data-site')")
-        rail(page, "Documents").click()  # a press shows the website's page again
-        page.get_by_text("WorkIt's pages aren't signed in").wait_for(state="detached", timeout=5000)
+        rail(page, "Resumes & Letters").click()  # a press shows the website's page again
+        page.get_by_text("This Page Isn't Signed In").wait_for(state="detached", timeout=5000)
         page.wait_for_function("document.documentElement.hasAttribute('data-site')", timeout=5000)
         page.evaluate("window.workitSitePage('/experiences/12')")  # a link on the website's page
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Experiences')", timeout=5000)
@@ -736,7 +747,7 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
         page.evaluate("window.workitSitePage('/jobs/12')")  # a job's page, from a link on the website's: still its own
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Jobs')", timeout=5000)
         page.evaluate("window.workitSitePage('/resumes')")
-        page.wait_for_function("document.querySelector('header').innerText.startsWith('Documents')", timeout=5000)
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Resumes & Letters')", timeout=5000)
         page.evaluate("window.workitSitePage('/jobs?sort=match&job_type=internship')")  # the filters in the address
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Jobs')", timeout=5000)
         assert rail(page, "Jobs").get_attribute("aria-current") == "page"
@@ -747,17 +758,23 @@ def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypat
         until(lambda: ["show_site", "/auto-apply/info"] in calls)
         page.wait_for_function("document.documentElement.hasAttribute('data-site')", timeout=5000)
         assert rail(page, "Auto Apply").get_attribute("aria-current") == "page"
+        page.evaluate("window.workitSitePage('/auto-apply/accounts')")  # the website's Job-Site Accounts tab
+        page.wait_for_function("!document.documentElement.hasAttribute('data-site')", timeout=5000)
+        assert calls[-1] == ["hide_site"]
+        assert page.get_by_role("tab", name="Job-Site Accounts").get_attribute("aria-selected") == "true"
         rail(page, "Tracker").click()
         until(lambda: ["show_site", "/applications"] in calls)
-        page.wait_for_function("document.querySelector('header').innerText.startsWith('Tracker')", timeout=5000)
+        # The website's own name for its page (KAN-1113), as its rail's row says.
+        page.wait_for_function("document.querySelector('header').innerText.startsWith('Application Tracker')",
+                               timeout=5000)
         has_site[0] = False  # a window with no web view: the window's own Tracker, and the browser for the rest
         rail(page, "Auto Apply").click()
         page.wait_for_function("!document.documentElement.hasAttribute('data-site')", timeout=5000)
         rail(page, "Tracker").click()
         page.wait_for_function("document.querySelector('header').innerText.startsWith('Tracker')", timeout=5000)
         assert not page.evaluate("document.documentElement.hasAttribute('data-site')")
-        rail(page, "Profile").click()
-        until(lambda: calls[-1] == ["open_workit", "profile"])
+        rail(page, "Resumes & Letters").click()  # a page the window has no copy of (Profile joined Home, KAN-1107)
+        until(lambda: calls[-1] == ["open_workit", "resumes"])
         assert not page.evaluate("document.documentElement.hasAttribute('data-site')")
         browser.close()
     assert errors == []
@@ -1003,9 +1020,9 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         page.keyboard.press("Escape")
         assert page.locator("header >> text=Stop").count() == 0
         # The rail keeps the website's order (seeker-sidebar.tsx), whatever is going.
-        rows = page.get_by_role("navigation", name="WorkIt Auto Apply").get_by_role("link").all_inner_texts()
+        rows = page.get_by_role("navigation", name="WorkIt").get_by_role("link").all_inner_texts()
         assert [r.split("\n")[-1].strip() for r in rows][:7] == ["Home", "Jobs", "Auto Apply", "Tracker", "Experiences",
-                                                                   "Documents", "Profile"]
+                                                                   "Resumes & Letters", "Profile"]
         browser.close()
     assert errors == []
 
@@ -1921,11 +1938,11 @@ def test_find_jobs_scores_jobs_once_the_student_has_experiences_and_waits_for_wo
     assert errors == []
 
 
-def test_the_answers_page_shows_job_site_sign_up_only_once_workits_answers_come(monkeypatch, tmp_path):
-    """Fault (round 13 of KAN-1005's review): this Mac's accounts answer before WorkIt's answers, so Job-Site Sign-Up
-    showed alone with its password box, then gave way to the first part as WorkIt answered, and the box lost what the
-    student had typed. Here WorkIt's answers wait until the test lets them go. Once they come, the email box shows the
-    profile's email (2026-12-09): with none, it named no email for new accounts."""
+def test_job_site_sign_up_keeps_a_typed_password_as_workits_answers_come(monkeypatch, tmp_path):
+    """Fault (round 13 of KAN-1005's review): the password box lost what the student had typed as WorkIt's answers
+    came (in Application Info, the part gave way to the first one), or waits on them though the password is this
+    Mac's. Here WorkIt's answers wait until the test lets them go. Once they come, the email box shows the profile's
+    email (2026-12-09): with none, it named no email for new accounts."""
     from apply import dashboard
     from apply.accounts_tab import AccountsTab
     from apply.answer_bank import AnswerBank
@@ -1952,16 +1969,13 @@ def test_the_answers_page_shows_job_site_sign_up_only_once_workits_answers_come(
                              if name in ("request", "accounts") else NOTHING.get(name, {}))
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(held)
-        application_info(page)
-        page.wait_for_function("window.__accountsRead", timeout=5000)
-        page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")  # its render
-        assert page.get_by_label("General job-site password", exact=True).count() == 0
+        job_site_accounts(page)
+        typed = page.get_by_label("General job-site password", exact=True)
+        typed.fill("Fake!Typed4zQ", timeout=5000)  # before WorkIt answers
+        expect(page.get_by_label("Email for new accounts", exact=True)).to_have_text("Your profile's email")
         page.evaluate("window.__release()")
-        menu = page.get_by_label("Your answers")
-        menu.get_by_role("button", name=re.compile("Job-Site Sign-Up")).wait_for(timeout=5000)
-        assert menu.get_by_role("button").first.get_attribute("aria-current") == "page"  # its first part, as before
-        menu.get_by_role("button", name=re.compile("Job-Site Sign-Up")).click()
         expect(page.get_by_label("Email for new accounts", exact=True)).to_have_text("test@example.com", timeout=5000)
+        expect(typed).to_have_value("Fake!Typed4zQ")
         browser.close()
 
 

@@ -50,22 +50,30 @@ import { RESUME_GRID } from "./view";
  */
 export function ResumeList({
   grid = false,
+  label = "Your Resumes",
   selectAll,
+  actions = true,
   children,
 }: {
   /** The grid of first pages (KAN-766), not the table. */
   grid?: boolean;
+  /** The table's name; Documents' cover letters are drawn in it too
+   *  (../cover-letters/cover-letters.tsx). */
+  label?: string;
   /** The Name heading's select box (2026-11-11, as Up Next's Role
    *  heading's): checked while every shown row is picked, a dash while
    *  some are; a click picks every row, or unpicks while any is picked. */
   selectAll?: { all: boolean; some: boolean; onToggle: () => void };
+  /** The actions' column; off for rows with none (cover letters, until the
+   *  API can rename and delete one). */
+  actions?: boolean;
   children: ReactNode;
 }) {
   const fill = useFillPage(!grid);
   if (grid) {
     return (
       <section className="@container mt-4">
-        <ul role="list" aria-label="Your Resumes" className={RESUME_GRID}>
+        <ul role="list" aria-label={label} className={RESUME_GRID}>
           {children}
         </ul>
       </section>
@@ -77,7 +85,7 @@ export function ResumeList({
           the search and the filters above stay in view
           (components/fill-page.ts). */}
       <Table
-        aria-label="Your Resumes"
+        aria-label={label}
         containerRef={fill}
         containerClassName={TABLE_FILL}
         className="table-fixed"
@@ -112,9 +120,11 @@ export function ResumeList({
               <span className="@2xl:hidden">Modified</span>
               <span className="hidden @2xl:inline">Date Modified</span>
             </TableHead>
-            <TableHead className={cn(STICKY_TH, RESUME_ACTIONS_COL)}>
-              <span className="sr-only">Actions</span>
-            </TableHead>
+            {actions && (
+              <TableHead className={cn(STICKY_TH, RESUME_ACTIONS_COL)}>
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>{children}</TableBody>

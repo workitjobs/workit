@@ -140,7 +140,7 @@ def _fill(page, question: str, answer: str, files: dict) -> None:
     elif page.get_by_role("radio", name=answer, exact=True).count():
         page.get_by_role("radio", name=answer, exact=True).check()
     else:
-        page.get_by_label(question).fill(answer)
+        page.get_by_label(re.sub(r" \([^)]*\)$", "", question)).fill(answer)  # the page's label has no "(MM/DD/YYYY)"
 
 
 def run(server, profile, *records: dict, requests=(), claude: FakeClaude, tracker: InMemoryTracker | None = None,
@@ -548,7 +548,7 @@ def test_claude_fill_never_ticks_recaptchas_box_and_waits_for_lisul_to_do_it(tmp
     assert (driver.driver.tried, driver.driver.ticked) == (1, False)  # Haiku clicked the box, and it stayed unticked
     assert server.challenges == 1  # only Lisul's own tick opened the challenge
     assert phone.sent[0] == ("Apply: do the captcha", "Do the captcha on Lunar Outpost. Apply goes on by itself once it's done.")
-    assert "tick it" not in FILL  # the old rule: "If the form has a plain \"I'm not a robot\" box, tick it"
+    assert "box, tick it" not in FILL  # the old rule: "If the form has a plain \"I'm not a robot\" box, tick it"
     assert row.status == "submitted"
     [sent] = server.submissions
     assert "fake-recaptcha-token" in sent.application.values()
@@ -675,18 +675,18 @@ class OptingInDriver(BambooDriver):
         return done
 
 
-@pytest.mark.parametrize(("sms_opt_in", "status"), [(False, "handoff"), (True, "submitted")])
-def test_claude_ticking_a_texts_opt_in_follows_lisuls_sms_policy(tmp_path, sms_opt_in, status):
+@pytest.mark.parametrize(("texts", "status"), [(False, "handoff"), (True, "submitted")])
+def test_claude_ticking_a_texts_opt_in_follows_lisuls_texts_switch(tmp_path, texts, status):
     profile = profile_with(tmp_path, **{f"answered_questions.{q}": a for q, a in ANSWERED.items()},
                            **{f"answered_questions.{ESSAY}": "Lunar rovers are what I build in my spare time."})
     with (tmp_path / "policies.yaml").open("a") as policies:
-        policies.write(f"\nsms_opt_in: {str(sms_opt_in).lower()}\n")
+        policies.write(f"\ntick: {{texts: {str(texts).lower()}}}\n")
 
     with FakeBambooServer(LUNAR_FORM) as server:
         [row] = run(server, profile, lunar_match(), claude=FakeClaude(driver=OptingInDriver()))
 
-    assert row.status == status
-    if not sms_opt_in:
+    assert row.status == status, row.reason
+    if not texts:
         assert 'the "Text me (SMS) about my application" click' in row.reason
         assert server.submissions == []
 

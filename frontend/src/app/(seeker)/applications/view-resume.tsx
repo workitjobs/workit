@@ -1,7 +1,7 @@
 "use client";
 
 import { EyeIcon } from "@phosphor-icons/react/ssr";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import {
   Dialog,
@@ -12,7 +12,6 @@ import {
 } from "@/components/shadcn/dialog";
 import { PdfIcon } from "@/components/icons";
 import { Skeleton } from "@/components/shadcn/skeleton";
-import { RESUME_ROW } from "@/components/resume-row";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -20,7 +19,6 @@ import { cn } from "@/lib/cn";
 import { openSentResume, type SentResume, type SentResumeFile } from "@/lib/sent-resume-actions";
 
 import { LocalDate } from "../local-time";
-import { STAGE_COLOR, STAGE_LABEL } from "../stage-colors";
 
 type Viewed = { id: string; name: string; format: string };
 
@@ -63,12 +61,7 @@ export function ViewResumeButton({
         onClick={viewer.show}
         title={`View ${resume.name}`}
         aria-label={`View resume ${resume.name}`}
-        className={cn(
-          "max-w-full min-w-0",
-          // Ink, brand under the pointer, as a link in a row is.
-          quiet && "text-ink hover:text-brand",
-          className,
-        )}
+        className={cn("max-w-full min-w-0", className)}
       >
         <EyeIcon aria-hidden />
         View
@@ -79,54 +72,49 @@ export function ViewResumeButton({
 }
 
 /**
- * One sent resume on an application's own page (What You Sent, KAN-317),
- * drawn in the Resumes view's row box (`RESUME_ROW`) with its file mark,
- * so a resume looks the same wherever it is listed. It opens View Resume's
- * dialog, not the editor or the file: what was sent is the snapshot, which
- * may differ from the resume today. The whole row is one target, as on
- * Resumes: the name's button stretches over it and the row lifts under the
- * pointer (`docs/motion.md`). The day line says when it was sent and its
- * kind. The one the application names (KAN-267) wears the Applied status
- * badge, the list's own (`STAGE_COLOR`), so the stage reads the same
- * everywhere; a green Applied With was one more badge style.
+ * One sent resume on an application's own page (What You Sent, KAN-317):
+ * its file mark, its whole name, how it went out and View Resume, which
+ * opens the snapshot, not the editor or the file: what was sent may differ
+ * from the resume today. Plain on the card, with no box of its own
+ * (KAN-1162): it wore the Resumes view's bordered row, a card inside a
+ * card, which cut the name short in the right column.
+ *
+ * The one the application names (KAN-267) says it went with the
+ * application and leaves its day out, since the timeline's Applied step
+ * has it. It wore the Applied badge, which was the stage a second time.
  */
 export function SentResumeRow({
   resume,
   appliedWith,
+  action,
 }: {
   resume: SentResume;
   appliedWith: boolean;
+  /** A second control beside View. */
+  action?: ReactNode;
 }) {
-  const viewer = useResumeViewer(resume);
   return (
-    <li>
-      <div
-        className={cn(
-          "group relative",
-          RESUME_ROW,
-          "hover:border-ink-meta hover:shadow-lift ease-glide transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99]",
-        )}
-      >
-        <PdfIcon className="size-5 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <button
-            type="button"
-            aria-label={`View resume ${resume.name}`}
-            onClick={viewer.show}
-            className="text-label text-ink after:rounded-control focus-visible:after:ring-brand-ring block w-full cursor-pointer truncate text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2"
-          >
-            {resume.name}
-          </button>
-          <p className="text-note text-ink-meta">
-            Sent <LocalDate at={resume.created_at} /> · {resume.format.toUpperCase()}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5 pr-1">
+    <li className="flex items-start gap-3">
+      <PdfIcon className="mt-0.5 size-5 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <p className="text-body text-ink font-medium break-words">{resume.name}</p>
+        <p className="text-note text-ink-meta mt-0.5">
+          {appliedWith ? (
+            "Sent with your application"
+          ) : (
+            <>
+              Sent <LocalDate at={resume.created_at} />
+            </>
+          )}
+          {" · "}
+          {resume.format.toUpperCase()}
+        </p>
+        <div className="mt-2.5 flex flex-wrap items-center gap-3">
+          <ViewResumeButton resume={resume} />
+          {action}
           {resume.rebuilt && <Badge tone="inert">Rebuilt</Badge>}
-          {appliedWith && <Badge tone={STAGE_COLOR.applied.tone}>{STAGE_LABEL.applied}</Badge>}
         </div>
       </div>
-      {viewer.dialog}
     </li>
   );
 }
@@ -172,7 +160,7 @@ function useResumeViewer(resume: Viewed) {
         onClick={(event) => event.stopPropagation()}
       >
         <DialogHeader>
-          <DialogTitle className="truncate pr-8">{resume.name}</DialogTitle>
+          <DialogTitle className="truncate">{resume.name}</DialogTitle>
           {/* The title says which resume; a visible line saying it was sent
                 repeated the page around it. Kept for screen readers, which
                 announce a dialog by its description. */}
@@ -239,7 +227,7 @@ function ResumeFile({
             sent.
           </p>
           {file.original_text && (
-            <Button variant="ghost" size="inline" onClick={onToggleText}>
+            <Button variant="ghost" onClick={onToggleText}>
               {showText ? "Show the Resume" : "Show Original Text"}
             </Button>
           )}

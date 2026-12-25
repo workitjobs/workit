@@ -1,5 +1,6 @@
 "use client";
 
+import { ProhibitIcon } from "@phosphor-icons/react/ssr";
 import {
   columnOrderingFeature,
   columnPinningFeature,
@@ -39,6 +40,7 @@ import {
   TableRow,
 } from "@/components/shadcn/table";
 import { ClickableRow } from "@/components/clickable-row";
+import { ClosedPostingsRow } from "@/components/closed-postings-row";
 import { PickBox } from "@/components/selection-bar";
 import { Checkbox } from "@/components/shadcn/checkbox";
 import { MatchBadge } from "@/components/match-badge";
@@ -58,6 +60,7 @@ import {
 } from "@/components/fill-page";
 import { PlacesValue } from "@/components/places-value";
 import { cn } from "@/lib/cn";
+import { useKeepFocus } from "@/lib/keep-focus";
 
 import { STAGE_COLOR, STAGE_ICON, STAGE_LABEL, STAGE_ORDER, type StageKey } from "../stage-colors";
 import { StageMenu } from "./[jobId]/tracker-controls";
@@ -78,7 +81,14 @@ import {
   type ColumnLayout,
   type GroupBy,
 } from "./column-layout";
-import { applicationHref, applicationsHref, SORT_DESC, SORT_VALUE, type Sort } from "./query";
+import {
+  applicationHref,
+  applicationsHref,
+  filterCount,
+  SORT_DESC,
+  SORT_VALUE,
+  type Sort,
+} from "./query";
 import { useApplicationsQuery } from "./view-switcher";
 import { ViewResumeButton } from "./view-resume";
 import { Missing } from "@/components/ui/missing";
@@ -313,9 +323,9 @@ function groupRows<R extends { original: Application }>(
       rows: rows.filter((row) => keyOf(row.original) === stage),
     }));
     const closed = rows.filter((row) => keyOf(row.original) === "closed");
-    return [...stages, { key: "closed", label: "Posting Closed", rows: closed }].filter(
-      (group) => group.rows.length > 0,
-    );
+    // Ink, as Up Next's: no stage is black.
+    const last = { key: "closed", label: "Posting Closed", Icon: ProhibitIcon, tone: "text-ink" };
+    return [...stages, { ...last, rows: closed }].filter((group) => group.rows.length > 0);
   }
   const valueOf = (app: Application) => app[by] ?? "";
   const values = [...new Set(rows.map((row) => valueOf(row.original)))].sort((a, b) =>
@@ -385,6 +395,7 @@ function useMoreToRight() {
 
 export function ApplicationsList({ applications }: { applications: Application[] }) {
   const { ref: edgeRef, more: moreToRight } = useMoreToRight();
+  useKeepFocus(edgeRef);
   // The table scrolls inside its card, down to the page's foot, so the
   // search and the filters above stay in view (components/fill-page.ts).
   const fill = useFillPage();
@@ -434,13 +445,27 @@ export function ApplicationsList({ applications }: { applications: Application[]
   const span = table.getVisibleLeafColumns().length + 1;
   const [folded, fold] = useFolds();
 
+  // Grouped by Status, the closed postings are one row until Review
+  // (components/closed-postings-row.tsx). A search or a filter shows them.
+  const [reviewing, setReviewing] = useState(false);
+  const narrowed =
+    query.closed || query.q !== "" || query.stages.length > 0 || filterCount(query.filters) > 0;
+  const closedHidden = layout.group === "status" && !reviewing && !narrowed;
+
   // The picked rows (./pick.tsx): kept within the rows shown, which the
   // bar over the filter row reads.
   const { picked, setPicked, setShown } = useTrackerPick();
+  // A closed job hidden behind its row is not shown, so Select All and the
+  // bar's Remove never reach a job the student cannot see.
   useEffect(() => {
-    setShown(applications.map(({ id, role, stage }) => ({ id, role, stage })));
-  }, [applications, setShown]);
-  const shownPicked = rows.filter((row) => picked.has(row.id)).length;
+    setShown(
+      applications
+        .filter((app) => !(closedHidden && isClosedSaved(app)))
+        .map(({ id, role, stage }) => ({ id, role, stage })),
+    );
+  }, [applications, closedHidden, setShown]);
+  const pickable = closedHidden ? rows.filter((row) => !isClosedSaved(row.original)) : rows;
+  const shownPicked = pickable.filter((row) => picked.has(row.id)).length;
   function pick(id: string, on: boolean) {
     setPicked(on ? [...picked, id] : [...picked].filter((other) => other !== id));
   }
@@ -506,7 +531,14 @@ export function ApplicationsList({ applications }: { applications: Application[]
   };
 
   return (
-    <Card ref={edgeRef} padding="none" className="relative mt-4 overflow-hidden">
+    <Card
+      ref={edgeRef}
+      as="section"
+      padding="none"
+      tabIndex={-1}
+      aria-label="Applications"
+      className="relative mt-4 overflow-hidden outline-none"
+    >
       <span
         aria-hidden="true"
         className={cn(
@@ -551,12 +583,12 @@ export function ApplicationsList({ applications }: { applications: Application[]
                       <PickBox>
                         <Checkbox
                           className="border-ink-meta"
-                          checked={rows.length > 0 && shownPicked === rows.length}
-                          indeterminate={shownPicked > 0 && shownPicked < rows.length}
+                          checked={pickable.length > 0 && shownPicked === pickable.length}
+                          indeterminate={shownPicked > 0 && shownPicked < pickable.length}
                           // As Up Next's: picks every shown row, or unpicks
                           // while any is picked.
                           onCheckedChange={() =>
-                            setPicked(shownPicked > 0 ? [] : rows.map((row) => row.id))
+                            setPicked(shownPicked > 0 ? [] : pickable.map((row) => row.id))
                           }
                           aria-label={shownPicked > 0 ? "Unselect All" : "Select All"}
                         />
@@ -576,9 +608,10 @@ export function ApplicationsList({ applications }: { applications: Application[]
           {groups
             ? groups.flatMap((group) => {
                 const open = !folded.has(group.key);
+                const closed = group.key === "closed";
                 return [
                   // A group's heading (components/table-group.tsx): a stage's
-                  // in its glyph and colour; Posting Closed's with Remove All.
+                  // in its glyph and colour.
                   <GroupHeadingRow
                     key={`group:${group.key}`}
                     colSpan={span}
@@ -588,18 +621,26 @@ export function ApplicationsList({ applications }: { applications: Application[]
                     onToggle={() => fold(group.key)}
                     Icon={group.Icon}
                     iconClassName={group.tone}
-                    action={
-                      group.key === "closed" && (
+                  />,
+                  open && closed && (
+                    <ClosedPostingsRow
+                      key="closed-postings"
+                      colSpan={span}
+                      jobs={group.rows.map(({ original }) => original)}
+                      reviewing={!closedHidden}
+                      onReview={narrowed ? undefined : () => setReviewing(!reviewing)}
+                      removeAll={
                         <RemoveClosedButton
+                          variant="secondary"
                           apps={group.rows.map(({ original }) => ({
                             id: original.id,
                             role: original.role,
                           }))}
                         />
-                      )
-                    }
-                  />,
-                  ...(open ? group.rows.map(drawRow) : []),
+                      }
+                    />
+                  ),
+                  ...(open && !(closed && closedHidden) ? group.rows.map(drawRow) : []),
                 ];
               })
             : rows.map(drawRow)}

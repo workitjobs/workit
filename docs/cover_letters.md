@@ -1,9 +1,20 @@
-# Cover letters in Documents (KAN-766)
+# Cover letters in Resumes & Letters (KAN-766)
 
-Status: **step 1 built, 2026-11-11; steps 2 to 4 a draft for review.**
-The Cover Letters tab lists the letters WorkIt wrote
-(`frontend/src/app/(seeker)/cover-letters/`). The team decides the open
-questions at the end before step 2 starts.
+The page was named Documents until 2026-12-25.
+
+Status: **step 1 built, 2026-11-11, and redrawn on 2026-12-25; steps 2 to 4
+a draft for review.** The Cover Letters tab lists the letters WorkIt wrote
+(`frontend/src/app/(seeker)/cover-letters/`) in the Resumes tab's table, and
+each opens on its own page, whose Download saves it as a PDF (question 4). The team decides the open
+questions at the end before step 2 starts. **Steps 2 and 3 have a proposed
+screen on mock data** (2026-12-25): `/cover-letters/mock` under `npm run
+dev` (`frontend/docs/screens.md`, "Experiences and Resumes & Letters"). It assumes
+a letter may have no job (question 3) and five uploads (question 5), and
+names the types Tailored and Uploaded, with Upload Cover Letter as its one
+button: generating a letter there is step 4. It also lets a student
+rename and delete any letter, as they can a resume, so a letter WorkIt wrote
+needs a name of its own and a delete that `written_answers` does not have
+today. None of these is decided.
 
 ## What exists today
 
@@ -42,12 +53,24 @@ Each step is one PR and works without the next.
   stage badge; Queued, Needs You and Skipped in grey), Date Written, and
   Copy, with a search over the job and the text. A click anywhere on a
   row opens the letter read-only in a dialog with **Copy** and **Open
-  Application** (`/applications/<job_id>`).
+  Application** (`/applications/<job_id>`). **Redrawn on 2026-12-25** (the
+  user's review): Name, Target Job, Type and Date Modified, a search over
+  the name and the job, and a page for each letter in place of the dialog;
+  Status, Copy and Open Application went (`frontend/docs/screens.md`).
 - Built as `written.cover_letters` over `queries.fetch_text_answers`: the
   type is read per row in Python (`written.question_type`), since neither
   the plan's type nor the label's class is a column. Ordered by
   `answered_at`, last saved first. `own` is in the response but the tab
   does not show it yet. Tests: `backend/tests/test_pasted_answers.py`.
+- **WorkIt for Mac's letters too** (built 2026-12-25, no migration). The app
+  saves nothing in `written_answers`: at the student's Submit it sends each
+  question and answer to `sent_applications`, a letter as its whole text even
+  when the form took it as a PDF. The tab read `written_answers` alone, so
+  those letters showed only on the application's page. Now
+  `written.cover_letters` reads both, and an application that sent a letter
+  lists that one. Two limits: a letter from the app shows only once the
+  student submits, and a file the student put in the form themselves is kept
+  by its name alone, so it is not listed.
 
 ### Step 2: Upload your own (migration)
 
@@ -89,6 +112,7 @@ Each step is one PR and works without the next.
    allows? An edit clears the plan and the claim check, as there.
 3. **A letter for no job:** may a student keep a general letter to start
    from, or is every letter tied to an application?
-4. **The download format of a written letter:** PDF in Jake's typeface (a
-   small LaTeX template beside `jakes.tex`), plain DOCX, or both?
+4. **The download format of a written letter:** PDF, built 2026-12-25 (the
+   user's call): Jake's typeface under the student's name and contact line
+   (`resume_render/letter.py`). Open: whether to offer Word too.
 5. **Limits:** how many uploaded letters per student? Resumes allow 5.

@@ -119,6 +119,42 @@ class Heading:
     tag: str = ""
 
 
+# The words a concentration is written with (KAN-891)
+_CONCENTRATION_WORD = re.compile(r"\b(?:concentration|specialization|emphasis|track)\b", re.IGNORECASE)
+
+
+def minors_text(minors: tuple[str, ...] | list[str]) -> str:
+    '''"Minor in Economics", "Minors in Economics and Mathematics", "Minors
+    in Art, Music and Film"; empty for none.'''
+    names = [m for m in minors if m]
+    if not names:
+        return ""
+    listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    return f"{'Minor' if len(names) == 1 else 'Minors'} in {listed}"
+
+
+def concentration_text(concentration: str | None) -> str:
+    '''A concentration as it prints: with the resume's own word as stored
+    ("Specialization in AI/ML"), its first letter capitalized, or "Concentration
+    in X" when the student typed the subject alone.'''
+    value = (concentration or "").strip()
+    if not value:
+        return ""
+    if _CONCENTRATION_WORD.search(value):
+        return value[0].upper() + value[1:]
+    return f"Concentration in {value}"
+
+
+def organization(entry: ViewEntry) -> str:
+    '''The organization as the resume wrote it: its name, then its
+    description in brackets ("Lakeside Labs (Series A Fintech Startup)",
+    KAN-893). The bank keeps the two apart so forms get the name alone; the
+    page prints them as the upload did. A description with no name prints
+    nothing.'''
+    name = entry.organization or ""
+    return f"{name} ({entry.organization_note})" if name and entry.organization_note else name
+
+
 def _degree_line(entry: ViewEntry) -> str:
     # A field the degree already names prints once: "B.S. in Computer
     # Science" with "Computer Science" read "in Computer Science in Computer
@@ -127,7 +163,11 @@ def _degree_line(entry: ViewEntry) -> str:
     if field and entry.degree and field.lower() in entry.degree.lower():
         field = None
     degree = " in ".join(x for x in (entry.degree, field) if x)
-    return ", ".join(x for x in (degree, entry.organization) if x)
+    # The minors and the concentration follow the major (KAN-891): "B.S. in
+    # Computer Science, Minor in Economics, Concentration in HCI". Empty, the
+    # line is what it printed before them.
+    study = (minors_text(entry.minors), concentration_text(entry.concentration))
+    return ", ".join(x for x in (degree, *study, organization(entry)) if x)
 
 
 def degree_leads(entry: ViewEntry, education_first: str) -> bool:
@@ -176,21 +216,44 @@ def heading(
         return Heading(entry.title, entry.location or "", _degree_line(entry), when)
     if entry.section in TWO_ROW:
         if company_leads(entry, experience_first):
-            return Heading(entry.organization or "", entry.location or "", entry.title, when)
-        return Heading(entry.title, when, entry.organization or "", entry.location or "")
+            return Heading(organization(entry), entry.location or "", entry.title, when)
+        return Heading(entry.title, when, organization(entry), entry.location or "")
     # the link as the header prints one ("github.com/jd/robot"), not its
-    # whole address; the PDF makes it clickable (`jakes._entry`)
-    link = entry.link and link_text(entry.link)
+    # whole address; the PDF makes it clickable (`jakes._entry`). A link
+    # on the title (KAN-892) prints no address here.
+    link = tag_link(entry)
+    link = link and link_text(link)
     if entry.section == "certifications":
-        tag = entry.issuer or entry.organization or ""
+        tag = entry.issuer or organization(entry)
     elif tools_lead(entry, project_tools):
         return Heading(
             entry.title, when, tag=" | ".join(x for x in (tools(entry), link) if x),
-            subtitle=entry.organization or "",
+            subtitle=organization(entry),
         )
     else:  # projects, awards, and a custom section's entries (KAN-498)
-        tag = " | ".join(x for x in (entry.organization, link) if x)
+        tag = " | ".join(x for x in (organization(entry), link) if x)
     return Heading(entry.title, when, tag=tag, subtitle=tools(entry))
+
+
+def _one_row_link(entry: ViewEntry) -> str | None:
+    # Only a one-row heading prints a link: a project's (SECTION_FIELDS)
+    if entry.section in TWO_ROW or entry.section == "certifications":
+        return None
+    return entry.link or None
+
+
+def tag_link(entry: ViewEntry) -> str | None:
+    '''The link a heading prints after the bar, as its address: the
+    project's, unless the student put it on the title.'''
+    return None if entry.link_on_title else _one_row_link(entry)
+
+
+def title_link(entry: ViewEntry) -> str | None:
+    '''The link a heading's title carries (KAN-892): the project's, when
+    the student chose Put Link on Title, so "budgetbuddy.app | Personal
+    Finance Tracker" prints as they wrote it and clicks through. The title's
+    words and its box stay as they are.'''
+    return _one_row_link(entry) if entry.link_on_title else None
 
 
 def one_row(h: Heading, kinds: dict[str, str]) -> list[str] | None:

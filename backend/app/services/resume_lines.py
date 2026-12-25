@@ -22,7 +22,10 @@ of these rules. Pure: the route saves the change and renders.
   one tool), and a link a URL
   ("https://" is added when missing). The GPA, coursework and honors lines
   print with a label ("GPA: "); typing the label back, or a damaged one
-  ("Relevant Coursewok:"), is dropped rather than saved into the value.
+  ("Relevant Coursewok:"), is dropped rather than saved into the value. An
+  organization's line is its name and its description in brackets, as the
+  page prints them, split by the upload's rule
+  (`resume_parser.split_organization_note`, KAN-893).
 - **Empty clears the field**, except a bullet, the entry's title and the
   name, which every resume needs: those answer LineError.
 """
@@ -30,6 +33,8 @@ of these rules. Pure: the route saves the change and renders.
 import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+
+from app.utils.resume_parser import split_organization_note
 
 BULLET = "bullet"
 ENTRY_KINDS = ("title", "organization", "location", "honors", "coursework", "gpa", "tools")
@@ -98,6 +103,13 @@ def parse(kind: str, text: str, header: bool = False) -> Line:
         return Line("entry", {"coursework": [c.strip() for c in text.split(",") if c.strip()]})
     if kind == "tools":
         return Line("entry", {"tools": [t.strip() for t in _LIST_COMMA.split(text) if t.strip()]})
+    if kind == "organization":
+        # The page prints the name and its description together ("Lakeside
+        # Labs (Series A Fintech Startup)", KAN-893), so the typed line is
+        # both, split as an upload's is; a bracket the rule keeps stays in
+        # the name, and the line prints the same either way.
+        name, note = split_organization_note(text or None)
+        return Line("entry", {"organization": name, "organization_note": note})
     if kind in ENTRY_KINDS:
         return Line("entry", {kind: text or None})
     if kind in HEADER_KINDS:

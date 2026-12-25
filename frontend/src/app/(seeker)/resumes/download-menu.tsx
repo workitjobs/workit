@@ -1,6 +1,11 @@
 "use client";
 
-import { FileArrowDownIcon } from "@phosphor-icons/react/ssr";
+import {
+  FileArrowDownIcon,
+  FileCodeIcon,
+  FileDocIcon,
+  FilePdfIcon,
+} from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 
 import { ChevronDownIcon } from "@/components/icons";
@@ -89,8 +94,9 @@ const BUSY: Record<Format, string> = {
 
 /**
  * One Download for every file: PDF and Word were two buttons. LaTeX is the
- * PDF's own source, for a student who edits it in Overleaf. While a file
- * is being made, the trigger says which one and takes no second pick.
+ * PDF's own source, for a student who edits it in Overleaf, and wears the
+ * code page, since Phosphor has no TeX glyph. While a file is being made,
+ * the trigger says which one and takes no second pick.
  *
  * It is the page's one filled button, at the end of the title row, and at
  * the end of the phone's row (KAN-799), but on Tailor's review (`secondary`):
@@ -140,9 +146,15 @@ export function DownloadMenu({
         </DropdownMenuTrigger>
       )}
       <DropdownMenuContent>
-        <DropdownMenuItem onClick={() => pick("pdf")}>PDF</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => pick("docx")}>Word</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => pick("tex")}>LaTeX</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => pick("pdf")}>
+          <FilePdfIcon aria-hidden className="text-ink" /> PDF
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => pick("docx")}>
+          <FileDocIcon aria-hidden className="text-ink" /> Word
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => pick("tex")}>
+          <FileCodeIcon aria-hidden className="text-ink" /> LaTeX
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -150,7 +162,17 @@ export function DownloadMenu({
 
 /** What a download has to say: the missing-character warning, or the
  *  API's error. Nothing while there is neither. */
-export function DownloadNotes({ download }: { download: ResumeDownload }) {
+export function DownloadNotes({
+  download,
+  fix = "Change them on the resume or in Experiences, or use the Word file.",
+}: {
+  download: Pick<ResumeDownload, "error" | "keep" | "cancel"> & {
+    held: { missing_characters: string[] } | null;
+  };
+  /** What to do about a character the font lacks; a cover letter's page says
+   *  its own (../cover-letters/letter-title.tsx). */
+  fix?: string;
+}) {
   const { held, error, keep, cancel } = download;
   return (
     <>
@@ -158,14 +180,13 @@ export function DownloadNotes({ download }: { download: ResumeDownload }) {
         <div role="alert" className="text-note text-ink-muted">
           <p>
             The PDF&apos;s font cannot show {held.missing_characters.join(" ")}. These characters
-            will be missing from the PDF. Change them on the resume or in Experiences, or use the
-            Word file.
+            will be missing from the PDF. {fix}
           </p>
           <div className="mt-1.5 flex gap-3">
-            <Button variant="ghost" size="inline" onClick={keep}>
+            <Button variant="ghost" onClick={keep}>
               Download Anyway
             </Button>
-            <Button variant="ghost" size="inline" onClick={cancel}>
+            <Button variant="ghost" onClick={cancel}>
               Cancel
             </Button>
           </div>

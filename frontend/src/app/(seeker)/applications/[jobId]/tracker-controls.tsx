@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 
-import { CalendarIcon, ExternalLinkIcon, TrashIcon } from "@/components/icons";
 import {
   Dialog,
   DialogClose,
@@ -14,41 +13,19 @@ import {
   DialogTitle,
 } from "@/components/shadcn/dialog";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
-import { Section } from "@/components/ui/section";
 import { SelectField } from "@/components/ui/select-field";
 import { useToast } from "@/components/ui/toast";
-import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 
-import { CALENDAR_LIVE } from "../../calendar/live";
-import { When } from "../../local-time";
-import {
-  KIND_ICON,
-  KIND_STAGE,
-  STAGE_COLOR,
-  STAGE_ICON,
-  STAGE_LABEL,
-  type StageKey,
-} from "../../stage-colors";
-import type { ApplicationEvent } from "../../tracker";
-import {
-  addApplicationEvent,
-  deleteApplicationEvent,
-  setApplicationStage,
-  type PickableStage,
-} from "../actions";
-import { CreateEventDialog } from "../create-event";
-
-import { EmptySlot } from "./empty-slot";
-import { asksFirst, readdEvent, undoStage } from "./undo";
+import { STAGE_COLOR, STAGE_ICON, STAGE_LABEL, type StageKey } from "../../stage-colors";
+import { setApplicationStage, type PickableStage } from "../actions";
+import { asksFirst, undoStage } from "./undo";
 
 /**
  * The Applications Tracker's own controls on an application's page
- * (KAN-413, docs/email_tracker.md, "Where it lives"): the stage menu, and
- * Interviews & Dates with Create Event (../create-event.tsx, which the
- * Calendar's toolbar opens too). Each write goes through ../actions and
- * then refreshes the page, so the tracker's one read (`getTracker`) draws
+ * (KAN-413, docs/email_tracker.md, "Where it lives"): the stage menu. The
+ * dated events are the timeline's (./application-timeline.tsx, KAN-1162).
+ * Each write goes through ../actions and then refreshes the page, so the tracker's one read (`getTracker`) draws
  * the change on the card, the timeline, the list, the Calendar and the
  * Home alike; nothing here keeps a second copy of the stage or the
  * events. Each write says it worked in a toast with Undo (KAN-577,
@@ -151,7 +128,7 @@ export function StageMenu({
         triggerClassName={
           compact
             ? cn(
-                "text-label sm:text-label w-fit gap-1.5 rounded-full border-transparent py-1 pr-2 pl-2.5 font-medium",
+                "hit-area text-label sm:text-label relative w-fit gap-1.5 rounded-full border-transparent py-1 pr-2 pl-2.5 font-medium",
                 STAGE_COLOR[stage].tint,
               )
             : undefined
@@ -186,116 +163,5 @@ export function StageMenu({
         </DialogContent>
       </Dialog>
     </>
-  );
-}
-
-/**
- * Interviews & Dates: every event on the application, soonest first, each
- * with its day in the viewer's own zone, its link and note, and Delete; and
- * Create Event. Deleting an event leaves the stage where it is, and its
- * toast's Undo adds the same event again (a new id; an interview, offer or
- * rejection moves the stage forward as Create Event does). Only an event
- * the student added has Delete: one read from an email stays, as every
- * email stays in the Inbox as a record (the API refuses its delete too).
- *
- * Built as What You Sent under it is (KAN-824): a `Section` with Create
- * Event at its heading's end, an elevated `Card`, and with no events the
- * same quiet empty row in that card (./empty-slot.tsx). It had its own
- * heading row and a bare line on the grey ground until then.
- */
-export function TrackerEvents({ jobId, events }: { jobId: string; events: ApplicationEvent[] }) {
-  return (
-    <Section title="Interviews & Dates" action={<CreateEventDialog jobId={jobId} />}>
-      {events.length > 0 ? (
-        <Card as="ul" padding="none" className="divide-border-subtle mt-3 divide-y">
-          {events.map((event) => (
-            <EventRow key={event.id ?? event.at + event.title} jobId={jobId} event={event} />
-          ))}
-        </Card>
-      ) : (
-        <Card padding="lg" className="mt-3">
-          <EmptySlot icon={<CalendarIcon className="text-ink-meta size-5" />}>
-            Add interviews, assessments, offers and replies here. They show on your timeline
-            {CALENDAR_LIVE && " and your Calendar"}.
-          </EmptySlot>
-        </Card>
-      )}
-    </Section>
-  );
-}
-
-function EventRow({ jobId, event }: { jobId: string; event: ApplicationEvent }) {
-  const router = useRouter();
-  const toast = useToast();
-  const [pending, start] = useTransition();
-  const stage = KIND_STAGE[event.kind];
-  const Glyph = KIND_ICON[event.kind];
-
-  return (
-    <li className={cn("flex items-start gap-3 p-4", pending && "opacity-50")}>
-      <span
-        aria-hidden="true"
-        className={cn(
-          "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-white",
-          STAGE_COLOR[stage].fill,
-        )}
-      >
-        <Glyph className="size-3.5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-label text-ink font-semibold">{event.title}</p>
-        <p className="text-note text-ink-meta">
-          <When at={event.at} />
-        </p>
-        {event.meetingUrl && (
-          <a
-            href={event.meetingUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-note text-brand hover:text-brand-hover mt-1 inline-flex items-center gap-1 hover:underline"
-          >
-            Join Meeting
-            <ExternalLinkIcon className="size-3.5" />
-          </a>
-        )}
-        {event.note && (
-          <p className="text-body text-ink-muted mt-1 whitespace-pre-line">{event.note}</p>
-        )}
-      </div>
-      {event.id && event.source !== "gmail" && (
-        <IconButton
-          place="row"
-          label={`Delete ${event.title}`}
-          tooltip={false}
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              const { error } = await deleteApplicationEvent(event.id!);
-              if (error) {
-                toast.show({ message: `Couldn't delete ${event.title}. ${error}` });
-                return;
-              }
-              router.refresh();
-              toast.show({
-                message: `Deleted ${event.title}.`,
-                action: {
-                  label: "Undo",
-                  onClick: async () => {
-                    const added = await addApplicationEvent(jobId, readdEvent(event));
-                    if (added.error) {
-                      toast.show({ message: `Couldn't add ${event.title} back. ${added.error}` });
-                      return;
-                    }
-                    router.refresh();
-                  },
-                },
-              });
-            })
-          }
-        >
-          <TrashIcon />
-        </IconButton>
-      )}
-    </li>
   );
 }

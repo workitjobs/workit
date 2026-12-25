@@ -5,8 +5,10 @@ fixtures/claude/limit-hit.jsonl is built from the documented limit signals
 (research/max-orchestrator.md, section 3); a real hit was never captured.
 """
 
+import contextvars
 import json
 import os
+import sys
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -14,8 +16,8 @@ from pathlib import Path
 import pytest
 from conftest import FIXTURES
 
-from apply import claude_cli
-from apply.adapters import ClaudeError, Drive, SetupError, UsageLimitHit
+from apply import claude_cli, usage
+from apply.adapters import AIModelError, Drive, SetupError, UsageLimitHit
 from apply.claude_cli import ClaudeCLI, run_claude
 
 SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}}
@@ -114,7 +116,7 @@ def test_a_call_loads_none_of_lisuls_own_claude_memory(monkeypatch, tmp_path):
 
     [(_, _, env)] = run.calls
     assert env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
-    folder = run_claude(["pwd"], "", {}).strip()
+    folder = run_claude([sys.executable, "-c", "import os; print(os.getcwd())"], "", {}).strip()  # Windows has no pwd
     assert folder.endswith("apply-claude")
     assert list(Path(folder).iterdir()) == []
 
@@ -155,9 +157,9 @@ def test_a_limit_message_without_an_event_is_still_a_limit_hit():
 def test_any_other_failure_is_an_error():
     result = '{"type":"result","is_error":true,"api_error_status":529,"result":"API Error: Overloaded"}\n'
 
-    with pytest.raises(ClaudeError, match="Overloaded"):
+    with pytest.raises(AIModelError, match="Overloaded"):
         ask(ClaudeCLI(run=FakeRun(result)))
-    with pytest.raises(ClaudeError, match="no result"):
+    with pytest.raises(AIModelError, match="no result"):
         ask(ClaudeCLI(run=FakeRun("Error: claude not signed in\n")))
 
 
@@ -171,9 +173,9 @@ def test_an_opus_call_its_safeguards_refuse_is_asked_once_more_on_sonnet():
     answer = ClaudeCLI(run=run).ask(model="opus", system="Reply in JSON.", prompt="Plan the essay.", schema=SCHEMA)
 
     assert answer == {"answer": "yes"} and [flag(argv, "--model") for argv, _, _ in run.calls] == ["opus", "sonnet"]
-    with pytest.raises(ClaudeError, match="safeguards"):  # only once, and only Opus
+    with pytest.raises(AIModelError, match="safeguards"):  # only once, and only Opus
         ClaudeCLI(run=FakeRun(FLAGGED, FLAGGED)).ask(model="opus", system="", prompt="", schema=SCHEMA)
-    with pytest.raises(ClaudeError, match="safeguards"):
+    with pytest.raises(AIModelError, match="safeguards"):
         ask(ClaudeCLI(run=FakeRun(FLAGGED)))
 
 
@@ -210,7 +212,7 @@ def test_ask_claudes_opus_drive_its_safeguards_refuse_drives_once_more_on_sonnet
     assert done.output == {"blocked": "", "questions": []}
     assert [flag(argv, "--model") for argv, *_ in stream.calls] == ["opus", "sonnet"]
     assert claude.refused() == ["a drive on the form"]
-    with pytest.raises(ClaudeError, match="safeguards"):  # Haiku's Claude fill: no second model to try
+    with pytest.raises(AIModelError, match="safeguards"):  # Haiku's Claude fill: no second model to try
         drive(ClaudeCLI(stream=Streams([flagged]), endpoint=lambda page: ""))
 
 
@@ -366,6 +368,25 @@ def test_spent_counts_the_tokens_of_every_call_made_on_this_thread():
     assert elsewhere == [0]  # another Worker's Application spent none of it
 
 
+def test_a_new_adapter_counts_none_of_the_tokens_or_refusals_of_one_deleted_before_it():
+    """Fault: a Worker's counts know each adapter by its id(), which Python gives a new object once the old one is
+    deleted, so a new adapter starts with a deleted one's tokens and refused calls (on CI, one test's ClaudeCLI
+    counted an ask another test had made on the same thread)."""
+    class Adapter:
+        pass
+
+    def adapters():
+        for _ in range(100):
+            adapter = Adapter()
+            assert (usage.spent(adapter), usage.refused(adapter)) == (0, [])
+            usage.spend(adapter, 7)
+            usage.refuse(adapter, "essays.write")
+            del adapter  # its memory, and so its id(), goes to the next one
+
+    contextvars.Context().run(adapters)  # one Worker's thread
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="os.killpg is POSIX only; Windows' kill_tree path (psutil's children) is not tested yet")
 def test_a_refused_group_kill_does_not_hide_how_a_stream_went(monkeypatch):
     # macOS answers EPERM to killpg when the group's leader is already exiting (seen live).
     def refuse(pgid, sig):
@@ -453,26 +474,32 @@ def test_a_coding_session_is_stopped_at_its_cap():
 def test_a_claude_that_vanished_mid_update_is_run_once_more(tmp_path):
     # Live: "Superset: claude not found in PATH" (exit 127) while Claude Code updated itself.
     flag_file = tmp_path / "updated"
-    script = f"if [ -f {flag_file} ]; then echo ok; else touch {flag_file}; echo missing >&2; exit 127; fi"
+    script = ("import pathlib, sys; f = pathlib.Path(sys.argv[1])\n"
+              "if f.exists(): print('ok')\n"
+              "else: f.touch(); print('missing', file=sys.stderr); sys.exit(127)")  # Python: Windows has no /bin/sh
 
-    assert run_claude(["/bin/sh", "-c", script], "", dict(os.environ), sleep=lambda s: None) == "ok\n"
+    assert run_claude([sys.executable, "-c", script, str(flag_file)], "", dict(os.environ),
+                      sleep=lambda s: None) == "ok\n"
 
 
 def test_a_claude_mid_update_is_retried_with_backoff_until_it_is_back(tmp_path):
     # Live (Palantir rehearsal): "claude native binary not installed" for longer than one 5 s retry.
     count = tmp_path / "tries"
-    script = (f"n=$(cat {count} 2>/dev/null || echo 0); echo $((n + 1)) > {count}; "
-              "if [ $n -ge 3 ]; then echo ok; else echo 'Error: claude native binary not installed.' >&2; exit 1; fi")
+    script = ("import pathlib, sys; f = pathlib.Path(sys.argv[1]); n = int(f.read_text()) if f.exists() else 0\n"
+              "f.write_text(str(n + 1))\n"
+              "if n >= 3: print('ok')\n"
+              "else: print('Error: claude native binary not installed.', file=sys.stderr); sys.exit(1)")
     waits = []
 
-    assert run_claude(["/bin/sh", "-c", script], "", dict(os.environ), sleep=waits.append) == "ok\n"
+    assert run_claude([sys.executable, "-c", script, str(count)], "", dict(os.environ), sleep=waits.append) == "ok\n"
     assert len(waits) == 3 and waits == sorted(waits)
 
 
 def test_a_claude_still_missing_after_about_two_minutes_gives_up():
     waits = []
 
-    out = run_claude(["/bin/sh", "-c", "echo missing >&2; exit 127"], "", dict(os.environ), sleep=waits.append)
+    out = run_claude([sys.executable, "-c", "import sys; print('missing', file=sys.stderr); sys.exit(127)"], "",
+                     dict(os.environ), sleep=waits.append)
 
     assert out == "missing\n"
     assert 100 <= sum(waits) <= 150

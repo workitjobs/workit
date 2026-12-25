@@ -3,7 +3,9 @@
 import { useState } from "react";
 
 import { CompanyLogo } from "@/components/company-logo";
-import { rowFill } from "@/components/fill-page";
+import { TABLE_HEAD_ROW, tableRow, UNDER_HEADINGS } from "@/components/dialog-rows";
+import { STICKY_HEAD, STICKY_TH } from "@/components/fill-page";
+import { FOOT_ROOM, ScrollEdges, TO_FOOT } from "@/components/scroll-edges";
 import { cn } from "@/lib/cn";
 import {
   Dialog,
@@ -37,7 +39,7 @@ export type PickableApplication = Pick<
 const APPLIED = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
 /** The Applications list's head and fact cells (../applications/list.tsx). */
-const TH = `px-4 ${TEXT.columnHeader}`;
+const HEADING = cn(`px-4 ${TEXT.columnHeader}`, STICKY_TH, "shadow-none");
 const TD = `px-4 ${TEXT.tableCell}`;
 
 /**
@@ -79,7 +81,7 @@ export function PickApplication({
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
+      <DialogContent className="max-h-[85vh] sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Choose Application</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -119,16 +121,18 @@ export function ApplicationTable({
         onChange={(event) => setQuery(event.target.value)}
       />
 
-      <div className="border-border-surface rounded-card min-h-0 flex-1 overflow-y-auto border">
-        {shown.length === 0 ? (
-          <NoMatches className="px-4">No applications match.</NoMatches>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className={TH}>Role</TableHead>
-                <TableHead className={TH}>Status</TableHead>
-                <TableHead className={TH}>Applied</TableHead>
+      {shown.length === 0 ? (
+        <NoMatches>No applications match.</NoMatches>
+      ) : (
+        <ScrollEdges className={cn("-mx-3 flex-auto", TO_FOOT, UNDER_HEADINGS)}>
+          <Table
+            containerClassName={cn("min-h-0 flex-auto overflow-y-auto overscroll-none", FOOT_ROOM)}
+          >
+            <TableHeader className={STICKY_HEAD}>
+              <TableRow className={TABLE_HEAD_ROW}>
+                <TableHead className={HEADING}>Role</TableHead>
+                <TableHead className={HEADING}>Status</TableHead>
+                <TableHead className={HEADING}>Applied</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -136,7 +140,7 @@ export function ApplicationTable({
                 <TableRow
                   key={job.id}
                   aria-selected={job.id === picked}
-                  className={cn("cursor-pointer", rowFill(job.id === picked))}
+                  className={cn("cursor-pointer", tableRow(job.id === picked))}
                   onClick={() => onPick(job.id)}
                 >
                   <TableCell className={`${TD} max-w-0 py-3`}>
@@ -177,8 +181,8 @@ export function ApplicationTable({
               ))}
             </TableBody>
           </Table>
-        )}
-      </div>
+        </ScrollEdges>
+      )}
     </>
   );
 }

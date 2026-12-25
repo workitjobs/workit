@@ -23,6 +23,7 @@ import { EntryRow } from "../../experiences/entry-row";
 import { ALL, shows, type Pick } from "../../experiences/holdings";
 import { ChooseResume } from "../../experiences/resume-bar";
 import { SECTION_ICONS, SectionMark, type SectionMarkId } from "../../experiences/section-icons";
+import { customMark } from "../../experiences/sections";
 import {
   cutRows,
   cutSkills,
@@ -44,10 +45,10 @@ import {
   type PickedSkill,
 } from "./model";
 
-/** A group's mark: its fixed section's, or the one every custom section
- *  wears (KAN-498). */
+/** A group's mark: its fixed section's, or the one a custom section's name
+ *  gives it (KAN-1164). */
 const markOf = (group: Group): SectionMarkId =>
-  group.custom ? "custom" : (group.id as SectionMarkId);
+  group.custom ? customMark(group.label) : (group.id as SectionMarkId);
 
 /** The checkbox's own edge all but vanishes on white, and an empty box says
  *  as much as a ticked one here. */

@@ -11,10 +11,14 @@ there themselves, and that check exists to stop their Claude parroting
 the samples.
 """
 
+import base64
+import uuid
+
 import pytest
 from sqlalchemy import text
 
 from app.auto_apply import pipeline, written
+from app.services.resume_render import Rendered
 from tests.test_connector import (  # noqa: F401  (fixtures)
     _api,
     _signed_in_as,
@@ -240,3 +244,100 @@ async def test_only_the_student_reads_their_cover_letters(running, applicant, da
     _signed_in_as(other)
 
     assert (await _cover_letters(me)).status_code == 403
+
+
+LETTER = "Dear Hiring Team,\n\n" + "I built a train tracker that riders use every day. " * 8 + "\n\nSincerely,\nSam"
+
+
+async def _submitted(me: str, database, job: str, *answers: dict) -> None:
+    """The student submits `job`'s form in WorkIt Auto Apply, which keeps what it sent."""
+    async with database() as session:
+        await session.execute(
+            text("UPDATE job_applications SET stage = 'applied', applied_at = now() WHERE job_id = :j"), {"j": job}
+        )
+        await session.commit()
+    async with _api() as app:
+        res = await app.put(f"{me}/applications/{job}/sent", json={"answers": list(answers)})
+    assert res.status_code == 204, res.text
+
+
+async def test_a_letter_workit_auto_apply_sent_is_listed(running, applicant, database):  # noqa: F811
+    """Fault: the Mac app's letters were kept in sent_applications, which the tab never read."""
+    me, (job, saved) = await _student_queues(database, applicant, 2)
+    await _company(database, job, "Globex")
+    await _tab_asks(me, saved, COVER)
+    assert (await _paste(me, saved, question_9=CLEAN)).status_code == 200
+    await _submitted(
+        me, database, job,
+        {"question": "Email", "answer": "sam@example.com"},
+        {"question": "Why Globex?", "answer": LETTER, "ai": True},
+        {"question": "Cover Letter", "answer": LETTER, "ai": True},
+    )
+
+    letters = (await _cover_letters(me)).json()
+
+    assert [(c["job_id"], c["name"]) for c in letters] == [(job, "sent-2"), (saved, "question_9")]
+    sent = letters[0]
+    assert sent["company"] == "Globex" and sent["label"] == "Cover Letter" and sent["stage"] == "applied"
+    assert sent["text"] == LETTER and sent["own"] is False and sent["answered_at"]
+
+
+async def test_a_letter_downloads_as_a_pdf_named_for_its_company(running, applicant, database, monkeypatch):  # noqa: F811
+    me, (job,) = await _student_queues(database, applicant, 1)
+    await _company(database, job, "Globex")
+    await _submitted(me, database, job, {"question": "Cover Letter", "answer": LETTER, "ai": True})
+    made = []
+
+    def render(text_, identity):
+        made.append((text_, identity.name))
+        return Rendered(b"%PDF", 1, ("\U0001f680",))
+
+    monkeypatch.setattr("app.routers.pasted_answers.render_letter", render)
+    async with _api() as webapp:
+        res = await webapp.get(f"{me}/cover-letters/{job}/pdf", params={"name": "sent-0"})
+        gone = await webapp.get(f"{me}/cover-letters/{job}/pdf", params={"name": "sent-9"})
+        _signed_in_as(uuid.uuid4())
+        stranger = await webapp.get(f"{me}/cover-letters/{job}/pdf", params={"name": "sent-0"})
+
+    assert res.status_code == 200, res.text
+    assert res.json() == {
+        "pdf": base64.b64encode(b"%PDF").decode(), "file_name": "Globex Cover Letter.pdf",
+        "missing_characters": ["\U0001f680"],
+    }
+    assert [t for t, _ in made] == [LETTER] and made[0][1]
+    assert gone.status_code == 404 and stranger.status_code == 403
+
+
+async def test_a_sent_file_name_or_a_yes_is_no_letter(running, applicant, database):  # noqa: F811
+    """Fault: the student's own file, kept by its name alone, was listed as the letter's text."""
+    me, (job,) = await _student_queues(database, applicant, 1)
+    await _submitted(
+        me, database, job,
+        {"question": "Cover Letter", "answer": "Sam_Cover_Letter.pdf"},
+        {"question": "Did you attach a cover letter?", "answer": "Yes"},
+        {"question": "Cover letter topics", "answer": ["Trains", "Maps"]},
+    )
+
+    assert (await _cover_letters(me)).json() == []
+
+
+async def test_an_application_lists_the_letter_it_sent_not_the_one_saved_before(running, applicant, database):  # noqa: F811
+    me, (job,) = await _student_queues(database, applicant, 1)
+    await _tab_asks(me, job, COVER)
+    assert (await _paste(me, job, question_9=CLEAN)).status_code == 200
+    await _submitted(me, database, job, {"question": "Cover Letter", "answer": LETTER})
+
+    letters = (await _cover_letters(me)).json()
+
+    assert [c["name"] for c in letters] == ["sent-0"] and letters[0]["own"] is True
+
+
+@pytest.mark.parametrize(("answer", "is_long"), [
+    (LETTER, True),
+    ("word " * written.LETTER_WORDS, True),
+    ("word " * (written.LETTER_WORDS - 1), False),
+    ("Sam_Cover_Letter.pdf", False),
+    (["word"] * 50, False),
+])
+def test_only_a_long_text_may_be_a_sent_letter(answer, is_long):
+    assert written.long_answers([[1, "sam@example.com"], [2, answer, 1]]) == ([(1, 2, answer, True)] if is_long else [])

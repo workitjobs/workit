@@ -5,7 +5,7 @@ import { NotificationsMenu } from "@/components/notifications-menu";
 
 import { BAR_ICON } from "../../(seeker)/bar";
 import { SECTIONS } from "../data";
-import { AccountMenuSpecimen } from "../interactive";
+import { AccountMenuSpecimen, NotificationsSpecimen } from "../interactive";
 import { Group, KitPage, Row } from "../specimen";
 
 export const metadata = { title: SECTIONS.shell.title };
@@ -41,8 +41,16 @@ export default function ShellPage() {
               New applicants and team activity will show up here.
             </NotificationsMenu>
             <NotificationsMenu className={BAR_ICON}>
-              New matches and replies from employers will show up here.
+              New job matches will show up here.
             </NotificationsMenu>
+          </BarStrip>
+        </Row>
+        <Row
+          name="<NotificationsBell>"
+          role="The seeker bell with its rows: two unread alerts drawn as one row, and one read. Then the same bell after a failed read"
+        >
+          <BarStrip>
+            <NotificationsSpecimen className={BAR_ICON} />
           </BarStrip>
         </Row>
         <Row

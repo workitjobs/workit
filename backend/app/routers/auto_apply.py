@@ -32,8 +32,10 @@ GET  /applicants/{id}/applications/next?skip=<job id>&skip=...&only=<job id>...
      those jobs (the ones the student picked in Up Next), needs_you ones too,
      so a form whose tab was closed opens again.
 GET  /applicants/{id}/applications/{job_id}
-     The application for one job posting, as the list has it. 404 when the
-     applicant has none.
+     The application for one job posting, as the list has it, with the
+     posting's description (`job.description`), which the list leaves out.
+     A closed posting keeps its description here (KAN-1163), for the
+     students who track it alone. 404 when the applicant has none.
 DELETE /applicants/{id}/applications/{job_id}
      Takes a queued job posting out of the queue (the Auto Apply button's
      second click, Live Activity's cross): 204, and the job has no

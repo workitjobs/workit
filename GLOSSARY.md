@@ -25,6 +25,10 @@ A named ability in the experience bank. Skills are one list per student, not tie
 A resume reading or Tailor adds only skills the **skills catalog** lists (`backend/data/skills.txt`): tools, languages, frameworks and hard skills, never soft skills or degrees. A skill the student types is not checked.
 _Avoid_: keyword, tag
 
+**Link on Title**:
+A project's choice to print its title as its link, with no address after the bar ("budgetbuddy.app | Personal Finance Tracker", clickable). Off, the resume prints the link's address after the title. An upload turns it on for a project titled by its own site (KAN-892).
+_Avoid_: title link, linked title
+
 **Tools**:
 A project's own list of the tools it was built with ("Next.js, TypeScript, FastAPI"), in the student's words and order. A built resume prints it on a line under the project's heading. Only a project has tools; the same names are also skills (KAN-738).
 _Avoid_: stack, technologies, tech stack
@@ -134,6 +138,10 @@ _Avoid_: runner, run tab
 **Practice batch**:
 Onboarding's batch apply on WorkIt's own practice forms, two made-up job postings laid out as a hiring system's, so a new student sees the whole flow before a real one. Its Submit sends nothing.
 _Avoid_: demo, tutorial, test batch
+
+**WorkIt for Mac**:
+The desktop app a student downloads from `/download`: WorkIt in its own window, with Auto Apply built in, filling each queued application in a Chrome window of its own and submitting only what the student approves. Its bundle, window and menu bar say "WorkIt"; a page about it says "WorkIt for Mac", and the app's own text says "the app". It was named WorkIt Auto Apply until 2026-12-21 (KAN-1126): older docs and code comments still say so, and its identifiers keep that name (the data folder, the Keychain item, the `workit-auto-apply://` link, the `WorkItAutoApply` user agent token, the bundle id `ai.workitjobs.autoapply`, the DMG's address and the Worker extension, "WorkIt Auto Apply Worker", until its next store release). The Windows app (KAN-859) follows the same rule: `WorkIt.exe` and the Start menu say "WorkIt", a page says "WorkIt for Windows", and its identifiers keep the old name (the Velopack pack ID `WorkItAutoApply`, the Setup's address).
+_Avoid_: WorkIt Auto Apply (the old name), Auto Apply for Mac, the desktop version
 
 **Ready** / **Needs you**:
 The two tab groups a batch tab sits in once filled: Ready when every field the form needs shows an answer, Needs you when anything is left for the student. A tab moves between them as that changes.

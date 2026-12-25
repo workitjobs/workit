@@ -52,7 +52,7 @@ export const metadata: Metadata = {
  * any question waits, starts the student's own Claude on them instead.
  * While their Claude has no WorkIt connector (GET .../connector) it is
  * Connect Claude: this is where the optional Claude step lives, since
- * Auto Apply's notice asks only for the extension (../extension-notice.tsx).
+ * Auto Apply's dialog asks only for the extension (../extension-dialog.tsx).
  *
  * YOUR ANSWERS. Below, every written question already answered, newest
  * application first, with the company brief fact the answer names (its
@@ -115,7 +115,7 @@ export default async function WrittenAnswersPage() {
           application's page (What You Sent), and a student with both read the two as one list. */}
       <p className="text-note text-ink-meta mt-3 flex items-center gap-1.5">
         <PuzzlePieceIcon aria-hidden className="size-4 shrink-0" />
-        For the forms the WorkIt Chrome extension fills. WorkIt Auto Apply keeps its answers on each
+        For the forms the WorkIt Chrome extension fills. WorkIt for Mac keeps its answers on each
         application&apos;s page.
       </p>
 

@@ -72,7 +72,7 @@ export default function FormsPage() {
         </Row>
         <Row
           name="<TabLinks>"
-          role="Moves between different content on one subject: in a bar (a job's Overview and Company), and ruled under a page's top (Documents)"
+          role="Moves between different content on one subject: in a bar (a job's Overview and Company), at a page's top (Resumes & Letters), and ruled under a header"
         >
           {/* It reads `?tab=`, which a static page must wait for under a
               Suspense boundary or the build fails; ShallowRouting moves the
@@ -85,11 +85,13 @@ export default function FormsPage() {
         </Row>
         <Row
           name="<Stepper>"
-          role="The 1-2-3 rail over a flow: default in the job composer, lg (32px discs) in onboarding"
+          role="The 1-2-3 rail over a flow: default in the company side's job composer, lg (32px discs) for a flow that fills the screen. Both are off screen today: onboarding shows a progress bar"
         >
           <div className="flex w-full max-w-lg flex-col gap-5">
             <Stepper steps={["Basic Details", "Screening", "Review"]} current={1} />
-            <Stepper size="lg" steps={["Role", "Resume", "Profile", "Extension"]} current={1} />
+            {/* Three short steps: lg never cuts a label, so a fourth ran past
+                this column and over the words beside it. */}
+            <Stepper size="lg" steps={["Role", "Resume", "Profile"]} current={1} />
           </div>
         </Row>
         <Row name="<SelectField>" role="Label wired by aria-labelledby, WorkIt's field height">

@@ -11,7 +11,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
@@ -240,7 +239,6 @@ function RowActions({ posting }: { posting: Posting }) {
                   Resume
                 </DropdownMenuItem>
               )}
-              <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onClick={() => setIsClosing(true)}>
                 Close Job
               </DropdownMenuItem>

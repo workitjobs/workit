@@ -7,13 +7,13 @@ import {
   ArrowUUpRightIcon,
   ArrowUpIcon,
   CircleNotchIcon,
+  FolderUserIcon,
   LightbulbIcon,
   ListBulletsIcon,
   QuestionIcon,
   TextAaIcon,
   ScissorsIcon,
   SidebarSimpleIcon,
-  StackIcon,
 } from "@phosphor-icons/react/ssr";
 import Link from "@/components/intent-link";
 import { useRouter } from "next/navigation";
@@ -380,7 +380,7 @@ export function Bar({
               <FoldButton
                 label="Add Experiences"
                 hint="Pick what this resume shows"
-                icon={<StackIcon aria-hidden />}
+                icon={<FolderUserIcon aria-hidden />}
                 fold={FOLD.word}
                 render={
                   <Button
@@ -744,7 +744,7 @@ function MoreMenu({
               checked={experiences.picker.open}
               onCheckedChange={experiences.picker.onToggle}
             >
-              <StackIcon aria-hidden /> Add Experiences
+              <FolderUserIcon aria-hidden /> Add Experiences
             </DropdownMenuCheckboxItem>
           )}
           {experiences?.cut && away.has("cut") && (
@@ -851,7 +851,9 @@ export function PanelToggle({
 
 /** The side panel's top (KAN-586): its tabs, Sections and Format, on a
  *  rule, and its close. The panel draws no header of its own (`bare`), so
- *  the tabs are its title; a phone's sheet draws the same. */
+ *  the tabs are its title; a phone's sheet draws the same. The close sits
+ *  level with the tabs' 36px switch, above the rule's padding
+ *  (`items-start`): at the row's foot it stood 8px low. */
 export function PanelTabs({
   tab,
   onTab,
@@ -862,7 +864,7 @@ export function PanelTabs({
   onClose: () => void;
 }) {
   return (
-    <div className="flex items-end gap-2" data-tour="panel-tabs">
+    <div className="flex items-start gap-2" data-tour="panel-tabs">
       <TabButtons
         label="Side Panel"
         ruled

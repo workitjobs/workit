@@ -41,6 +41,8 @@ import { Switch } from "@/components/shadcn/switch";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { useToast } from "@/components/ui/toast";
+import { NotificationsBell } from "@/shared-ui/notifications-bell";
+import { notificationItems, type NotificationResponse } from "@/shared-ui/notification-items";
 import { STAGE_COLOR, STAGE_ICON, STAGE_LABEL } from "@/app/(seeker)/stage-colors";
 
 /**
@@ -153,13 +155,14 @@ export function DropdownSpecimen() {
   );
 }
 
-/** Tabs (KAN-766), in a bar and ruled under a page's top. They move in
+/** Tabs (KAN-766), plain and ruled (under a job's header). They move in
  *  place here (`shallow`), as the job page's do. */
 export function TabsSpecimen() {
   const tab = useShallowParams().get("tab") === "company" ? "company" : "overview";
   return (
     <div className="flex w-full max-w-md flex-col gap-6">
       <TabLinks
+        ruled
         shallow
         label="Job Tabs"
         value={tab}
@@ -169,9 +172,8 @@ export function TabsSpecimen() {
         ]}
       />
       <TabLinks
-        ruled
         shallow
-        label="Documents"
+        label="Resumes & Letters"
         value={tab === "company" ? "cover-letters" : "resumes"}
         options={[
           { value: "resumes", label: "Resumes", href: "/design-kit/forms" },
@@ -457,6 +459,61 @@ const noSignOut = () => {};
  * Both bars' account menus: the company bar's bare avatar, then the seeker
  * bar's photo, name and email, passed in as the trigger.
  */
+const HOUR = 3600_000;
+
+const alertRow = (
+  id: string,
+  type: string,
+  title: string,
+  body: string,
+  hours: number,
+  unread: boolean,
+): NotificationResponse => ({
+  id,
+  type,
+  title,
+  body,
+  data: [],
+  read_at: unread ? null : new Date().toISOString(),
+  created_at: new Date(Date.now() - hours * HOUR).toISOString(),
+});
+
+const loadRows = async () =>
+  notificationItems({
+    unread_count: 2,
+    notifications: [
+      alertRow(
+        "1",
+        "job_alert",
+        "Your 5 Best Matches Today",
+        "Software Engineer Intern at Stripe (94% match), and 4 more.",
+        2,
+        true,
+      ),
+      alertRow("2", "job_alert", "Your 3 Best Matches Today", "", 26, true),
+      alertRow(
+        "3",
+        "other",
+        "An Older Notification",
+        "One already read, of another kind.",
+        74,
+        false,
+      ),
+    ],
+  });
+const loadFailed = async () => notificationItems(null);
+const noMark = () => {};
+
+/** The bell with rows (two unread, one read), and after a failed read. */
+export function NotificationsSpecimen({ className }: { className?: string }) {
+  return (
+    <>
+      <NotificationsBell load={loadRows} markRead={noMark} className={className} />
+      <NotificationsBell load={loadFailed} markRead={noMark} className={className} />
+    </>
+  );
+}
+
 export function AccountMenuSpecimen() {
   return (
     <>

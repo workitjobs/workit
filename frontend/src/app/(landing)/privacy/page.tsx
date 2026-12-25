@@ -287,10 +287,11 @@ export default function PrivacyPage() {
         </li>
       </ul>
 
-      <h2>WorkIt Auto Apply for Mac</h2>
+      <h2>WorkIt for Mac</h2>
       <p>
-        WorkIt Auto Apply, our desktop app for Mac, fills job applications with your WorkIt
-        information, in Chrome windows of its own. You sign in to it with your WorkIt account.
+        WorkIt for Mac, our desktop app (named WorkIt Auto Apply until December 2026), fills job
+        applications with your WorkIt information, in Chrome windows of its own. You sign in to it
+        with your WorkIt account.
       </p>
       <ul>
         <li>
@@ -302,6 +303,12 @@ export default function PrivacyPage() {
           files it gives the form; they are deleted once WorkIt has what you sent, or once you let
           the form go. If WorkIt can&apos;t be reached when you submit, the app keeps that
           application&apos;s questions and answers until it sends them.
+        </li>
+        <li>
+          <strong>WorkIt&apos;s own pages in the app.</strong> On a Mac, the app shows WorkIt&apos;s
+          website (Jobs, the Application Tracker, Application Info, Experiences and Documents) in
+          its window, signed in as you. Those pages send WorkIt what they send in a browser. The app
+          keeps their sign-in in memory only, while it runs.
         </li>
         <li>
           <strong>What the app sends to WorkIt.</strong> What each of its AI calls needs, with your
@@ -490,7 +497,7 @@ export default function PrivacyPage() {
         run on Supabase in Amazon Web Services&apos; us-east-1 region (Northern Virginia). Our API
         runs on Cloudflare in eastern North America, and requests to WorkIt pass through
         Cloudflare&apos;s worldwide network on the way. The AI model providers above may process the
-        text we send them in other countries. WorkIt Auto Apply keeps its own data on your Mac.
+        text we send them in other countries. WorkIt for Mac keeps its own data on your Mac.
       </p>
 
       <h2>Changes to This Policy</h2>

@@ -9,7 +9,7 @@ import { Greeting } from "../../../frontend/src/shared-ui/greeting.tsx";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
 import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
 import { Account, Bell, Go, Warm, WindowLink } from "./account.tsx";
-import type { ApplyState, Run } from "./apply.ts";
+import type { ApplyState, Run, Writing } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
 import type { App as AppMethods, Bridge, Usage } from "./bridge.ts";
 import { TodoCard, FocusFollows } from "./cards.tsx";
@@ -19,11 +19,12 @@ import { LiveForm } from "./live.tsx";
 import { AutoApply, Queue } from "./progress.tsx";
 import { Report } from "./report.tsx";
 import { topOnSwitch } from "./scroll.ts";
-import { Mode, Settings, useSettings } from "./settings.tsx";
+import { Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Applied } from "./tracker.tsx";
 import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
 import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, limit, stopActions, submittedLine, resetWords, AT_THE_LIMIT, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
+import { STAGE } from "./words.ts";
 
 type Fail = (message: string) => void;
 // The window's pages: Jobs (find), Auto Apply (its Queue tab, `progress`, and its Application Info tab, `answers`, with
@@ -33,9 +34,10 @@ type Page = "home" | "progress" | "applied" | "find" | "answers" | "accounts" | 
 // Each page as the website's address for it, which lights its row on the shared rail (KAN-944, D36). Settings lights
 // none, as the website's Settings, a dialog over the page, lights none.
 const PATH: Record<Exclude<Page, "site">, string> = { find: "/jobs", progress: "/auto-apply", answers: "/auto-apply/info", accounts: "/auto-apply/accounts", home: "/auto-apply/to-do", applied: "/applications", todos: "/todos", settings: "/settings" };
-// The website's moves that go to a page the window draws itself: Auto Apply's Queue, which acts on this Mac (D36). Every
-// other page of the website's, Application Info under it too, stays the website's.
-const OWN_PAGES = ["/auto-apply"];
+// The website's moves that go to a page the window draws itself (D36): Auto Apply's Queue, which acts on this Mac, and
+// Job-Site Accounts, whose passwords are on this Mac (the tab the website draws only in the app). Every other page of
+// the website's, Application Info under Auto Apply too, stays the website's.
+const OWN_PAGES = ["/auto-apply", "/auto-apply/accounts"];
 // The bar's title, as the website's (its (seeker)/bar-title.tsx): the section's name, the page's h1 on a section's own
 // page and a plain line over a page that has its own h1 (the to-do page, Tracker's Applied, Settings, To-dos).
 const TITLE: Record<Exclude<Page, "site">, [string, boolean]> = { find: ["Jobs", true], progress: ["Auto Apply", true], answers: ["Auto Apply", true], accounts: ["Auto Apply", true], home: ["Auto Apply", false], applied: ["Tracker", false], todos: ["To-dos", false], settings: ["Settings", false] };
@@ -114,7 +116,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     if (looked) return () => filling.current.forEach((j) => j.worker !== undefined && bridge.input(j.worker, { type: "front" }).catch(() => {}));
   }, [looked?.key]);
   useEffect(() => {
-    if (v) document.title = v.todo.length ? `WorkIt Auto Apply (${v.todo.length})` : "WorkIt Auto Apply";
+    if (v) document.title = v.todo.length ? `WorkIt (${v.todo.length})` : "WorkIt";
   }, [v]);
   // The main page is Find jobs, where the window can read the student's matches. It is the first one, unless a run goes:
   // the window's page is loaded again as a run starts and ends.
@@ -177,6 +179,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     const path = href.split(/[?#]/)[0];
     const under = (p: string) => path === p || path.startsWith(`${p}/`);
     if (under("/todos") && todosOn) return setPage("todos");
+    if (under("/auto-apply/accounts") && app.accounts) return setPage("accounts");
     if (under("/auto-apply") && !under("/auto-apply/info")) return toQueue();
     const own = under("/jobs") || under("/search") ? jobs ?? toQueue
       : under("/applications") ? () => setPage("applied")
@@ -252,17 +255,12 @@ export function App({ bridge }: { bridge: Bridge }) {
           <div inert={!!looked} className="contents">
             <AppSidebar
               groups={rail}
-              label="WorkIt Auto Apply"
+              label="WorkIt"
               variant="rail"
               pathname={site ? sitePath : PATH[page]}
               linkAs={WindowLink}
               brand={<RailMark href="/home" LinkAs={WindowLink} className="[html[data-lights]_&]:hidden" />}
-              foot={
-                <>
-                  <Mode app={app} settings={settings} />
-                  <UsageMeter usage={usage} run={state?.run} />
-                </>
-              }
+              foot={<UsageMeter usage={usage} run={state?.run} />}
             />
           </div>
           <div className={SHELL_COLUMN}>
@@ -284,8 +282,10 @@ export function App({ bridge }: { bridge: Bridge }) {
                 here stays clear, so the website shows through where a menu of the window's raises this page over it. */}
             {site && siteOut ? (
               <main id="content" tabIndex={-1} className="flex flex-1 items-center justify-center bg-app px-6 outline-none!">
-                <EmptyState Icon={SignInIcon} title="WorkIt's pages aren't signed in" titleAs="h2">
-                  The website's pages in this window need a sign-in of their own, which isn't built yet. For this try-out, sign them in from a terminal: <code>uv run apply window site-sign-in</code>.
+                {/* The website's page went to its sign-in: WorkIt gave no code for the hand-over, or the page's own
+                    session ended. The next press of a row hands over again (Bridge.show_site; 30 s after a failure). */}
+                <EmptyState Icon={SignInIcon} title="This Page Isn't Signed In" titleAs="h2">
+                  WorkIt couldn't sign this page in. Try again in a minute. If it still doesn't open, sign out and sign in again.
                 </EmptyState>
               </main>
             ) : site ? (
@@ -307,7 +307,7 @@ export function App({ bridge }: { bridge: Bridge }) {
                   {page === "answers" ? (
                     <AnswersPage bridge={bridge} />
                   ) : page === "accounts" ? (
-                    <JobSiteAccounts app={app} />
+                    <JobSiteAccounts app={app} bridge={bridge} />
                   ) : (
                     <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
                   )}
@@ -343,7 +343,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   );
 }
 
-const NOT_RUNNING = "WorkIt Auto Apply isn't answering. If you quit it, open it again.";
+const NOT_RUNNING = "WorkIt isn't answering. If you quit it, open it again.";
 
 // Before Apply's first state: never a blank page. If Apply doesn't answer at all, say so.
 function Connecting({ lost }: { lost: boolean }) {
@@ -351,7 +351,7 @@ function Connecting({ lost }: { lost: boolean }) {
     <div role="status" className="grid min-h-dvh place-items-center px-6 text-center">
       <div>
         <span className="mx-auto grid size-10 place-items-center rounded-card bg-brand text-subtitle font-semibold text-on-brand">W</span>
-        <p className={cx("mt-4 text-body text-ink-meta", !lost && "animate-pulse")}>{lost ? NOT_RUNNING : "Connecting to WorkIt Auto Apply…"}</p>
+        <p className={cx("mt-4 text-body text-ink-meta", !lost && "animate-pulse")}>{lost ? NOT_RUNNING : "Starting WorkIt…"}</p>
       </div>
     </div>
   );
@@ -385,7 +385,7 @@ function Paused({ usage, run }: { usage: Usage | null; run?: Run }) {
 }
 
 // Usage, today's AI, at the rail's foot (2026-12-02, the user's picks, and its name, "Usage": a ring round Auto Apply's bolt, since Auto Apply is what
-// spends it, then the rail's foot, where there is room, with Mode above it). The ring fills as the day's AI is used,
+// spends it, then the rail's foot, where there is room). The ring fills as the day's AI is used,
 // amber from 80%; never a number on the rail, which read as a quota. A press opens the bell's own popover
 // (shared-ui/popover.tsx) beside the rail: what is left in words, when it starts again, and what the limit means.
 const RING = 2 * Math.PI * 12; // the ring's length: r 12 in a 28px box
@@ -415,7 +415,7 @@ function UsageMeter({ usage, run }: { usage: Usage | null; run?: Run }) {
         {/* The share used as a number and when it resets in grey at the top right, as Claude's own usage reads (the
             user's call, 2026-12-03, reversing 2026-12-02's words-only "less than half left", which said too little). */}
         <div className="flex items-baseline justify-between gap-4 border-b border-border-subtle px-3 py-2.5">
-          <PopoverTitle className="text-subtitle text-ink">Usage</PopoverTitle>
+          <PopoverTitle className="text-subtitle font-semibold text-ink">Usage</PopoverTitle>
           <span className="text-note text-ink-meta">{resetWords(usage)}</span>
         </div>
         <div className="px-3 py-2.5">
@@ -549,7 +549,7 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
           {v.working.length > 0 && (
             <Rows>
               {v.working.map((job) => (
-                <Row key={job.key} job={job} look={look} now={now} />
+                <Row key={job.key} job={job} look={look} now={now} bridge={bridge} fail={fail} />
               ))}
             </Rows>
           )}
@@ -657,7 +657,7 @@ function Waiting({ job, bridge, fail }: { job: Waits; bridge: Bridge; fail: Fail
 }
 
 // A job still being filled. `look`: Watch opens its form's live view. (Applied's rows are tracker.tsx's.)
-function Row({ job, look, now = Date.now() }: { job: Job; look?: (job: Job) => void; now?: number }) {
+function Row({ job, look, now = Date.now(), bridge, fail }: { job: Job; look?: (job: Job) => void; now?: number; bridge: Bridge; fail: Fail }) {
   return (
     <div className="py-2.5">
       <div className="flex items-center gap-3">
@@ -683,7 +683,60 @@ function Row({ job, look, now = Date.now() }: { job: Job; look?: (job: Job) => v
             </span>
           </span>
       </div>
+      {job.writing && job.worker !== undefined && (
+        <ul className="mt-2 pl-11">
+          {job.writing.map((w) => (
+            <Writes key={w.name} tile={`tile-${job.worker}`} question={w} bridge={bridge} fail={fail} />
+          ))}
+        </ul>
+      )}
     </div>
+  );
+}
+
+// One question WorkIt writes for the form now, where it is, and Write It Myself (KAN-1055): WorkIt stops writing it,
+// and it waits for the student in Needs you. Once a model call carried it, its usage is spent: the press asks first.
+function Writes({ tile, question, bridge, fail }: { tile: string; question: Writing; bridge: Bridge; fail: Fail }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const take = () => {
+    setBusy(true);
+    bridge.writeMyself(tile, question.name).then(
+      () => setAsking(false),
+      (e: Error) => (setBusy(false), setAsking(false), fail(e.message)),
+    );
+  };
+  const theirs = question.stage === "yours";
+  return (
+    <li className="py-1 text-detail">
+      <div className="flex items-center gap-3">
+        <span className="min-w-0 flex-1 truncate" title={question.label}>
+          {question.label}
+        </span>
+        <span className="shrink-0 text-ink-meta">{STAGE[question.stage] ?? ""}</span>
+        {!theirs && !asking && (
+          <Button tone="quiet" size="sm" className="-mr-3" disabled={busy} onClick={() => (question.used ? setAsking(true) : take())}>
+            Write It Myself
+          </Button>
+        )}
+      </div>
+      {asking && !theirs && (
+        <div className="mt-1.5 rounded-md border border-border p-2.5">
+          <p className="text-ink-meta">
+            WorkIt already sent this question to the model, so today's usage for it is spent. You can still write it yourself.
+            {question.text ? " Your answer box starts with what WorkIt wrote." : ""}
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Button tone="primary" size="sm" disabled={busy} onClick={take}>
+              Write It Myself
+            </Button>
+            <Button tone="quiet" size="sm" disabled={busy} onClick={() => setAsking(false)}>
+              Keep WorkIt's
+            </Button>
+          </div>
+        </div>
+      )}
+    </li>
   );
 }
 

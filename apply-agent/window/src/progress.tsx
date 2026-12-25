@@ -288,10 +288,10 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
           className="mt-3"
           actions={
             <>
-              <Button variant="section" className="hover:text-danger" onClick={() => void remove(asking, true)}>
+              <Button variant="ghost" className="hover:text-danger" onClick={() => void remove(asking, true)}>
                 Stop and Remove
               </Button>
-              <Button variant="section" onClick={() => setAsking(null)}>
+              <Button variant="ghost" onClick={() => setAsking(null)}>
                 Keep Going
               </Button>
             </>
@@ -360,7 +360,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
                       </button>
                     </h2>
                     {key === "closed" && (
-                      <Button variant="section" onClick={() => all.remove(members)}>
+                      <Button variant="ghost" onClick={() => all.remove(members)}>
                         Remove All
                       </Button>
                     )}
@@ -406,9 +406,8 @@ function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) 
   // On purpose past the design kit's one filled button in sight.
   const button = row.opens ? (
     <Button
-      variant={row.kind === "needs" ? "default" : "positive"}
       size="sm"
-      className={cn("w-full", row.kind === "needs" && ACT_LOOK.needs)}
+      className={cn("w-full", row.kind === "needs" ? ACT_LOOK.needs : ACT_LOOK.ready)}
       onClick={() => acts.open(row.key)}
       aria-label={`${row.opens}: ${named}`}
     >

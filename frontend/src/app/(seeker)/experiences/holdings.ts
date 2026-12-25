@@ -169,9 +169,12 @@ function searcher(query: string) {
 type Searched = {
   title: string;
   organization: string | null;
+  organization_note?: string | null;
   location: string | null;
   degree: string | null;
   field_of_study: string | null;
+  minors?: string[];
+  concentration?: string | null;
   honors: string | null;
   coursework: string[];
   tools: string[];
@@ -186,9 +189,13 @@ export function rowMatches<T extends Searched>(row: BankRow<T>, query: string): 
     [row.entry, ...row.copies].flatMap((e) => [
       e.title,
       e.organization,
+      e.organization_note,
       e.location,
       e.degree,
       e.field_of_study,
+      // Missing from an API older than KAN-891
+      ...(e.minors ?? []),
+      e.concentration,
       e.honors,
       ...e.coursework,
       // Missing from an API older than the web (toolsLine, sections.ts)

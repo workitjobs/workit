@@ -20,3 +20,9 @@ export const MatchingAnimation = dynamic(() => import("../matching-visual"));
 export const AutoApplyAnimation = dynamic(() => import("../auto-apply-visual"));
 export const UpdatesAnimation = dynamic(() => import("../updates-visual"));
 export const ScoutAnimation = dynamic(() => import("./visuals/scout-animation"));
+/** The Mac app's Queue, filling to submitted (KAN-1126), for Auto Apply's
+ *  `onDesktop` section; the signed-in Desktop App tab, since removed, showed
+ *  it first. */
+export const QueueSceneAnimation = dynamic(() =>
+  import("@/components/auto-apply-desktop/queue-scene").then((m) => m.QueueScene),
+);

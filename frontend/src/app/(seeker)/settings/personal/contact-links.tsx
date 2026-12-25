@@ -187,7 +187,6 @@ export function ContactLinks({ profile }: { profile: ApplicantProfile }) {
               <Button
                 type="button"
                 variant="ghost"
-                size="section"
                 className="self-start"
                 onClick={() => set("contact_email", profile.email)}
               >
@@ -286,7 +285,7 @@ export function ContactLinks({ profile }: { profile: ApplicantProfile }) {
 }
 
 /** A column of fields under its name, as Application Answers' groups are
- *  (../../auto-apply/info/application-answers.tsx). */
+ *  (../application-info/application-answers.tsx). */
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">

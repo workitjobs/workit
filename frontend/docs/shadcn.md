@@ -83,7 +83,7 @@ Stock shadcn installs into `src/components/ui/` — which already holds our
 hand-built, mockup-derived primitives. The very first `add dialog` tried to
 **overwrite `ui/button.tsx`**, because shadcn's Dialog uses a Button for its
 close control. That would have destroyed the variant set every screen depends on
-(`primary`, `positive`, `quiet`, `ButtonLink`, `buttonClasses`).
+(`ButtonLink`, `buttonClasses`, WorkIt's own looks).
 
 Two folders, one rule:
 
@@ -106,25 +106,28 @@ component.
 to **shadcn's variant and size names** while painting **WorkIt's measured
 design**:
 
-| shadcn name           | renders as                 | note                                     |
-| --------------------- | -------------------------- | ---------------------------------------- |
-| `default`             | brand fill                 | was `primary`                            |
-| `secondary`           | bordered neutral           | unchanged                                |
-| `outline`             | brand outline, not neutral | unchanged                                |
-| `ghost`               | brand text, no chrome      | was `quiet`                              |
-| `positive`            | green                      | WorkIt-only — shadcn has no success role |
-| `destructive`, `link` | UNMEASURED                 | no mockup draws them                     |
+| shadcn name   | renders as            | note                                      |
+| ------------- | --------------------- | ----------------------------------------- |
+| `default`     | brand fill            | the one main action                       |
+| `secondary`   | bordered neutral      | any other action                          |
+| `ghost`       | muted text, no chrome | a small action; brand text until KAN-1138 |
+| `destructive` | red fill              | a delete, drawn by `ConfirmButtons`       |
+| `inverse`     | light on dark         | WorkIt-only, a toast's own                |
 
-Sizes are `inline` (WorkIt-only, padding-free), `xs`, `sm`, `default`, `lg`, and
-`icon-xs` / `icon-sm` / `icon` / `icon-lg`. Each variant keeps its own natural
-size, so most call sites pass only a variant.
+shadcn's `outline` and `link` are left out on purpose (KAN-1138, four looks): a
+component pasted with one fails the type check, and takes `secondary` or `ghost`.
+
+Sizes are `sm` (36px, the default), `field` (42px, WorkIt-only, beside a text
+field), `lg` (48px), `inline` (WorkIt-only, padding-free, `ghost`'s own size) and
+`icon-xs` / `icon-sm` / `icon` / `icon-lg`. shadcn's `xs` and `default` sizes are
+left out too, so most call sites pass only a variant.
 
 Two consequences:
 
-- **A component pasted from the shadcn docs composes without edits.** It renders
-  in WorkIt's palette and proportions rather than stock shadcn's — `outline` is
-  brand blue here, `ghost` is brand text, and buttons are padding-sized rather
-  than fixed-height.
+- **A component pasted from the shadcn docs composes.** It renders in WorkIt's
+  palette and proportions rather than stock shadcn's: `ghost` is muted text, and
+  buttons are padding-sized rather than fixed-height. The type check names any
+  look or size to change.
 - **`src/components/shadcn/button.tsx` is a two-line re-export**, not a
   component. Generated components import that path, so it points at the real
   Button. If `add` ever overwrites it with the stock one, restore the re-export.
@@ -140,7 +143,7 @@ The Button is built on Base UI's `ButtonPrimitive`, which is what makes
 `ButtonLink` (a Next `<Link>` styled as a button) and `buttonClasses` (for the
 rare element that must look like a button without being one) are still exported.
 `buttonVariants` is exported too, as the cva function shadcn components import —
-note it skips the per-variant default size and always uses `default`.
+note it always uses `sm`, where a `ghost` <Button> with no size is `inline`.
 
 #### Sheet is forked: no blur, and a right panel floats
 
@@ -166,8 +169,12 @@ side, scrolling as a whole when nothing in it does, where shadcn's was a
 grid with no height cap; `DialogHeader` and `DialogFooter` never shrink;
 and `DialogBody`, WorkIt's own export, is the middle that scrolls, so the
 buttons stay in view (KAN-820, `docs/design.md`, "A dialog's middle
-scrolls"). **Re-running `shadcn add dialog` undoes all four**: diff the
-file after any `add`.
+scrolls"). Its look is WorkIt's too (KAN-1138, `docs/design.md`,
+"Dialogs"): `DialogFooter` has no grey fill, no rule and no negative
+margins, `DialogContent` has `--dialog-pad` on every side,
+`rounded-shell` and `shadow-dialog` in place of shadcn's ring, and the
+overlay is 32% ink. **Re-running `shadcn add dialog` undoes all of it**:
+diff the file after any `add`.
 
 Three rules in `globals.css`, keyed on its `data-slot`s, still change it
 from outside (KAN-563): the popup keeps 16px from the window at every
@@ -205,12 +212,19 @@ another element: a phone's resume card picks Delete from its `⋯` menu, and
 `DeleteResumeConfirm` hangs from that menu's button. **Re-running
 `shadcn add popover` drops it**: diff the file after any `add`.
 
+#### Dropdown menu, popover and combobox are forked: a menu's room
+
+Their rows, padding and corner are WorkIt's (KAN-1161; the sizes are in
+`design.md`, "Menus"), set in `src/shared-ui/dropdown-menu.tsx`,
+`popover.tsx`, `combobox.tsx` and `check-row.tsx`. A menu drawn at a call
+site sets its width and nothing else.
+
 #### The other exception: Select is wrapped, not replaced
 
 `src/components/ui/select.tsx` is a third shape, and worth knowing about before
 you reach for `@/components/shadcn/select`. It re-exports every part of the
-vendored Select untouched and overrides exactly one thing: `SelectContent`'s
-positioning defaults.
+vendored Select untouched but for two things: `SelectContent`'s positioning
+defaults, and a menu's corner, padding and 32px rows (KAN-1161).
 
 Base UI's `alignItemWithTrigger` defaults to `true`, which is the macOS native
 select — the popup _overlaps_ its trigger so the selected row sits on top of the

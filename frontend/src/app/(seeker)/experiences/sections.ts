@@ -125,9 +125,84 @@ export const SUGGESTED_SECTIONS: readonly { name: string; layout: SectionLayout 
   { name: "Publications", layout: "entries" },
 ];
 
+// Backend `resume_render._LEADS`: keep the two the same
+const SUMMARY_WORDS = ["summary", "objective", "profile", "about me"];
+
+/** Whether a custom section's name says it sums the student up: it prints
+ *  first on a resume, and wears the Summary icon. */
+export function readsAsSummary(name: string): boolean {
+  const said = name.toLowerCase();
+  return SUMMARY_WORDS.some((word) => said.includes(word));
+}
+
+/** What a custom section's icon says it is (KAN-1164): one of the names Add
+ *  Section offers, or "custom" for any other. */
+export type CustomMark =
+  "summary" | "volunteering" | "languages" | "interests" | "publications" | "custom";
+
+/** The names each icon answers to, whole: "Programming Languages" is not
+ *  spoken languages, so a word inside a name is not enough. */
+const CUSTOM_NAMES: Partial<Record<CustomMark, readonly string[]>> = {
+  volunteering: [
+    "volunteering",
+    "volunteer",
+    "volunteer experience",
+    "volunteer work",
+    "volunteer service",
+    "volunteering experience",
+    "community service",
+  ],
+  languages: [
+    "languages",
+    "language",
+    "language skills",
+    "foreign languages",
+    "spoken languages",
+    "languages spoken",
+  ],
+  interests: [
+    "interests",
+    "personal interests",
+    "hobbies",
+    "hobbies and interests",
+    "interests and hobbies",
+  ],
+  publications: [
+    "publications",
+    "publication",
+    "selected publications",
+    "research publications",
+    "publications and presentations",
+    "papers",
+  ],
+};
+
+/** A custom section's icon, read from its name, since the student never
+ *  picks one: it never prints. Case, spacing and "&" do not matter, and a
+ *  name it does not know is "custom", never a guess. */
+export function customMark(name: string): CustomMark {
+  if (readsAsSummary(name)) return "summary";
+  const said = name.toLowerCase().replaceAll("&", " and ").trim().split(/\s+/).join(" ");
+  const known = Object.entries(CUSTOM_NAMES).find(([, names]) => names.includes(said));
+  return known ? (known[0] as CustomMark) : "custom";
+}
+
 /** An entry of a fixed section: what intake and its questions read. */
 export function isFixed(entry: BankEntry): entry is BankEntry<Section> {
   return entry.section !== "custom";
+}
+
+/** The sections whose form always offers a description of the organization
+ *  (KAN-893): a company or a club, the organization a form asks for by
+ *  name. Every section may hold one, since the API takes it beside any
+ *  organization, so another section's form shows the field only when the
+ *  entry has one, as an upload may read it. */
+const NOTE_SECTIONS = new Set<EntrySection>(["experience", "leadership"]);
+
+export function offersOrganizationNote(
+  entry: Pick<EntryFields, "section" | "organization_note">,
+): boolean {
+  return NOTE_SECTIONS.has(entry.section) || Boolean(entry.organization_note);
 }
 
 /** The sections whose entries list the tools they used (KAN-738): a
@@ -151,6 +226,29 @@ export function splitList(text: string, separator: RegExp | string = ","): strin
     .split(separator)
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+/** The courses the entry editor's Coursework suggests (KAN-894): every
+ *  course of the student's other schools, `entries` read in order, each
+ *  name once ignoring case. There is no course catalog, so these are the
+ *  only names it offers; any other is typed. `except` is the entry being
+ *  edited, whose own courses are its picks. */
+export function coursesOf(
+  entries: readonly (Pick<EntryFields, "section" | "coursework"> & { id?: string })[],
+  except?: string | null,
+): string[] {
+  const courses: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (entry.section !== "education" || (except != null && entry.id === except)) continue;
+    for (const course of entry.coursework ?? []) {
+      const key = course.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      courses.push(course.trim());
+    }
+  }
+  return courses;
 }
 
 /** "Next.js, TypeScript, FastAPI": a project's tools as the resume prints
@@ -205,17 +303,21 @@ export function emptyDraft<S extends EntrySection>(
     custom_section_id: customSectionId,
     title: "",
     organization: null,
+    organization_note: null,
     location: null,
     start_month: null,
     end_month: null,
     end_kind: null,
     degree: null,
     field_of_study: null,
+    minors: [],
+    concentration: null,
     gpa: null,
     gpa_scale: null,
     coursework: [],
     honors: null,
     link: null,
+    link_on_title: false,
     tools: [],
     issuer: null,
     award_date: null,
@@ -268,21 +370,29 @@ export function formatMonth(month: string): string {
   return `${MONTHS[Number(m) - 1]} ${year}`;
 }
 
-/** The dates line an entry shows: "Jun 2025 – Present", "Expected May 2027". */
-export function formatDates(entry: EntryFields): string | null {
+/** An entry's dates in two parts, as `formatDates` joins them: the start
+ *  ("Jun 2025", an award's date) and the end ("Present", "Expected May
+ *  2027"), either one null. The Experiences timeline draws a Present end as
+ *  a badge (`timeline-entry.tsx`). */
+export function dateParts(entry: EntryFields): { start: string | null; end: string | null } {
   // A date given as a year alone shows as the year, as the resume prints it
   // (KAN-808): it is January of it
   const when = (field: "start_month" | "end_month" | "award_date", month: string) =>
     entry.year_only?.includes(field) ? month.slice(0, 4) : formatMonth(month);
   if (entry.section === "awards")
-    return entry.award_date ? when("award_date", entry.award_date) : null;
+    return { start: entry.award_date ? when("award_date", entry.award_date) : null, end: null };
   const end =
     entry.end_kind === "present"
       ? "Present"
       : entry.end_month
         ? `${entry.end_kind === "expected" ? "Expected " : ""}${when("end_month", entry.end_month)}`
         : null;
-  const start = entry.start_month ? when("start_month", entry.start_month) : null;
+  return { start: entry.start_month ? when("start_month", entry.start_month) : null, end };
+}
+
+/** The dates line an entry shows: "Jun 2025 – Present", "Expected May 2027". */
+export function formatDates(entry: EntryFields): string | null {
+  const { start, end } = dateParts(entry);
   if (start && end) return `${start} – ${end}`;
   return start ?? end;
 }
@@ -295,12 +405,39 @@ function gpaScale(gpa: number, scale: number | null): string {
   return `/${scale.toFixed(Math.max(places(gpa), places(scale)))}`;
 }
 
-/** "B.S. in Computer Science · GPA 3.81/4.00": a school's degree, field and
- *  GPA on one line, or null when it has none of them. */
+/** "Minor in Economics", "Minors in Art, Music and Film": the resume's
+ *  words for a school's minors (KAN-891), as `resume_render/fields.py`'s
+ *  `minors_text` prints them. Empty for none. */
+export function minorsText(minors: readonly string[] | undefined): string {
+  const names = (minors ?? []).filter(Boolean);
+  if (names.length === 0) return "";
+  const listed =
+    names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `${names.length === 1 ? "Minor" : "Minors"} in ${listed}`;
+}
+
+const CONCENTRATION_WORD = /\b(?:concentration|specialization|emphasis|track)\b/i;
+
+/** A concentration as the resume prints it (`concentration_text`): with its
+ *  own word, or "Concentration in X" for the subject alone. */
+export function concentrationText(concentration: string | null | undefined): string {
+  const value = concentration?.trim() ?? "";
+  if (!value) return "";
+  return CONCENTRATION_WORD.test(value)
+    ? value[0].toUpperCase() + value.slice(1)
+    : `Concentration in ${value}`;
+}
+
+/** "B.S. in Computer Science, Minor in Economics · GPA 3.81/4.00": a
+ *  school's degree, field, minors, concentration and GPA on one line, or
+ *  null when it has none of them. */
 export function degreeLine(entry: EntryFields): string | null {
   const degree = [entry.degree, entry.field_of_study].filter(Boolean).join(" in ");
+  const study = [degree, minorsText(entry.minors), concentrationText(entry.concentration)]
+    .filter(Boolean)
+    .join(", ");
   const gpa = entry.gpa != null ? `GPA ${entry.gpa}${gpaScale(entry.gpa, entry.gpa_scale)}` : null;
-  return [degree, gpa].filter(Boolean).join(" · ") || null;
+  return [study, gpa].filter(Boolean).join(" · ") || null;
 }
 
 /** The lines under an entry's title and place: degree and GPA, coursework,

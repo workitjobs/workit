@@ -1,0 +1,389 @@
+"""Build WorkIt Auto Apply, the Student build of Apply, as a Mac app (KAN-833, W8 of
+../docs/desktop_application_auto_apply.md).
+
+    python3 scripts/build_mac.py [--release] [--build YYYYMMDDHHMM]   (from apply-agent/, on an Apple Silicon Mac)
+
+It needs Xcode's Command Line Tools (xcode-select --install), uv, and the network. Any python3 runs it, macOS's
+own 3.9 too: it uses the standard library only, and builds with a Python of its own. It writes
+build/out/WorkIt.app. Steps 1 to 3 are the same on every OS, in scripts/build_common.py. In order:
+
+1. A venv of its own, build/venv, from uv.lock: uv's own Python 3.12 (one Python for every team Mac),
+   Apply installed as a copy, not editable, with the `build` group (Nuitka) and without the dev group.
+2. STUDENT = True in that copy's apply/build.py, and no JavaScript comments in its page code
+   (scripts/strip_js_comments.py), so the comments stay in the checkout for development. It checks that the
+   Worker extension's store copy is the same after.
+3. The third-party notices (scripts/third_party_notices.py) and the other inputs the app reads beside its
+   program (home.CODE): the EULA, the default policies and the Worker extension.
+4. Nuitka compiles scripts/app_entry.py and what it imports, with no module of build.DEVELOPER and no
+   docstrings. Every docstring would be a plain sentence in the program about how Apply works.
+   swiftc builds the plain Workers' window capture helper into the app beside the program.
+5. Checks: no DEVELOPER module, no source or bytecode, no docstring, no page code comment and no home folder
+   path left in the app, and a capture helper that runs.
+6. build/out/WorkIt.dmg, the download: the app and a link to Applications, with an arrow between them.
+   The app holds the license and the notices, and shows both. It checks that the DMG mounts and the app in it passes
+   codesign's check.
+
+`--release` is a build for students. It builds from the current commit's own files (`git archive` into
+build/source), never the working tree: Apply installs from its folder with every untracked file in it, Nuitka ships
+every data file of the package, and the inputs are copied as folders, so a stray file (a debug dump with real
+answers) went into the app. Uncommitted changes are left out, and the build says so. The notices must be complete,
+and Nuitka compiles with no ccache, a program it would download from nuitka.net with no check and run on every C
+file. Every build writes its commit into Info.plist (COMMIT_KEY), with "+changes" for a test build of a working tree
+that has some, so a report names the code it came from.
+
+The app updates itself with Sparkle (W8 step 3): the build puts its framework, the feed's address and the update
+key's public half in the app. ../.github/workflows/publish-app.yml builds a release on a GitHub Mac and publishes it,
+with scripts/publish_app.py to sign it (step 4).
+
+Every build signs every program in the app with the hardened runtime, then the app and the DMG (`sign_app`, W8 step
+2), with the Developer ID in the Mac's keychains (`signer`): only publish-app.yml's keychain holds WorkIt's, and
+scripts/notarize_app.py then notarizes the DMG. A Mac with none signs ad hoc, and its app opens only on that Mac.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+# The stages every OS's build shares. ROOT, OUT and venv_python are also read through this module by
+# notarize_app.py, publish_app.py and dmg_background.py.
+from build_common import (
+    BUILD,
+    DATA,
+    ENTRY,
+    ICON,
+    INPUTS,
+    LEAVE_OUT,
+    NAME,
+    NOTICES,
+    OUT,
+    PYTHON,
+    REPORT,
+    build_number,
+    check_app,
+    prepare,
+    run,
+    stage_inputs,
+    venv_python,
+)
+
+# The plain Workers' live tiles film a Worker's window with this Swift program (apply.plain.window_capture). A
+# checkout builds it with swiftc on first use; a student's Mac has no swiftc, so the app ships it, built here.
+CAPTURE_SOURCE = Path("src", "apply", "plain", "window_capture.swift")
+COMMIT_KEY = "WorkItCommit"  # Info.plist: the commit the app was built from
+RELEASE_KEY = "WorkItRelease"  # Info.plist: True for a --release build
+
+# Sparkle, the app's updater (W8 step 3, KAN-941): one release, checked against its sha256 before any use.
+# legal/licenses/Sparkle-LICENSE.txt is this release's.
+SPARKLE_VERSION = "2.10.1"
+SPARKLE_SHA256 = "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
+SPARKLE = BUILD / f"sparkle-{SPARKLE_VERSION}"  # the release, unpacked once: its framework, and its tools in bin/
+# Where every app looks for updates. Each app keeps it in its Info.plist for good: never change it. R2 serves it (D17).
+FEED = "https://downloads.workitjobs.ai/appcast.xml"
+# The update key's public half (Sparkle's generate_keys, 2026-11-26). Its private half signs each update, and only
+# publish-app.yml holds it, from Infisical (docs/secrets.md). Every app refuses an update another key signs: never
+# change it.
+SPARKLE_PUBLIC_KEY = "qHsvDUdl7uTOnK60Vy1+qyUt7vVSKrkGUFWAUCdjHFg="
+# Sparkle's parts the app never runs: the XPC services are for sandboxed apps, and the headers and module maps are
+# for compiling against it.
+SPARKLE_LEAVE_OUT = ("XPCServices", "Headers", "PrivateHeaders", "Modules")
+
+BUNDLE_ID = "ai.workitjobs.autoapply"
+MIN_MACOS = "13.0"  # D18
+APP = OUT / f"{NAME}.app"
+DMG = OUT / f"{NAME}.dmg"
+# The download's window, as Finder opens it: the app on the left, an arrow to Applications on the right. dmgbuild
+# writes Finder's layout file itself, with no Finder running, which a GitHub Mac can't script. The picture, with its
+# @2x copy beside it, is drawn for these places (the window's size, the icons' centres) by scripts/dmg_background.py:
+# run it after a change here.
+# Never dmgbuild's hide_extensions: it writes Finder's data onto the app's folder, and codesign then refuses the app
+# ("Disallowed xattr com.apple.FinderInfo", 2026-11-27). Finder hides ".app" by itself.
+DMG_BACKGROUND = Path("assets", "dmg-background.png")
+DMG_LAYOUT = {"window_rect": ((200, 160), (640, 400)), "icon_size": 128,
+              "icon_locations": {APP.name: (160, 180), "Applications": (480, 180)}}
+DMGBUILD = r"""
+import json, sys, dmgbuild
+dmgbuild.build_dmg(sys.argv[1], sys.argv[2], settings=json.loads(sys.argv[3]))
+"""
+
+
+# Flags from the shell (Homebrew's LLVM sets these) would compile and link against its headers and libraries,
+# which a student's Mac lacks: the first build linked Homebrew's libunwind. The app builds with Apple's clang and
+# the macOS SDK only.
+COMPILER_ENV = ("CC", "CXX", "CFLAGS", "CPPFLAGS", "CXXFLAGS", "LDFLAGS", "LIBRARY_PATH", "CPATH")
+# Apple's own tools only: with Anaconda first on the PATH, Nuitka ran its install_name_tool, which failed.
+SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+# Why the app sends Apple events, as macOS asks it: FocusKeeper (apply.focus) has System Events bring the student's
+# app back in front of a Worker's window. With no reason in Info.plist, macOS refuses the event and never asks.
+APPLE_EVENTS_REASON = ("WorkIt brings the app you were using back to the front when a Worker's Chrome window "
+                       "opens on top of it.")
+# What each program may do that the hardened runtime otherwise refuses, by its path in the app, and no more (W8 step 2):
+# notarization needs the hardened runtime on every program. The app's own program sends Apple events (FocusKeeper,
+# above): with the hardened runtime, macOS refuses them without this. Node compiles JavaScript to machine code as it
+# runs, which the hardened runtime refuses without allow-jit: Node crashed at start without it, and with it alone ran
+# Playwright's driver, WebAssembly and a worker thread (2026-11-27). Node's own release asks for five more,
+# get-task-allow among them, which notarization refuses.
+ENTITLEMENTS = {
+    ".": {"com.apple.security.automation.apple-events": True},
+    "Contents/MacOS/playwright/driver/node": {"com.apple.security.cs.allow-jit": True},
+}
+MACH_O = (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf")  # a program or library: arm64, or universal
+# codesign's failures that have a known fix, by words in its message. A Developer ID signature asks Apple's timestamp
+# server once per file, and that server can miss an answer: such a file is tried again (`codesign`).
+TIMESTAMP_DOWN = "timestamp service is not available"
+CODESIGN_FIXES = {
+    TIMESTAMP_DOWN: "Apple's timestamp server didn't answer three times: start a new run.",
+    "errSecInternalComponent": "codesign may not use the Developer ID's key: its keychain is locked, or the key isn't "
+                               "open to codesign. publish-app.yml's certificate step does both; check that it ran.",
+}
+
+
+def codesign(*args: object) -> None:
+    """codesign --force with `args`, tried again when Apple's timestamp server misses an answer; a failure stops the
+    build with codesign's own words and the fix, when CODESIGN_FIXES knows it."""
+    command = ["/usr/bin/codesign", "--force", *map(str, args)]
+    print("+", " ".join(command), flush=True)
+    for attempt in (1, 2, 3):
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", check=False)
+        if done.returncode == 0:
+            return
+        error = (done.stderr or done.stdout).strip()
+        if TIMESTAMP_DOWN not in error or attempt == 3:
+            break
+        print(f"Apple's timestamp server didn't answer (try {attempt} of 3): trying again in 15 s.", flush=True)
+        time.sleep(15)
+    fix = next((fix for words, fix in CODESIGN_FIXES.items() if words in error), "")
+    sys.exit(f"codesign failed: {error}" + (f"\n{fix}" if fix else ""))
+
+
+def preflight() -> None:
+    if sys.platform != "darwin" or os.uname().machine != "arm64":
+        sys.exit("Build WorkIt Auto Apply on an Apple Silicon Mac (D18).")
+    if subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True, check=False).returncode != 0:
+        sys.exit("Install Xcode's Command Line Tools first: xcode-select --install")
+    if not shutil.which("uv"):
+        sys.exit("Install uv first: https://docs.astral.sh/uv/")
+
+
+def fetch_sparkle() -> Path:
+    """Sparkle's release, unpacked in SPARKLE: downloaded once, and used only when it matches SPARKLE_SHA256."""
+    if (SPARKLE / "Sparkle.framework").is_dir():
+        return SPARKLE
+    archive = BUILD / f"Sparkle-{SPARKLE_VERSION}.tar.xz"
+    run(["/usr/bin/curl", "-fsSL", "-o", archive,
+         f"https://github.com/sparkle-project/Sparkle/releases/download/{SPARKLE_VERSION}/{archive.name}"])
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != SPARKLE_SHA256:
+        archive.unlink()
+        sys.exit(f"Sparkle {SPARKLE_VERSION}'s download doesn't match its sha256, so it isn't used.")
+    unpacking = BUILD / f"sparkle-{SPARKLE_VERSION}.partial"
+    shutil.rmtree(unpacking, ignore_errors=True)
+    unpacking.mkdir(parents=True)
+    run(["/usr/bin/tar", "-xJf", archive, "-C", unpacking])
+    unpacking.rename(SPARKLE)
+    archive.unlink()
+    return SPARKLE
+
+
+def make_icon(source: Path) -> Path:
+    """ICON as an .icns file, at every size macOS asks for, made with macOS's own sips and iconutil."""
+    iconset = BUILD / "AppIcon.iconset"
+    shutil.rmtree(iconset, ignore_errors=True)
+    iconset.mkdir(parents=True)
+    for size in (16, 32, 128, 256, 512):
+        for scale in (1, 2):
+            pixels = str(size * scale)
+            subprocess.run(["/usr/bin/sips", "-z", pixels, pixels, source / ICON, "--out",
+                            iconset / f"icon_{size}x{size}{'@2x' if scale == 2 else ''}.png"], check=True,
+                           capture_output=True)
+    icns = BUILD / "AppIcon.icns"
+    run(["/usr/bin/iconutil", "-c", "icns", iconset, "-o", icns])
+    return icns
+
+
+def compile_app(source: Path, developer: list[str], version: str, scheme: str, capture: str, release: bool,
+                commit: str, number: str) -> None:
+    def xcrun(*args: str) -> str:
+        return subprocess.run(["/usr/bin/xcrun", *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
+
+    # No PYTHON* variable either: PYTHONPATH comes before the venv, so a teammate's could make Nuitka compile the
+    # checkout's Apply (STUDENT False, comments in) or another copy of a library.
+    env = {key: value for key, value in os.environ.items() if key not in COMPILER_ENV and not key.startswith("PYTHON")}
+    # The clang xcrun names finds the SDK's headers only through SDKROOT ('stdlib.h' file not found without it).
+    env |= {"CC": xcrun("--find", "clang"), "SDKROOT": xcrun("--show-sdk-path"), "MACOSX_DEPLOYMENT_TARGET": MIN_MACOS,
+            "PATH": SYSTEM_PATH}
+    shutil.rmtree(APP, ignore_errors=True)
+    DMG.unlink(missing_ok=True)  # a failed build leaves no DMG of an earlier one beside its app
+    shutil.rmtree(OUT / f"{ENTRY.stem}.app", ignore_errors=True)
+    data = [f"--include-data-dir={DATA / name}={name}" if (DATA / name).is_dir()
+            else f"--include-data-files={DATA / name}={name}" for name in (*INPUTS, NOTICES)]
+    run([PYTHON, "-m", "nuitka", "--mode=app", f"--output-dir={OUT}", f"--output-filename={NAME}",
+         f"--macos-app-name={NAME}", f"--macos-signed-app-name={BUNDLE_ID}", f"--macos-app-version={version}",
+         f"--macos-app-icon={make_icon(source)}", "--macos-target-arch=arm64",
+         # The engine download names the app's version from Apply's metadata (W7): without it no build fits.
+         "--include-distribution-metadata=apply", "--include-package-data=apply",
+         *(f"--noinclude-data-files={path}" for path in LEAVE_OUT),
+         "--playwright-include-browser=none",  # Workers run the student's Chrome
+         # No docstrings: each one explains Apply in plain words. No asserts stays off: launcher's NEVER check
+         # is an assert. Isolated: no PYTHON* variable or user site folder changes what the app runs.
+         "--python-flag=no_docstrings", "--python-flag=isolated", "--python-flag=safe_path",
+         "--assume-yes-for-downloads", *(["--disable-cache=ccache"] if release else []), f"--report={REPORT}",
+         *(f"--nofollow-import-to={module}" for module in developer), *data, source / ENTRY], cwd=source, env=env)
+    # Nuitka names the bundle after the entry file and builds its program for macOS 11 (the Python's own target).
+    (OUT / f"{ENTRY.stem}.app").rename(APP)
+    info = APP / "Contents" / "Info.plist"
+    plist = plistlib.loads(info.read_bytes())
+    plist["LSMinimumSystemVersion"] = MIN_MACOS  # Finder refuses to open it on an older macOS
+    # The build number, which only grows: Sparkle offers an update only when the feed's is higher than the app's, and
+    # pyproject's version (CFBundleShortVersionString, the one the student sees) stays the same over many builds. The
+    # build time, not a commit count: a count drops when W0 moves Apply to its own repo, and differs between branches.
+    plist["CFBundleVersion"] = number  # build_common.build_number: --build, or the time now
+    # WorkIt's sign-in page sends the student back with a workit-auto-apply:// link: macOS opens this app for it
+    # and hands it the link (apply.sign_in_link.listen).
+    plist["CFBundleURLTypes"] = [{"CFBundleURLName": f"{BUNDLE_ID}.sign-in", "CFBundleURLSchemes": [scheme]}]
+    plist["NSAppleEventsUsageDescription"] = APPLE_EVENTS_REASON
+    plist[COMMIT_KEY] = commit
+    plist[RELEASE_KEY] = release  # scripts/publish_app.py publishes only a release
+    # The updater (apply.updates): it checks the feed at launch and each day, downloads a newer build in the
+    # background and installs it when the student quits, asking nothing; it checks an update's EdDSA signature
+    # before it unpacks it.
+    plist |= {"SUFeedURL": FEED, "SUPublicEDKey": SPARKLE_PUBLIC_KEY, "SUEnableAutomaticChecks": True,
+              "SUAutomaticallyUpdate": True, "SUVerifyUpdateBeforeExtraction": True}
+    info.write_bytes(plistlib.dumps(plist))
+    run(["/usr/bin/xcrun", "swiftc", "-O", "-target", f"arm64-apple-macos{MIN_MACOS}",
+         "-o", APP / "Contents" / "MacOS" / capture, source / CAPTURE_SOURCE], env=env)
+    framework = APP / "Contents" / "Frameworks" / "Sparkle.framework"
+    run(["/usr/bin/ditto", fetch_sparkle() / "Sparkle.framework", framework])
+    for part in SPARKLE_LEAVE_OUT:
+        shutil.rmtree(framework / "Versions" / "Current" / part, ignore_errors=True)
+        (framework / part).unlink(missing_ok=True)  # the framework's top-level link to it
+
+
+def sign_app(app: Path, identity: str) -> None:
+    """Sign every program and library in `app`, then the app: each with the hardened runtime and its ENTITLEMENTS,
+    and with a secure timestamp from Apple when `identity` is a Developer ID ("-" signs ad hoc, for this Mac only).
+
+    The build's edits broke Nuitka's signature, and Apple Silicon runs no unsigned code. One by one, never --deep:
+    --deep gives every program the app's entitlements, Node's allow-jit to all of them or Node none."""
+    def sign(path: Path) -> None:
+        command = ["--sign", identity, "--options", "runtime", "--timestamp=none" if identity == "-" else "--timestamp"]
+        entitlements = ENTITLEMENTS.get(str(path.relative_to(app)))  # "." for the app itself
+        if path == app and identity == "-":
+            # The hardened runtime loads a library only when one team signed it and the program: every ad-hoc file is
+            # a team of its own, and the program stopped at its first library (2026-11-27). A Developer ID signs all
+            # with one team, so only a test build turns that check off, and keeps the rest of the runtime's.
+            entitlements = {**(entitlements or {}), "com.apple.security.cs.disable-library-validation": True}
+        if entitlements:
+            plist = BUILD / "entitlements" / f"{path.name}.plist"
+            plist.parent.mkdir(parents=True, exist_ok=True)
+            plist.write_bytes(plistlib.dumps(entitlements))
+            command += ["--entitlements", plist]
+        codesign(*command, path)
+
+    def mach_o(path: Path) -> bool:
+        if not path.is_file() or path.is_symlink():
+            return False
+        with path.open("rb") as file:
+            return file.read(4) in MACH_O
+
+    # A moved program (a new Playwright's Node) would lose its exception with no error, and fail only on students' Macs.
+    if missing := [path for path in ENTITLEMENTS if not (app / path).exists()]:
+        sys.exit(f"ENTITLEMENTS names what the app doesn't hold: {', '.join(missing)}. Fix the path in "
+                 "scripts/build_mac.py.")
+    framework = app / "Contents" / "Frameworks" / "Sparkle.framework"
+    program = app / "Contents" / "MacOS" / NAME  # signed with the app, as its main program
+    for path in sorted(app.rglob("*")):
+        if framework not in path.parents and path != program and mach_o(path):
+            sign(path)
+    # Sparkle's own order (sparkle-project.org/documentation/sandboxing, "Code Signing"): its installer, its updater
+    # app, then the framework.
+    version = framework / "Versions" / "Current"
+    sign(version / "Autoupdate")
+    sign(version / "Updater.app")
+    sign(framework)
+    sign(app)
+
+
+def check(developer: list[str], capture: str, probes: dict[str, str]) -> None:
+    """Refuse an app that fails the checks every OS's build makes (build_common.check_app), or whose capture helper
+    doesn't run."""
+    folder = APP / "Contents" / "MacOS"
+    # --check answers 0 with Screen Recording permission and 3 without; anything else, it can't run here.
+    if subprocess.run([folder / capture, "--check"], capture_output=True, check=False).returncode not in (0, 3):
+        sys.exit(f"The app's window capture helper ({capture}) doesn't run.")
+    ours = [folder / NAME, folder / capture, *folder.glob("libpython*.dylib")]
+    count = check_app(APP, folder, folder / NAME, ours, developer, probes)
+    print(f"Checked: no developer module, no Python source or bytecode, no docstrings, no page code comments, "
+          f"no home folder ({count} modules).")
+
+
+def signer() -> str:
+    """The Developer ID Application identity in this Mac's keychains, by its SHA-1, or "-" to sign ad hoc where there
+    is none. publish-app.yml puts WorkIt's in a keychain of its run; no person's Mac holds it (docs/secrets.md)."""
+    found = subprocess.run(["/usr/bin/security", "find-identity", "-v", "-p", "codesigning"], capture_output=True,
+                           text=True, encoding="utf-8", check=False).stdout
+    return next((line.split()[1] for line in found.splitlines() if '"Developer ID Application: ' in line), "-")
+
+
+def make_dmg(source: Path, identity: str) -> None:
+    """The download: the app and a link to Applications to drag it onto, laid out as DMG_LAYOUT, with the app's icon
+    on the disk. The license and the notices are in the app, which shows both (W10): the first run shows the license,
+    and Settings links both. A Developer ID signs the DMG too: Apple notarizes a DMG only with one."""
+    settings = {"format": "UDZO", "filesystem": "HFS+", "files": [str(APP)], "symlinks": {"Applications": "/Applications"},
+                "background": str(source / DMG_BACKGROUND), **DMG_LAYOUT}
+    # dmgbuild gives the disk the app's icon with Apple's SetFile, one of Xcode's tools, which no GitHub Mac's list
+    # names (2026-11-27). The icon is only a look: without SetFile, the DMG keeps the plain disk icon, and says so.
+    if subprocess.run(["/usr/bin/xcrun", "--find", "SetFile"], capture_output=True, check=False).returncode == 0:
+        settings["icon"] = str(BUILD / "AppIcon.icns")
+    else:
+        print("No SetFile on this Mac: the DMG keeps the plain disk icon.", flush=True)
+    try:
+        # dmgbuild copies the app with ditto, which keeps its signatures and links.
+        run([PYTHON, "-I", "-c", DMGBUILD, DMG, NAME, json.dumps(settings)])
+        if identity != "-":
+            codesign("--sign", identity, "--timestamp", DMG)
+        mount = OUT / "dmg-check"  # mounted read-only, as a student's Mac opens it, and its app checked as it is there
+        run(["/usr/bin/hdiutil", "attach", DMG, "-readonly", "-nobrowse", "-mountpoint", mount])
+        try:
+            signed = subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", mount / APP.name],
+                                    capture_output=True, check=False).returncode == 0
+            linked = (mount / "Applications").is_symlink()
+        finally:
+            run(["/usr/bin/hdiutil", "detach", mount])
+        if not (signed and linked):
+            sys.exit(f"The DMG's app fails codesign's check or it has no Applications link: {DMG}")
+    except BaseException:  # a failed or refused DMG is no download: none stays in build/out
+        DMG.unlink(missing_ok=True)
+        raise
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--release", action="store_true",
+                        help="a build for students: complete notices (third_party_notices --strict), no ccache")
+    parser.add_argument("--build", help="the build number, YYYYMMDDHHMM in UTC (default: now)")
+    args = parser.parse_args()
+    number = build_number(args.build)
+    preflight()
+    identity = signer()
+    source, commit, probes, developer, version = prepare(args.release, Path(__file__).name)
+    scheme = venv_python("from apply.sign_in_link import SCHEME; print(SCHEME)")
+    capture = venv_python("from apply.plain.window_capture import BUNDLED_NAME; print(BUNDLED_NAME)")
+    stage_inputs(source, strict=args.release)
+    compile_app(source, developer, version, scheme, capture, release=args.release, commit=commit, number=number)
+    sign_app(APP, identity)
+    check(developer, capture, probes)
+    make_dmg(source, identity)
+    size = sum(p.stat().st_size for p in APP.rglob("*") if p.is_file()) / 1e6
+    signed = "ad hoc, so it opens on this Mac only" if identity == "-" else "with the Developer ID"
+    print(f"Built {APP} ({size:.0f} MB) and {DMG.name} ({DMG.stat().st_size / 1e6:.0f} MB), signed {signed}. "
+          f"Open it with: open '{APP}'")
+
+
+if __name__ == "__main__":
+    main()

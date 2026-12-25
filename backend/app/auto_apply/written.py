@@ -28,7 +28,9 @@ from app.auto_apply.queries import (
     fetch_plans,
     fetch_posting_text,
     fetch_profile_facts,
+    fetch_question_words,
     fetch_saved_answers,
+    fetch_sent_answers,
     fetch_sent_plans,
     fetch_stage,
     fetch_text_answers,
@@ -144,23 +146,61 @@ def question_type(label: str, review: dict | None) -> str:
     return kind if isinstance(kind, str) and kind else question_types.classify(label)
 
 
+# The fewest words a sent answer to a cover letter question has to be the
+# letter itself. A sent answer keeps no field kind, so the same question may
+# hold the name of the student's own file ("Sam_Letter.pdf") or a "Yes".
+LETTER_WORDS = 30
+
+
+def long_answers(answers: list) -> list[tuple[int, int, str, bool]]:
+    """A sent application's answers long enough to be a letter, as (place on
+    the form, question id, text, whether AI wrote it). `answers` is
+    `sent_applications.answers`: [question id, answer, 1 when AI wrote it]."""
+    return [
+        (place, item[0], item[1], len(item) > 2 and item[2] == 1)
+        for place, item in enumerate(answers)
+        if isinstance(item[1], str) and len(item[1].split()) >= LETTER_WORDS
+    ]
+
+
 async def cover_letters(db: AsyncSession, applicant_id: uuid.UUID) -> list[CoverLetter]:
     """
-    Every cover letter WorkIt wrote for the student's applications, at any
-    stage, last saved first (KAN-766, step 1 of docs/cover_letters.md):
-    each saved written answer whose Question type is `cover-letter`, with
-    its posting and its application's stage, for the Cover Letters tab.
-    Read-only.
+    Every cover letter on the student's applications, at any stage, newest
+    first (KAN-766, docs/cover_letters.md), with its posting and stage, for
+    the Cover Letters tab. Read-only. They are in two places:
+
+    - `written_answers`: a letter saved for a form the extension fills, whose
+      Question type is `cover-letter`.
+    - `sent_applications`: a letter WorkIt Auto Apply sent, as the form had it
+      at the student's Submit, known by its question's words.
+
+    An application that sent one lists what it sent, not an answer saved for
+    the same job before.
     """
-    return [
+    applications = [(r, long_answers(r.sent.answers)) for r in await fetch_sent_answers(db, applicant_id)]
+    words = await fetch_question_words(db, {id_ for _, answers in applications for _, id_, _, _ in answers})
+    sent = [
+        CoverLetter(
+            job_id=r.sent.job_id, name=f"sent-{place}", label=words[id_], text=answer,
+            own=not ai, answered_at=r.sent.sent_at, company=r.company, title=r.title,
+            logo_url=r.logo_url, company_domain=r.company_domain, closed=not r.listed, stage=r.stage,
+        )
+        for r, answers in applications
+        for place, id_, answer, ai in answers
+        if id_ in words and question_types.classify(words[id_]) == COVER_LETTER
+    ]
+    jobs = {letter.job_id for letter in sent}
+    saved = [
         CoverLetter(
             job_id=r.answer.job_id, name=r.answer.name, label=r.answer.label, text=r.answer.answer or "",
             own=r.answer.own, answered_at=r.answer.answered_at, company=r.company, title=r.title,
             logo_url=r.logo_url, company_domain=r.company_domain, closed=not r.listed, stage=r.stage,
         )
         for r in await fetch_text_answers(db, applicant_id)
-        if question_type(r.answer.label, r.answer.review) == COVER_LETTER
+        if r.answer.job_id not in jobs and question_type(r.answer.label, r.answer.review) == COVER_LETTER
     ]
+    # Each list keeps its own order where dates tie; an answer with no date goes last.
+    return sorted(sent + saved, key=lambda c: c.answered_at.timestamp() if c.answered_at else 0.0, reverse=True)
 
 
 class Refused(Exception):
@@ -580,7 +620,13 @@ def _entry_texts(entry: Entry) -> list[str]:
     """One entry's fields, its dates and its bullets, as text."""
     row = entry.row
     return [str(v) for v in (
-        row.title, row.organization, row.location, row.degree, row.field_of_study, row.gpa, row.gpa_scale,
+        # The description is the student's fact too (KAN-893); the heading
+        # and `places` keep the name alone, as a form does
+        row.title, row.organization, getattr(row, "organization_note", None), row.location, row.degree,
+        row.field_of_study,
+        # A school's minors and concentration (KAN-891), facts an answer may name
+        *(f"Minor in {m}" for m in (getattr(row, "minors", None) or ())), getattr(row, "concentration", None),
+        row.gpa, row.gpa_scale,
         row.honors, row.issuer, *(row.coursework or ()), *(row.tools or ()), _dates(row.start_month, row.end_month),
         f"{row.award_date:%B %Y}" if row.award_date else None,
     ) if v is not None] + [b.text for b in entry.bullets]

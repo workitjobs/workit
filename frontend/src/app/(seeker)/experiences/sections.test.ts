@@ -5,6 +5,10 @@ import type { BankEntry, EntryFields } from "@/lib/bank-actions";
 
 import {
   changesOf,
+  concentrationText,
+  coursesOf,
+  customMark,
+  degreeLine,
   draftOf,
   graduationEnd,
   emptyDraft,
@@ -12,8 +16,11 @@ import {
   formatDates,
   holdsTools,
   isFixed,
+  minorsText,
+  offersOrganizationNote,
   rowGaps,
   splitList,
+  SUGGESTED_SECTIONS,
   TOOL_COMMA,
   toolsLine,
 } from "./sections.ts";
@@ -34,6 +41,24 @@ test("only a project holds tools", () => {
   assert.equal(holdsTools("projects"), true);
   assert.equal(holdsTools("experience"), false);
   assert.equal(holdsTools("education"), false);
+});
+
+test("a company or club always offers a description; another section only once it has one", () => {
+  assert.equal(offersOrganizationNote({ section: "experience", organization_note: null }), true);
+  assert.equal(offersOrganizationNote({ section: "leadership", organization_note: null }), true);
+  assert.equal(offersOrganizationNote({ section: "projects", organization_note: null }), false);
+  assert.equal(offersOrganizationNote({ section: "awards" }), false);
+  assert.equal(
+    offersOrganizationNote({ section: "projects", organization_note: "Research group" }),
+    true,
+  );
+});
+
+test("an edit sends the organization's description with the other fields", () => {
+  const draft = { ...emptyDraft("experience"), title: "Engineer", organization: "Lakeside Labs" };
+  draft.organization_note = "Series A Fintech Startup";
+  assert.equal(changesOf(draft).organization_note, "Series A Fintech Startup");
+  assert.equal(changesOf(emptyDraft("experience")).organization_note, null);
 });
 
 test("a typed list splits at commas, trimmed, with no empty items", () => {
@@ -62,17 +87,21 @@ test("the tools line is the list as the resume prints it, or nothing", () => {
 const PATCH_FIELDS = [
   "title",
   "organization",
+  "organization_note",
   "location",
   "start_month",
   "end_month",
   "end_kind",
   "degree",
   "field_of_study",
+  "minors",
+  "concentration",
   "gpa",
   "gpa_scale",
   "coursework",
   "honors",
   "link",
+  "link_on_title",
   "tools",
   "issuer",
   "award_date",
@@ -92,11 +121,14 @@ const saved: BankEntry = {
   end_kind: "month",
   degree: null,
   field_of_study: null,
+  minors: [],
+  concentration: null,
   gpa: null,
   gpa_scale: null,
   coursework: [],
   honors: null,
   link: null,
+  link_on_title: false,
   tools: [],
   issuer: null,
   award_date: null,
@@ -114,6 +146,20 @@ test("a draft that still holds the page's keys saves only the PATCH's fields", (
   // still holds them.
   const kept = { ...saved, bullets: [{ id: "b1", text: "Built the billing service" }] };
   assert.deepEqual(Object.keys(changesOf(kept)).sort(), [...PATCH_FIELDS].sort());
+});
+
+test("a project's Put Link on Title goes out with its edit, and a new entry starts off", () => {
+  // KAN-892: the resume prints the title as the link
+  const project: BankEntry = {
+    ...saved,
+    section: "projects",
+    title: "budgetbuddy.app | Personal Finance Tracker",
+    organization: null,
+    link: "https://budgetbuddy.app",
+    link_on_title: true,
+  };
+  assert.equal(changesOf(draftOf(project)).link_on_title, true);
+  assert.equal(emptyDraft("projects").link_on_title, false);
 });
 
 test("a draft keeps the entry's fields and bullets, and nothing the page reads", () => {
@@ -153,6 +199,28 @@ test("a new custom entry names its section; a fixed one names none", () => {
   assert.equal(isFixed({ ...savedCustom, section: "projects" } as BankEntry), true);
 });
 
+test("every name Add Section offers has an icon of its own", () => {
+  const marks = SUGGESTED_SECTIONS.map((s) => customMark(s.name));
+  assert.deepEqual(marks, ["summary", "volunteering", "languages", "interests", "publications"]);
+});
+
+test("a custom section's icon reads close names, whatever their case or spacing", () => {
+  assert.equal(customMark("  VOLUNTEER   Experience "), "volunteering");
+  assert.equal(customMark("Community Service"), "volunteering");
+  assert.equal(customMark("Hobbies & Interests"), "interests");
+  assert.equal(customMark("Hobbies&Interests"), "interests");
+  assert.equal(customMark("Foreign Languages"), "languages");
+  // The names that print first on a resume (`printedOrder`)
+  assert.equal(customMark("Professional Summary"), "summary");
+  assert.equal(customMark("About Me"), "summary");
+});
+
+test("a name the icons do not know wears the shapes, never a guess", () => {
+  for (const name of ["Military Service", "Programming Languages", "Languages and Tools", ""]) {
+    assert.equal(customMark(name), "custom", name);
+  }
+});
+
 test("a row's gaps are badge labels: dates, organization and bullets", () => {
   const job = { ...emptyDraft("experience"), title: "Intern", bullets: [] };
   assert.deepEqual(rowGaps(job), ["Dates", "Company", "Bullets"]);
@@ -189,6 +257,58 @@ test("a date given as a year alone shows as the year (KAN-808)", () => {
     year_only: ["award_date"],
   } as EntryFields;
   assert.equal(formatDates(award), "2024");
+});
+
+test("Coursework suggests the courses of the student's other schools, each once", () => {
+  const school = (id: string, coursework: string[]) => ({
+    ...emptyDraft("education"),
+    id,
+    coursework,
+  });
+  const entries = [
+    school("hillcrest", ["Data Structures", "Compilers"]),
+    { ...emptyDraft("projects"), id: "maze", coursework: [] },
+    school("riverside", [" data structures ", "Linear Algebra"]),
+    school("editing", ["Operating Systems"]),
+  ];
+  assert.deepEqual(coursesOf(entries, "editing"), [
+    "Data Structures",
+    "Compilers",
+    "Linear Algebra",
+  ]);
+  assert.deepEqual(coursesOf([]), []);
+});
+
+// KAN-891: the minors and the concentration have fields of their own, and
+// show on the degree line as the resume prints them (resume_render/fields.py)
+test("a school's degree line names its minors and concentration as the resume prints them", () => {
+  const school = {
+    ...emptyDraft("education"),
+    title: "Riverside State University",
+    degree: "B.S.",
+    field_of_study: "Computer Science",
+    minors: ["Economics"],
+    concentration: "Concentration in Human-Computer Interaction",
+    gpa: 3.8,
+    gpa_scale: 4,
+  };
+  assert.equal(
+    degreeLine(school),
+    "B.S. in Computer Science, Minor in Economics, Concentration in Human-Computer Interaction · GPA 3.8/4.0",
+  );
+  assert.equal(
+    degreeLine({ ...school, minors: [], concentration: null, gpa: null }),
+    "B.S. in Computer Science",
+  );
+});
+
+test("two minors or more are listed, and a subject alone is a concentration", () => {
+  assert.equal(minorsText([]), "");
+  assert.equal(minorsText(["Art", "Music"]), "Minors in Art and Music");
+  assert.equal(minorsText(["Art", "Music", "Film"]), "Minors in Art, Music and Film");
+  assert.equal(concentrationText("Finance"), "Concentration in Finance");
+  assert.equal(concentrationText("specialization in AI/ML"), "Specialization in AI/ML");
+  assert.equal(concentrationText(null), "");
 });
 
 test("a graduation date is Expected after this month, Ended before, none when cleared", () => {

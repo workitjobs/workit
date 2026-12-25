@@ -279,7 +279,7 @@ export function StartDateChoices({
         ))}
       </Choices>
       {!showAll && seasons.length > NEXT_SEASONS && (
-        <Button variant="section" className="mt-3" onClick={() => setLater(true)}>
+        <Button variant="ghost" className="mt-3" onClick={() => setLater(true)}>
           Show Later Dates
         </Button>
       )}

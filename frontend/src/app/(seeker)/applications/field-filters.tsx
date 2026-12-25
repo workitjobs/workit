@@ -142,7 +142,7 @@ function PanelBody({
       onShow={() => onApply(draft)}
       showLabel={`Show ${count} ${count === 1 ? "Application" : "Applications"}`}
     >
-      <FilterSection Icon={StatusIcon} label="Status" first>
+      <FilterSection Icon={StatusIcon} label="Status">
         {STAGE_ORDER.map((stage) => (
           <Chip
             key={stage}

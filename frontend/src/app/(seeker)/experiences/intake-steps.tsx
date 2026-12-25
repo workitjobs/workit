@@ -2,13 +2,13 @@
 
 import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 import {
+  BuildingsIcon,
   CaretLeftIcon,
   CertificateIcon,
   CheckIcon,
+  CubeIcon,
   GraduationCapIcon,
   MinusIcon,
-  PathIcon,
-  RocketLaunchIcon,
   TrophyIcon,
   UsersThreeIcon,
 } from "@phosphor-icons/react/ssr";
@@ -76,8 +76,8 @@ export const WALK: readonly Section[] = [
  *  seal for Certifications) until 2026-11-12. Change both together. */
 export const ICONS: Record<Section, PhosphorIcon> = {
   education: GraduationCapIcon,
-  experience: PathIcon,
-  projects: RocketLaunchIcon,
+  experience: BuildingsIcon,
+  projects: CubeIcon,
   leadership: UsersThreeIcon,
   awards: TrophyIcon,
   certifications: CertificateIcon,

@@ -306,16 +306,23 @@ builds it: `dist/engine.js` is committed in the engine repo.
 - **The profile adapter gives only what WorkIt holds.** Name, email,
   phone, home, links, the default resume, the transcript, the latest school and the jobs from the
   bank, and the nine autofill answers, in the words the engine's rules
-  read. The home is the profile's free-text location (KAN-372) as the
+  read. A school's `majors` is its `field_of_study`, the major alone since
+  KAN-891 (a form's Discipline once got "Computer Science, minor in
+  Economics"), and its `minors` the bank's minors, only when it names some:
+  an empty list tells the engine "none", which a bank read before KAN-891
+  can't say. The concentration has no engine fact yet. The home is the profile's free-text location (KAN-372) as the
   engine's `homePlace` reads it: a city with a US state ("Stony Brook, NY")
   or a city, region and country; anything less certain is left out, so the
   form's location questions and phone country stay the student's. Never
   parse the location here. With no street address, Workday's City, State,
   Country and Country Phone Code come from the home; "previously worked
-  here" is read from the bank's jobs (by whole words of the employer). Anything else (pay, relocation, a home address, consent boxes,
+  here" is read from the bank's jobs (by whole words of the employer). Anything else (pay, relocation, a home address,
   start dates) stays the student's: the Plan lists it as a Missing fact and
   the overlay says "WorkIt has no answer for this". `POLICIES` holds no
-  student's choice; "How did you hear?" is WorkIt in a text box; a list
+  student's choice but `tick`, the kinds of box the engine may tick
+  (KAN-1037): WorkIt Auto Apply's defaults, every kind but marketing and
+  background checks, so a privacy consent or a truth statement is ticked
+  and a box naming anything else stays the student's; "How did you hear?" is WorkIt in a text box; a list
   takes WorkIt, else LinkedIn in its own wording ("LinkedIn.com", "Job
   Board > LinkedIn"), else the careers site or "Job Board" (`how_heard.first`,
   tried before a brought `prefer`). `us_roles_only` is on, since WorkIt lists US roles only: a
@@ -392,7 +399,7 @@ PR moves it for all three. Nothing moves it for you: a merge in
    `git show --stat HEAD` then lists one path,
    `autofiller_extension/fill-engine`. Nothing else changes with the
    pointer.
-4. **Decide two things in the same PR.**
+4. **Decide three things in the same PR.**
    - **Can the apps that students have run it?** When the engine needs
      something that only a newer WorkIt Auto Apply has, raise
      `backend/app/scripts/engine_min_app.txt` to that app version. Older
@@ -401,6 +408,29 @@ PR moves it for all three. Nothing moves it for you: a merge in
      extension: Store users get the engine with the next `store/store.json`
      bump. To ship it now, raise `version` there in this PR
      (`../.github/CLAUDE.md`, "Publish extension to Chrome Web Store").
+   - **Can the Store's engine still read the new Rules table?** The API
+     serves the pointer's `dist/rules-table.json` from the merge, but a Store
+     user runs the engine of the version live in the Store until Chrome
+     updates it, hours to days later. An engine refuses a table that names a
+     value function it lacks, and a refused table is a basic fill on every
+     posting. Check it: load the new table into the live version's
+     `dist/engine.store.js` with `loadRules`. When it refuses, serve the old
+     table to the versions that need it, by the `X-WorkIt-Extension` header,
+     and raise the Store version in the same PR (e4ba603ad in #939 is a
+     start; it was reverted unused). Load each old version's own engine with
+     that table: one engine version number can cover several builds that
+     take different tables (1.0.8 to 1.0.11 all say 0.3.58, but 1.0.8 and
+     1.0.9 refuse the table 1.0.10 takes). Publishing the Store version
+     first does not help: a Store build carries main's pointer, so it ships
+     with the merge that serves the new table, and its new engine may refuse
+     the old one (0.4.0 refuses 0.3.58's). **Take the live version from the Developer
+     Dashboard or Chrome's update service**
+     (`https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx3&prodversion=131.0&x=id%3Dnejadaaigpkenldhafhhogbmhlfhabda%26uc`
+     answers `version="…"`), never from `store/store.json`: a merge raises
+     that file whether the upload lands or not. On 2026-12-23 it said 1.0.12
+     while the Store served 1.0.1, its uploads failing since November, and
+     #939 nearly shipped a fix for Store users who did not exist. 1.0.1
+     (engine 0.3.5) fetches no table at all.
 5. **Try it on your Mac.** Reload the unpacked extension in
    `chrome://extensions` and fill a posting that the change touches. For
    Apply, run `uv run apply rehearse <url>` from `apply-agent/`: a
@@ -1593,7 +1623,8 @@ asked on the form that first needs it, in that tab's panel (`overlay.js`'s
 `moments.js`'s `claimMoment` keeps which were shown in `chrome.storage.local`
 (`workit_moments`, by applicant id), one claim at a time, so five tabs
 finishing together show it once. A student who passes it by answers it in
-the webapp's Application Info (`/auto-apply/info`, KAN-550) instead.
+the webapp's Application Info (KAN-550; in Settings, `/settings/<part>`,
+since 2026-12-21) instead.
 
 - **The self-identification, on the first form that asks it.** Onboarding
   never asks gender, Hispanic or Latino, race, veteran or disability
@@ -1628,8 +1659,11 @@ the webapp's Application Info (`/auto-apply/info`, KAN-550) instead.
   whether Claude wrote any. When no batch tab still waits and Claude wrote
   for this batch, the tab that finished last asks for samples (Add Samples
   opens the webapp's `/auto-apply/info#writing-samples`, Application Info's
-  Writing Samples, since KAN-550; `/profile#writing-samples`, which versions
-  before it open, forwards there; Skip closes it), once, and
+  Writing Samples, since KAN-550; the webapp forwards it to
+  `/settings/files#writing-samples` since Application Info moved into
+  Settings, 2026-12-21, so the extension needs no change;
+  `/profile#writing-samples`, which versions before it open, forwards
+  there too; Skip closes it), once, and
   never for a student who has some (`GET .../writing-samples`). A batch the
   student wrote all by hand doesn't ask: the samples are only for their
   Claude's style card.
@@ -3036,8 +3070,8 @@ panel offers **Looks right ×N** for them at once; a question about
 self-identification, the law (arbitration, certify, sign) or the right to
 work is never in it, worded as consent or not. Outside a batch tab Looks
 right confirms only: there is no application to save it to. WorkIt's own
-policies leave consent boxes to the student, so the batch shows only for a
-student whose policies (brought from Apply) tick them. Once saved, the
+policies tick a privacy consent since KAN-1037 (`POLICIES.tick`), so the
+batch shows for any student whose form has two such guesses. Once saved, the
 row reads "Saved for next time." with **Undo** for the rest of the page's
 life (the card's state is in memory): Undo deletes the saved answer
 (`batch/own-answer-undo`, DELETE .../answers?name=; the backend deletes

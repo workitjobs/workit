@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { EllipsisIcon } from "@/components/icons";
+import { DialogBody } from "@/components/shadcn/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -307,12 +308,8 @@ export function SkillsDialog({
   return (
     <BankDialog returnTo={returnTo} onLeave={leave}>
       <DialogHead
-        title={
-          <>
-            <SectionMark id="skills" />
-            Skills
-          </>
-        }
+        mark={<SectionMark id="skills" />}
+        title="Skills"
         description={
           busy
             ? "Saving…"
@@ -351,7 +348,7 @@ export function SkillsDialog({
                     </IconButton>
                   }
                 />
-                <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuContent align="end" className="w-52">
                   <DropdownMenuItem
                     variant="destructive"
                     onClick={() => {
@@ -369,10 +366,7 @@ export function SkillsDialog({
           </>
         }
       />
-      <div
-        data-slot="dialog-scroller"
-        className="@container/main min-h-0 flex-1 overflow-y-auto overscroll-none px-4 sm:px-6"
-      >
+      <DialogBody className="@container/main">
         {adding && (
           <AddForm uid={uid} onTyped={(on) => (typed.current = on)} add={add} onDone={closeAdd} />
         )}
@@ -380,10 +374,9 @@ export function SkillsDialog({
           <Notice
             key={`${groups[a].key}|${groups[b].key}`}
             Icon={SECTION_ICONS.skills}
-            className="mt-4"
             actions={
               <Button
-                variant="section"
+                variant="ghost"
                 aria-label={`Merge ${groups[b].label} into ${groups[a].label}`}
                 onClick={() => {
                   landOn("data-group-rename", groups[a].key);
@@ -406,10 +399,10 @@ export function SkillsDialog({
           </Notice>
         ))}
         {groups.length === 0 ? (
-          <p className="text-body text-ink-meta py-4">Nothing here yet.</p>
+          <p className="text-body text-ink-meta">Nothing here yet.</p>
         ) : (
           <>
-            <p className="text-note text-ink-meta mt-4">
+            <p className="text-note text-ink-meta">
               Drag a group or a skill to move it, or use the arrow keys.
             </p>
             <SkillGroupList
@@ -443,13 +436,13 @@ export function SkillsDialog({
           </>
         )}
         {error && (
-          <p role="alert" className="text-note text-danger py-3">
+          <p role="alert" className="text-note text-danger">
             {error}
           </p>
         )}
-      </div>
+      </DialogBody>
       {asking && (
-        <div className="border-border-subtle shrink-0 border-t px-4 py-3 sm:px-6">
+        <div className="shrink-0">
           {asking.kind === "discard" ? (
             <ConfirmBar
               question="Discard Your Changes?"
@@ -534,10 +527,7 @@ function AddForm({
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="border-border-subtle grid items-end gap-3 border-b py-4 @lg/main:grid-cols-[1fr_1fr_auto]"
-    >
+    <form onSubmit={submit} className="grid items-end gap-3 @lg/main:grid-cols-[1fr_1fr_auto]">
       <TextField
         ref={nameField}
         id={`${uid}-skill`}
@@ -565,10 +555,10 @@ function AddForm({
         onChange={(e) => setGroup(e.target.value)}
       />
       <div className="flex gap-2">
-        <Button type="button" variant="secondary" onClick={onDone}>
+        <Button type="button" variant="secondary" size="field" onClick={onDone}>
           Done
         </Button>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" size="field" disabled={busy}>
           {busy ? "Adding…" : "Add Skill"}
         </Button>
       </div>
@@ -669,7 +659,6 @@ function SkillGroupList({
       idOf={(group) => `group:${group.key}`}
       labelOf={(group) => group.label}
       dataOf={(group) => `group:${group.key}`}
-      className="divide-border-subtle mt-1 divide-y"
       onMove={(from, to) => {
         onLand("data-handle", `group:${groups[from].key}`);
         onArrange(moveGroup(groups, from, to));

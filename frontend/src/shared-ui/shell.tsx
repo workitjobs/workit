@@ -2,9 +2,9 @@ import {
   BriefcaseIcon,
   CalendarDotsIcon,
   FileTextIcon,
+  FolderUserIcon,
   HouseIcon,
   ListChecksIcon,
-  StackIcon,
   TrayIcon,
 } from "@phosphor-icons/react/ssr";
 import type { CSSProperties, ReactNode } from "react";
@@ -27,9 +27,12 @@ import { UserIcon } from "./icons.tsx";
  */
 
 /** The rail's provider (RailSidebarProvider): white, the window's height, so
- *  only the page scrolls, with the rail's 88px as --sidebar-width. */
+ *  only the page scrolls, with the rail's width as --sidebar-width: 88px, or
+ *  224px from xl (KAN-1133). The provider sets --rail-width by breakpoint
+ *  (RAIL_WIDTH in ./app-sidebar.tsx); this inline style reads it, since
+ *  shadcn's provider writes its own 16rem inline, which a class cannot beat. */
 export const SHELL_FRAME = "bg-panel h-svh";
-export const SHELL_FRAME_STYLE = { "--sidebar-width": "5.5rem" } as CSSProperties;
+export const SHELL_FRAME_STYLE = { "--sidebar-width": "var(--rail-width)" } as CSSProperties;
 /** The bar and the page, beside the rail. */
 export const SHELL_COLUMN = "flex min-w-0 flex-1 flex-col";
 /** The page under the bar, the one scrolling element (SidebarInset's <main>). */
@@ -138,7 +141,7 @@ export function AccountChip({
 /**
  * The rail's sections, in the order the work goes (the reasons for each are
  * in (seeker)/seeker-sidebar.tsx): Home, Jobs, Auto Apply, Application Tracker,
- * Experiences, Documents, then Inbox and Calendar while they are live, and
+ * Experiences, Resumes & Letters, then Inbox and Calendar while they are live, and
  * Profile. One list, so the website's rail and the window's never differ.
  */
 export function seekerRail({
@@ -155,8 +158,13 @@ export function seekerRail({
         { href: "/jobs", also: ["/search"], label: "Jobs", Icon: BriefcaseIcon },
         { href: "/auto-apply", label: "Auto Apply", Icon: LightningRoundedIcon },
         { href: "/applications", label: "Application Tracker", Icon: ListChecksIcon },
-        { href: "/experiences", label: "Experiences", Icon: StackIcon },
-        { href: "/resumes", also: ["/cover-letters"], label: "Documents", Icon: FileTextIcon },
+        { href: "/experiences", label: "Experiences", Icon: FolderUserIcon },
+        {
+          href: "/resumes",
+          also: ["/cover-letters"],
+          label: "Resumes & Letters",
+          Icon: FileTextIcon,
+        },
         ...(inbox ? [{ href: "/inbox", label: "Inbox", Icon: TrayIcon }] : []),
         ...(calendar ? [{ href: "/calendar", label: "Calendar", Icon: CalendarDotsIcon }] : []),
       ],

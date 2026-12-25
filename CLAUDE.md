@@ -51,15 +51,16 @@ none.
 - `apply-agent/` — Apply (KAN-534): a Python command-line agent (uv,
   Playwright) that fills job applications in its own Chrome workers, writes
   answers with Claude and never submits in a rehearsal. A developer tool
-  today; KAN-723 designs WorkIt Auto Apply, its downloadable student app
-  (`docs/desktop_application_auto_apply.md`). **Apply stays here for now**
+  today; KAN-723 designs WorkIt for Mac, its downloadable student app
+  (`docs/desktop_application_auto_apply.md`; named WorkIt Auto Apply until
+  2026-12-21, the name older docs and its identifiers still use). **Apply stays here for now**
   (decided 2026-11-29): moving it to its own private repo (W0) is on hold,
   and the design doc's W0 says why and how to redo it.
   It loads the Fill engine from the extension's
   submodule, keeps personal data only in `APPLY_HOME`, never in the repo,
   and has its own glossary and ADRs (`GLOSSARY-MAP.md`). Read
   `apply-agent/CLAUDE.md` before any change there. To read or drive a
-  running WorkIt Auto Apply window, use `uv run apply window ...` (from
+  running WorkIt for Mac window, use `uv run apply window ...` (from
   `apply-agent/`) before any screen automation.
 - `.github/` — CI and the scheduled scrape-and-import (KAN-160).
 - `.sandcastle/` — Sandcastle, an unattended agent loop that works through
@@ -189,10 +190,10 @@ with the failure it prevents.
 - `docs/bank_by_resume.md` — KAN-343's design, built, as revised by ADR
   0005: each upload owns its own entries and skills (no merge, no
   duplicate check across resumes; an import replaces what the upload
-  owned), and the Experiences view opens on All Experiences, copies shown
-  once (KAN-440), with a resume filter in its toolbar that shows one
-  resume's entries (KAN-361, 2026-12-03), what the picked one owns or
-  shows. Add saves into the picked resume.
+  owned), and the Experiences view shows All Experiences, copies shown
+  once (KAN-440). Its resume filter, which showed one resume's entries
+  (KAN-361, 2026-12-03), is off the page since KAN-1129 (2026-12-21, the
+  user's call), so Add saves into no upload.
   Read it before changing import, the bank's API shape or the Experiences
   view.
 - `docs/tailor_resume.md` — Tailor's redesign, built (2026-10-25): the student picks a resume and the missing keywords to
@@ -216,8 +217,9 @@ with the failure it prevents.
   any entry. Read it before changing the bank's sections, a resume's
   section order or import's headings.
 - `docs/cover_letters.md` — KAN-766's cover letters design, step 1 built:
-  the Documents page's Cover Letters tab lists the letters WorkIt wrote
-  as written answers (`GET /applicants/{id}/cover-letters`). The rest is
+  the Resumes & Letters page's Cover Letters tab lists the letters WorkIt wrote
+  as written answers, and those WorkIt for Mac sent
+  (`GET /applicants/{id}/cover-letters`). The rest is
   a draft for review: uploads (a new `cover_letters` table), then the
   letter each application sent (`sent_cover_letter_id`), then writing one
   in WorkIt. Read it before building any of it.
@@ -305,13 +307,15 @@ with the failure it prevents.
   bank is embedded.
 - `docs/auto_apply_in_jobs.md` — a plan, superseded the same day
   (2026-11-09) by a 1024px Cards column and a queue count on the sidebar's
-  Auto Apply row, which stays; kept for its reasons. It proposed: the
+  Auto Apply row, which stays; kept for its reasons. A right column came
+  back from 102rem of page (KAN-1132, 2026-12-21). It proposed: the
   Auto Apply queue becomes a tab of the Jobs page (`/jobs/queue`, with a
   redirect from `/auto-apply`), the Jobs page gets a 960px column and a
   right column, and the sidebar loses its Auto Apply row. Application
-  Info and Written Answers keep their addresses and never go back to
-  Profile (KAN-550). Read it before changing the seeker sidebar, the
-  Jobs page's layout or any `/auto-apply` address.
+  Info never went back to Profile (KAN-550); since 2026-12-21 it is in
+  Settings (`/settings/<part>`), and `/auto-apply/info` forwards there.
+  Read it before changing the seeker sidebar, the Jobs page's layout or
+  any `/auto-apply` address.
 - `docs/secrets.md` — KAN-899, being set up: every shared secret lives in
   Infisical (`workit-dev`, `workit-prod` and `workit-logins`, every team
   member an Admin of all three), and GitHub and Cloudflare hold copies a sync or a workflow
@@ -385,8 +389,9 @@ with the failure it prevents.
   new click path, or a new way a page can trick the guard, joins
   `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
   holds for the website's web view in WorkIt Auto Apply's window
-  (`apply-agent/src/apply/site_view.py`, D36): the reviewer tries to make a
-  page reach the app's bridge, and a new way joins
+  (`apply-agent/src/apply/site_view.py`, D36) and for the lock on the
+  window's own page (`apply-agent/src/apply/own_page.py`): the reviewer
+  tries to make a page reach the app's bridge, and a new way joins
   `apply-agent/tests/test_site_view_webkit.py`.
 
 ## Agent skills

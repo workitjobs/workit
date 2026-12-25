@@ -33,7 +33,8 @@ REPLY_KEPT = 300.0  # a reply no command read (it gave up) is removed after this
 
 # Each action and the route its button posts to. The body is the page's own (window/src/bridge.ts).
 ROUTES = {"submit": "/submit", "cancel": "/auto-cancel", "skip": "/let-go", "fill-again": "/fill-again",
-          "resume": "/resume", "answer": "/answer", "remove": "/remove", "stop": "/stop", "code": "/code"}
+          "resume": "/resume", "answer": "/answer", "remove": "/remove", "stop": "/stop", "code": "/code",
+          "write-myself": "/write-myself"}
 
 # The application to-do tracker's actions (developer only, apply.todos): its list, a scan now, and a to-do marked.
 TODO_ACTIONS = ("todos", "todo-scan", "todo-mark")
@@ -309,7 +310,9 @@ def screen(bridge) -> dict:
     """What the window shows as a whole: sign-in, first run, or the Apply window; and whether a run goes."""
     from apply.first_run import READY
 
-    shows = "sign-in" if not bridge.signed_in() else "apply" if bridge._first.step() == READY else "first-run"
+    # The sign-in screen also shows over a login that WorkIt refused for good (Bridge.account), which is still saved.
+    signed_out = bridge._on_sign_in or not bridge.signed_in()
+    shows = "sign-in" if signed_out else "apply" if bridge._first.step() == READY else "first-run"
     return {"pid": os.getpid(), "shows": shows} | bridge.status()
 
 
@@ -427,6 +430,10 @@ def _job(shown: dict, status: str, asked: str, k: int | None, tile: dict | None,
         job["coding"], job["code_said"] = bool(shown.get("coding")), shown.get("code_said") or ""
     if shown.get("auto_at") or shown.get("auto_said"):
         job["auto_submit_at"], job["why_not"] = shown.get("auto_at"), shown.get("auto_said") or ""
+    if status == "filling" and shown.get("writing"):  # what WorkIt writes now, each with Write It Myself (KAN-1055)
+        job["writing"] = [{"question": r.get("name"), "label": r.get("label"), "stage": r.get("stage"),
+                           "usage_spent": bool(r.get("used")), "written": bool(r.get("text"))}
+                          for r in shown["writing"]]
     job |= {
         "verified": bool(shown.get("verified")),
         "flags": [{"field": f.get("field") or "", "why": f.get("why") or "", "kind": f.get("kind") or ""}

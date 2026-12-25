@@ -8,8 +8,9 @@ workflow writes. A copy can be lost; the value in Infisical cannot.
 and `publish-engine.yml` read its `API_*` secrets, as do the scrape, the
 purge and the job alerts. The `/github` sync is on and holds all 8 of its
 keys (2026-11-28)** (Syncs). Developers pull their `.env` files with `npm run env`. The
-`/web` sync is on since 2026-12-19 (KAN-1105). The Apple keys of the
-`auto-apply-desktop` environment are still open (end of this file).
+`/web` sync is on since 2026-12-19 (KAN-1105). The five Apple keys of
+the `auto-apply-desktop` environment are in since 2026-12-22 (KAN-1045),
+and the first notarized release ran on them.
 A key that no folder holds yet is still set with `gh secret set`.
 
 ## Rules
@@ -217,7 +218,8 @@ computer's Ollama; the repo copies were deleted on 2026-11-20),
 | Key | Read by | Needed | Value or source |
 |---|---|---|---|
 | `APPLY_ENGINE_SIGNING_KEY` | `publish-engine.yml` | Required to publish the engine | The backup PEM file kept since 2026-11-17, pasted whole with its `BEGIN` and `END` lines. **Never a new key:** every installed Apply app refuses builds that a new key signs (`.github/CLAUDE.md`, Publish engine). |
-| `SPARKLE_PRIVATE_KEY` | `publish-app.yml` (`apply-agent/scripts/publish_app.py`) | Required to publish the app | The app's update key: the one line `generate_keys -x` wrote for the key made on 2026-11-26, whose public half is `SPARKLE_PUBLIC_KEY` in `apply-agent/scripts/build_app.py`. **Never a new key:** every installed app refuses an update another key signs, so its students would stay on their build for good. |
+| `SPARKLE_PRIVATE_KEY` | `publish-app.yml` (`apply-agent/scripts/publish_app.py`) | Required to publish the app | The app's update key: the one line `generate_keys -x` wrote for the key made on 2026-11-26, whose public half is `SPARKLE_PUBLIC_KEY` in `apply-agent/scripts/build_mac.py`. **Never a new key:** every installed app refuses an update another key signs, so its students would stay on their build for good. |
+| `WINDOWS_FEED_SIGNING_KEY` | `publish-app.yml` (its Sign the Windows feed step) | Required to publish the app (both or neither, so the Mac's too) | The Windows feed's Ed25519 key: the whole PEM file that `cd backend && uv run python -m app.scripts.publish_engine make-key <file outside every checkout>` wrote, a key of its own (never the engine's), whose public half it printed is `WINDOWS_FEED_KEY` in `apply-agent/src/apply/updates.py`. The publish refuses a key that half doesn't verify. **Never a new key once a Windows release holds that half:** every installed app refuses a feed another key signs, so its students would stay on their build for good. Keep the file's backup outside GitHub. |
 | `R2_AUTO_APPLY_DESKTOP_ACCESS_KEY_ID` | `publish-app.yml` | Required to publish the app | Cloudflare dashboard, R2, Manage API tokens: a token with Object Read & Write on the `auto-apply-desktop` bucket only (2026-11-26). |
 | `R2_AUTO_APPLY_DESKTOP_SECRET_ACCESS_KEY` | `publish-app.yml` | Required to publish the app | The same token's secret, which Cloudflare shows once. |
 | `R2_AUTO_APPLY_DESKTOP_ENDPOINT` | `publish-app.yml` | Required to publish the app | `https://<account id>.r2.cloudflarestorage.com`, the S3 address on the same page. Not a secret. |
@@ -448,8 +450,12 @@ which the sync copies to the `auto-apply-desktop` environment. Only the
 Account Holder of WorkIt's Apple Developer account can make them. Make
 them on a Mac; at the end, nothing of them stays on it.
 
-**When someone else is the Account Holder** (Professor Mu's account, from
-2026-11-30), that person makes the five keys with steps 2 to 7, and each
+**The keys in use come from a team member's own Individual membership**
+(2026-12-22, KAN-1045), who is its Account Holder and made them with steps
+1 to 8.
+
+**When someone else is the Account Holder** (the plan from 2026-11-30,
+with Professor Mu's account), that person makes the five keys with steps 2 to 7, and each
 team member joins by an invite to their Apple Account email. Ask for the
 App Manager role with Access to Certificates, Identifiers & Profiles: it
 lets a member create the iPhone app's record, upload builds and submit
@@ -517,7 +523,7 @@ folder to one place:
 | `workit-prod/api` | Repository | `API_{{secretKey}}` | on, checked: GitHub holds the folder's 7 keys as `API_*` |
 | `workit-prod/github` | Repository | none | on, checked: all 11 keys, the three `NEXT_PUBLIC_*` synced 2026-11-29 (KAN-928) |
 | `workit-prod/web` | Repository | `WEB_{{secretKey}}` | on since 2026-12-19 (KAN-1105), checked: GitHub holds `WEB_GOOGLE_CLIENT_SECRET` |
-| `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 5 keys; the 5 `APPLE_*` keys are still to come (Still open) |
+| `workit-prod/auto-apply-desktop` | Repository Environment, `auto-apply-desktop` | none | on, checked: the environment lists the folder's 10 keys, the 5 `APPLE_*` loaded on 2026-12-22 (KAN-1045) |
 
 **Every `/github` key is in Infisical since 2026-11-28.** Until then
 `FILL_ENGINE_TOKEN` and the four `CHROME_*` keys other than
@@ -595,9 +601,10 @@ a deploy for the first, the extension's next publish for the second.
    the old one on 2026-11-03 and have them revoke it.
 2. **Revoke the old Cloudflare token.** "Deploy to Cloudflare" passed with
    the new one on 2026-11-21.
-3. **Load the five `APPLE_*` keys** (W8 step 2, KAN-950), once the Apple
-   enrollment is done (Load the Apple keys). Until then, every run of
-   `publish-app.yml` stops at its first signing step.
+3. **Have Professor Mu's account revoke the Apple keys it made for
+   WorkIt** (a Developer ID Application certificate and an App Store
+   Connect API Team Key). Nothing uses them: the keys in use come from a
+   team member's own membership since 2026-12-22 (Load the Apple keys).
 4. **Rotate** every value that was sent over Slack.
 5. **Load `workit-logins`**: a folder per service, the team Gmail's first,
    each with `EMAIL`, `PASSWORD` and `RECOVERY_CODES`; then move the root

@@ -57,13 +57,16 @@ docstring first.
     `source`, its Pre-submit `flags` (dismissed ones left out),
     `legal_holds`, `missing` (each question, whether it is required, its
     choices and the planned answer), `essays`, `why_not` (Auto-submit's
-    reason) and the path of its Record's `screenshot`. `applied` lists
+    reason) and the path of its Record's `screenshot`. A filling form has
+    `writing`: each essay and short question WorkIt writes now, with its
+    `stage`, `usage_spent` and the text `written` so far. `applied` lists
     what WorkIt's Tracker says was applied to.
   - `submit <tile> --yes`, `cancel <tile>`, `skip <tile> --yes`,
     `fill-again <tile>`, `resume <tile>` (a paused form, once its step
     is done on its page), `answer <id> "<question>" "<answer>"` (or
-    `--file <path>`), `remove <link>` and `stop --yes` (or `--new-only`)
-    are the page's buttons. Each posts to the route its button posts to,
+    `--file <path>`), `write-myself <tile> <question>` (a question WorkIt
+    writes now: its name from the job's `writing`), `remove <link>` and
+    `stop --yes` (or `--new-only`) are the page's buttons. Each posts to the route its button posts to,
     through `Bridge.request` with the board's token, so it has the same
     checks and refusals. `submit` is Approve and submit: POST /submit, and
     the run presses the form's Submit (`send_button.press`), reads the
@@ -125,7 +128,7 @@ docstring first.
 - Closing the window or quitting the app closes every form held for the
   student, so it asks first only while one is (`guard_close`): pywebview's
   `confirm_close`, with its question naming how many (`close_words`:
-  "Quit WorkIt Auto Apply? Your 3 filled forms waiting for you will
+  "Quit WorkIt? Your 3 filled forms waiting for you will
   close."). The `closing` event sets `confirm_close` just before pywebview
   reads it; on a Mac the question's words are read before that event, so a
   thread sets them again each `CLOSE_GUARD_EVERY`. The count is
@@ -172,7 +175,7 @@ docstring first.
   "Finish in your browser" on a button while "Create Account" still
   showed, read as steps that went nowhere. Connecting agrees to the terms
   (Terms and Privacy, below): no first-run screen asks for them. The browser's page uses the
-  same word (`/app-sign-in`: "Connect WorkIt Auto Apply", the account it
+  same word (`/app-sign-in`: "Connect WorkIt for Mac", the account it
   connects, a Connect button and one safety line), so a change of
   words changes both. Three states, each saying one thing:
   - **First:** "Connect your WorkIt account", what the app uses from
@@ -235,6 +238,15 @@ docstring first.
   or saying why not. A trade the API refuses or fails is said in plain
   words ("WorkIt couldn't finish connecting"), with the host and status in
   the log, and needs a new sign-in: the code is spent at its first trade.
+  On Windows the installed app takes the link with no helper (KAN-859):
+  its installer's key (`windows_setup.installed`) has Windows start a new
+  copy of the program with the link, which writes it to the same inbox
+  (`sign_in_link.deliver`) and quits with no window; `ready` is true only
+  when that key starts this very program (`windows_setup.claimed`), so a
+  test build that Velopack never installed asks for the pasted code.
+  Windows writes the link as `signed-in/?code=`, which reads the same.
+  The window doesn't come in front there yet: `bring_forward` is the
+  Mac's only.
   `docs/workit.md` has the PKCE flow. The page waits for each bridge method wrapped, never
   `window.pywebview.api` itself: a promise settled with an object that
   answers `then` waits on it forever, and the page test's stand-in answers
@@ -258,8 +270,8 @@ docstring first.
   profile menu opens it. It was a page constant of
   its own that `load_html` put over the window, with its own style and
   Back, and it looked like another app. `Bridge.settings_state` gives all
-  it shows, the Safety levels' words too; each change saves as it is made
-  (`set_workers`, `set_safety_level`, `set_best_model`), and one that
+  it shows, the tick settings' words too; each change saves as it is made
+  (`set_workers`, `set_tick`, `set_auto_submit`, `set_best_model`), and one that
   isn't kept goes back to what was. Add a setting there as a `Row` of a
   `Section`, and its value to `settings_state`. Its Job-site accounts
   section moved to Auto Apply's Job-Site Accounts tab on 2026-12-09
@@ -270,7 +282,7 @@ docstring first.
   profile's GET and PATCH), never `settings_state`, which every page reads
   for the rail's Mode: a slow or down WorkIt would hold back or break it.
   The row reads as Settings opens, shows WorkIt's reason when it can't, and
-  takes back a change WorkIt refused. **Its box is off while a save runs,
+  takes back a change WorkIt refused. **Its switch is off while a save runs,
   and the row shows the value WorkIt's reply names**: pywebview runs each
   bridge call on a thread of its own, so two quick clicks sent two saves at
   once, and WorkIt could keep the first while the row showed the second (the
@@ -322,18 +334,10 @@ docstring first.
   (`Bridge.sign_out`). The menu asks `Bridge.status` as it opens, which
   knows of a run before its board does. A Sign Out that is refused anyway
   says why in the toast.
-- **Mode, the Safety level, sits at the rail's foot** (`settings.tsx`'s
-  `Mode`, 2026-12-02, the user's pick, after Claude Code's model menu),
-  above Usage: a tile (`RailFootTile`, passed as the rail's `foot`) with a
-  hand pointing up, for how much is left to the student, over the level in
-  use. A press opens the levels beside the rail, the current one ticked,
-  and "You always press Submit." under them; a level pointed at says in one
-  line what it does, in a card beside the menu (`safety.SUMMARIES`, sent in
-  `settings_state`). The whole table of what each level does stays in
-  Settings. The window keeps the settings once (`useSettings`), for the
-  rail and Settings alike, so the two never show different levels. It sat
-  at the top bar's end, a list with an info icon, until then; a shield and
-  sliders were the icons turned down.
+- **The rail's foot holds Usage alone** (KAN-1037, 2026-12-15). Mode, a
+  tile there that showed the Safety level and opened its menu of three
+  levels (2026-12-02), went with the levels: the tick settings are eight
+  switches, too many for a menu, and they live in Settings only.
 - **The window has the website's sizes** (2026-11-30): a rem is 16px
   (`theme.css`), so a class copied from the website has its size here too.
   It was 14px, which made every size an eighth smaller: the website's 12px
@@ -358,7 +362,7 @@ docstring first.
   from `frontend/src/shared-ui/` as the website's `(seeker)/layout.tsx`
   does, the rail (`app-sidebar.tsx`, `RailSidebarProvider`), its rows
   (`shell.tsx`'s `seekerRail`: **Home, Jobs, Auto Apply, Tracker,
-  Experiences, Documents, Profile**, and To-dos for a developer) and the
+  Experiences, Resumes & Letters, Profile**, and To-dos for a developer) and the
   top bar (`TopBar`). Measured against the website: every tile, the bar's
   64px, the title, the bell and the photo stand where the website's do.
   - **The rail runs the window's height**, and its top cell, where the
@@ -378,7 +382,7 @@ docstring first.
     `account.tsx`'s `WindowLink` where the website renders next/link's,
     and it hands the website's path to `app.tsx`'s `go`. Auto Apply's
     Queue is the window's own page, always; every other row (Home, Jobs,
-    Tracker, Experiences, Documents, Profile) and Auto Apply's Application
+    Tracker, Experiences, Resumes & Letters, Profile) and Auto Apply's Application
     Info tab is the website's own page in the window's web view where it
     has one (`Bridge.show_site`, below). Where it has none, Jobs, Tracker
     and Application Info are the window's own copies (`PATH` lights their
@@ -407,11 +411,11 @@ docstring first.
   - The window still scrolls its document (`scroll.ts`), so the bar sticks
     to the top; the website scrolls only its page.
 - `app.json` is written whole or not at all (`first_run._keep`, the one
-  place that writes it): a level that can't be read is Balanced, so a file
-  a full disk emptied put a Careful student on Balanced, which ticks
-  arbitration agreements (found 2026-11-29).
+  place that writes it): a file a full disk emptied would turn every
+  switch the student turned off back to its default (found 2026-11-29,
+  for the Safety level).
 - First run's steps and the app's settings (`app.json` in the data folder:
-  the Safety level, the Screen Recording ask, the Worker
+  the tick settings and Auto-submit, the Screen Recording ask, the Worker
   count, which is Automatic, from the computer's memory, until Settings
   sets one: D24) are in
   `apply/first_run.py`, each check a callable that tests replace. The seed
@@ -419,20 +423,34 @@ docstring first.
   Google Chrome (`plain_chrome: chrome`, the default). With
   `plain_chrome: testing` or `APPLY_PLAIN_CHROME=testing`, Workers load the
   worker extension with `--load-extension`, so first run skips the step.
-- The Safety level (`apply/safety.py`) is a select in Settings, Balanced
-  until the student changes it. No first-run step asks it (2026-11-29).
-  Its info icon opens what each level does: `safety.DIFFERENCES` and
-  `ALWAYS`, which `tests/test_safety.py` plans on forms' real wordings, so
-  a change to what a level or the Fill engine ticks or signs changes the
-  words too. The screen it replaced said Careful leaves every
-  acknowledgment to the student, and the plan ticks "I understand" and
-  plain privacy consents at every level. The holds and the company and
-  daily caps aren't named: this window holds every form till it is
-  approved, and only `apply run` keeps the caps. In a Developer checkout
-  the Submit row says Full auto's Auto-submit, and the choice
-  is written to policies.yaml too (round trip, comments kept), since a
-  `safety_level` there wins over app.json; the Student build reads only
-  app.json and never auto-submits, whatever the level.
+- **The tick settings and Auto-submit are switches in Settings**
+  (`apply/tick_settings.py`, KAN-1037): "What Auto Apply ticks for you",
+  one switch for each kind of box, each with an example of its wording,
+  then what no switch changes (`tick_settings.FACTS`, `NEVER`), and the
+  Auto-submit switch and its wait under Applying. **Every on/off setting
+  is the website's switch** (`frontend/src/shared-ui/switch.tsx`, as the
+  website's own Settings draws one; settings.tsx's `Switch`): the tick
+  settings, Auto-submit, Write optional cover letters and the developer's
+  Opus row were checkboxes until 2026-12-23, and beside Auto-submit's
+  switch they read as two kinds of control for one kind of choice (the
+  user's call). Its `id` goes to Base UI's hidden input, so the row's
+  label names it, and a test finds it by role and name (`setting` in
+  `tests/test_app_window_page.py`). Auto-submit has an info icon beside
+  its name: the icon gives the warning ("This will submit
+  applications for you automatically once a form is completed, after N
+  minutes. Make sure to review everything.", the user's words,
+  2026-12-22), and turning the switch on asks first in a dialog with the
+  same words; only Turn On saves it, and turning it off saves at once.
+  Each is its default until the student
+  changes it, and a change saves one switch, so the others keep following
+  the defaults (`tick_settings.resolve`). No first-run step asks them. In
+  a Developer checkout a change is written to policies.yaml too (round
+  trip, comments kept), since a `tick` or `auto_submit` there wins over
+  app.json; the Student build reads only app.json. They replaced the
+  Safety level (careful, balanced, full_auto, `apply/safety.py`), a select
+  with a table of what each level did, which named groups of boxes the
+  student couldn't pick apart, and which never let the Student build
+  auto-submit.
 - First run's screens (KAN-934) are the student page's too
   (`window/src/first-run.tsx`, `first_run_page` sets
   `window.APPLY_SCREEN = "first-run"`), in the connect screen's frame
@@ -473,6 +491,11 @@ docstring first.
   button is red, and one press only opens a confirmation that lists what
   goes (the Worker windows and their sign-ins, the job-site passwords, the
   WorkIt sign-in, any open form) with Remove Everything and Cancel.
+- Uninstall the App is under it, only in a Windows app that Setup
+  installed (`settings_state`'s `uninstall`): the same red confirmation, with the
+  tick box "Also delete my saved job-site passwords", off at each ask.
+  Ticked, it is Remove All My Data first; then Velopack's uninstall
+  (`Bridge.uninstall`, `../docs/windows_desktop.md` P10 step 4).
   It sends the writes still waiting for WorkIt first, while the student is
   signed in, since their queue goes with the folder. A submit WorkIt still
   can't take is named in the result (`first_run.UNSENT`), to mark applied
@@ -516,45 +539,110 @@ pages in WorkIt Auto Apply's window, in a web view that can't reach the
 app's bridge. Read the module's docstring first. `tools/site_view_try.py`
 shows it in a window with a stand-in rail and bar.
 
-- **In `apply app`, a Developer checkout's try-out only** (2026-12-02):
-  set `APPLY_SITE_VIEW` to the local website (`http://localhost:3100`,
-  the `frontend-live-api` server, whose pages read the live API), and
-  every rail row but Auto Apply (Home, Jobs, Tracker, Experiences,
-  Documents, Profile, the mark in full screen) and Auto Apply's
-  Application Info tab show the website's page beside the rail and under
-  the bar (`Bridge.show_site`, at `SITE_LEFT` and `SITE_TOP`). The window
+- **The Student build shows the website's own pages** (2026-12-22, the
+  user's call: the window's copies of Jobs, Tracker and Application Info
+  had drifted from the website, and students saw screens behave
+  differently). On a Mac it shows the live website (`workit.LIVE.web`),
+  whatever the environment says (`site_view_for`). A Developer checkout
+  shows its own WorkIt's website (`workit.site().web`), or a local one
+  named in `APPLY_SITE_VIEW` (`http://localhost:3100`, the
+  `frontend-live-api` server, whose pages read the live API);
+  `APPLY_SITE_VIEW=off` keeps the copies, and any other site it names is
+  refused with a line that says so. Every rail row but Auto Apply (Home,
+  Jobs, Tracker, Experiences, Resumes & Letters, Profile, the mark in full
+  screen) and Auto Apply's Application Info tab show the website's page
+  beside the rail and under the bar (`Bridge.show_site`, at `site_left`
+  and `SITE_TOP`). The window
   opens on the website's Jobs, where it would open on its own copy
   (2026-12-02, the user's call: the copies of Jobs, Tracker and
   Application Info had drifted, Jobs with no Split view and its own gap
   over the list). On the website's Jobs, Auto Apply adds the job to the
   queue on WorkIt, and the student presses Start on the window's Queue:
   the copy's pick that started a run at once has no place there.
-  **Still open before the web view reaches students (W14):** Job-Site
-  Sign-Up, the general job-site password that Start needs and the email
-  for new accounts, is the window's own (`sign-up.tsx`), and the
-  website's Application Info has none: its Workday Sign-Up sets the
-  extension's password, not Apply's. With the web view, NO_GENERAL_YET
-  sends the student to a page without the field. Keep
-  `/auto-apply/info` the window's own while the password is unset, or
-  move the card to the Job-Site Accounts tab (KAN-1005's review, round
-  15). The web view
+  **Job-Site Sign-Up heads the Job-Site Accounts tab** (2026-12-22, the
+  user's call; KAN-1005's review, round 15, found the gap): the general
+  job-site password that Start needs and the email for new accounts are
+  this Mac's (`sign-up.tsx`), and the website's Application Info has no
+  such card (its Workday Sign-Up sets the extension's password, not
+  Apply's), so with the card in the window's own Application Info a new
+  student could start no run. NO_GENERAL_YET and a Handoff's NO_GENERAL
+  name Job-Site Accounts. The website draws that tab in the app only
+  (`/auto-apply/accounts`, a stand-in, not found outside it), and its
+  move there opens the window's own tab (`OWN_PAGES`), so the tabs are
+  the same three over the window's Queue and over the website's
+  Application Info. The web view
   goes in at the first press (`attach`), and every load of the window's
   own page hides it first (`Bridge._load`: sign-in, first run, Removed).
-  Unset, in the Student build, off the Mac, or with an address that isn't
-  local, the rows open in the browser as before (`site_view_for`). **The
+  Off the Mac (Windows and Linux have no web view yet: F4, KAN-1103),
+  with `APPLY_SITE_VIEW=off`, or in a Developer checkout that names a site
+  that is neither its own WorkIt's nor local, the window shows its own
+  copies of Jobs, Tracker and Application Info and opens the rest in the
+  browser (`site_view_for`). **The copies are no longer kept in step with
+  the website**: nothing checks them, and a Mac student never sees them.
+  **The web view's traffic is not pinned** (D28; accepted 2026-12-22, the
+  user's call): WKWebView takes the system's trust, so a proxy the Mac
+  trusts can read the website's session in it. The app's own WorkIt calls
+  stay pinned, so the Model route, the Fill engine's download and the
+  app's own session are not exposed; the session the web view holds is a
+  web view session (`docs/auth.md`), which the API refuses for the app's
+  routes and the download. **The
   website's `/login` and `/signup` never show in the window** (2026-12-02,
   the user's call: inside the rail and bar it read as the app's sign-in,
   which fills the whole window): a page that goes there stays put, and the
-  page area says the website's pages aren't signed in
-  (`workitSiteSignedOut`, an `EmptyState`) until a page of the website's
-  loads again. **The try-out signs the web view in with the shared test
-  account from a terminal** (`site-sign-in`, below), the one time `/login`
-  shows: the real hand-over (`WorkIt.web_view_link`) needs
-  the API's web view routes and their tables (the migration
-  `a16dd9dcd8ee`), on the shared database and the live API, which neither
-  has yet. So the web view shows the test account's pages beside the
-  window's own pages of the student's account. Once the hand-over ships,
-  the app loads `web_view_link` instead.
+  page area says the page isn't signed in, to try again in a minute and
+  else to sign out and in (`workitSiteSignedOut`, an `EmptyState`) until a
+  page of the website's loads again. Until 2026-12-22 it said the sign-in
+  wasn't built and named a terminal command, words a student would have
+  seen. **A sign-in WorkIt refuses for good shows the window's sign-in
+  screen** (`Bridge.account`, 2026-12-22, the user's report): with its
+  refresh token gone, the account menu said "Signed In" (`AccountChip`'s
+  words when no name comes) over pages that the hand-over couldn't sign
+  in. Not while a run is going. **The window signs the web view in as its own student** (the hand-over,
+  2026-12-03): at the first rail press, and at the next one after any
+  sign-out (the website's move to its sign-in, or the window's own sign-in,
+  first run or Removed screen), `Bridge.show_site` asks WorkIt for a
+  one-time code (`WorkIt.web_view_link`, `POST /apply-app/web-view-code`)
+  and posts it to the website's `/app-session` as the web view's own load
+  (`load_hand_over`, the code and the page in the body:
+  `hand_over_request`), which signs the web view in and redirects to the
+  page pressed. **The code is in no address** (2026-12-24, the adversarial
+  review's third round): in the address's fragment, the page the
+  hand-over replaced read it as it unloaded (`pageswap`), and an error
+  answer kept it in the history for the next page to read. **An answer
+  from `/app-session` that is no redirect never shows**: the response
+  policy cancels it and the web view counts as signed out. Each load has a
+  random query of its own
+  (`fresh_hand_over`, 2026-12-22): at WorkIt's address as it was, a
+  website page that had set its own address to `/app-session` got the
+  load as a move inside itself and read the code. The hand-over shows the
+  web view, as `show` does (2026-12-24, the user's report): after the
+  window's own sign-in, which hides it, the page loaded hidden and the page
+  area stayed blank under a lit row. `site_view` lets that one POST
+  through, once, and no page's move to `/app-session`, a post included.
+  Until 2026-12-24 a page the website served posted the code on, through a
+  gate the app opened once the hand-over committed: a page in the web view
+  posted its own code into the gap before that (2026-12-03), and an error
+  answer opened the gate too (2026-12-24); `tests/test_site_view_webkit.py`
+  still floods the gap. **A sign-out or a new sign-in of the window closes
+  the web view and builds a new one** (`SiteView.forget`, `_replace_web`,
+  2026-12-24), hidden, with a data store of its own: emptying the old
+  one's store left its page running, which planted a cookie and storage
+  for the next student and came back on Back from WebKit's cache. A press
+  on the sign-in screen shows nothing (`Bridge.show_site`), and the
+  window's own screens set that mark under the presses' lock
+  (`Bridge._load`): a press that waited on WorkIt for a code drew the
+  website over the sign-in screen. The rail presses take turns
+  (`_site_lock`), so two at once never attach two web views. When
+  WorkIt gives no code (an API without the web view routes, WorkIt down, a
+  login from before WorkIt kept Apply's sessions, which answers 401: sign in
+  to the window again), the press loads the page as it is, says "site view:
+  no hand-over", and asks again only 30 seconds later (`HAND_OVER_AGAIN`;
+  a sign-out or sign-in clears it), so the rail is never slowed by a round
+  trip each press. The routes need
+  the migration `a16dd9dcd8ee` (applied to the shared database
+  2026-12-03) and an API with KAN-944's routes. **`site-sign-in`, the shared
+  test account from a terminal, stays as the fallback** for an API without
+  them: the one time `/login` shows.
   From a terminal: `uv run apply window site` says where the web view is,
   `uv run apply window site-go /jobs` presses that rail row, `site-eval
   <script>` runs a check in the website's page and prints its answer (a
@@ -586,8 +674,9 @@ shows it in a window with a stand-in rail and bar.
     rather than taking the website's title in a message, which would let a
     page put its own words in the app's bar). The website's own
     moves come back through `window.workitSitePage` (`on_page`): to its
-    Queue (`/auto-apply`, `OWN_PAGES`) the window shows its own and hides
-    the web view; any other page lights its row.
+    Queue (`/auto-apply`) or Job-Site Accounts (`/auto-apply/accounts`),
+    `OWN_PAGES`, the window shows its own and hides the web view; any
+    other page lights its row.
   - **A menu, popover or dialog of the window's raises its page over the
     website** (`Bridge.cover_site`) while one is open (`OVER_THE_PAGE`: a
     menu, dialog, alert dialog or list box), since the bell, the account
@@ -595,11 +684,18 @@ shows it in a window with a stand-in rail and bar.
     for its 5 seconds, the window's page would take every press meant for
     the website, so a toast over the website is hidden under it. Still
     open.
-  - **Still open:** the hand-over above; the website's `queue-changed`
+  - **Tried end to end against the live API** (2026-12-24, from a
+    Developer checkout, with this branch's website on localhost): the app
+    signed in, the hand-over signed the web view in, and Home, Jobs,
+    Application Tracker, Experiences, Documents and Application Info each
+    loaded. **Still open:** the same with the Student build on the live
+    website, once the merge deploys and before a publish (build the app
+    from `main`, sign in and press each rail row, `docs/app-build.md`,
+    "Launch and test the built app"); the website's `queue-changed`
     only logs, so a job queued on the website's Jobs during a run waits
     for the next Start; a toast over the website; the window's own copies
-    of Jobs, Tracker and Application Info go once the Student build has
-    the web view.
+    of Jobs, Tracker and Application Info stay for Windows and Linux
+    until their web views (F4, KAN-1103).
 
 - **A rail press moves the website's page as a link does; it never loads
   the page again** (2026-12-03). The website, in the app's mode, puts
@@ -669,8 +765,8 @@ shows it in a window with a stand-in rail and bar.
   session), as a move by the website's own router is (the address watcher:
   a rail press moves the page without a load, so a lost session's redirect
   never reached the load check, 2026-12-03); the hand-over
-  (`HAND_OVER_PATHS`, `/app-session`) loads only as the app's own load
-  (`load_hand_over`, once), never as a page's move or new window: a new
+  (`HAND_OVER_PATHS`, `/app-session`) loads only as the app's own POST
+  (`load_hand_over`, once), never as a page's move, post or new window: a new
   window the app loaded said `Sec-Fetch-Site: none`, which the hand-over
   takes for the app's, and signed the web view in to an attacker's account
   (the adversarial review, 2026-12-03); another site's `http`, `https` or
@@ -710,8 +806,10 @@ shows it in a window with a stand-in rail and bar.
 - **What the web view does itself:** a file box opens an `NSOpenPanel`
   sheet (only for the website's own page), a download the website's page
   asks for (Download PDF's blob link with a name, a response marked as an
-  attachment) goes into the Downloads folder under a name no file there
-  has (`file_name`), and only the website's own files and blobs are saved
+  attachment) is written into a hidden folder of its own in Downloads
+  (`PARTS`), then goes into Downloads under a name no file there has
+  (`file_name`, `_place`) once it finishes, and only the website's own
+  files and blobs are saved
   (`may_save`, for an asked download too: never a data: file, which saved
   "Open Me.command", or another site's, which a frame of another site
   could use to fill the folder), Cmd+R reloads it and Cmd+[ and Cmd+] go back and
@@ -729,7 +827,18 @@ shows it in a window with a stand-in rail and bar.
   origin: it opens in the default browser, which saves it.
 - **Where it sits: option (a), the app draws the rail and the bar** and
   this web view fills the page area under the bar and right of the rail
-  (`attach`'s `left` and `top`). The window's content view becomes a frame
+  (`attach`'s `left` and `top`). **The page area follows the rail's
+  width** (KAN-1133, 2026-12-24): the rail is 88px, and a 224px panel from
+  a 1280px window, so `left` is a rule of the window's width
+  (`app_window.site_left`), read again on every resize by the frame's
+  `resizeSubviewsWithOldSize_`. At a fixed 88px the website covered the
+  panel's names. The website's web view has no autoresizing mask, since
+  the frame sets its place: with one, AppKit first gave it a frame between
+  the old and the new, and the website laid out twice on each resize (the
+  adversarial review, 2026-12-24). `tests/test_site_view_webkit.py`
+  resizes a frame through both widths. `tests/test_app_window.py` reads the built page's
+  `RAIL_WIDTH` classes, so a change to the rail's widths or breakpoint in
+  `shared-ui` fails there until `site_left` matches. The window's content view becomes a frame
   holding the app's web view and this one; `SiteView.cover` raises the
   app's page over it while a menu or dialog of the app's is open (the
   app's page is clear where the website shows). Why (a): the app's chrome
@@ -783,17 +892,149 @@ shows it in a window with a stand-in rail and bar.
   (`WorkIt.web_view_link`, a native load of the website's `/app-session`)
   needs the policy to refuse any `/app-session` the app didn't start, and
   the website's sign-out before the app quits (the in-memory store leaves
-  each launch's session alive at Supabase); the app's own web view still
-  follows a link that isn't `target="_blank"` and should refuse any page
-  but its own; the app's toasts need a place that doesn't raise its page
+  each launch's session alive at Supabase); the app's toasts need a place that doesn't raise its page
   over the website (`cover` blocks the website's clicks while it is up);
   Cmd+R with the app's page focused is unchecked.
+- **The window's own page loads nothing else, in no frame**
+  (`apply.own_page`, 2026-12-22, the user's call). pywebview's bridge
+  answers any page in its view, and its view followed wherever its page
+  went: a link with no target, a form's submit, a script's `location`, a
+  refresh, a frame. A posting's link or a site's text drawn in the page
+  would have handed that site the bridge. `own_page.lock()`, called before
+  `webview.start`, puts a subclass of pywebview's navigation delegate in
+  its place, which refuses every move of the view's main frame or of a
+  frame in it but to the page's own addresses: `about:blank` (pywebview's
+  first load, and a blank or srcdoc frame) and the folder address each
+  later `load_html` gets. A web link (`http`, `https`) to a new window
+  still goes to pywebview, which opens it in the student's browser and
+  loads nothing in the view; a link of any other scheme is refused, since
+  pywebview handed macOS any address, which opened whatever app claimed
+  it (the adversarial review). A refusal prints the address's scheme only. The
+  Mac only: Windows and Linux are unlocked until F4.
+  `tests/test_site_view_webkit.py` loads a hostile page as the window's
+  own (`tests/own_page_host.py`): each trick, with its control run with
+  no lock, which shows it loads its page.
 - Tests: `tests/test_site_view.py` (no window, CI's fast list) and
   `tests/test_site_view_webkit.py` (a Mac, in `apply-hostile`): hostile
   pages that try every way to the bridge, in every kind of frame, and each
   test names the fault it alone catches (a fault run, 2026-12-02, put each
-  one in). **A change to `site_view.py` or to what reaches the bridge gets
-  an adversarial review before it merges** (root `CLAUDE.md`, KAN-666).
+  one in). **A change to `site_view.py`, `own_page.py` or to what reaches
+  the bridge gets an adversarial review before it merges** (root
+  `CLAUDE.md`, KAN-666). **On macOS 26's WebKit (found 2026-12-22) the app's
+  own load of the hand-over ends the page's pending requests** (a fetch
+  waiting on the server fails at once), and each post it refuses can end
+  that load: the flood test marks the gap by that failure, caps its posts
+  at 200 and loads the hand-over again, as the app's next press does once
+  the website's page is signed out. That is a denial a page on the
+  website's own origin could cause, never a sign-in to its account.
+  **Still open:** that denial lasts, since the app hands over again only
+  once the website's page moves to its sign-in, which a hostile page
+  never does; and each refused post prints a line, thousands a second.
+  **The web view runs no service worker** (2026-12-24, fixing the
+  adversarial review's second round, 2026-12-22): one on the website's
+  origin answered the app's hand-over load on the Mac itself, before any
+  request left, read the code from the address, and its page committed as
+  the app's own load, so its post of another code went through.
+  `site_view` turns WebKit's private Service Workers switch off
+  (`SERVICE_WORKERS_OFF`, `_no_service_workers`), so `navigator.serviceWorker`
+  is gone; the website registers none, so its pages lose nothing.
+  Dropping the registrations before each hand-over was tried first and
+  failed: WebKit keeps a worker that controls the open page, and it
+  answered all the same. `tests/test_site_view_webkit.py`'s worker run
+  shows the page finds no workers and the server answers the hand-over;
+  its control run, with the switch left on, shows the worker reading the
+  code, so the test can fail; with the code in the app's POST now, the
+  worker reads it from the body. **A WebKit without the switch gets no web
+  view** (`site_view.NotBuilt`, 2026-12-24): the rail opens the website in
+  the browser there, as with no web view at all. It printed a warning and
+  kept workers on before.
+  **Downloads keep only the website's kinds of file** (`KEEPS`: `.pdf`,
+  `.docx`, `.tex`, `.txt`, `.md`; 2026-12-24; never `.doc`, which can
+  hold macros and which the website never makes): a website page's
+  script saved a blob named "Open Me.command" with no press, which a
+  double-click in Downloads ran. Each file kept gets macOS's quarantine
+  mark (`_mark_downloaded`), as a browser's downloads do, with the
+  file's address and its page's. **`DOWNLOADS_AT_ONCE` (5) downloads at
+  once, then one each `DOWNLOAD_EVERY` (1 s), `DOWNLOADS_MOST` (100) in
+  all for a web view, none past `DOWNLOAD_LARGEST` (10 MB)** (`Allowance`,
+  `_too_large`, 2026-12-24, the review's fourth to sixth rounds): a page's
+  script, with no press, saved a file at each click of a link it made,
+  under any name of a kept kind, with no end; one each 3 s dropped the
+  website's own second download (the resume editor's Word file a second
+  after its PDF) with no word to anyone; and a rate with no total and no
+  size still let a page fill the disk. A press can't tell the page's
+  downloads from the website's: the website saves its file after an
+  await on its server, and WebKit no longer counts that as the student's
+  press. A size WebKit knows as the download begins is refused then; the
+  watch (`_watch`, each `DOWNLOAD_WATCH`, 0.25 s) cancels one that grows
+  past it as it writes, and a finished one is checked again, so a
+  length WebKit doesn't know, a gzip answer's packed length or a stream
+  with no end fills nothing. A cancelled, failed or refused download
+  leaves nothing: what it wrote is alone in its own folder, which goes
+  whole, so no other file of its name is ever touched. A sign-out
+  cancels the downloads under way (`forget`), and its new web view
+  starts the total again, as does the app's next launch. A finished file
+  is marked, then linked into Downloads under a free name, one at a
+  time, so two of one name at once, in any case, never share a file.
+  A name is cut to `NAME_BYTES` (200 bytes of UTF-8), since 200
+  characters of emoji were past the disk's 255.
+  A refused download is only printed: the student sees no word of it,
+  which the website's own pace (one each 1.5 s at most) never meets.
+  **The fourth round** (2026-12-24) also closed these. A build that ran
+  after `attach` stopped waiting (10 s, a busy main thread) put the web
+  view up, shown and signed in, after the bridge had let go of it, so no
+  hide or sign-out reached it: `attach` now marks that it gave up, and a
+  late build builds nothing (`tests/test_app_window.py`). A frame inside
+  the page posted to `/app-session`, which only the page itself was
+  refused: `decide` refuses the hand-over in every frame, and the
+  response policy shows its answer in none. The app's own post carries
+  `APP_HEADER` (`X-WorkIt-App: web-view`), which the website asks of
+  every hand-over, since a page makes `Origin: null` at will. A late
+  answer to a show's hook call from a web view a sign-out closed loads
+  nothing into the new one, and a window that opens on the sign-in
+  screen marks it, as `_load` does, so no rail press draws the website
+  over it.
+  **The fifth round** (2026-12-24) closed these. Remove All My Data
+  kept the web view's website session (no `_forget_site`), and a rail
+  press that went out just before its Removed screen loaded drew the
+  website over it, signed in, since only the sign-in screen was marked:
+  Remove All My Data now forgets the website first, and every page that
+  is not the Apply window (sign-in, first run, Removed, the developer
+  page: none has a rail) marks the window so that no press shows the
+  website (`Bridge._site_off`, by `APPLY_WINDOW`, the Apply window's own
+  token script). `show_site` reads the web view again under its lock, so
+  a press queued behind one whose web view was not built attaches
+  nothing, and any error from `attach` (a window closing under it) is
+  the browser's, never a raw toast on the rail.
+  **The sixth round** (2026-12-24) closed these. Remove All My Data
+  closed the rail only once its Removed screen loaded, and never in the
+  branch that quits in 2 s: a press between the forget and that load,
+  with the app's sign-out refused at the keychain (locked, or a Deny),
+  signed the new web view in again. `_forget_site(off=True)` now closes
+  the rail with the forget, and `WorkIt.sign_out` drops this process's
+  access token even when the keychain refuses. `_load` marks the window
+  and loads its page under one hold of the lock, since two loads at once
+  left the mark of one page and the window on the other. A build that
+  fails once its web view is in closes that web view, since the bridge
+  lets go of it.
+  **The seventh round** (2026-12-25) closed these. `WorkIt.sign_out`
+  took no part in the login's lock: a token refresh under way (the
+  window's Usage read, near the hour) saved the rotated login back after
+  a Sign Out, and after Remove All My Data made the data folder again
+  for it. It now holds the lock throughout, so it waits for the refresh
+  and ends the session that refresh gave. Downloads still filled the
+  disk: a failed one kept its part, a gzip one or one with no length was
+  checked only at its end and an endless one never, and one ran on after
+  a sign-out; the watch, the downloads' own folders and the cancel at
+  `forget` closed them (above). A name of 130 emoji raised inside
+  WebKit's call: every download callback now refuses on an error. CI's
+  flood test kept 3 of 12 since two downloads of one name, begun at
+  once, got one file, and WebKit failed the second.
+  **Still open** (KAN-1158): each hand-over makes a Supabase session for
+  the web view, and nothing ends one: the app's sign-out, an account
+  switch and Remove All My Data drop its cookies on this Mac only, and
+  the website's Sign Out is scope local. A refresh token read once (a
+  proxy the student trusts) outlives every sign-out.
 
 ## Rehearsal records
 
@@ -874,7 +1115,8 @@ for a student, not from `dashboard_page.py`.
 - **Auto Apply is the website's Auto Apply** (2026-12-01, the user's
   calls; `src/progress.tsx`, `view.inProgress`): the h1 "Auto Apply" and the
   website's tabs (`ui.Tabs`, `tabs.tsx`'s ruled `TabButtons`), **Queue** and
-  **Application Info**. The website's third, Desktop App, is this app. The
+  **Application Info**, the website's two (its third, Desktop App, offered
+  this app until 2026-12-21, KAN-1126). The
   rail's Answers tile went: Application Info is today's Answers page
   (below), under the tab. A rail with Answers beside Auto Apply read as two
   places for one thing, and the website keeps Application Info under Auto
@@ -1229,7 +1471,7 @@ for a student, not from `dashboard_page.py`.
   - **Your Needs You Answers** is the part's second card, with Edit and
     Remove (`Bridge.changeAnswered`, `POST /answers/answered/{save,delete}`;
     Remove sends `remove_answered`, so the next form asks again), the same
-    rows as the website's Answers From WorkIt Auto Apply. Shown only once it
+    rows as the website's Answers From WorkIt for Mac. Shown only once it
     holds something, as there.
   - **The profile WorkIt gave is read only** (`src/facts.ts`): `CARDS` says
     which card, group and label each fact has, as the website names them. A
@@ -1310,13 +1552,14 @@ for a student, not from `dashboard_page.py`.
     compact card and in the page's bar, with its button to the to-do.
     **Two panes need 984px of window** (`TWO_PANES`): the website's
     `@4xl/main` is 56rem of its column, and the window's column is the
-    window less its 88px rail. It is a media query, not a container one:
+    window less its rail (88px, 224px from 1280px). It is a media query, not a container one:
     a container's containment made the column the containing block of the
     pick bar, which is fixed to the window. Narrower (the 900px smallest
     window), Split View is the list alone in one white card, and a job
     opens by itself with Back, which goes back to where the list was. At
-    the default 1280px the list is 376px, so each compact card shows its
-    ring alone under Save (the website's below 26rem of card). **The frame
+    the default 1280px the rail is the 224px panel (KAN-1133), so the list
+    is narrower than the 376px it had beside the 88px rail, and each
+    compact card shows its ring alone under Save (the website's below 26rem of card). **The frame
     is held to the height under the window's bar, and each pane's height
     comes from `absolute inset-0`**, never a flex basis of 0 in a column:
     WebKit, which draws the app, gave such a child no height (All
@@ -1488,20 +1731,28 @@ for a student, not from `dashboard_page.py`.
   application's essay only (`reuse`).
 - **What we filled** (the Submit and Check cards, `filledIn`): every
   answer the form was filled with, from the tile's `answers`
-  (`worker._Planned.listed`), each with where it came from (Your
-  profile, Your saved answer, Written by WorkIt). The ones worth a
-  glance come first and are marked, in this order: what WorkIt wrote,
-  work authorization and sponsorship, demographics, school and
-  graduation, pay, the files attached (`worker.topic`); the rest are
-  behind "Show the other N answers". An answer longer than 220
-  characters is cut at a word with Show more (`clip`). `listed` never
+  (`worker._Planned.listed`). **Only the answers, never where each came
+  from** (the user's call, 2026-12-16): a "Your profile" line under each
+  told the student nothing to act on. The ones worth a glance come first,
+  in groups named for what they are, in this order: Written answers (what
+  WorkIt wrote), Work authorization, Demographics, Education, Pay, Files
+  (`worker.topic`); the rest are behind "Show the other N answers", as
+  Other answers. Each group is a list with hairlines, never a box per
+  answer: the question in `ink-meta`, the answer beside it in `ink` at
+  600, so the eye runs down one column of answers to check them (the
+  design system's "rank with size and weight before colour"; violet
+  boxes on every answer broke "violet means acts, never important"). An
+  answer over 80 characters runs under its question at the body's
+  weight, and one longer than 220 characters is cut at a word with Show
+  more (`clip`). The columns need 36rem of the list's own width
+  (`@xl/filled`); narrower, every answer runs under its question. `listed` never
   holds a secret (`records.SECRET`: a job-site password Apply made) or
   a file's path, only its name, and it reaches the page only through
   `/state`.
 - **The Check card** (`toCheck`) lists every flag verifying says needs
   the student, each with its question, in WorkIt's words (`flagged`).
-  With no flags it lists each part of the form's reason in the same
-  words, never "Something went wrong" for a reason that names the
+  With no flags it lists each part of the form's reasons of a kind it
+  checks (`dashboard.to_check`) in the same words, never "Something went wrong" for a reason that names the
   Pre-submit review; with no part left, "One answer doesn't match your
   WorkIt profile." Then "Fix it in the form, then press Submit there." Like every card, it has no
   Submit of its own: Apply never submits.
@@ -1649,6 +1900,18 @@ for a student, not from `dashboard_page.py`.
   one), and shows in no list while that run goes (`View.over`). A form still
   filling is taken only from a rehearsal's board: a live run looks for no
   Stop, and would send it.
+- **Write It Myself, one essay or short question at a time** (KAN-1055,
+  2026-12-15; `docs/held-forms.md`, "Write It Myself"). While a form
+  fills, its Queue row lists each question WorkIt writes for the step now,
+  with its stage in words (`words.STAGE`: not sent yet, planning, waiting
+  for a fact from you, writing, checking, written, you'll write it) and a
+  quiet Write It Myself. On a question WorkIt already sent to the model,
+  the button first says that today's usage for it is spent, and that the
+  answer box starts with what WorkIt wrote; the student then picks Write
+  It Myself or Keep WorkIt's. The press posts `/write-myself`
+  (`Dashboard.write_myself`): a rehearsal's filling form only, and only a
+  question that still has a row. The rows go when the step's writing ends,
+  so a later press is refused, never lost.
 - **A job paused at a developer's usage limit hears Remove and Stop**
   (`_after_the_limit`'s `ended`; the Usage cap's wait too, till 2026-11-30):
   it slept to the reset, so a run whose last
@@ -1695,10 +1958,15 @@ for a student, not from `dashboard_page.py`.
   and every later one, to another Worker this run fills in. A link sent
   in for a retired or closed Worker goes to a running one instead, so no
   job waits on a dead Chrome (`tests/test_open_slots.py`).
-- **Auto-submit** (ADR 0006, `apply.auto_submit`). With `auto_submit: true`
-  in a Developer checkout's policies.yaml (off by default; the Student build
-  reads no policies.yaml), a held form that needs nobody counts down ten
-  minutes and then is pressed as Approve and submit presses it. Its Review
+- **Auto-submit** (ADR 0006, `apply.auto_submit`). With the Auto-submit
+  switch on in Settings (off by default, in the Student build too since
+  KAN-1037; a Developer checkout can set `auto_submit: true` in its
+  policies.yaml), a held form that needs nobody counts down the wait
+  the student picked in Settings (`auto_submit_wait`: 5, 10, 15, 30 or
+  60 minutes, `tick_settings.WAITS`; 10 until they pick one) and then is
+  pressed as Approve and submit presses it. Settings keeps the wait as it
+  keeps the switch, and refuses one it doesn't offer, so a hand-edited
+  app.json can't make the wait shorter. Its Review
   card shows "We'll submit this in 9:42 unless you cancel." with Cancel
   (`POST /auto-cancel`) and Submit now, and a notification says it is
   coming ("Open Auto Apply to cancel": macOS notifications from osascript
@@ -1714,11 +1982,25 @@ for a student, not from `dashboard_page.py`.
   has an Essay."). Any answer Apply changes on the page during the wait
   (from the window, Ask Claude or a regenerate) ends the countdown, and a
   Cancel that lands as the wait runs out either stops the press or is
-  refused, never both (`Dashboard.auto_go`).
+  refused, never both (`Dashboard.auto_go`). So does a session the job
+  site ends (`keepalive`, "the job site ended this form's session"): a
+  wait of 15 minutes or more can outlast a site's idle limit.
+  **The switch and the wait are read as Settings keeps them now, not as
+  the Start read them** (`auto_submit.chosen`, KAN-1082 review, from
+  where the profile's policies were read, `ApplicantProfile.policies_now`:
+  app.json, or a Developer checkout's policies.yaml and the one beside
+  its profile): each countdown reads both as it starts, and the switch
+  again just before the press. Turning the switch off ends every
+  countdown on screen at once (`Dashboard.cancel_every_auto`), and the
+  read before the press catches one that started as it was turned off.
+  Before, a student who turned it off during a run saw it off while Apply
+  still pressed Submit. A switch or wait that can't be read is off. A
+  developer's own wait in policies.yaml (any whole minutes above 0) is
+  used and shown in Settings' list too; one that isn't is 10.
 - **Review card, Approve and submit** (ADR 0006). A form ready to submit
   is a Review card: what was checked, what the Pre-submit review changed,
-  the answers worth a look (Essays, work authorization, demographics,
-  school, pay, files), and every other answer folded under What we
+  the answers worth a look (written answers, work authorization,
+  demographics, education, pay, files), and every other answer folded under What we
   filled. The decision (Approve and submit, Fix here) sticks to
   the window's foot while the answers scroll by, so it never sits below
   the fold. Approve and submit (`POST /submit`) has the run press the held
@@ -1794,7 +2076,7 @@ for a student, not from `dashboard_page.py`.
   input, so a short answer of two lines could not be typed.
 - **`src/bridge.ts`** is the spec's bridge contract. `routes(token)`:
   `/state`, `/answer`, `/approve`, `/show/<k>`, `/fill-again`, `/let-go`,
-  `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
+  `/write-myself`, `/stop` and `/remove` through plain `fetch` with `X-Apply-Token`, which app_window's SHIM carries to
   `Dashboard.respond`. `app`: `app_window.Bridge`'s `js_api` methods (`queue`, `applied`, `matches`, `start`,
   `status`, `usage`, `account`, `photo`, `settings_state` and Settings' own, `open_workit`, `review_report`, `send_report`), feature-detected at
   `pywebviewready`; it never settles in a window that has none. With no

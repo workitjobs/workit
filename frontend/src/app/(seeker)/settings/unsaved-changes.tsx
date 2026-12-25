@@ -90,9 +90,9 @@ export function useLeaveGuard(): (leave: () => void) => void {
   return api ? api.guard : (leave) => leave();
 }
 
-/** Whether anything is unsaved, asked at the moment of a way out a page
- *  cannot route through `guard` first: Application Info's link clicks
- *  (auto-apply/info/unsaved.tsx). */
+/** Whether anything is unsaved, asked at the moment of a way out the
+ *  modal cannot route through `guard` first: a link in a section that
+ *  leaves Settings (./settings-modal.tsx, `useLinkGuard`). */
 export function useHasUnsaved(): () => boolean {
   const api = useContext(Unsaved);
   return api ? api.hasUnsaved : () => false;
@@ -137,7 +137,7 @@ export function DiscardBar() {
     <div
       role="alertdialog"
       aria-labelledby={title}
-      className="border-border-subtle bg-panel animate-fade flex shrink-0 flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:px-6"
+      className="animate-fade mt-[calc(var(--dialog-pad)-0.25rem)] flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center"
     >
       <p className="text-body text-ink-meta min-w-0 flex-1">
         <span id={title} className="text-ink font-semibold">

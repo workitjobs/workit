@@ -54,12 +54,23 @@ Grade = Annotated[Decimal, Field(gt=0, le=100, max_digits=5, decimal_places=2)]
 
 # The fields only one section holds. Any other section must leave them empty.
 SECTION_FIELDS: dict[bank_section, tuple[str, ...]] = {
-    bank_section.education: ("degree", "field_of_study", "gpa", "gpa_scale", "coursework", "honors"),
-    bank_section.projects: ("link", "tools"),
+    bank_section.education: (
+        "degree", "field_of_study", "minors", "concentration", "gpa", "gpa_scale", "coursework", "honors"),
+    bank_section.projects: ("link", "link_on_title", "tools"),
     bank_section.certifications: ("issuer",),
     bank_section.awards: ("award_date",),
 }
 _ALL_SECTION_FIELDS = {f for fields in SECTION_FIELDS.values() for f in fields}
+
+
+# Most minors one school holds (KAN-891): a triple minor is rare, and
+# every one prints on the degree line
+MAX_MINORS = 5
+
+
+def _filled(value: object) -> bool:
+    # `is`, not `in`: a GPA of 0 equals False, and must still count
+    return not (value is None or value is False or value == [])
 
 
 # A date given as a year alone (KAN-808): stored as January of it, which no
@@ -74,17 +85,30 @@ class EntryFields(BaseModel):
     section: bank_section
     title: Text
     organization: Text | None = None
+    # A description of the organization (KAN-893), printed after its name in
+    # brackets; forms get the name alone. Any section that has an
+    # organization may hold one, and it prints only beside one.
+    organization_note: Text | None = None
     location: Text | None = None
     start_month: Month | None = None
     end_month: Month | None = None
     end_kind: entry_end_kind | None = None
     degree: Text | None = None
+    # The major alone (KAN-891): a form's Discipline gets it as it is
     field_of_study: Text | None = None
+    # Each minor's name ("Economics"), and the concentration with the
+    # resume's word ("Concentration in Human-Computer Interaction")
+    minors: list[Text] = Field(default_factory=list, max_length=MAX_MINORS)
+    concentration: Text | None = None
     gpa: Grade | None = None
     gpa_scale: Grade | None = None
     coursework: list[Text] = Field(default_factory=list, max_length=40)
     honors: LongText | None = None
     link: LongText | None = None
+    # The link on the title in place of its address after the bar (KAN-892).
+    # With no link it prints nothing, so clearing the link keeps the choice
+    # for the next one.
+    link_on_title: bool = False
     tools: list[Name] = Field(default_factory=list, max_length=30)
     issuer: Text | None = None
     award_date: Month | None = None
@@ -94,16 +118,23 @@ class EntryFields(BaseModel):
     # is fixed once the entry exists, as `section` is.
     custom_section_id: UUID | None = None
 
-    @field_validator("coursework", "tools", "year_only", mode="before")
+    @field_validator("coursework", "minors", "tools", "year_only", mode="before")
     @classmethod
     def _null_is_empty(cls, value: object) -> object:
         # PATCH clears a field with null; a list's empty value is []
         return [] if value is None else value
 
+    @field_validator("link_on_title", mode="before")
+    @classmethod
+    def _null_is_off(cls, value: object) -> object:
+        # PATCH clears a field with null; this one's empty value is False
+        return False if value is None else value
+
     @model_validator(mode="after")
     def _fits_together(self) -> "EntryFields":
         own = set(SECTION_FIELDS.get(self.section, ()))
-        stray = [f for f in sorted(_ALL_SECTION_FIELDS - own) if getattr(self, f) not in (None, [])]
+        # A field's empty value is None, [] or False (`link_on_title`)
+        stray = [f for f in sorted(_ALL_SECTION_FIELDS - own) if _filled(getattr(self, f))]
         if stray:
             raise ValueError(f"A {self.section.value} entry has no {', '.join(stray)}")
         if self.custom_section_id is not None and self.section is not bank_section.custom:
@@ -193,17 +224,21 @@ class EntryUpdate(BaseModel):
 
     title: Text | None = None
     organization: Text | None = None
+    organization_note: Text | None = None
     location: Text | None = None
     start_month: Month | None = None
     end_month: Month | None = None
     end_kind: entry_end_kind | None = None
     degree: Text | None = None
     field_of_study: Text | None = None
+    minors: list[Text] | None = Field(None, max_length=MAX_MINORS)
+    concentration: Text | None = None
     gpa: Grade | None = None
     gpa_scale: Grade | None = None
     coursework: list[Text] | None = Field(None, max_length=40)
     honors: LongText | None = None
     link: LongText | None = None
+    link_on_title: bool | None = None
     tools: list[Name] | None = Field(None, max_length=30)
     issuer: Text | None = None
     award_date: Month | None = None
@@ -411,6 +446,10 @@ class ResumePreview(BaseModel):
     skills: list[PreviewSkill]
     duplicate_of: PreviewDuplicate | None = None
     read_by: Literal["parser", "model"] = "parser"
+    # The resume's lines no saved field holds, header block and headings
+    # aside (KAN-897, `services/not_saved.py`), for the student to add by
+    # hand. Shown only: a confirm never sends them back.
+    not_saved: list[str] = []
 
 
 class ImportResponse(ImportResult):
@@ -427,12 +466,15 @@ class ModelEntry(BaseModel):
     section: bank_section
     title: str = ""
     organization: str | None = None
+    organization_note: str | None = None
     location: str | None = None
     start_month: str | None = Field(None, description="YYYY-MM")
     end_month: str | None = Field(None, description="YYYY-MM")
     end_kind: entry_end_kind | None = None
     degree: str | None = None
-    field_of_study: str | None = None
+    field_of_study: str | None = Field(None, description="the major alone")
+    minors: list[str] = Field(default_factory=list, description="each minor's name")
+    concentration: str | None = Field(None, description="with its word: Concentration in X")
     gpa: float | None = None
     gpa_scale: float | None = None
     coursework: list[str] = Field(default_factory=list)
@@ -442,7 +484,7 @@ class ModelEntry(BaseModel):
     award_date: str | None = Field(None, description="YYYY-MM")
     bullets: list[str] = Field(default_factory=list)
 
-    @field_validator("coursework", "tools", "bullets", mode="before")
+    @field_validator("coursework", "minors", "tools", "bullets", mode="before")
     @classmethod
     def _null_is_empty(cls, value: object) -> object:
         # Groq's gpt-oss sends coursework: null on a job; that is no courses,

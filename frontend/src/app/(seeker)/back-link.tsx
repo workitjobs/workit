@@ -24,7 +24,6 @@ const PAGES: [RegExp, string][] = [
   [/^\/jobs\/[^/]+\/tailor$/, "Tailor"],
   [/^\/search$/, "Search"],
   [/^\/auto-apply$/, "Auto Apply"],
-  [/^\/auto-apply\/info(\/[^/]+)?$/, "Application Info"],
   [/^\/applications$/, "Application Tracker"],
   [/^\/applications\/[^/]+$/, "Application"],
   [/^\/inbox$/, "Inbox"],
@@ -33,7 +32,8 @@ const PAGES: [RegExp, string][] = [
   [/^\/resumes\/uploaded\/[^/]+$/, "Uploaded Resume"],
   [/^\/resumes\/[^/]+$/, "Resume Editor"],
   [/^\/experiences$/, "Experiences"],
-  [/^\/cover-letters$/, "Cover Letters"],
+  // The mock too (app/(mock)/, `next dev` only)
+  [/^\/cover-letters(\/mock)?$/, "Cover Letters"],
   [/^\/settings$/, "Settings"],
   [/^\/help$/, "Help"],
 ];
@@ -73,12 +73,12 @@ function outside(opener: string | null, within: string | undefined): string | nu
  * (`BackToJobs`): the rail opens job after job, and its Back skips them to
  * the list they came from.
  *
- * `within` is the path of a page whose parts are pages of their own
- * (Application Info, `/auto-apply/info`): a part opened from another part,
- * or from that path's own address (which opens its first part), goes Back
- * to what opened the page, never to a part. Application Info went Back to
- * Auto Apply whenever its opener was a part, which it always was, so a
- * student who came from Profile was sent to Auto Apply (KAN-822).
+ * `within` is the path of a page whose parts are pages of their own: a
+ * part opened from another part, or from that path's own address (which
+ * opens its first part), goes Back to what opened the page, never to a
+ * part. It was for Application Info (KAN-822), which went Back to Auto
+ * Apply whenever its opener was a part; that page is in Settings since
+ * 2026-12-21, and nothing passes `within` now.
  */
 export function useBack(parent: { href: string; name: string }, within?: string) {
   const pathname = usePathname();

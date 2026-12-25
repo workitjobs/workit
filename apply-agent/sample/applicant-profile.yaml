@@ -18,7 +18,7 @@ identity:
   name_in_native_script:
   pronouns: they/them/theirs
   email: test.person@example.com
-  phone: "+15550100199"
+  phone: "+12015550123"
   phone_type: mobile
   current_location:
     city: Springfield
@@ -140,7 +140,7 @@ experience_facts:
     start: 2026-06
     end: 2026-08
     supervisor: Sam Lee
-    phone: "+15550100100"
+    phone: "+12015550100"
     reason_for_leaving: The internship ended.
     description: Built a Python service that flags late deliveries for the operations team.
   - employer: Illinois State University Library
@@ -149,7 +149,7 @@ experience_facts:
     start: 2025-09
     end:
     supervisor: Alex Kim
-    phone: "+15550100101"
+    phone: "+12015550101"
     reason_for_leaving: Still working there.
     description: Maintains the library's room booking web app.
   professional_references: []

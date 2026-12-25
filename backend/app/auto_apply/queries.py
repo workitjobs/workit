@@ -34,7 +34,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.applications import Job_Application
+from app.models.applications import Form_Question, Job_Application, Sent_Application
 from app.models.built_resume import Built_Resume
 from app.models.disabled_job_systems import Disabled_Job_System
 from app.models.dto import BEFORE_APPLIED, application_stage, job_post_status
@@ -166,9 +166,9 @@ def _with_own_site_logo(job: JobListing) -> JobListing:
     return job.model_copy(update={"company_domain": found[0], "logo_url": found[1]}) if found else job
 
 
-def _to_application(row) -> Application:
+def _to_application(row, description: str | None = None) -> Application:
     return Application(
-        job=_with_own_site_logo(to_listing(row)),
+        job=_with_own_site_logo(to_listing(row, description)),
         stage=row.stage,
         added_at=row.added_at,
         applied_at=row.applied_at,
@@ -221,11 +221,17 @@ async def fetch_application(
     db: AsyncSession, applicant_id: uuid.UUID, job_id: uuid.UUID
 ) -> Application | None:
     """This applicant's application for this job, or None when they have
-    none. A closed job posting's comes back marked `open=False`."""
+    none. A closed job posting's comes back marked `open=False`, still with
+    its description (KAN-1163): GET /jobs/{id} is a 404 by then, and so is
+    the company's own page, so this is the student's one way back to it."""
     row = (
-        await db.execute(_applications(applicant_id).where(Job_Application.job_id == job_id))
+        await db.execute(
+            _applications(applicant_id)
+            .add_columns(Job_Post.description)
+            .where(Job_Application.job_id == job_id)
+        )
     ).first()
-    return _to_application(row) if row else None
+    return _to_application(row, row.description) if row else None
 
 
 async def fetch_next_application(
@@ -637,6 +643,53 @@ async def fetch_text_answers(db: AsyncSession, applicant_id: uuid.UUID) -> list[
         CoverLetterRow(r, company, title, logo, domain, bool(listed), stage)
         for r, company, title, logo, domain, listed, stage in rows
     ]
+
+
+@dataclass(frozen=True)
+class SentAnswersRow:
+    """What one application sent from WorkIt Auto Apply (`sent_applications`),
+    with the posting and stage CoverLetterRow has."""
+
+    sent: Sent_Application
+    company: str | None
+    title: str | None
+    logo_url: str | None
+    company_domain: str | None
+    listed: bool
+    stage: application_stage
+
+
+async def fetch_sent_answers(db: AsyncSession, applicant_id: uuid.UUID) -> list[SentAnswersRow]:
+    """What each of the student's applications sent from WorkIt Auto Apply,
+    with its posting and stage. Each answer names its question by id
+    (fetch_question_words)."""
+    rows = await db.execute(
+        select(
+            Sent_Application, Job_Post.company_name, Job_Post.title, Job_Post.company_logo_url,
+            Job_Post.company_domain, LISTED.label("listed"), Job_Application.stage,
+        )
+        .join(
+            Job_Application,
+            and_(
+                Job_Application.applicant_id == Sent_Application.applicant_id,
+                Job_Application.job_id == Sent_Application.job_id,
+            ),
+        )
+        .join(Job_Post, Job_Post.id == Sent_Application.job_id)
+        .where(Sent_Application.applicant_id == applicant_id)
+    )
+    return [
+        SentAnswersRow(r, company, title, logo, domain, bool(listed), stage)
+        for r, company, title, logo, domain, listed, stage in rows
+    ]
+
+
+async def fetch_question_words(db: AsyncSession, ids: Collection[int]) -> dict[int, str]:
+    """The words of each form question in `ids`, by id."""
+    if not ids:
+        return {}
+    rows = await db.execute(select(Form_Question.id, Form_Question.text).where(Form_Question.id.in_(ids)))
+    return {id_: words for id_, words in rows}
 
 
 async def set_ask(db: AsyncSession, applicant_id: uuid.UUID, job_id: uuid.UUID, name: str, ask: dict | None) -> None:

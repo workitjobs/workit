@@ -116,7 +116,7 @@ function BuiltReview({
           setTries((n) => n + 1);
         }}
       >
-        It is saved, and you can open it later in Documents.
+        It is saved, and you can open it later in Resumes &amp; Letters.
       </LoadFailed>
     );
   if (!loaded) return <EditorSkeleton />;

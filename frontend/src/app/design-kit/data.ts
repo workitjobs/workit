@@ -56,7 +56,7 @@ export const SECTIONS = {
   display: {
     slug: "display",
     title: "Display",
-    note: "Everything that shows a value without accepting one. The status rows render from the same maps the company tables read, so they cannot drift from what the app paints.",
+    note: "Everything that shows a value without accepting one. The status rows render from the same maps the screens read, so they cannot drift from what the app paints.",
   },
   shell: {
     slug: "shell",
@@ -146,19 +146,15 @@ export const COLOR_GROUPS: ColorGroup[] = [
   },
   {
     title: "Status",
-    note: "The board's only non-brand control is accepting an offer. The chip tones below it say what KIND of state something is in — in flight, finished well, halted, finished badly, over — so two states never share a colour unless they are the same kind of thing.",
+    note: "The chip tones say what KIND of state something is in — in flight, finished well, halted, finished badly, over — so two states never share a colour unless they are the same kind of thing.",
     tokens: [
       { token: "--color-positive", role: "Offer accent: strokes and fills, never under a word" },
       { token: "--color-positive-tint", role: "The offer card's company tile" },
-      { token: "--color-positive-hover", role: "Green button hover — positive-ink at 23%" },
-      { token: "--color-positive-active", role: "Green button press — positive-ink at 19%" },
-      {
-        token: "--color-positive-ring",
-        role: "Focus ring on a positive fill: positive-ink, 5.35:1",
-      },
+      { token: "--color-positive-hover", role: "WorkIt Auto Apply's Review and Submit, hover" },
+      { token: "--color-positive-active", role: "WorkIt Auto Apply's Review and Submit, pressed" },
       {
         token: "--color-positive-ink",
-        role: "Positive as text, the green button's fill, a tick — white on it 5.35:1",
+        role: "Positive as text, Review and Submit's fill, a tick — white on it 5.35:1",
       },
       { token: "--color-inert-tint", role: "Measured — a status that is over or not begun" },
       { token: "--color-warning", role: "UNMEASURED — halted, waiting on a decision" },
@@ -347,14 +343,7 @@ export const TYPE_SCALE: { token: string; cls: string; role: string }[] = [
  * the size decision settles it.
  */
 export type RolePart =
-  | "pageTitle"
-  | "sectionHeading"
-  | "fieldLabel"
-  | "button"
-  | "ghostButton"
-  | "sectionButton"
-  | "chip"
-  | "textLink";
+  "pageTitle" | "sectionHeading" | "fieldLabel" | "button" | "ghostButton" | "chip" | "textLink";
 
 export type RoleRow = {
   name: string;
@@ -378,7 +367,7 @@ export const ROLE_GROUPS: { title: string; note?: string; rows: RoleRow[] }[] = 
         name: "<SectionHeading>",
         part: "sectionHeading",
         role: "A section's or a card's heading",
-        sample: "Interviews & Dates",
+        sample: "What You Sent",
       },
     ],
   },
@@ -472,15 +461,8 @@ export const ROLE_GROUPS: { title: string; note?: string; rows: RoleRow[] }[] = 
       {
         name: '<Button variant="ghost">',
         part: "ghostButton",
-        role: "A text button on what is already shown; link is the same size",
-        sample: "See More",
-        differs: "12px, where the section text button is 13px and design.md's buttons are 13px.",
-      },
-      {
-        name: '<Button variant="section">',
-        part: "sectionButton",
-        role: "A section heading's own action",
-        sample: "View All",
+        role: "A small action on what is already shown",
+        sample: "Clear All",
       },
       {
         name: "<Chip>",
@@ -607,6 +589,11 @@ export const HEIGHTS: { token: string; cls: string; role: string }[] = [
 export const SHADOWS: { token: string; cls: string; role: string }[] = [
   { token: "--shadow-card", cls: "shadow-card", role: "Login card — 20px falloff" },
   { token: "--shadow-panel", cls: "shadow-panel", role: "App cards — a 1px halo" },
+  {
+    token: "--shadow-dialog",
+    cls: "shadow-dialog",
+    role: "A dialog over the dimmed page: its first layer is its only edge",
+  },
   {
     token: "--shadow-tile",
     cls: "shadow-tile",
@@ -775,27 +762,24 @@ export const VIEW_TRANSITIONS: { name: string; role: string }[] = [
 
 /** Every Button variant, in the order the page shows them. */
 export const BUTTON_VARIANTS = [
-  { variant: "default", note: "Primary action" },
-  { variant: "secondary", note: "Alternative beside a primary" },
-  { variant: "outline", note: "Action inside a recessed area" },
-  { variant: "ghost", note: "Brand text action, no chrome" },
-  { variant: "section", note: "Section action, muted, beside a heading" },
-  { variant: "positive", note: "Accepting an offer — WorkIt-only" },
-  { variant: "decline", note: "Declining beside a positive — WorkIt-only" },
-  { variant: "destructive", note: "UNMEASURED" },
-  { variant: "link", note: "UNMEASURED" },
+  { variant: "default", note: "The one main action of a view or a dialog" },
+  { variant: "secondary", note: "Any other action: Cancel, Upload Resume, Back" },
+  {
+    variant: "ghost",
+    note: "A small action on what is already shown: Clear All, Skip, View, Remove All",
+  },
+  { variant: "destructive", note: "A delete, drawn by <ConfirmButtons>" },
 ] as const;
 
 /** Each size and when to use it (KAN-251). Pick by role, never by look. */
 export const BUTTON_SIZES = [
-  { size: "inline", note: "A text action inside a line, no box: Clear Filters, Download Anyway" },
   {
-    size: "xs",
-    note: "UNMEASURED. A glyph action in a dense toolbar: the bank's Add, the editor's format toggles",
+    size: "sm",
+    note: "36px, every button, a dialog's and a form's too. The default: pass no size",
   },
-  { size: "sm", note: "36px. An action in a card, a row, a page's header or a panel" },
-  { size: "default", note: "42px, a text field's height. An action in a form or a dialog" },
-  { size: "lg", note: "48px. The one main action of a page, or the sign-in card's" },
+  { size: "field", note: "42px, only on one line with a text field: a list's Add" },
+  { size: "lg", note: "48px, only on a page that stands alone: onboarding, not found" },
+  { size: "inline", note: "No box: ghost's own size, in a heading line, a row or a sentence" },
 ] as const;
 
 /** The chip's roles (ui/chip.tsx). A pill is always a chip, never a button. */

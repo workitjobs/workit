@@ -137,10 +137,12 @@ export const whyExists = {
  * hero's line, which a preview showed beside the hero's own words (the web
  * review, 2026-11-20). Each clause is a claim the app keeps; no promise of
  * replies or interviews. It opened "WorkIt is one place for your whole job
- * search", the features heading the user found off (2026-11-20).
+ * search", the features heading the user found off (2026-11-20). It said
+ * "five at a time" until 2026-12-21: no count of forms on the site, since
+ * one reads as a limit (features/content/auto-apply.ts).
  */
 export const homeDescription =
-  "One app for applying to jobs: tailor your resume to each posting, see the jobs that fit you, fill in applications five at a time and track every one.";
+  "Tailor your resume to each job, see which jobs fit you, fill in applications and track every one. Free to start.";
 
 /**
  * The home page's hiring-systems section: the job pipeline
@@ -356,7 +358,7 @@ export const faqs = [
   {
     question: "Does WorkIt apply without me?",
     answer:
-      "No. WorkIt tailors your resume and the Chrome extension fills in the company's form, but you check every application and press Submit yourself.",
+      "No. WorkIt tailors your resume and fills in the company's form, but you check every application, and nothing is sent until you say so.",
   },
   {
     question: "How much does it cost?",
@@ -444,15 +446,14 @@ export const problems = {
   // user's catch, 2026-11-20); "retyping" keeps it one line from lg up.
   subtitle: "Hours of retyping, for applications that often never hear back.",
   /** In the order a search meets them; `scene` names the visual
-   *  problem-scenes.tsx draws for each. The first three stand on the hub's
-   *  left, the last three on its right. Each card's words and icon are the
+   *  problem-scenes.tsx draws for each. Each problem's words and icon are the
    *  user's picks, first from four options a card (2026-11-20), then again
    *  card by card (2026-11-21, the comment on each): a moment a job seeker
    *  knows, in their words. The forms are the basic details typed again
    *  (the written answers are the fourth card's), and the last names both
    *  likely ends, silence or a fast rejection, hedged with "too often".
-   *  **A card is one line of title, about 30 characters, and a line of
-   *  about 60**: the six are one height, so the longest sets them all. */
+   *  **One line of title, about 30 characters, and a line of about 60**:
+   *  each has two lines of room in the list (problem-hub.tsx). */
   items: [
     {
       scene: "boards",

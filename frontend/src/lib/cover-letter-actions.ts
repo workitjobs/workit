@@ -1,6 +1,7 @@
 "use server";
 
 import { apiGet } from "@/lib/api";
+import { applicantCall, encodeId, type Result } from "@/lib/applicant-call";
 import { extractErrorMessage } from "@/lib/auth";
 import { getApplicantSession } from "@/lib/session";
 
@@ -9,10 +10,12 @@ export type ApplicationStage =
   "saved" | "queued" | "needs_you" | "skipped" | "applied" | "interviewing" | "offer" | "rejected";
 
 /**
- * A cover letter WorkIt wrote (KAN-766, `GET /applicants/{id}/cover-letters`):
- * a saved written answer whose Question type is `cover-letter`, with its
- * job posting and its application's stage. `job_id` and `name` are the
- * answer's key; `closed` when the Jobs page no longer lists the posting.
+ * A cover letter on an application (KAN-766, `GET
+ * /applicants/{id}/cover-letters`), with its job posting and its
+ * application's stage: a saved written answer whose Question type is
+ * `cover-letter`, or the letter WorkIt for Mac sent. `job_id` and `name`
+ * tell it apart; `answered_at` is when it was saved, or sent; `closed` when
+ * the Jobs page no longer lists the posting.
  */
 export type CoverLetter = {
   job_id: string;
@@ -41,4 +44,18 @@ export async function listCoverLetters(): Promise<{
   } catch {
     return { letters: null, error: "Could not reach the server." };
   }
+}
+
+/** One letter as a PDF in base64, made for this download and kept nowhere,
+ *  with the characters its font could not draw. */
+export type CoverLetterFile = { pdf: string; file_name: string; missing_characters: string[] };
+
+/** Download on a letter's page. `name` is the letter's own, beside its job. */
+export async function downloadCoverLetter(
+  jobId: string,
+  name: string,
+): Promise<Result<CoverLetterFile>> {
+  return applicantCall<CoverLetterFile>(
+    `/cover-letters/${encodeId(jobId)}/pdf?${new URLSearchParams({ name })}`,
+  );
 }

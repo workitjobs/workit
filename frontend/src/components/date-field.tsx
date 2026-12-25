@@ -1,7 +1,7 @@
 "use client";
 
 import { format } from "date-fns";
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 
 import { CalendarIcon, ChevronDownIcon } from "@/components/icons";
 import { Calendar, CalendarDayButton } from "@/components/shadcn/calendar";
@@ -29,6 +29,11 @@ import { cn } from "@/lib/cn";
  * needs `startMonth` and `endMonth`: unbounded, react-day-picker's year
  * select runs 100 years back and stops at the end of this year.
  *
+ * `trigger` is a control of the caller's own that opens the same calendar,
+ * in place of the field and its label: an application's headline already
+ * says the day, so it draws only "Change" beside it (KAN-1162). It names
+ * itself, and `label` and `error` are not drawn.
+ *
  * `error` shows under the field, tied to the trigger, and edges it red,
  * as a field error must be (docs/design.md, Components): the form moves the
  * focus to the trigger (its `id`).
@@ -44,6 +49,7 @@ export function DateField({
   from,
   disabled,
   error,
+  trigger,
 }: {
   id: string;
   label: string;
@@ -59,22 +65,18 @@ export function DateField({
   from?: Date;
   disabled?: boolean;
   error?: string | null;
+  trigger?: ReactElement;
 }) {
   const [open, setOpen] = useState(false);
   const selected = parseDay(value);
   const today = new Date();
 
-  return (
-    <div className="flex flex-col gap-1">
-      <label id={`${id}-label`} htmlFor={id} className={FIELD_LABEL}>
-        {label}
-        {required && <RequiredMark />}
-      </label>
-
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          disabled={disabled}
-          render={
+  const picker = (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        disabled={disabled}
+        render={
+          trigger ?? (
             <button
               type="button"
               id={id}
@@ -94,53 +96,64 @@ export function DateField({
               </span>
               <ChevronDownIcon className="text-ink-meta size-4 shrink-0" />
             </button>
-          }
-        />
+          )
+        }
+      />
 
-        <PopoverContent align="start" className="w-auto p-0">
-          <Calendar
-            mode="single"
-            captionLayout="dropdown"
-            selected={selected}
-            defaultMonth={selected ?? today}
-            startMonth={from ?? new Date(today.getFullYear() - 1, 0)}
-            endMonth={new Date(today.getFullYear() + 5, 11)}
-            /* `startMonth` only stops navigating back a month: the days
+      <PopoverContent align="start" className="w-auto p-0">
+        <Calendar
+          mode="single"
+          captionLayout="dropdown"
+          selected={selected}
+          defaultMonth={selected ?? today}
+          startMonth={from ?? new Date(today.getFullYear() - 1, 0)}
+          endMonth={new Date(today.getFullYear() + 5, 11)}
+          /* `startMonth` only stops navigating back a month: the days
                before `from` in the month it opens on stay clickable
                without this. */
-            disabled={from ? { before: from } : undefined}
-            /* The weekday row onto --text-note, as on company/range-picker.tsx. */
-            className="[&_.rdp-weekday]:text-note"
-            onSelect={(date) => {
-              if (date) onValueChange(dayValue(date));
-              else if (clearable) onValueChange("");
-              setOpen(false);
-            }}
-            /* WorkIt's `ghost` button reads as brand link text, not "no
-               chrome, inherit colour" as shadcn's Calendar assumes: the long
-               note on company/range-picker.tsx. */
-            components={{
-              DayButton: (dayProps) => <CalendarDayButton {...dayProps} className="text-ink" />,
-            }}
-          />
+          disabled={from ? { before: from } : undefined}
+          /* The weekday row onto --text-note, as on company/range-picker.tsx. */
+          className="[&_.rdp-weekday]:text-note"
+          onSelect={(date) => {
+            if (date) onValueChange(dayValue(date));
+            else if (clearable) onValueChange("");
+            setOpen(false);
+          }}
+          /* A day is a pick, in full ink: Button's `ghost` turns brand under
+               the pointer at an icon's size. */
+          components={{
+            DayButton: (dayProps) => <CalendarDayButton {...dayProps} className="text-ink" />,
+          }}
+        />
 
-          {clearable && value && (
-            <div className="border-border-subtle border-t p-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full justify-center"
-                onClick={() => {
-                  onValueChange("");
-                  setOpen(false);
-                }}
-              >
-                Clear
-              </Button>
-            </div>
-          )}
-        </PopoverContent>
-      </Popover>
+        {clearable && value && (
+          <div className="border-border-subtle border-t p-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full justify-center"
+              onClick={() => {
+                onValueChange("");
+                setOpen(false);
+              }}
+            >
+              Clear
+            </Button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+  if (trigger) return picker;
+
+  return (
+    <div className="flex flex-col gap-1">
+      <label id={`${id}-label`} htmlFor={id} className={FIELD_LABEL}>
+        {label}
+        {required && <RequiredMark />}
+      </label>
+
+      {picker}
 
       {error && (
         <p id={`${id}-error`} className="text-note text-danger">

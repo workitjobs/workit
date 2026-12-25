@@ -46,9 +46,8 @@ look needs the whole page, and one section in it reads as a mistake.
    ground, the page's one large field of violet, and a selected item in a
    set the visitor clicks through, whose fill is the pale `brand-tint`
    (its glyph on solid `brand`, no edge), as a selected row is in the app.
-   The problems hub's open card used it until the hub moved onto the dark
-   band, where it read as off theme; there the open card is solid white
-   (the user's calls, 2026-11-20).
+   The problems hub's open card used it for a day and read as off theme
+   (the user's call, 2026-11-20); its open row is ink over a line.
 3. **A heading stands alone.** No small label above a section heading
    (an "eyebrow"): the violet ones over every heading read as a template,
    and the user had them all removed. `SectionHeading` takes no eyebrow.
@@ -117,10 +116,19 @@ section heading; a hero line may keep one.
   where they hold the hero's tiles 8px and 12px in. Buttons keep
   `rounded-control`; pills are full. Panels were 48px from lg, which the
   user found too round beside the tiles.
-- Width: `CONTAINER` (max-w-6xl); a reading column max-w-2xl; a chapter
-  heading max-w-3xl. The home hero alone fills the panel edge to edge.
-- Section rhythm: `py-16 sm:py-24` for a product section, `py-20 sm:py-28`
-  for a chapter.
+- Width: `CONTAINER`, held to `--page` (globals.css): content up to 90rem
+  wide, with 4rem beside it from 76rem of window up. A reading column is
+  max-w-2xl, a chapter heading max-w-3xl. The home hero alone fills the
+  panel edge to edge. After claude.com/download, whose content is 90rem
+  wide with 4rem beside it (the user, 2026-12-24: the 72rem page left the
+  pictures no room). The header, the footer and the sign-in frame
+  (`components/grid-frame.tsx`) read the same `--page`, so the rails stand
+  in one place on every page: never write a width of your own there.
+- A picture beside its words takes the wider column from xl: 7 parts to
+  the words' 5 (`WORDS_FIRST`, `PICTURE_FIRST` in layout-parts.tsx). The
+  words never go under 30.5rem, or a product's headline takes three lines.
+- Section rhythm: `py-16 sm:py-24 lg:py-32` for a product section,
+  `py-20 sm:py-28 lg:py-32` for a chapter.
 
 ## Components
 
@@ -133,8 +141,15 @@ section heading; a hero line may keep one.
 | On a fill | `OnFillButton` | White, ink label, `--mk-shadow-float`, no border |
 
 Two heights only: `md` 44px, `lg` 48px. The header's Get started and Open
-WorkIt are primary; Log in is secondary. No glass, no gradient, no
-outline.
+WorkIt are primary; Log in is plain text, as the links are, and secondary
+in the phone menu. No glass, no gradient, no outline.
+
+**A hero has one call to action** (`GetStartedButton`, KAN-1126): Get
+started for free, `lg`, or Open WorkIt for a signed-in student. Another
+offer is a header link, never a second button or a line under it: the
+home hero's Also available for Mac went (the user's call, 2026-12-24).
+`/download` is the one exception: its two buttons are the two systems the
+app is for.
 
 ### The header (`header.tsx`, `floating-header.tsx`)
 
@@ -150,19 +165,20 @@ hairline edge and a deep, close shadow, and hang 8px under the foot line:
 at 90% white with a blur and a 5% edge, made for a coloured hero, a panel
 was white on white over the white page (the user's catch, 2026-11-21).
 
-### The sign-up pair (`social-sign-up.tsx`)
+### The Google sign-up button (`social-sign-up.tsx`)
 
 Google's own neutral theme: #F2F2F2 fill, no stroke, #1F1F1F Google Sans
-Medium, the full-colour G. LinkedIn takes the same treatment, its tile
-with a white "in". Always followed by "Or sign up with email". It is the
+Medium, the full-colour G. LinkedIn's takes the same treatment, its tile
+with a white "in", but no screen draws it since 2026-12-24
+(`docs/auth.md`). Always followed by "Or sign up with email". It is the
 guidelines' only theme with no border: the light theme (white with a
 #747775 stroke) read as a bordered button, and the dark theme was too
-heavy. The soft grey matches `SecondaryButton`, so Download for Mac
-(KAN-922) sits in the same row as a `SecondaryButton`.
+heavy. It is on the closing call to action, /login and /signup; the
+heroes have one Get started instead (KAN-1126).
 
 ### The pipeline (`hero-pipeline.tsx`, under That's why WorkIt exists since 2026-11-23)
 
-The first screen: the headline, its line and the sign-up pair centred on
+The first screen: the headline, its line and its call to action centred on
 the white page, in the drafting grid's frame, and under them the whole
 pipeline as four cells of that grid, one per product in the order a
 search meets them (Resume Builder, Job Matching, Auto Apply, Application
@@ -173,10 +189,26 @@ hero reads as the page's contents.
 - **One application runs through all four** (`followedJob`): its resume
   reworded, its match, its form with Submit left to the student, its row
   in the tracker.
+- **Real words, never grey bars for text** (the user's call, 2026-12-24).
+  **A resume page is the exception, in every picture** (also theirs, the
+  same day: "using grey pill lines for content from now on"): it is read as
+  a shape, so its lines are grey pills under a real name and real headings,
+  and the one line a picture is about is a brand pill (`Line`, `LineRow`,
+  `LineBullet` and `LineName` in `visuals/resume-page.tsx`). The app's own
+  controls and messages stay in words.
+  A small picture holds one piece of the app close up, not a whole screen
+  shrunk, and shows what it was, then what it became.
+- **A glass frame, and one piece that steps out of it** (2026-12-24, the
+  user: "they still look kind of boring"). The card sits in a clear band
+  with a bright rim (`.pipe-glass`, the demo's bezel below at this size);
+  the piece the scene is about (the reworded line, the match ring, Submit,
+  the row that moved) is larger, crosses the frame's edge on the scene's
+  one strong shadow and rises as it changes. **One focal point a picture.**
+  A glint crosses the frame once, as the scene lands.
 - **It plays as a wave** (2026-12-08): each cell's scene plays over
-  1.2s while a line in the product's colour fills along its top rule (the
+  1.6s while a line in the product's colour fills along its top rule (the
   product rows' fill line), each cell 0.25s after the one before, so all
-  four payoffs show within about 2.5s of arriving; they hold, then clear
+  four payoffs show within about 3s of arriving; they hold, then clear
   and refill in the same wave. One cell at a time, the last payoff came
   14.5s in, after a skimmer had scrolled on: a timed reveal ends in the
   time a skimmer gives it. Overlap alone did not read as faster: with
@@ -280,12 +312,10 @@ second blur would see nothing).
 
 ### `StudioBox` (`layout-parts.tsx`)
 
-The frame for every picture and animation but one (the problems' visuals
-stand on the grey band's stage under a slate dot grid that fades toward
-the middle, `.problem-dots`: they show the search as it is, not a WorkIt
-feature, so they take no feature's sky; the user's calls, 2026-11-20,
-the dots picked from six patterns over a flat stage that read as
-boring): 16px corners, a feature's
+The frame for every picture and animation (the problems' visuals stand on
+a dusty blue of their own, `BEFORE_WORKIT`: they show the search as it is,
+not a WorkIt feature, so they take no feature's sky and no violet; the
+user's call, 2026-12-24): 16px corners, a feature's
 `studioGround` (a blend of neighbouring colours since 2026-11-21,
 after the user's reference: the feature's colour, a neighbour hue pooled
 in the lower left, another in the upper right, a pale streak between;
@@ -328,7 +358,8 @@ across the window at the block's top and foot and two down its sides.
 - **One rail.** Every frame's sides sit 1.5rem outside the container's
   content, so the side lines run in one line down the page, and they run
   6rem past each frame, so the rail joins across the gap between two
-  framed sections. At different offsets the sides jumped from section to
+  framed sections (That's why WorkIt exists is a window tall, so its rails
+  run to its own edges, `--rail`). At different offsets the sides jumped from section to
   section, and at 2.5rem the rail broke between the product sections.
 - **It takes no room.** `DraftLines` is absolutely placed `gap` above
   and below its block, inside a `relative` parent that spans the
@@ -342,23 +373,23 @@ across the window at the block's top and foot and two down its sides.
   there they crossed the header. The hero's own cell lines (`.pipe-lines`)
   use the same hairline and squares.
 
-### The grey band (`problems.tsx`)
+### The problems (`problems.tsx`)
 
-One light grey band, the problems of a search: flat `--mk-mist`
-(#f0f0f0), a step below the white page, with no glow and no grain
-(`.problems-ground`), never a feature's colour. It has an ink heading and
-a grey line. The hub's closed cards are words on the band with no box;
-the open one is the single white, lifted card; the stage is a well a
-step darker than the band (`--mk-well`) under a slate dot grid, its one
-texture, so a picture's white window stands out. Contrast goes to the
-picture, not to a card at the side: the open card was solid ink until
-2026-11-21, which made it the strongest shape in the section. **The picture on the
-stage is the band's only colour** (2026-11-21): each of the six is drawn
+The problems of a search, on the white page in the drafting grid's frame:
+one list of six rows on the left, one large picture of the open row on the
+right in a `StudioBox` on a dusty blue (`BEFORE_WORKIT`), never a feature's
+colour and never violet. Only the open row shows its line, and a rule in
+ink fills along its foot, as the product sections' rows do. Until
+2026-12-24 it was a flat grey band with three cards on each side of a
+darker grey stage under a dot grid: three greys a tenth apart read as
+washed out, the eye had no one way to go, and the open card's outline read
+as a loading spinner (the user's call). **The picture is
+the section's one place for colour** (2026-11-21): each of the six is drawn
 as the real kind of app it stands for, in that app's own kind of colour
 (a spreadsheet's green, a mail app's blue, a file list's selection, red
 PDF icons, amber for what has gone stale), never WorkIt's violet and
-never a real product's logo or name. In greys alone the band read as
-boring. One picture moves for good: the browser's four tabs take turns,
+never a real product's logo or name. In greys alone the section read
+as boring. One picture moves for good: the browser's four tabs take turns,
 each a company's job board on the hiring system that company is on
 (`frontend/CLAUDE.md`, the problems). **Mock UI in a picture follows
 four rules** (2026-11-21, after a review of all six): one type system for
@@ -373,14 +404,78 @@ an outlined strip with no fill and its number in ink, is archived
 day** (2026-11-20): the ink with a slate pool and dots read as the stock
 dark section of an AI-made site, and a flat near-black then read as out
 of nowhere, the one dark block between two white sections (the user's
-catches). The footer went light grey with it, the same `--mk-mist`, so
-the page has no dark block. It is the search
-before WorkIt, the chapter the product sections answer. From lg up it
-zooms in as it rises (`GrowIn`, from 80%), a scroll-linked transform;
-never a blur, which would rest half on. Its frame breaks the drafting
-grid's rail: the band is the rail's pause.
+catches). The footer is light grey for the same reason (`--mk-mist`), so
+the page has no dark block. It is the search before WorkIt, the chapter
+the product sections answer.
 
-### The demo's glass frame (removed 2026-11-23)
+### The product pictures (`features/visuals/scene.tsx`, 2026-12-24)
+
+One picture per product row, the same on the home page and the feature
+page: sixteen, four for each product, all built (2026-12-24).
+
+- **Show the tool, not a card about it.** The editor's picture is the
+  editor. The still pictures before it were loose cards, and the user saw
+  "no tools or editor related assets".
+- **Place each thing where the app places it** (2026-12-24, the user:
+  "proper placement like in the editor"): the page in the middle of the
+  desk, page 2 under page 1, a line's handle in the page's margin, the
+  message at the bottom right. Read the screen's code for when a control
+  shows, too: Fit to One Page was drawn on a resume that already fit, and
+  "Fits on one page" is a message the app never had.
+- **Fill the window with the thing it is about** (the user, the same day:
+  "too much white space around the resume"). The page is as wide as the
+  desk, and shrinks as a panel opens, which is the app's own Fit Width.
+- **An automatic change looks like a careful editor's.** Fit to One Page
+  first showed two whole lines cut, and the user read it as if it "deleted
+  a whole section". It now drops a few words, closes the spacing and takes
+  half a point off the text, one at a time, each marked where it happens
+  and listed with its own undo.
+- **One story, not three tricks.** Each step causes the next, on one line
+  the eye can follow.
+- **Only what the app has, under the app's own names.** Check the screen's
+  code before drawing a control.
+- **A square canvas of 30em** whose em comes from the box's height, in a
+  wider box (3:2; beside a product's rows from lg, as tall as the rows and
+  heading, never taller), so the ground shows either side of it: nothing is
+  scaled as a picture, so words stay sharp. A word to be read is 0.66em or
+  more (about 12px on a laptop, 7.5px on a phone).
+- **One glass frame and one lifted piece**, on the stronger sky
+  (`GLASS_SKY`), as in the pipeline.
+- **It plays its story, rests on its best frame, and loops** (the
+  user, 2026-12-24; `useReplay`). A story is 6 to 16 seconds. While the home page's rows turn on their
+  own each plays once. A loop needs a way to pause it (WCAG 2.2.2), which
+  these pages do not have yet. The
+  scene is drawn finished and each piece says where it came from, so with
+  no script or with reduced motion that frame is what shows. The Resume
+  Builder's first picture runs two stories, one after the other, about 9 s,
+  and its second is one sitting in the editor, about 16 s (each section's
+  `turn` keeps its row open for it).
+- **Slow enough to follow** (2026-12-24, the user: "a little too quick for
+  a user to follow"): a change the app makes by itself takes about 1.7 s,
+  in three beats: its name, its mark on the page, the change. Show the
+  bigger actions too (a whole section moved, a section added), not only the
+  smallest one.
+- **Show the process, one thing at a time** (2026-12-24, the user:
+  "everything is thrown at you without showing a process"). A scene opens
+  on the student's first action, not on the result; the result comes last;
+  and a piece that moves from one side to the other is seen the whole way.
+- **The cursor is a computer's own, in the right state** (`Cursor`): white
+  with a black edge; an arrow, a pointing hand on a button, an open then a
+  closed hand on what is dragged, a text cursor over text.
+- **A keyword is one solid tag, everywhere** (`Keyword`,
+  `visuals/keyword.tsx`; the user, 2026-12-24: keywords "can look a little
+  more special"): a blue tag a light runs over as it lands, the one word
+  among a resume's grey pills.
+- **The page alone, in one window** (the user, 2026-12-24): no app sidebar,
+  no title bar, and columns with air between them.
+- **A story starts where the student starts, and a dialog opens over the
+  page that shows once it closes** (the user, 2026-12-24, on the Tracker's
+  first picture).
+- **A resume page has a letter page's shape** (8.5 by 11), at any size.
+- **A resume is set in Latin Modern** (`RESUME_FACE`), as the app prints
+  it, never in a stand-in serif.
+
+### The demo's glass frame (removed 2026-11-23, its look back in the pipeline 2026-12-24)
 
 The product demo's placeholder and its frosted bezel (`.demo-glass`) went:
 the page's largest picture was empty. The four pipeline cells stand under
@@ -440,10 +535,9 @@ scroll.
 `frontend/CLAUDE.md` holds the rules (reduced motion, scroll
 performance). In short: stories loop only on screen; reveals play once
 (`Arrive`); the product sections' rows turn on a timer that a click
-stops (a line fills along a row's foot); the problems hub's cards turn
-on a timer that a pointer or keyboard focus on a card holds (a hairline
-draws round the open card, over a faint track that is always there, so
-the timer never vanishes); a panel runs one clock, never two; no shine
+stops (a line fills along a row's foot); the problems hub's rows turn
+on the same line, which the mouse or keyboard focus on the open row holds
+and a click starts again; a panel runs one clock, never two; no shine
 sweeps or glows. Nothing pins or follows the scroll frame
 by frame but the entrances (`GrowIn`'s scale). A pinned tools collapse into the four product tiles was built and
 taken out the same day (2026-11-20): the user found its examples in the
@@ -474,7 +568,7 @@ translate inside a clipped track.
 | A sticky heading with the rows scrolling up beneath it | The whole section pinned at the screen's middle, the scroll opening one row at a time, a line filling under the open row | The section went to the top and then the list moved inside it, and a row's title was cut by the heading; the user found it broken |
 | Ruled white lines across framed boxes | Grain only | Looked odd over the gradients |
 | Generic glyphs on solid colour tiles (a file, a target, a bolt, a kanban) | Each feature's own mark: a piece of its screen on a squircle | Generic; the user pointed to Calendly's product icons |
-| The journey ("One application, start to finish"), the statement, the home page's closing section | Applying as it is (`problems.tsx`: on the page's one dark band, six problems, three on each side of one large visual on a stage under a fading dot grid; its one sourced figure is archived, `problem-stat.tsx`), You stay in control (`control.tsx`) | The four features three times over and no why; a page should say who it is for and what it fixes before how |
+| The journey ("One application, start to finish"), the statement, the home page's closing section | Applying as it is (`problems.tsx`: six problems in one list beside one large picture; its one sourced figure is archived, `problem-stat.tsx`), You stay in control (`control.tsx`) | The four features three times over and no why; a page should say who it is for and what it fixes before how |
 | Blobs of a feature's colour and a second colour over its tint | A sky in one colour, light to deep, with a horizon band | Flat and muddy beside Calendly's boxes: no light, no direction |
 | A violet label (eyebrow) above every section heading | The heading alone | Read as a template; the user had them all removed |
 | 48px panel corners | Nested corners: 16px tiles, 28px cards and panels | Too round beside the tiles |

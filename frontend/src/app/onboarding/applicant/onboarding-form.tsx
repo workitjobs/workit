@@ -264,7 +264,7 @@ const RESUME_ANSWERS = [
 const MADE = {
   built: {
     title: "Here's your resume",
-    line: "A short walkthrough shows you around. You can change it any time in Documents.",
+    line: "A short walkthrough shows you around. You can change it any time in Resumes & Letters.",
   },
   /** An upload's editable copy (2026-11-18). */
   copied: {
@@ -1069,7 +1069,7 @@ export function OnboardingForm({
             <ProgressBar value={progress(step)} />
             <div className="flex items-center gap-3 max-sm:w-full">
               {skipLabel && (
-                <Button variant="section" size="lg" disabled={saving} onClick={skipPage}>
+                <Button variant="ghost" size="lg" disabled={saving} onClick={skipPage}>
                   {skipLabel}
                 </Button>
               )}

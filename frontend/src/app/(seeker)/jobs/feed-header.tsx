@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Children, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 
@@ -43,6 +43,9 @@ const ROW_GAP = 16;
  * `flush` is the split view's (./jobs-rail.tsx, KAN-519): the frame has no
  * page padding to take over, and nothing scrolls under it, so it has no rule.
  *
+ * With no `children` the filter row takes no room (Experiences, whose
+ * toolbar is its search row alone since KAN-1129).
+ *
  * `below` goes under the filter row: a search's fact chips in the split view
  * (KAN-917), where nothing over the list but this header holds them.
  */
@@ -57,9 +60,10 @@ export function FeedHeader({
   flush?: boolean;
   below?: ReactNode;
   className?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const headerRef = useRef<HTMLDivElement>(null);
+  const hasRow = Children.toArray(children).length > 0;
   const rowRef = useRef<HTMLDivElement>(null);
   // Everything above the filter row, less ROW_GAP: the phone's negative top.
   const [lift, setLift] = useState(0);
@@ -116,7 +120,12 @@ export function FeedHeader({
           ./filters), which an open sidebar narrows, not on the window's. */}
       <div
         ref={rowRef}
-        className={cn("@container flex flex-wrap items-center gap-2", flush ? "mt-3" : "mt-4")}
+        className={cn(
+          "@container flex flex-wrap items-center gap-2",
+          // No filters, no room for them (Experiences, KAN-1129); the row
+          // stays, empty, since the phone's lift is measured from it
+          hasRow && (flush ? "mt-3" : "mt-4"),
+        )}
       >
         {children}
       </div>

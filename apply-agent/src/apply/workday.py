@@ -64,7 +64,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from apply import build, feed, fill_engine, google_sign_in, submit_guard, trace
+from apply import build, feed, fill_engine, google_sign_in, stuck, submit_guard, trace
 from apply.accounts import NEEDS_SIGN_IN, SIGN_IN_RETRY_MS, Accounts
 from apply.adapters import JobSite
 from apply.confirmation import wait_for_confirmation
@@ -224,6 +224,7 @@ class WorkdayFiller:
     application step by step. Built per Application with its Accounts."""
 
     signs_in_to_read = True  # its Question set is read only once it has signed in
+    by_step = True  # each step takes what WorkIt writes for it beside the fill before it leaves (stuck.written)
 
     def __init__(self, accounts: Accounts, rescue: "Rescue | None" = None, sign_in: str = "email"):
         """`sign_in` is policies.yaml's workday_sign_in: "email" or "google"."""
@@ -277,7 +278,7 @@ class WorkdayFiller:
         self._back_to_changed(page, questions, answers)
         refilled: set[str] = set()  # the steps Workday refused once, filled again
         crashed: set[str] = set()  # the steps whose Save and Continue showed Workday's error page once
-        attests = {name for name in fill_engine.attestations(questions) if name not in answers}  # Lisul's to tick
+        attests = {name for name in fill_engine.attestations(questions, self._accounts.company) if name not in answers}  # Lisul's to tick
         # The last step is Review, or whichever step's footer button sends (a tenant may name it
         # otherwise): filling stops there, and only submit() clicks that button.
         while not (shown := self._shown(page))["review"] and not (shown["sends"] and not shown["questions"]):
@@ -297,6 +298,16 @@ class WorkdayFiller:
             for q in fields:
                 if q.name in answers and q.name not in sections and q.name not in kept:
                     self._put_or_rescue(page, q, None, answers[q.name])
+            # What WorkIt writes for this step beside the fill (its essays, KAN-1055), waited for once the rest of the
+            # step is filled: Save and Continue would save the step without it, or refuse it blank.
+            if (written := stuck.written([q.name for q in fields])) is not None:
+                put = {q.name: written[q.name] for q in fields if q.name in written and q.name not in sections
+                       and q.name not in kept and (q.name not in answers or written[q.name] != answers[q.name])}
+                for q in fields:
+                    if q.name in put:
+                        self._put_or_rescue(page, q, None, put[q.name])
+                answers = written
+                self._given |= put  # given on this step now: a later change to one goes back to it
             answered = [q.name for q in fields if q.name in answers]
             self._readback |= fill_engine.call(page, "readback", "workday", [], answered, self._engine_state())
             page.wait_for_timeout(FOLLOW_UP_WAIT)
@@ -415,7 +426,7 @@ class WorkdayFiller:
         shown = self._shown(page)
         values = self._values(page, shown)
         at_pause = self.paused if self.paused is not None and self._paused_step == shown["step"] else None
-        attests = fill_engine.attestations(shown["questions"]) if at_pause is None else set()
+        attests = fill_engine.attestations(shown["questions"], self._accounts.company) if at_pause is None else set()
         kept = {name: value for name, value in values.items() if value not in (None, "", [])
                 and (value != at_pause.get(name) if at_pause is not None else name not in attests)}
         self._his = (shown["step"], set(kept))

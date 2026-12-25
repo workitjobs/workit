@@ -103,7 +103,10 @@ has neither.
   `--app` elsewhere, found by its profile), showing a folder
   (`plain/seed_setup.reveal`), a tile's capture (`window_capture.mode`),
   and keeping the computer awake during a run
-  (`awake.awake`: `caffeinate` on the Mac, `SetThreadExecutionState` on Windows). FocusKeeper (`focus.py`) is the
+  (`awake.awake`: `caffeinate` on the Mac, `SetThreadExecutionState` on Windows), and what the Windows
+  installer adds and its uninstall removes (`windows_setup`: Velopack's hooks, Settings' Uninstall, which only
+  the app its Setup installed shows, and the one window a Windows session runs; the Mac's are the `.app`'s
+  `Info.plist` and the Trash). FocusKeeper (`focus.py`) is the
   Mac's only: elsewhere `focus.KEEPER` is a `NoKeeper`. So is ejecting the
   installer's disk image (`updates.eject_installer`, `hdiutil`): elsewhere
   it does nothing. A new Chrome path or OS
@@ -134,7 +137,7 @@ has neither.
   imported Ask Claude and the emailed code for their page strings, which loaded
   Gmail and Claude fill at every plain Worker's first page call. A string or
   class the Student path needs moves out of the developer module
-  (`page_functions.py`, `one_page.py`, `code_box.py`, `adapters.ClaudeError`,
+  (`page_functions.py`, `one_page.py`, `code_box.py`, `adapters.AIModelError`,
   `workit.job_key`), and its callers import it from there.
   `tests/test_student_build.py` (in CI) fails when the Student path loads one,
   as it imports, builds `student.adapters()` or makes that first page call.
@@ -166,7 +169,7 @@ has neither.
   window shows it, as JSON: each held form's answers and their sources, its
   Pre-submit flags, legal holds, Missing facts, Essays, Auto-submit's reason and
   its screenshot's path. `submit`, `cancel`, `skip`, `fill-again`, `resume`,
-  `answer`, `remove` and `stop` are the window's own buttons, with their own checks;
+  `answer`, `write-myself`, `remove` and `stop` are the window's own buttons, with their own checks;
   `add` sends links as `apply app <link>` does. Submit only when Lisul says to, and never turn on `live_runs`. Use
   screen automation only when the command can't do the job, and say why
   (`docs/apply-window.md`, "The window from a terminal").
@@ -200,7 +203,42 @@ has neither.
   page. The app's one way into the page is `hook_call` (2026-12-03): it
   asks the website's `window.__workitApp` to `go` or `prefetch` a path it
   checked, reads back one yes or no, and loads the address itself on any
-  other answer. A change to `site_view.py`, or anything that lets a page reach the
+  other answer. Its one other load is the sign-in hand-over
+  (`load_hand_over`): a POST of a one-time code to `/app-session`, the
+  code in the body and never in an address (2026-12-24: in the fragment,
+  pages read it), at an address of its own each time
+  (`fresh_hand_over`), with a header no page can send (`APP_HEADER`,
+  which the website asks for); no page's or frame's move there goes, a
+  post included, and an answer from it that is no redirect never shows. **The web view runs
+  no service worker** (2026-12-24, `SERVICE_WORKERS_OFF`): one on the
+  website's origin answered the hand-over on the Mac and read its code,
+  and dropping registrations first didn't stop it; a WebKit with no
+  switch for them gets no web view (`NotBuilt`). **A sign-out closes
+  the web view and builds a new one** (`forget`): emptying its data
+  store left the page running. **Downloads keep only `KEEPS`' kinds of
+  file**, each marked as downloaded, `DOWNLOADS_AT_ONCE` at once,
+  then one each `DOWNLOAD_EVERY`, `DOWNLOADS_MOST` in all for a web
+  view, none past `DOWNLOAD_LARGEST` (`Allowance`), each written alone
+  in a hidden folder of its own (`PARTS`), watched as it writes and
+  named into Downloads only once it finishes; a cancel, a failure or a
+  sign-out deletes that folder whole. **A build that runs after
+  `attach` gave up builds nothing**: the bridge had let go of it, and it
+  showed the last student's website over the next one's window. **No
+  rail press shows the website over a page that is not the Apply
+  window** (`Bridge._site_off`, by `APPLY_WINDOW`): one drew it over the
+  Removed screen, signed in; Remove All My Data forgets the website
+  first, as a sign-out does, and closes the rail in the same hold of the
+  lock (`_forget_site(off=True)`).
+  **pywebview's own view loads the window's own page and nothing else, in
+  no frame** (`apply.own_page`, 2026-12-22): `own_page.lock()` before
+  `webview.start` refuses every move but to `about:blank` and the folder
+  address `load_html` gives, and a web link (`http`, `https`) to a new
+  window still opens in the student's browser. The Mac only; Windows and Linux are unlocked
+  until F4. **The Student build shows the website's pages on a Mac**
+  (2026-12-22, the user's call: the window's copies had drifted), the live
+  website's only; Windows and Linux keep the copies (F4, KAN-1103), which
+  nothing keeps in step with the website. A change to `site_view.py` or
+  `own_page.py`, or anything that lets a page reach the
   bridge, joins `tests/test_site_view_webkit.py`'s hostile pages and gets an
   adversarial review before it merges, as the guards do (KAN-666;
   `docs/apply-window.md`, "The website's pages").
@@ -223,7 +261,7 @@ this folder's `CLAUDE.md` for its area.
 
 - `docs/fill-engine.md`: Apply's plan rules, `fill_engine.py`, `APPLY_FILL_ENGINE`, or what the plan answers from the Tracker, the Answer bank or a bare date.
 - `docs/workit.md`: a WorkIt call, `apply login`, `import-sheet`, `clean-tracker`, the Answer bank on WorkIt (W11), a Tracker write, the already-applied check, the resume check, or the tailored resume.
-- `docs/held-forms.md`: verifying, a flag, Resume, Regenerate, Ask Claude, Fill again (`apply fill-again`), page gates, a held form's job-site session (`keepalive.py`), or how a question reaches Needs you.
+- `docs/held-forms.md`: verifying, a flag, Resume, a helper thread beside the form (`stuck.beside`) or any per-form state it must see, Write It Myself, Regenerate, Ask Claude, Fill again (`apply fill-again`), page gates, a held form's job-site session (`keepalive.py`), or how a question reaches Needs you.
 - `docs/ask-model.md`: `ask_model`, `ask_model.py` (Groq, Gemini), the lean essay prompts, or another model behind `ask` (`Adapters.claude`).
 - `docs/prompts-and-gates.md`: a prompt, a length, cap or names gate, or the catch-all box rule.
 - `docs/claude-fill.md`: Claude fill, its Next and profile clicks, its dropdowns, or a Filler's `form_url`.
@@ -232,7 +270,7 @@ this folder's `CLAUDE.md` for its area.
 - `docs/todo-tracker.md`: the developer-only application to-do tracker (`todos.py`, `todo_scan.py`, `apply app --todos`, `APPLY_DEV_TODOS`, the window's To-dos, `apply window todos`).
 - `docs/captchas-and-bot-blocks.md`: a captcha wait, a block's handoff, or `captcha.py`.
 - `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`: the secrets file, its one key in the keychain through `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
-- `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_app.py`), changing what goes into the app, or launching and testing the built app.
+- `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_mac.py`), changing what goes into the app, or launching and testing the built app.
 - `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt Auto Apply's window with no port (`apply app`, `app_window.py`), the website's pages in the window (`site_view.py`, D36), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
 - `docs/plain-workers/guide.md`: `apply/plain/`, `worker_mode`, `--into`, or the worker extension; `docs/plain-workers/worker-extension-todo.md` for its store package and what is left.
@@ -347,6 +385,12 @@ left out of the app's build.
   It refuses `cat`, `grep`, `sed`, Python and other readers on
   `~/.config/apply` or `$APPLY_HOME`. It can't see a path that is built at run
   time.
+  It reads each command with `jq`, else `python3` or `python`, and **counts
+  a reader only if it ran** (KAN-956, 2026-12-23): Windows' `python3` can be
+  the Microsoft Store's stub, which is on the PATH but only says "Python was
+  not found", and taken for a reader it let every raw read through. With no
+  reader that runs, it refuses every command. On Windows, Claude Code runs it
+  in Git Bash.
 - For a test run, set `APPLY_HOME` and `APPLY_PROFILES` to a scratch folder,
   so the run does not write into your real data folder.
 - `apply rehearse`, `apply run` and `approve-pass` refuse an `APPLY_HOME` or
@@ -649,6 +693,13 @@ left out of the app's build.
   starts a browser outside those two calls `chrome_reaper.watch` itself. Test
   runs leave their `/tmp/apw-*` folders, finished or not; the reaper stops
   processes only.
+- **A test's data folder waits for the helpers earlier tests left running**
+  (`conftest.data_folder`, 2026-12-24). A dropped `stuck.beside` helper is a
+  daemon thread that nothing joins, and it can read the Story bank after its
+  test ends. On Windows, which deletes no open file, the next test's setup
+  then failed (`test_fill_while_writing.py`, every run on a Windows PC). The
+  fixture joins each `beside` thread for up to `HELPER_WAIT` before it
+  deletes the folder.
 - **Open a profile in a test with the `browser_on` fixture** (`conftest.py`,
   KAN-929): `browsers.chrome_pid` counts a `SingletonLock`'s PID only when
   that process is a browser on that profile, so a lock with the test's own
@@ -703,12 +754,19 @@ app's build (W8) finds them.
   (`frontend/src/shared-ui`) brings its packages into the page.
 - **`THIRD-PARTY-NOTICES.txt` is made, never kept**: `uv run python
   scripts/third_party_notices.py` writes it to `dist/` from `uv.lock`.
+  `uvx` runs pip-licenses at the version `PIP_LICENSES` pins: unpinned,
+  it fetched 6.0.2, which crashed (`KeyError: 'license_text'`) and failed
+  every app build, the GitHub Mac's too (2026-12-21). Move the pin only
+  after a build passes on the new version.
   Never add a Python package to it by hand: a dependency in
   `pyproject.toml` joins it on the next run, and a dev dependency never
   does. Code that ships without a Python package (a macOS framework, a
   font, Nuitka's runtime) joins `BY_HAND` in the script, with its license
-  text in `legal/licenses/`. The build runs the script with `--strict`
-  (`build_app.py --release`), which fails while a text is missing. The
+  text in `legal/licenses/`, and so does the text of a package that
+  ships no license file (`FILLS`: velopack, proxy_tools, and three of pyobjc's packages on the Mac). A part only one
+  OS's app holds names it (`Hand.system`: Sparkle is the Mac's). The
+  build runs the script with `--strict` (`--release`), which fails on
+  any part with no text, the Python's own too. The
   build runs it on its own Python with `UV_PYTHON` set to it, so the
   notices name the Python the app ships: on uv's first-found 3.12 they
   named Anaconda's 3.12.2 for an app that ships 3.12.14 (2026-11-24).
@@ -728,13 +786,55 @@ app's build (W8) finds them.
 
 ## Building the app
 
-`python3 scripts/build_app.py`, on an Apple Silicon Mac, builds WorkIt Auto
-Apply into `build/out/WorkIt Auto Apply.app` (KAN-833, W8 of
+`python3 scripts/build_mac.py`, on an Apple Silicon Mac, builds WorkIt Auto
+Apply into `build/out/WorkIt.app` (KAN-833, W8 of
 `../docs/desktop_application_auto_apply.md`). Its docstring lists the steps.
-Any teammate's Mac builds the same app: it needs only Xcode's Command Line
+**One build script for each OS, one file of shared stages** (KAN-859,
+2026-12-16): `scripts/build_common.py` holds what every OS's build does
+alike (the venv, `STUDENT = True`, the comment strip, the inputs, the
+release's copy of the commit, `LEAVE_OUT`, and `check_app`, the checks
+that refuse an app), and each OS's script (`build_mac.py`, and
+`build_windows.py` with P10 of `../docs/windows_desktop.md`) imports it
+and keeps its own compile, signing and package. A change to a shared
+stage changes every OS's app, so it is tested on each. `python
+scripts/build_windows.py` makes a Windows test build (`--release`: a
+release, as the Mac's) in `build\out\WorkIt\` (`WorkIt.exe`), unsigned, and
+packs it with Velopack's
+`vpk` into `build\out\releases\` (the Setup, the `.nupkg` updates
+download, and the feed; `docs/app-build.md`, "The Windows installer").
+**Never rename `PACK_ID` to the app's name:** Velopack installs into
+`%LocalAppData%\<PACK_ID>` and its uninstall deletes that folder whole,
+and `%LocalAppData%\WorkIt Auto Apply` is the data folder. Its
+icon is the committed `assets/app-icon.ico`, never made at build time
+(`docs/app-build.md`, "The Windows icon"): Pillow in the build's venv
+went into the app through pypdf's optional import, with no notice.
+Nuitka compiles with Dependency Walker from a zip the build pins by its
+sha256 (`DEPENDS_SHA256`), and may download nothing else: it fetched
+one with no check before. The build tries WorkIt's copy on R2
+(`https://downloads.workitjobs.ai/tools/depends22_x64.zip`) before the
+old site, so an outage there doesn't stop a release (and the Mac's with
+it); put that copy there once (`docs/app-build.md`).
+On a 16 GB laptop, pass `--jobs 6`: Nuitka runs one C compile per CPU by
+default, and 24 at once used up the memory, so the compile was stopped.
+**A built app is not the Mac app** (found 2026-12-17): code that takes a
+Mac-only path in the built app (PyObjC, Sparkle, Apple events) checks
+`build.MAC_APP`, and a Windows-only one `build.WINDOWS_APP`, read when
+the code runs, never `"__compiled__"` alone. With `__compiled__` alone,
+`sign_in_link` and `updates` loaded PyObjC in the Windows app, which
+stopped at its start; no run from source shows it, since there the flag
+is False. The two flags live in `apply.build` only (2026-12-23): copies
+in two modules let a test set one while the other stayed as it was.
+**Every tool the build runs has a pinned version** (found 2026-12-16):
+`third_party_notices.py` ran `uvx pip-licenses` unpinned, and 6.0.2
+failed the first Windows build with `KeyError: 'license_text'` (the Mac's
+release still built); it is `PIP_LICENSES` now. The notices' tests use sample rows, so CI never runs
+the tool. Any teammate's Mac builds the same app: it needs only Xcode's Command Line
 Tools, uv and the network, and any `python3` runs the script, macOS's own
 3.9 too (standard library only; checked 2026-11-21 in an empty environment
-with only the system folders and uv on the `PATH`).
+with only the system folders and uv on the `PATH`). So the build scripts use
+nothing newer than 3.9.6 has: `tarfile`'s `filter="data"` (3.9.17 and up)
+stopped a 3.9.6 release build until `committed` passed it only where it
+exists (found in review, 2026-12-23).
 A developer's Mac makes test builds, signed ad hoc, so each opens on the
 Mac that built it and nowhere else. Releases come only from
 `../.github/workflows/publish-app.yml` on a GitHub Mac (steps 2 and 4,
@@ -743,7 +843,7 @@ the certificate. Sparkle (step 3) is in every build. `--release` makes the
 notices strict (above).
 
 - **What ships is decided in three places only**: `INPUTS` and `LEAVE_OUT`
-  in `scripts/build_app.py`, and `build.DEVELOPER`; beyond those, the
+  in `scripts/build_mac.py`, and `build.DEVELOPER`; beyond those, the
   modules the Student path imports and every non-Python file in
   `src/apply`. Remove a file from `INPUTS` only after the code stops
   reading it, then launch the built app: the build doesn't check what the
@@ -755,7 +855,7 @@ notices strict (above).
   an untracked or uncommitted file can't get in, and says when the working
   tree has changes it leaves out. Only the inputs come from the commit: the
   build script itself runs from the working tree, so a release refuses to
-  start while `scripts/build_app.py` has uncommitted changes, which would
+  start while `scripts/build_mac.py` or `scripts/build_common.py` has uncommitted changes, which would
   decide what the app holds while `WorkItCommit` names another commit. Before, Apply installed from its folder
   with every untracked file in it (hatchling takes any file git doesn't
   ignore), Nuitka shipped every data file of the package, and the inputs
@@ -833,7 +933,7 @@ notices strict (above).
   compile (`PROBES`), never text typed into the script, which a reworded
   docstring would turn into a check that always passes. Nuitka's report
   (`build/out/report.xml`) lists every module it compiled and why.
-- **The build ends with the DMG**, `build/out/WorkIt Auto Apply.dmg`: the
+- **The build ends with the DMG**, `build/out/WorkIt.dmg`: the
   app and a link to Applications, with WorkIt's arrow between them, as
   other Mac apps' downloads look (KAN-950). `dmgbuild` (the `build` group,
   so it never ships or joins the notices) copies the app with `ditto`,
@@ -872,6 +972,14 @@ notices strict (above).
   and stood about a quarter bigger). The build makes the `.icns` from it
   with `sips` and `iconutil` (`make_icon`). `src/apply/Apply.icns` is the
   developer's Dock icon (`dock_app`) and stays out of the app (`LEAVE_OUT`).
+- **The website's Download page shows the app's real window**
+  (KAN-1126, 2026-12-21): `scripts/download_page_pictures.py` runs the
+  built student page in the system's Chrome behind a fake bridge with
+  sample jobs, and writes a screenshot of Auto Apply's Queue and the
+  app's icon to `../frontend/public/download/`. After a change to the
+  window's look that the picture shows, build `window/` and run it again,
+  and commit both pictures: the user found drawings of the window
+  AI-made, so the page shows only the app itself.
 - **Updates are Sparkle 2.10.1** (W8 step 3, KAN-941). The build
   downloads the pinned release once into `build/sparkle-2.10.1/`, checked
   against `SPARKLE_SHA256` (its `bin/` holds `generate_keys` and
@@ -884,7 +992,10 @@ notices strict (above).
   `FEED` or `SPARKLE_PUBLIC_KEY`:** every app keeps both for good, so after
   a change no installed app updates again. `apply.updates` starts Sparkle's
   updater once the run loop runs, in a built app with the framework and
-  the key; a run from source starts none. A new Sparkle version changes
+  the key; a run from source starts none. The Windows app's updater is
+  Velopack's (`updates.check_windows`, P10 of `../docs/windows_desktop.md`), which downloads only what the
+  signed feed names (`WINDOWS_FEED_KEY`; **never change it** once a Windows release holds it, for the same
+  reason as `SPARKLE_PUBLIC_KEY`). A new Sparkle version changes
   `SPARKLE_SHA256` and `legal/licenses/Sparkle-LICENSE.txt` in the same PR.
   Tested end to end on 2026-11-24 (`docs/app-build.md`, "Test an update"):
   an older build installed a newer one on quit, and refused one that
@@ -917,7 +1028,8 @@ notices strict (above).
   message, because `sign_update`'s error repeats
   the key it was given. The key reaches `sign_update` on stdin only, and
   the script removes it from its own environment first.
-- **`CFBundleVersion` is the build's UTC time** (`YYYYMMDDHHMM`), so it only
+- **`CFBundleVersion` is the build's UTC time** (`YYYYMMDDHHMM`, `--build`, or
+  the clock: `build_common.build_number`), so it only
   grows: Sparkle offers an update only when the feed's number is higher
   than the app's, and `pyproject.toml`'s version, the one the student sees
   (`CFBundleShortVersionString`), stays the same over many builds. Not a

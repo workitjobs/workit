@@ -3,7 +3,7 @@
 
     SPARKLE_PRIVATE_KEY=<the update key> python3 scripts/publish_app.py     (from apply-agent/, after --release)
 
-../.github/workflows/publish-app.yml runs it on a GitHub Mac, after build_app.py --release, with the key from the
+../.github/workflows/publish-app.yml runs it on a GitHub Mac, after build_mac.py --release, with the key from the
 auto-apply-desktop environment: no person's computer holds the key. It writes build/out/publish/: the DMG under its
 build's own name, signed with the update key (Sparkle's sign_update), and appcast.xml, the feed every installed app
 reads, with one item: this build. The workflow uploads both. It refuses a test build, a DMG Apple hasn't notarized
@@ -19,7 +19,7 @@ import sys
 import xml.etree.ElementTree as ET
 from email.utils import formatdate
 
-import build_app as build  # the app's paths and settings, kept in one place
+import build_mac as build  # the app's paths and settings, kept in one place
 import notarize_app as notarize
 
 PUBLISH = build.OUT / "publish"
@@ -58,11 +58,11 @@ def main() -> None:
         sys.exit("SPARKLE_PRIVATE_KEY is empty: publish-app.yml reads it from the auto-apply-desktop environment "
                  "(docs/secrets.md, workit-prod/auto-apply-desktop).")
     if not build.DMG.is_file():
-        sys.exit(f"Build a release first: python3 scripts/build_app.py --release (there is no {build.DMG}).")
+        sys.exit(f"Build a release first: python3 scripts/build_mac.py --release (there is no {build.DMG}).")
     plist = plistlib.loads((build.APP / "Contents" / "Info.plist").read_bytes())
     number, shown = plist["CFBundleVersion"], plist["CFBundleShortVersionString"]
     if not plist.get(build.RELEASE_KEY):
-        sys.exit("That's a test build: publish only a release (python3 scripts/build_app.py --release).")
+        sys.exit("That's a test build: publish only a release (python3 scripts/build_mac.py --release).")
     if not notarize.stapled(build.DMG):
         sys.exit("The DMG carries no notarization ticket, so macOS would block it on every student's Mac: "
                  "notarize it first (scripts/notarize_app.py).")

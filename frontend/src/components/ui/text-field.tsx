@@ -1,6 +1,7 @@
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
+import { FIELD_LABEL } from "@/shared-ui/field";
 
 /**
  * A labelled text input, optionally with a leading icon.
@@ -50,8 +51,9 @@ export const FIELD_CONTROL =
   "focus-visible:ring-brand-ring focus-visible:outline-none aria-invalid:border-danger " +
   "disabled:cursor-not-allowed disabled:opacity-50";
 
-/** The type style of a field's label. */
-export const FIELD_LABEL = "text-label text-ink-muted";
+/** The type style of a field's label, in the shared UI (KAN-944), since
+ *  SearchPicker prints it too. */
+export { FIELD_LABEL };
 
 /** A field's box drawn as a button that opens a picker (a date, a saved
  *  location) rather than a native control, so it sits in a row of
@@ -140,6 +142,10 @@ type TextFieldProps = {
    *  LinkedIn, GitHub and website links. */
   labelIcon?: Glyph;
   labelAction?: ReactNode;
+  /** False on a form whose every field is required (the auth screens, KAN-1126):
+   *  a * on each says nothing. `required` still holds, for the browser and
+   *  for assistive tech. */
+  requiredMark?: boolean;
 } & TextInputProps;
 
 export function TextField({
@@ -148,6 +154,7 @@ export function TextField({
   labelIcon: LabelIcon,
   labelAction,
   required,
+  requiredMark = true,
   size = "default",
   ...input
 }: TextFieldProps) {
@@ -155,7 +162,7 @@ export function TextField({
     <label htmlFor={id} className={cn(LABEL_SIZE[size], LabelIcon && "flex items-center gap-2")}>
       {LabelIcon && <LabelIcon className="text-ink-meta size-4" />}
       {label}
-      {required && <RequiredMark />}
+      {required && requiredMark && <RequiredMark />}
     </label>
   );
   return (
