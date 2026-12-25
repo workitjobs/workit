@@ -155,13 +155,14 @@ export function DropdownSpecimen() {
   );
 }
 
-/** Tabs (KAN-766), in a bar and ruled under a page's top. They move in
+/** Tabs (KAN-766), plain and ruled (under a job's header). They move in
  *  place here (`shallow`), as the job page's do. */
 export function TabsSpecimen() {
   const tab = useShallowParams().get("tab") === "company" ? "company" : "overview";
   return (
     <div className="flex w-full max-w-md flex-col gap-6">
       <TabLinks
+        ruled
         shallow
         label="Job Tabs"
         value={tab}
@@ -171,9 +172,8 @@ export function TabsSpecimen() {
         ]}
       />
       <TabLinks
-        ruled
         shallow
-        label="Documents"
+        label="Resumes & Letters"
         value={tab === "company" ? "cover-letters" : "resumes"}
         options={[
           { value: "resumes", label: "Resumes", href: "/design-kit/forms" },

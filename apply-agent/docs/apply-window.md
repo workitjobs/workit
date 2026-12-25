@@ -362,7 +362,7 @@ docstring first.
   from `frontend/src/shared-ui/` as the website's `(seeker)/layout.tsx`
   does, the rail (`app-sidebar.tsx`, `RailSidebarProvider`), its rows
   (`shell.tsx`'s `seekerRail`: **Home, Jobs, Auto Apply, Tracker,
-  Experiences, Documents, Profile**, and To-dos for a developer) and the
+  Experiences, Resumes & Letters, Profile**, and To-dos for a developer) and the
   top bar (`TopBar`). Measured against the website: every tile, the bar's
   64px, the title, the bell and the photo stand where the website's do.
   - **The rail runs the window's height**, and its top cell, where the
@@ -382,7 +382,7 @@ docstring first.
     `account.tsx`'s `WindowLink` where the website renders next/link's,
     and it hands the website's path to `app.tsx`'s `go`. Auto Apply's
     Queue is the window's own page, always; every other row (Home, Jobs,
-    Tracker, Experiences, Documents, Profile) and Auto Apply's Application
+    Tracker, Experiences, Resumes & Letters, Profile) and Auto Apply's Application
     Info tab is the website's own page in the window's web view where it
     has one (`Bridge.show_site`, below). Where it has none, Jobs, Tracker
     and Application Info are the window's own copies (`PATH` lights their
@@ -543,7 +543,7 @@ shows it in a window with a stand-in rail and bar.
   set `APPLY_SITE_VIEW` to the local website (`http://localhost:3100`,
   the `frontend-live-api` server, whose pages read the live API), and
   every rail row but Auto Apply (Home, Jobs, Tracker, Experiences,
-  Documents, Profile, the mark in full screen) and Auto Apply's
+  Resumes & Letters, Profile, the mark in full screen) and Auto Apply's
   Application Info tab show the website's page beside the rail and under
   the bar (`Bridge.show_site`, at `site_left` and `SITE_TOP`). The window
   opens on the website's Jobs, where it would open on its own copy

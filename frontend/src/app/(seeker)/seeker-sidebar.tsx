@@ -55,23 +55,26 @@ import { INBOX_LIVE } from "./inbox/live";
  * photo, the name, the headline and Contact & Links). It was the rail's
  * last row, "My Profile" until 2026-11-05; /profile now forwards to Home.
  *
- * Experiences and Documents sit right after the Applications Tracker,
+ * Experiences and Resumes & Letters sit right after the Applications Tracker,
  * beside the work they feed: every application goes out with a resume, and
  * every resume is made from the experiences. Experiences (/experiences,
  * where resume facts are kept, KAN-206) comes first, as the source; its
- * glyph is Stack, entries kept one on another. Documents is one row for
+ * glyph is Stack, entries kept one on another. Resumes & Letters is one row for
  * its two tabs, Resumes (/resumes, with the resume editor under it) and
  * Cover Letters (/cover-letters), lit on either (`also`); its glyph is
  * FileText, the one on Generate Resume. Resumes and Experiences were two
  * rows (Experience Bank, My Resumes) until KAN-249, one row behind a
  * switcher (Resumes & Experiences) until KAN-766, and two rows again since,
- * with cover letters joining the resumes.
+ * with cover letters joining the resumes. The row was Documents until
+ * 2026-12-25 (the user's call): a transcript is a document too, and it is
+ * uploaded in Settings. "Resumes & Cover Letters" takes three lines on the
+ * 88px rail, which shows two.
  *
  * The rows themselves are `seekerRail` in ../../shared-ui/shell.tsx, so
  * WorkIt Auto Apply's window draws the same rail (KAN-944, D36).
  *
  * One set of names (2026-11-05): Application Tracker (Tracker until
- * KAN-1113), Experiences and Documents on the rail and on the phone's sheet
+ * KAN-1113), Experiences and Resumes & Letters on the rail and on the phone's sheet
  * alike. They were the rail's short names,
  * beside "Applications Tracker", "Resumes & Experiences" and "My Profile"
  * on the sheet, and the user found two names for one section

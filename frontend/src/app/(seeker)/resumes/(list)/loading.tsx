@@ -6,16 +6,22 @@ import { cn } from "@/lib/cn";
 
 import { SEEKER_GUTTER } from "../../gutter";
 import { RESUMES_SEARCH, ResumesHeader } from "../header";
-import { readResumesLayout, RESUME_GRID, RESUMES_LAYOUT_COOKIE, THUMBNAIL_RATIO } from "../view";
+import {
+  GRID_VIEW_LIVE,
+  readResumesLayout,
+  RESUME_GRID,
+  RESUMES_LAYOUT_COOKIE,
+  THUMBNAIL_RATIO,
+} from "../view";
 
 /**
  * Resumes while both resume lists load (KAN-561): the page's frame
  * (./page.tsx), Documents' tabs live, then the search with Generate Resume
- * and the List / Grid switch at its right, the filter row and the table
- * (../resume-list.tsx) as bars: its headings and its rows, or the grid's
- * cards, as the student's kept layout says (../view.ts): drawn as the
- * table for a student on the grid, the page jumped from one to the other
- * as it loaded. In this route group so it never stands in for the editor
+ * at its right, the filter row and the table (../resume-list.tsx) as bars:
+ * its headings and its rows. While the Grid View is shown (../view.ts) it
+ * draws the switch and, for a student on the grid, the grid's cards: drawn
+ * as the table for them, the page jumped from one to the other as it
+ * loaded. In this route group so it never stands in for the editor
  * or an upload's page, which have their own.
  */
 export default async function ResumesLoading() {
@@ -28,7 +34,7 @@ export default async function ResumesLoading() {
         action={
           <>
             <Skeleton aria-hidden="true" className="h-9 w-28" />
-            <Skeleton aria-hidden="true" className="h-9 w-17 rounded-full" />
+            {GRID_VIEW_LIVE && <Skeleton aria-hidden="true" className="h-9 w-17 rounded-full" />}
           </>
         }
       />

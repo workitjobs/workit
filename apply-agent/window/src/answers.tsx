@@ -26,7 +26,7 @@ const PARTS: { key: string; label: string; Icon: Icon; cards: CardKey[]; where: 
   { key: "self-identification", label: "Self-Identification", Icon: UserFocusIcon, cards: ["self-identification"], where: "Application Info" },
   { key: "application-answers", label: "Application Answers", Icon: ChatCenteredTextIcon, cards: ["application-answers"], where: "Application Info" },
   { key: BANK, label: "Answer Bank", Icon: NotebookIcon, cards: [], where: "" },
-  { key: "files", label: "Files & Writing", Icon: FolderSimpleIcon, cards: ["files"], where: "Documents and Application Info" },
+  { key: "files", label: "Files & Writing", Icon: FolderSimpleIcon, cards: ["files"], where: "Resumes & Letters or Application Info" },
   { key: SIGN_UP, label: "Job-Site Sign-Up", Icon: KeyIcon, cards: [], where: "" },
   { key: "contact", label: "Contact & Links", Icon: IdentificationCardIcon, cards: ["contact"], where: "My Profile" },
   { key: "experience", label: "Education & Work", Icon: GraduationCapIcon, cards: ["education", "experience"], where: "Experiences" },

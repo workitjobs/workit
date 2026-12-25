@@ -217,7 +217,7 @@ with the failure it prevents.
   any entry. Read it before changing the bank's sections, a resume's
   section order or import's headings.
 - `docs/cover_letters.md` — KAN-766's cover letters design, step 1 built:
-  the Documents page's Cover Letters tab lists the letters WorkIt wrote
+  the Resumes & Letters page's Cover Letters tab lists the letters WorkIt wrote
   as written answers, and those WorkIt for Mac sent
   (`GET /applicants/{id}/cover-letters`). The rest is
   a draft for review: uploads (a new `cover_letters` table), then the

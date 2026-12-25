@@ -11,7 +11,7 @@ const under = (pathname: string, path: string) =>
   pathname === path || pathname.startsWith(`${path}/`);
 
 /**
- * Auto Apply's tabs (./layout.tsx), Documents' own (`ui/tabs.tsx`, ruled).
+ * Auto Apply's tabs (./layout.tsx), Documents' own (`ui/tabs.tsx`, no rule).
  * **None are drawn today** (2026-12-21, the user's call): Application Info
  * moved into Settings (../settings/application-info/sections.ts), so the
  * queue stands alone and a row of one tab would say nothing. A second page
@@ -36,9 +36,8 @@ const under = (pathname: string, path: string) =>
  * drawn on it.
  *
  * ON A PHONE THE ROW MAY SCROLL SIDEWAYS. The scroll is on a wrapper and
- * the tabs keep their own width (`min-w-max`), so the rule under them
- * runs as wide as the row; with the scroll on the tabs' own row, the rule's
- * line was clipped away. The wrapper's padding leaves the focus ring room.
+ * the tabs keep their own width (`min-w-max`). The wrapper's padding
+ * leaves the focus ring room.
  * The open tab is scrolled into the row sideways only: `scrollIntoView`
  * moved the page too, on a return to a page scrolled down.
  *
@@ -69,7 +68,7 @@ export function AutoApplyTabs() {
   return (
     // mb-4: Documents' gap between its tabs and its toolbar.
     <div ref={row} className="-mx-1 -mt-1 mb-4 [scrollbar-width:none] overflow-x-auto px-1 pt-1">
-      <TabLinks ruled label="Auto Apply" value={value} className="min-w-max" options={TABS} />
+      <TabLinks label="Auto Apply" value={value} className="min-w-max" options={TABS} />
     </div>
   );
 }

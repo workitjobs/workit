@@ -2682,32 +2682,23 @@ html[data-tab-flight="flying"] .tour-tabs {
       --s2: 1.1;
     }
   }
-  /* The Documents page's grid of resumes (resume-shelf.tsx): two cards to a
-     row, or four in a wide box, as the app has. `--in` is the grid's width,
-     `--w` a card's, `--step` and `--row` the way from one to the next (a
-     card's foot is 7.35em with the gap); `--file` and `--file-x` place the
-     downloaded page in the room the search leaves. */
+  /* The Documents page's table of resumes (resume-shelf.tsx). `--in` is the
+     table's width and `--cols` its columns: Name, Target Job and the menu,
+     with Date Modified where there is room for it (`.tool-wide`). `--file` is
+     the downloaded page's width, in the room the search leaves. */
   .tool-shelf {
-    --four: 0;
     --half: min(50cqw - 1.1em, 15.6em);
     --in: calc(2 * var(--half) - 3.1em);
-    --w: calc((var(--in) - 0.9em) / 2);
-    --step: calc(var(--w) + 0.9em);
-    --row: calc(var(--w) * 0.75 + 8em);
-    --search: calc(var(--in) - 11.2em);
-    --lift: -4em;
-    --file: calc(var(--w) - 0.6em);
-    --file-x: calc(var(--step) + 0.3em);
+    --search: calc(var(--in) - 8.2em);
+    --cols: minmax(0, 1fr) 11.2em 1.2em;
+    --file: 14em;
   }
   @container (min-aspect-ratio: 5 / 4) {
     .tool-shelf {
-      --four: 1;
       --half: min(50cqw - 1.1em, 21.5em);
-      --w: calc((var(--in) - 2.7em) / 4);
-      --search: 13em;
-      --lift: calc(var(--w) / 2 - 7.8em);
-      --file: 13.6em;
-      --file-x: calc(var(--step) + (3 * var(--w) + 1.8em - var(--file)) / 2);
+      --search: 15em;
+      --cols: minmax(0, 1fr) 13.2em 5.6em 1.2em;
+      --file: 15em;
     }
   }
   /* A keyword the student picked (resume-tailor.tsx): the one solid colour
