@@ -297,10 +297,12 @@ export function JobDescription({
 }: {
   text: string;
   company: string;
-  applyUrl: string;
+  /** Null once the posting has closed: its page is gone, so nothing links
+   *  to it (KAN-1163). */
+  applyUrl: string | null;
   /** The card's pay ("$50–70/hr"), shown under Pay when the text has none. */
   pay?: string | null;
-  /** A line at the top of the first card (every place the job is open in). */
+  /** A line at the top of the first card (every place the job is in). */
   lead?: ReactNode;
   /** The page's Company tab shows About the Company (`companyFromPosting`),
    *  so the fold leaves it out. */
@@ -322,16 +324,19 @@ export function JobDescription({
   const extraNames = extras.flatMap((b) =>
     b.kind === "heading" && EXTRA_SECTIONS.includes(b.text) ? [b.text] : [],
   );
-  const fullPosting = (label: string) => (
-    <a
-      href={applyUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="text-brand hover:text-brand-hover underline decoration-current underline-offset-2 transition-colors duration-150"
-    >
-      {label}
-      <span className="sr-only"> (opens in a new tab)</span>
-    </a>
+  const fullPosting = applyUrl && (
+    <>
+      <a
+        href={applyUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-brand hover:text-brand-hover underline decoration-current underline-offset-2 transition-colors duration-150"
+      >
+        Read the full posting on {company}&apos;s site
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>
+      .
+    </>
   );
   const draw = (block: Block, i: number) =>
     drawBlock(block, i, { sectioned, company, fullPosting });
@@ -373,8 +378,7 @@ export function JobDescription({
         )}
         {n === cards.length - 1 && cut && (
           <p className="text-ink-meta text-base">
-            This is the start of the posting.{" "}
-            {fullPosting(`Read the full posting on ${company}'s site`)}.
+            This is the start of the posting. {fullPosting || "WorkIt did not keep the rest."}
           </p>
         )}
       </div>
@@ -399,7 +403,8 @@ function sectionsOf(blocks: Block[], sectioned: boolean): Block[][] {
 type DrawContext = {
   sectioned: boolean;
   company: string;
-  fullPosting: (label: string) => ReactNode;
+  /** The sentence that links to the whole posting; none to draw no link. */
+  fullPosting?: ReactNode;
 };
 
 function drawBlock(block: Block, i: number, { sectioned, company, fullPosting }: DrawContext) {
@@ -426,13 +431,17 @@ function drawBlock(block: Block, i: number, { sectioned, company, fullPosting }:
   ) : block.kind === "missing" ? (
     <p key={i} className="text-ink-meta text-base">
       {block.why === "cut" ? (
-        <>Not in the part shown here. It may be further down the posting. </>
+        <>
+          {fullPosting
+            ? "Not in the part shown here. It may be further down the posting. "
+            : "Not in the part of the posting WorkIt kept."}
+        </>
       ) : (
         // Never "not available": a heading the scraper doesn't know
         // ("Role Purpose") leaves its text in the section above.
         <>Not under its own heading in this posting. It may be in the text above. </>
       )}
-      {fullPosting(`Read the full posting on ${company}'s site`)}.
+      {fullPosting}
     </p>
   ) : (
     <p key={i} className="text-ink text-base">
@@ -477,7 +486,7 @@ export function companyFromPosting(text: string, company: string): ReactNode | n
   if (section.length === 0) return null;
   // Its own headings are subheadings, as in a sectioned description. A cut
   // or missing line never falls in it, so it links nowhere.
-  const context: DrawContext = { sectioned: true, company, fullPosting: () => null };
+  const context: DrawContext = { sectioned: true, company };
   return (
     <div className="flex flex-col gap-3 text-base">
       {section.map((block, i) => drawBlock(block, i, context))}

@@ -1568,7 +1568,12 @@ Find files with a directory listing; these are the rules for where code goes.
   tracker, `POST /jobs/{id}/applied` and a Sent resume reach it, for the
   students with an application on it, and so does a scraped job the feed
   closed after they tracked it (`postings.reachable`, KAN-544). So the
-  panel's resume switch on an added job works.
+  panel's resume switch on an added job works. **A closed posting's
+  description stays readable to the students who track it** (KAN-1163):
+  `GET /applicants/{id}/applications/{job_id}` returns it, and the list
+  leaves it out. The application page said it was gone while
+  `job_postings` still held it, for 77 of 79 closed postings on
+  2026-12-25.
 - **Identity fields load through `app/services/identity.py`**
   (`load_identity`), for Scout's model seam and the bank embedding alike.
   A resume's header prints them from `built_resumes.load_header_identity`

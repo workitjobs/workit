@@ -166,9 +166,9 @@ def _with_own_site_logo(job: JobListing) -> JobListing:
     return job.model_copy(update={"company_domain": found[0], "logo_url": found[1]}) if found else job
 
 
-def _to_application(row) -> Application:
+def _to_application(row, description: str | None = None) -> Application:
     return Application(
-        job=_with_own_site_logo(to_listing(row)),
+        job=_with_own_site_logo(to_listing(row, description)),
         stage=row.stage,
         added_at=row.added_at,
         applied_at=row.applied_at,
@@ -221,11 +221,17 @@ async def fetch_application(
     db: AsyncSession, applicant_id: uuid.UUID, job_id: uuid.UUID
 ) -> Application | None:
     """This applicant's application for this job, or None when they have
-    none. A closed job posting's comes back marked `open=False`."""
+    none. A closed job posting's comes back marked `open=False`, still with
+    its description (KAN-1163): GET /jobs/{id} is a 404 by then, and so is
+    the company's own page, so this is the student's one way back to it."""
     row = (
-        await db.execute(_applications(applicant_id).where(Job_Application.job_id == job_id))
+        await db.execute(
+            _applications(applicant_id)
+            .add_columns(Job_Post.description)
+            .where(Job_Application.job_id == job_id)
+        )
     ).first()
-    return _to_application(row) if row else None
+    return _to_application(row, row.description) if row else None
 
 
 async def fetch_next_application(

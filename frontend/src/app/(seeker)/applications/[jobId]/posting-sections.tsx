@@ -56,6 +56,7 @@ export function PostingSection({
   match,
 }: {
   app: Application;
+  /** The posting, a closed one's too; null when it can't be read. */
   job: JobListing | null;
   /** None on a saved job still open, which says more of it (`MatchSection`). */
   match: JobMatch;
@@ -80,7 +81,7 @@ export function PostingSection({
           </Fact>
         )}
         {app.closesAt && app.stage !== "saved" && (
-          <Fact label="Closes">
+          <Fact label={app.open === false ? "Closed On" : "Closes"}>
             <LocalDate at={app.closesAt} />
           </Fact>
         )}
