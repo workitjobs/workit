@@ -4,7 +4,72 @@ Loaded on top of the root `../CLAUDE.md` when working in `.github/`. The jobs
 themselves are in `workflows/*.yml`; this file holds why they are shaped that
 way and what bites.
 
+## The cost goal: as close to $0 as possible (KAN-1035)
+
+The repo will go private, and then every minute on a GitHub runner costs
+money. **The goal is a bill as close to $0 a month as possible, so Linux
+minutes count too**, not only Mac ones. GitHub Free includes $12 of runner
+time a month, about 2,000 Linux minutes for the whole organization. That is
+a limit to stay well under, not a budget to use up.
+
+- **Rates a minute** (GitHub's list, 2026-12-25): Linux $0.006, Windows
+  $0.010, macOS $0.062. Each job is rounded up to a full minute, so many
+  short jobs cost more than one longer job. A self-hosted runner's minutes
+  are free.
+- **A month at these rates** (estimated 2026-12-25 from the runs since
+  2026-11-25): about 7,800 Linux and 4,700 Mac minutes for `ci.yml`, about
+  2,200 Mac minutes for the two nightly test runs, and about 3,900 Linux
+  minutes for everything else.
+- **Before you add a job, a trigger or a schedule**, ask whether it must
+  run, whether it can run less often, and whether it can run on Linux or on
+  a self-hosted runner. Give a new job a path filter, so that a PR that
+  can't break it skips it.
+- Never save minutes by cancelling a run that deploys, publishes or writes
+  data (the next section).
+
+## Which workflows cancel an older run (KAN-1035)
+
+A run that only tests may be cancelled. A run that writes data, deploys
+production or publishes is never cancelled once it starts: that could leave
+it half done.
+
+- **Cancel:** `ci.yml` (one group per PR, by the PR's number, since two
+  forks can share a branch name), `publish-extension.yml`'s PR check (a
+  group per PR) and `deploy-preview.yml` (the last run wins).
+- **Never cancel:** `deploy.yml`, `publish-app.yml`, `publish-engine.yml`,
+  `publish-extension.yml`'s publish, and every workflow that writes data or
+  opens PRs.
+- **A PR run never shares a group with a run that must finish.** GitHub
+  keeps one waiting run per group and cancels the one already waiting, and
+  `cancel-in-progress: false` protects only the active run. Two
+  still share: `scrape.yml` (KAN-1118 fixes it) and `job-alerts.yml`, where
+  the risk is low, since it has no schedule and runs rarely.
+- **No `if: always()` in `ci.yml`:** such a step keeps running after a
+  cancel. Use `!cancelled()`.
+- A cancelled run is not a failed one: the merge rule reads the newest
+  commit. Quick pushes can hide which commit broke a test, because the runs
+  between them do not finish.
+
 ## CI (`workflows/ci.yml`)
+
+**A draft PR runs no job in `ci.yml`, Linux and Windows included**
+(KAN-1035): the team treats a draft as unfinished, and drafts used 53% of
+CI's Linux minutes and 59% of its Mac minutes (200 runs, 2026-12-20 to
+2026-12-25). Run the tests on your own computer while the PR is a draft.
+Marking it ready starts a full run, and so does each push after it.
+Claude asks which one to open (root `CLAUDE.md`, Conventions).
+
+- Each job with no `needs` has `if: github.event.pull_request.draft ==
+  false`. A job that needs one of them skips with it, so a new job either
+  needs one or takes the same `if:`. A job whose own `if:` uses
+  `!cancelled()` or `always()` would run even so: add the draft check there.
+- `ready_for_review` stays in the trigger's `types`: it is not a default
+  type, and without it marking a PR ready would start no run.
+- A skipped job counts as passed, so a draft's checks look green though
+  nothing ran. After you mark a PR ready, wait for the new run, its Mac jobs
+  too (they are not required checks), before you merge.
+- Re-running a draft's old run still skips every job, because a re-run keeps
+  the first run's event. Mark the PR ready or push instead.
 
 `scout/` has no job of its own: the backend installs it, so the backend job
 lints and tests it too. The `api-worker` job type-checks the API's Cloudflare
@@ -884,8 +949,10 @@ not a re-run.
   submission — store listing, screenshots, privacy-practice
   justifications — is a one-time manual step in the Dashboard; this
   workflow has nothing to push to until that exists.
-- **One run at a time**, same reasoning as the other workflows: two
-  overlapping publishes could submit two versions out of order.
+- **One publish at a time**, same reasoning as the other workflows: two
+  overlapping publishes could submit two versions out of order. The PR
+  check has a group per PR, so a PR push never cancels a waiting publish
+  ("Which workflows cancel an older run", above).
 - **Still open:** no notification when a submitted version clears (or
   fails) Google's review — that's checked by hand in the Dashboard for
   now.
@@ -1240,7 +1307,8 @@ drop that line once OpenNext brings 5.51.3 or later. CI never runs
 
 `main` takes changes only through a PR: no direct push, force-push or
 deletion. A PR needs no approval (each person merges their own) but needs
-CI's `frontend` and `api-worker` checks, the two jobs that run on every PR.
+CI's `frontend` and `api-worker` checks, the two jobs that run on every PR
+that is not a draft.
 Repo admins may bypass only through a PR ("Merge without waiting for
 requirements"), which is how a bot PR merges: a PR the workflows open with
 `GITHUB_TOKEN` (`harvest-commoncrawl.yml`, `discover-boards.yml`,
