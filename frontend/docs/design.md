@@ -778,7 +778,11 @@ and email beside it from lg, at 40px like the bar's bare ink bell
 `components/account-menu.tsx`, passed in as its `children`, and opens
 Settings and Sign Out (with the account header only below lg, where the
 block shows just the photo). Help joins them once its page has guides
-(`HELP_LIVE`, KAN-826). A "N New Roles Since Yesterday" pill used to sit
+(`HELP_LIVE`, KAN-826). **No divider between its rows** (KAN-1161, the
+user's call, 2026-12-25): one above Sign Out cut a two-row menu in half. The
+one rule left is under the account header, between who you are and what you
+can click. Its rows are 32px, as every menu's, and from lg the
+menu is as wide as the block that opens it. A "N New Roles Since Yesterday" pill used to sit
 beside it from xl; it was removed as a distraction, along with the
 `/jobs?limit=500` fetch it made on every page.
 The greeting is Home's heading. The panel's foot had a profile strength
@@ -847,10 +851,34 @@ marking; each shell passes its own groups and its bar's height as the offset),
 `hover-sidebar.tsx` (the company panel's pinned and hover states, above),
 `notifications-menu.tsx` (the bell, a popover titled Notifications with
 Mark All Read while anything is unread, then its notifications, each a
-`Link` with IconButton's focus ring and its time, a run of one kind as one
-row that counts the earlier ones, or an empty state; KAN-829) and
+`Link` with IconButton's focus ring, a run of one kind as one row that
+counts the earlier alerts, or an empty state; KAN-829. A row is its title,
+with a violet dot at the right end while unread, its body, then its time in
+grey. Rows it could not read say so, with Try Again, never "You're All
+Caught Up", and a job alert drops "Today" from its title, which went stale
+in a list that keeps old rows; KAN-1161) and
 `account-menu.tsx` (a name and email header, the shell's rows, then Sign Out;
 Sign In without `onSignOut`).
+
+**Menus** (KAN-1161, after a review of every one). The room is set once, in
+`shared-ui/dropdown-menu.tsx`, and a menu never sets its own:
+- **Every row is 32px**, 8px from its icon to its words, whether it does
+  something (Rename, Sign Out) or picks a value (a filter, a sort, a
+  select's option); 44px on a touch screen. Actions at 40px with a 12px gap
+  were tried first: the space between two lines was as tall as the text, so
+  a menu read as separate items, and one with both kinds (Saved Filters) had
+  two rhythms (the user's call, 2026-12-25).
+- **One left edge**: every row, label and note starts 10px in. The corner is
+  12px round 6px of padding, on menus, popovers, selects and comboboxes.
+- **A divider parts two kinds of thing in a long menu** (Table Settings'
+  groups, Add a Section under seven sections). A short menu has none, and
+  none ever stands over a lone red row: its colour already marks it.
+- **An icon is `text-ink`**, or red with its row. A row's ⋯ menu is `w-52`.
+
+Until then rows were 28px and 40px, icons ink and grey, corners 8, 10 and
+12px, and Table Settings' title and columns stood 2px off its other rows.
+Two keep their own rows: Apply's split button, whose rows carry a line of
+help, and the bell's list.
 
 **One stat tile** (`components/stat-tile.tsx`, KAN-828): a label in 14px
 medium ink, the figure in `--text-figure` with its unit beside it, then a

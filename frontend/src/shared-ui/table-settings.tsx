@@ -62,7 +62,7 @@ export function TableSettingsMenu({
         }
       />
       <DropdownMenuContent align="end" className="w-max min-w-52">
-        <p className="text-label text-ink px-2 pt-1.5 pb-1 font-semibold">Table Settings</p>
+        <p className="text-label text-ink px-2.5 pt-1.5 pb-1 font-semibold">Table Settings</p>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>
