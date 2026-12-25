@@ -128,7 +128,7 @@ export function StageMenu({
         triggerClassName={
           compact
             ? cn(
-                "text-label sm:text-label w-fit gap-1.5 rounded-full border-transparent py-1 pr-2 pl-2.5 font-medium",
+                "hit-area text-label sm:text-label relative w-fit gap-1.5 rounded-full border-transparent py-1 pr-2 pl-2.5 font-medium",
                 STAGE_COLOR[stage].tint,
               )
             : undefined

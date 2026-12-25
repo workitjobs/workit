@@ -479,6 +479,19 @@ open choices (Settled choices, near the end).
   (WCAG 2.2 SC 2.1.1 and 2.4.3). No positive `tabindex`. A group of options
   is one tab stop with arrow keys (`SegmentedToggle`, menus). Esc closes a
   dialog or a menu, and focus goes back to what opened it.
+- **A control that takes itself away hands its focus on** (KAN-1162). A
+  deleted row's trash, Remove All or a toast's Undo leaves the page as it is
+  pressed. The browser then drops the focus on the page's body, so the next
+  Tab starts at the top and a screen reader says nothing. A part of a page
+  whose controls can go takes `useKeepFocus` (`src/lib/keep-focus.ts`),
+  `tabIndex={-1}`, `outline-none` and a name: the focus goes to the nearest
+  control before the lost one, or to the part itself. The toast gives it
+  back to where it came from.
+- **A focus ring moves with the focus, never alone.** The calendar drew the
+  ring on the day the arrow keys reached and left the focus on the first
+  one, so Enter picked the wrong day: a vendored part's `ref` was made and
+  never attached. After `shadcn add calendar`, move by arrow keys, press
+  Enter and read the picked day.
 - **Colour is never the only signal.** About 1 in 12 men see some colours
   as alike (WCAG 2.2 SC 1.4.1). A stage carries its glyph as well as its
   colour; a match score carries its number; a link in running text is

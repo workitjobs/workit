@@ -1,10 +1,11 @@
 "use client";
 
 import { ProhibitIcon } from "@phosphor-icons/react/ssr";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
+import { useKeepFocus } from "@/lib/keep-focus";
 
 import { STAGE_COLOR, STAGE_ICON, type StageKey } from "../../stage-colors";
 import { headlineWords, type Headline as Facts, type HeadlineWords } from "./steps";
@@ -55,11 +56,22 @@ export function Headline({
       () => JSON.stringify(headlineWords(facts, new Date(now), true)),
     ),
   ) as HeadlineWords;
+  // The reply buttons go once an offer or a rejection is in: the focus then
+  // comes here, and a screen reader reads the new headline.
+  const region = useRef<HTMLElement>(null);
+  useKeepFocus(region);
   // A closed posting wears the closed pill's own mark, not Saved's.
   const Glyph = facts.kind === "closed" ? ProhibitIcon : STAGE_ICON[stage];
 
   return (
-    <Card as="section" padding="lg" aria-labelledby="application-headline" className="@container">
+    <Card
+      ref={region}
+      as="section"
+      padding="lg"
+      tabIndex={-1}
+      aria-labelledby="application-headline"
+      className="@container outline-none"
+    >
       <div className="flex items-start gap-4">
         <div
           className={cn(
@@ -76,7 +88,13 @@ export function Headline({
             <Glyph aria-hidden className="size-7" />
           )}
         </div>
-        <div className="flex min-h-16 min-w-0 flex-1 flex-col justify-center">
+        {/* Live: an event added on this page changes these words, and nothing
+            else on screen says that it worked. */}
+        <div
+          aria-live="polite"
+          aria-atomic="true"
+          className="flex min-h-16 min-w-0 flex-1 flex-col justify-center"
+        >
           <h2 id="application-headline" className="text-title text-ink text-balance break-words">
             {title}
           </h2>

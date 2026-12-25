@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useRef, useTransition } from "react";
 
 import { ExternalLinkIcon, FileIcon, TrashIcon } from "@/components/icons";
 import { Card } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { TimelineDot, TimelineRail } from "@/components/ui/timeline-rail";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
+import { useKeepFocus } from "@/lib/keep-focus";
 
 import { LocalDate, When } from "../../local-time";
 import {
@@ -53,6 +54,9 @@ export function ApplicationTimeline({
   past: Step[];
   headlined?: string;
 }) {
+  // A deleted event takes its own Delete with it.
+  const region = useRef<HTMLElement>(null);
+  useKeepFocus(region);
   // Delete's own column, only where some row has it: with none, the days
   // would stand 40px short of the card's edge for no reason on screen.
   const deletable = [...upcoming, ...past].some((step) => step.event);
@@ -74,7 +78,14 @@ export function ApplicationTimeline({
   );
 
   return (
-    <Card as="section" padding="lg" aria-labelledby="application-timeline" className="flex-1">
+    <Card
+      ref={region}
+      as="section"
+      padding="lg"
+      tabIndex={-1}
+      aria-labelledby="application-timeline"
+      className="flex-1 outline-none"
+    >
       <SectionHeading id="application-timeline" action={<CreateEventDialog jobId={jobId} />}>
         Timeline
       </SectionHeading>
