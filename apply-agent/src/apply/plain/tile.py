@@ -91,7 +91,9 @@ class PortFrames:
         # A form's own pop-ups and the tabs its page opens show on its tile (KAN-717): (worker, tab) -> the tab that
         # opened it (the extension's tab.created and popup.blocked), when each tab last showed, and the closed ones.
         self._openers: dict[tuple[int, int], int] = {}
-        self._shown_at: dict[tuple[int, int], float] = {}
+        # Each tab's latest frame by its number, not the clock: Windows' clock moves in 15.6 ms steps, so a pop-up
+        # whose first frame came in its opener's step tied with it, and the tile showed and pressed the old tab (KAN-956).
+        self._shown_at: dict[tuple[int, int], int] = {}
         self._gone: set[tuple[int, int]] = set()
         self._watched: dict[int, Connection] = {}
         self._asked_at: dict[int, float] = {}  # worker -> when the window last asked for its tile alone (watching)
@@ -161,7 +163,7 @@ class PortFrames:
     def _current(self, worker: int, tab: int) -> int:
         """The tab of `tab`'s form a tile shows and presses: of the form's tabs with a frame, the one shown last."""
         framed = [other for other in self._family(worker, tab) if self._by_tab.get((worker, other), ([], 0))[0]]
-        return max(framed, key=lambda other: self._shown_at.get((worker, other), 0.0), default=tab)
+        return max(framed, key=lambda other: self._shown_at.get((worker, other), 0), default=tab)
 
     def _latest(self, worker: int, tab: int | None) -> tuple[bytes | None, int]:
         if tab is None:
@@ -257,7 +259,7 @@ class PortFrames:
                     kept = self._by_tab.get((worker, tab), ([], 0))[0]
                     kept = [(when, old) for when, old in kept if now - when < KEPT][-30:] + [(now, frame)]
                     self._by_tab[(worker, tab)] = (kept, number)
-                    self._shown_at[(worker, tab)] = now
+                    self._shown_at[(worker, tab)] = number
             self._changed.notify_all()
 
     def _aim(self, worker: int, message: dict) -> None:

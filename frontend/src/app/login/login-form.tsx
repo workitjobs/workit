@@ -47,6 +47,7 @@ export function LoginForm({ formId, next }: { formId: string; next?: string }) {
           label="Email Address"
           autoComplete="email"
           required
+          requiredMark={false}
           defaultValue={state.email}
           aria-invalid={invalid}
           aria-describedby={describedBy}
@@ -60,6 +61,7 @@ export function LoginForm({ formId, next }: { formId: string; next?: string }) {
             label="Password"
             autoComplete="current-password"
             required
+            requiredMark={false}
             aria-invalid={invalid}
             aria-describedby={describedBy}
           />

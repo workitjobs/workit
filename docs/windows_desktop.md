@@ -734,11 +734,30 @@ CLAUDE.md`, "Every test earns its place"). The built fixes' tests are in
 | P11 account list | Built: `tests/test_keychain_contract.py`, 100 accounts, their passwords and their list save and read back through a fake keychain that refuses an item over 2,560 bytes, and it holds one item; `tests/test_first_run.py`, Remove All My Data deletes the file and its key | The 18th account isn't saved on Windows |
 | All | A real plain Worker on Chrome for Testing says hello and fills (`test_plain_workers.py`, `test_plain_guards.py`, `test_plain_routing.py`) | A break anywhere between Apply and the extension |
 
-- **A Windows CI job: later** (decided 2026-11-24). A `windows-latest`
-  job for the fast list (`apply-fast`'s files), with only the files that
-  pass, and more as each fix lands; after M2, the real plain Worker tests
-  on Chrome for Testing. Without it, the next Mac-only change breaks
-  Windows with no red check. Write it into `.github/CLAUDE.md`.
+- **A Windows CI job: built** (KAN-956, 2026-12-23; decided
+  2026-11-24 as a list of only the files that pass, revised the day it
+  was built). `apply-fast` runs on `windows-2025` beside Ubuntu, with
+  **the same lists**: a test that can't run on Windows skips there with
+  its reason, and one that only assumed a POSIX computer was fixed to run
+  on both (`../.github/CLAUDE.md`, the Apply jobs). Measured first on a
+  Windows 11 laptop: 96 of the 113 fast files and 33 of the tile's 43
+  tests passed as they were. The rest found two faults in the app, fixed:
+  - **The data-folder hook let every raw read through**
+    (`tools/block-apply-home-reads.sh`): with no `jq`, it took Windows'
+    Microsoft Store `python3` stub for a reader. It now counts only a
+    reader that ran, and refuses with none.
+  - **A form's tile could show and press its old tab** (`plain/tile.py`):
+    it picked the tab shown last by `time.monotonic()`, which moves in
+    15.6 ms steps on Windows, so a pop-up whose first frame came in its
+    opener's step tied with it. It orders by the frame's number now.
+  - **Two link sends from one process named one inbox file**
+    (`app_window.send_links`, found by the first CI run): its name was
+    `time.time_ns()`, which moves in the same 15.6 ms steps, and Windows'
+    rename refuses a file that is there. A count in the name now.
+  Not looked into: `test_review_kan717_hostile.py`'s real-Worker press
+  fails with "Failed to fetch" on a Windows laptop with Chrome for
+  Testing; CI installs no browser there, so it skips. Next, after M2: the
+  real plain Worker tests on Chrome for Testing, that one first.
 - **The tests' Chrome reaper does nothing off POSIX**
   (`tests/chrome_reaper.py`): a test run that is killed on Windows leaves
   its Chromes open. Close them in Task Manager.

@@ -1,4 +1,17 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+
+/**
+ * False on the server and while hydrating, true after: React's own way to
+ * tell the two apart without a state set in an effect.
+ */
+export function useMounted(): boolean {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+}
+const noSubscribe = () => () => {};
 
 /**
  * Whether a CSS media query matches. Null in the server-rendered HTML and
@@ -32,6 +45,68 @@ export function useLoopsHeld(): boolean {
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
   return hidden;
+}
+
+/** How long a picture rests on its finished frame before it plays again. */
+const REST = 2500;
+const FADE = 300;
+
+/**
+ * Plays a picture's CSS moves (`Act`, features/visuals/scene.tsx) again and
+ * again while `on` (the user, 2026-12-24: "I don't like how the animations
+ * don't loop"): once every move is over it rests on the finished frame, fades
+ * out, and starts from its first. Only while half of it is on screen and the
+ * tab is shown; out of view it stops on the finished frame, and it goes on
+ * from there. With reduced motion there are no moves, so nothing loops.
+ */
+export function useReplay(ref: RefObject<HTMLElement | null>, on: boolean) {
+  const hidden = useLoopsHeld();
+  const [watched, setWatched] = useState(false);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const observer = new IntersectionObserver(([entry]) => setWatched(entry.isIntersecting), {
+      threshold: 0.5,
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [ref]);
+
+  const playing = on && watched && !hidden;
+  useEffect(() => {
+    const box = ref.current;
+    if (!box || !playing) return;
+    let live = true;
+    let rest: ReturnType<typeof setTimeout>;
+    let fade: Animation | undefined;
+    const loop = async () => {
+      while (live) {
+        const moves = box
+          .getAnimations({ subtree: true })
+          .filter((move) => move instanceof CSSAnimation);
+        if (!moves.length) return;
+        await Promise.all(moves.map((move) => move.finished));
+        await new Promise((done) => (rest = setTimeout(done, REST)));
+        if (!live) return;
+        fade = box.firstElementChild?.animate(
+          { opacity: [1, 0] },
+          { duration: FADE, fill: "forwards" },
+        );
+        await fade?.finished;
+        if (!live) return;
+        moves.forEach((move) => (move.currentTime = 0));
+        fade?.cancel();
+        box.firstElementChild?.animate({ opacity: [0, 1] }, { duration: FADE });
+      }
+    };
+    // A move that is cancelled (the row closed) ends its loop.
+    loop().catch(() => {});
+    return () => {
+      live = false;
+      clearTimeout(rest);
+      fade?.cancel();
+    };
+  }, [ref, playing]);
 }
 
 /**

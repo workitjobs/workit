@@ -1681,7 +1681,7 @@ itself (D17, D18, D20).
   that says "Apple Silicon Macs (M1 and later), macOS 13 or later". Built:
   `/download`, the one download page (KAN-922; KAN-1126 took away the
   signed-in Desktop App tab, KAN-835, on 2026-12-21; `frontend/docs/screens.md`,
-  "WorkIt for Mac on the website"). Setting `DESKTOP_DOWNLOAD_URL` in
+  "The desktop app on the website"). Setting `DESKTOP_DOWNLOAD_URL` in
   `frontend/src/lib/auto-apply-desktop.ts` to the newest DMG's address
   (`https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg`, KAN-950) was
   the launch: set on 2026-12-22 (KAN-1045), after the first notarized

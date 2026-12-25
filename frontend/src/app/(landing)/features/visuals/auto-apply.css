@@ -1,0 +1,503 @@
+/*
+ * Auto Apply's pictures (auto-apply-*.tsx), on the kit in landing.css
+ * (`.tool-scene`, `.tool-stage`).
+ */
+@layer components {
+  /* The first picture: the student's profile on the left, a browser window on
+     the right, the pair centred in the box and as wide as it allows. Lengths
+     are in `--u`, the canvas's em whatever the font size, so a detail can be
+     carried from one to the other. `--p` is the profile's own scale. */
+  .apply-fill {
+    --u: calc(100cqmin / 30);
+    --p: 0.92;
+    --card: calc(10.8 * var(--u));
+    --gap: calc(0.5 * var(--u));
+    --wide: min(100cqw - 1.5 * var(--u), 41.5 * var(--u));
+    --left: calc(15 * var(--u) - var(--wide) / 2);
+    --form: calc(var(--left) + var(--card) + var(--gap));
+    --form-w: calc(var(--wide) - var(--card) - var(--gap));
+    --tab: min((var(--form-w) - 1.9 * var(--u)) / 3, 6.4 * var(--u));
+  }
+  @container (min-aspect-ratio: 8 / 7) {
+    .apply-fill {
+      --p: 1.07;
+      --card: calc(13 * var(--u));
+      --gap: calc(0.9 * var(--u));
+    }
+  }
+  /* The last form's foot, where the box is taller than it is wide and the
+     page under the question would stand bare. */
+  .apply-tall {
+    display: none;
+  }
+  @container (max-aspect-ratio: 9 / 10) {
+    .apply-tall {
+      display: block;
+    }
+  }
+  /* The second picture (auto-apply-parallel.tsx): the queue's page, as wide
+     as the box allows, then a company's window in each of three columns of
+     that width. The columns stay side by side in the narrowest box, where a
+     page drops its date and a window its lock. */
+  .apply-queue {
+    --u: calc(100cqmin / 30);
+    --gap: calc(0.6 * var(--u));
+    --wide: min(100cqw - 1.5 * var(--u), 42 * var(--u));
+    --left: calc(15 * var(--u) - var(--wide) / 2);
+    --col: calc((var(--wide) - 2 * var(--gap)) / 3);
+    --cols: minmax(0, 1fr) 6em;
+    --pad: 0.45em;
+  }
+  .apply-date,
+  .apply-lock {
+    display: none;
+  }
+  @container (min-aspect-ratio: 8 / 7) {
+    .apply-queue {
+      --gap: calc(1.1 * var(--u));
+      --cols: minmax(0, 1fr) 7em 7em;
+      --pad: 0.8em;
+    }
+    .apply-date,
+    .apply-lock {
+      display: block;
+    }
+  }
+  /* The queue once its jobs have gone. */
+  .apply-recede {
+    opacity: 0;
+    transform: translateY(0.8em) scale(0.94);
+  }
+  /* From where a value's words start, so they fall into place, not across. */
+  .apply-drop {
+    transform-origin: 2em 50%;
+  }
+  .apply-halo-ready {
+    --halo: var(--color-positive);
+  }
+  /* The third picture (auto-apply-once.tsx): the question's card over its
+     form, then the Answer Bank on the left and the forms on the right, each
+     one that is filled a step behind the next. Its canvas stands in the box's
+     middle. */
+  .apply-once {
+    --u: calc(100cqmin / 30);
+    --card: calc(12.2 * var(--u));
+    --gap: calc(0.7 * var(--u));
+    --wide: min(100cqw - 1.5 * var(--u), 42 * var(--u));
+    --left: calc(15 * var(--u) - var(--wide) / 2);
+    --deck: calc(var(--wide) - var(--card) - var(--gap));
+    --ask: min(var(--wide) - 1.6 * var(--u), 33 * var(--u));
+    --row: 4.05em;
+    /* From the box's middle to the deck's. */
+    --over: calc((var(--card) + var(--gap)) / 2);
+    top: calc(50cqh - 15 * var(--u));
+  }
+  .apply-break {
+    display: block;
+  }
+  @container (min-aspect-ratio: 8 / 7) {
+    .apply-once {
+      --card: calc(15 * var(--u));
+      --gap: calc(1.2 * var(--u));
+      --row: 4.4em;
+    }
+    .apply-break {
+      display: none;
+    }
+  }
+  /* The fourth picture (auto-apply-submit.tsx): two windows, one over the
+     other, or side by side where the box is wide. `--e` is a window's own em,
+     as large as its width allows; the bare numbers are places down a window
+     in that em. */
+  .apply-either {
+    --u: calc(100cqmin / 30);
+    --col: min(100cqw - 1.5 * var(--u), 30 * var(--u));
+    --e: calc(1.09 * var(--u));
+    --left: calc(15 * var(--u) - var(--col) / 2);
+    --tall: 12.8;
+    --page: 2.2;
+    --asks: 5.7;
+    --submit: 9.5;
+    --card: 2.4;
+    --checks: 2.45;
+    --line: 1.35;
+    --act: 7.1;
+    --approve: 9.5;
+    /* Where the pointer waits, clear of the thanks. */
+    --rest: 20;
+    --x2: 0em;
+    --y2: calc(var(--tall) * var(--e) + 0.9 * var(--u));
+    --top: calc(15 * var(--u) - (var(--tall) * var(--e) + var(--y2)) / 2);
+    top: calc(50cqh - 15 * var(--u));
+  }
+  .apply-asks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .apply-site,
+  .apply-more {
+    display: none;
+  }
+  .apply-decide {
+    display: flex;
+    gap: 0.6em;
+  }
+  @container (min-aspect-ratio: 8 / 7) {
+    .apply-either {
+      --gap: calc(1.1 * var(--u));
+      --col: calc((min(100cqw - 1.5 * var(--u), 42 * var(--u)) - var(--gap)) / 2);
+      --e: min(1.12 * var(--u), var(--col) / 16.4);
+      --left: calc(15 * var(--u) - var(--col) - var(--gap) / 2);
+      --tall: 24.4;
+      --page: 4.1;
+      --asks: 7.6;
+      --submit: 21.3;
+      --card: 7.6;
+      --checks: 3;
+      --line: 1.85;
+      --act: 9.5;
+      --approve: 17.1;
+      --rest: 12;
+      --x2: calc(var(--col) + var(--gap));
+      --y2: 0em;
+      --top: calc(15 * var(--u) - var(--tall) * var(--e) / 2);
+    }
+    .apply-site {
+      display: flex;
+    }
+    .apply-more {
+      display: block;
+    }
+    .apply-thanks {
+      font-size: 1.12em;
+    }
+    .apply-thanks-logo {
+      font-size: 1.45em;
+    }
+    .apply-whole {
+      grid-column: 1 / -1;
+    }
+    .apply-decide {
+      flex-direction: column;
+      align-items: start;
+    }
+  }
+  .apply-away {
+    opacity: 0;
+  }
+  /* A window one step back, its bar over the next one's top. */
+  .apply-back {
+    transform: translateY(var(--back)) scale(0.94);
+    transform-origin: 50% 0;
+  }
+  /* A detail on its way into a form (`Flying`), and a field's ring and wash
+     as it lands (`Filled`): not in the finished picture. */
+  .apply-fly,
+  .apply-fly-line,
+  .apply-halo,
+  .apply-glow {
+    opacity: 0;
+  }
+  /* Its words, in no box. The white edge keeps them clear of the lines they
+     pass over; it cannot be seen on the page they land on. */
+  .apply-fly-lift {
+    text-shadow:
+      0 0 0.15em white,
+      0 0 0.25em white,
+      0 0 0.4em white,
+      0 0 0.4em white;
+  }
+  .apply-fly-x {
+    transform-origin: 0 50%;
+  }
+  /* The card's underline, which fades as the words lift. It is a line of its
+     own: Safari drew a real one a row too low, through the next line, on text
+     that has a shadow. */
+  .apply-fly-line {
+    top: calc(50% + 0.56em);
+  }
+  /* It grows from near its start, or it hung over the field's left edge. */
+  .apply-fly-lift {
+    transform-origin: 10% 50%;
+  }
+}
+
+/*
+ * How a detail travels (2026-12-24, the user: "it should feel smoother for
+ * the motion and do a little pop when it goes into the field"). The words lift
+ * towards the reader, cross, hover over their field and press down into it;
+ * the field gives and springs back.
+ *
+ * It was a dark gold box on the kit's one curve, which is made for a control
+ * that answers a click: half the way in the first 0.08s, then a crawl, in a
+ * straight line, and gone in one frame at the end.
+ *
+ * Across leads up and down, so the words leave along their own line, where
+ * the card is empty, and climb over a form that is empty still. Straight up
+ * they were words over words. The last stretch is the press: it gathers speed
+ * into the landing, and `apply-word` goes on from it, so the two are one move.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  [data-play] .apply-fly {
+    animation: apply-fly var(--for) linear var(--at) both;
+  }
+  [data-play] .apply-fly-y {
+    animation: apply-fly-y var(--fly) cubic-bezier(0.62, 0, 0.3, 1) calc(var(--at) + var(--lift))
+      both;
+  }
+  [data-play] .apply-fly-x {
+    animation: apply-fly-x var(--fly) cubic-bezier(0.42, 0, 0.24, 1) calc(var(--at) + var(--lift))
+      both;
+  }
+  [data-play] .apply-fly-lift {
+    animation: apply-fly-lift var(--for) var(--at) both;
+  }
+  [data-play] .apply-fly-look {
+    animation: apply-fly-look 0.4s ease-in-out var(--at) both;
+  }
+  [data-play] .apply-fly-line {
+    animation: apply-fly-line 0.35s ease-in-out var(--at) both;
+  }
+  [data-play] .apply-lent {
+    animation: apply-lent var(--for) linear var(--at) both;
+  }
+  [data-play] .apply-word {
+    animation: apply-word var(--for) var(--at) both;
+  }
+  [data-play] .apply-give {
+    animation: apply-give var(--for) var(--at) both;
+  }
+  [data-play] .apply-halo {
+    animation: apply-halo var(--for) cubic-bezier(0.2, 0.7, 0.3, 1) var(--at) forwards;
+  }
+  [data-play] .apply-glow {
+    animation: apply-glow var(--for) ease-in-out var(--at) both;
+  }
+  /* The kit's `Act` on this picture's curves: the strip of forms sets off as
+     gently as it stops, and the label springs. */
+  [data-play] .act.apply-glide {
+    animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
+  }
+  [data-play] .act.apply-spring {
+    animation-timing-function: cubic-bezier(0.34, 1.7, 0.64, 1);
+  }
+  /* The second picture: the queue steps back, a window opens out of its
+     company's logo, a value is pressed into its field, a ring turns. */
+  [data-play] .apply-recede {
+    animation: apply-recede var(--for) ease-in-out var(--at) both;
+  }
+  [data-play] .apply-open {
+    animation: apply-open var(--for) cubic-bezier(0.3, 1.2, 0.4, 1) var(--at) both;
+  }
+  [data-play] .apply-drop {
+    animation: apply-drop var(--for) var(--at) both;
+  }
+  [data-play] .apply-turn {
+    animation: apply-turn var(--for) linear var(--at) both;
+  }
+  /* The third picture: the question's card drops away, the first window takes
+     its place, and a filled one steps back. */
+  [data-play] .apply-away {
+    animation: apply-away var(--for) cubic-bezier(0.5, 0, 0.8, 0.5) var(--at) both;
+  }
+  [data-play] .apply-settle {
+    animation: apply-settle var(--for) cubic-bezier(0.5, 0, 0.2, 1) var(--at) both;
+  }
+  [data-play] .apply-back {
+    animation: apply-back var(--for) cubic-bezier(0.5, 0, 0.2, 1) var(--at) both;
+  }
+  [data-play] .act.apply-rise {
+    animation-timing-function: cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  [data-play="wait"]
+    :is(
+      .apply-away,
+      .apply-settle,
+      .apply-back,
+      .apply-recede,
+      .apply-open,
+      .apply-drop,
+      .apply-turn,
+      .apply-fly,
+      .apply-fly-y,
+      .apply-fly-x,
+      .apply-fly-lift,
+      .apply-fly-look,
+      .apply-fly-line,
+      .apply-lent,
+      .apply-word,
+      .apply-give,
+      .apply-halo,
+      .apply-glow
+    ) {
+    animation-play-state: paused;
+  }
+}
+@keyframes apply-fly {
+  from {
+    opacity: 0;
+  }
+  0.1%,
+  99.9% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes apply-fly-x {
+  from {
+    transform: translateX(var(--dx)) scale(var(--size));
+  }
+}
+@keyframes apply-fly-y {
+  from {
+    transform: translateY(var(--dy));
+  }
+}
+@keyframes apply-fly-lift {
+  from {
+    animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1);
+  }
+  55%,
+  78% {
+    transform: scale(1.22);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+}
+/* It sets off looking as it did on the card. */
+@keyframes apply-fly-look {
+  from {
+    color: var(--tone);
+    font-weight: var(--weight);
+  }
+}
+@keyframes apply-fly-line {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes apply-lent {
+  0.1%,
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes apply-word {
+  from {
+    animation-timing-function: cubic-bezier(0.1, 0.6, 0.4, 1);
+  }
+  22% {
+    transform: scale(0.91);
+    animation-timing-function: ease-in-out;
+  }
+  52% {
+    transform: scale(1.07);
+    animation-timing-function: ease-in-out;
+  }
+  78% {
+    transform: scale(0.985);
+    animation-timing-function: ease-in-out;
+  }
+}
+@keyframes apply-give {
+  from {
+    animation-timing-function: cubic-bezier(0.1, 0.6, 0.4, 1);
+  }
+  22% {
+    transform: scale(0.988, 0.88);
+    animation-timing-function: ease-in-out;
+  }
+  52% {
+    transform: scale(1.012, 1.09);
+    animation-timing-function: ease-in-out;
+  }
+  78% {
+    transform: scale(0.998, 0.98);
+    animation-timing-function: ease-in-out;
+  }
+}
+@keyframes apply-halo {
+  from {
+    opacity: 1;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--halo, var(--color-gold)) 65%, transparent);
+  }
+  to {
+    opacity: 1;
+    box-shadow: 0 0 0 0.55em color-mix(in srgb, var(--halo, var(--color-gold)) 0%, transparent);
+  }
+}
+@keyframes apply-glow {
+  from {
+    opacity: 0;
+  }
+  10%,
+  22% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes apply-recede {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes apply-open {
+  from {
+    opacity: 0;
+    transform: scale(0.14);
+  }
+  35% {
+    opacity: 1;
+  }
+}
+/* The fall is the first quarter; from there it is `apply-word`'s spring. */
+@keyframes apply-drop {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  24% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.1, 0.6, 0.4, 1);
+  }
+  42% {
+    transform: scale(0.93);
+    animation-timing-function: ease-in-out;
+  }
+  66% {
+    transform: scale(1.05);
+    animation-timing-function: ease-in-out;
+  }
+}
+@keyframes apply-away {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  99.9% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(20em);
+  }
+}
+@keyframes apply-settle {
+  from {
+    transform: translateX(calc(var(--over) * -1)) scale(1.33);
+  }
+}
+@keyframes apply-back {
+  from {
+    transform: translateY(var(--rests));
+  }
+}
+@keyframes apply-turn {
+  to {
+    transform: rotate(calc(var(--turns) * 1turn));
+  }
+}

@@ -70,7 +70,8 @@ look are here, and its link version stays in the website, built from
 what this file exports: `ButtonLink` (`components/ui/button.tsx`, from
 `buttonClasses`), `SegmentedLinks` (`components/ui/segmented-control.tsx`,
 from `TRACK`, `SIZES`, `itemClass` and `Thumb`), `TabLinks`
-(`components/ui/tabs.tsx`, from `tabClasses` and `TabLabel`) and
+(`components/ui/tabs.tsx`, from `tabRowClasses`, `tabClasses`, `TabThumb`
+and `TabFrame`, which draw tabs as the small `SegmentedToggle`, 2026-12-21) and
 `ChipLink` (`components/ui/chip.tsx`). So is a part that reads the
 website's data: the answer bank's question glyphs (`answerIcon`) stay in
 `components/icons.tsx`, which re-exports the shared icons. Each of
@@ -111,7 +112,9 @@ window reaches in here instead.
   `@/components/ui/notice` and the rest), so the website's imports never
   changed: 333 files import `@/lib/cn`. A part moved here leaves the same.
   `components/shadcn/table.tsx` is one: never `npx shadcn add table`,
-  which would write shadcn's copy over it.
+  which would write shadcn's copy over it, and with it the rule that takes
+  the right padding off any cell holding a checkbox (its comment says why
+  WorkIt's has none).
 - **Icons from `@phosphor-icons/react/ssr`**, as the website's lint rule
   asks: the main entry reads a React context a server component can't.
 - **The website imports this folder by a relative path or `@/shared-ui`;

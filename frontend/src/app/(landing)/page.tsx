@@ -1,23 +1,19 @@
-import { DownloadSimpleIcon } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 
-import { DESKTOP_DOWNLOAD_URL } from "@/lib/auto-apply-desktop";
 import { cn } from "@/lib/cn";
 import { SHARE_DEFAULTS, SHARE_IMAGE } from "@/lib/share-card";
 
-import { PrimaryButton, SecondaryButton } from "./buttons";
 import { ClosingCta } from "./closing-cta";
 import { getStarted, hero, homeDescription, site, testimonial } from "./data";
 import { DraftLines } from "./draft-lines";
+import { GetStartedButton } from "./get-started-button";
 import { GrowIn } from "./grow-in";
 import { CONTAINER, PANEL, PANEL_INSET, studioGround, TYPE } from "./layout-parts";
 import { HeroCity } from "./hero-city";
 import { LogoStrip } from "./logo-strip";
 import { Problems } from "./problems";
 import { ProductSections } from "./product-sections";
-import { SessionSwap } from "./session-swap";
-import { EmailSignUpLink, SocialSignUpButton } from "./social-sign-up";
 import { Testimonial } from "./testimonial";
 import { WhyExists } from "./why-exists";
 
@@ -60,8 +56,8 @@ export default function LandingPage() {
       {/* Hero (redrawn 2026-11-21; its pipeline moved down on 2026-11-23):
           the first screen, on the page's own white ground, in the drafting
           grid's frame, the page's first, so its side lines start the rail
-          every section below continues. The headline, its line and the
-          sign-up pair are centred. The frame hangs from the header: its top
+          every section below continues. The headline, its line and one
+          call to action are centred. The frame hangs from the header: its top
           edge is the header's foot line (header.tsx draws it), so the
           section has no padding above. It is as tall as its words for now:
           the four pipeline cells under them moved to That's why WorkIt
@@ -88,7 +84,7 @@ export default function LandingPage() {
             <div className="relative z-[2] mx-auto w-full pt-14 text-center sm:pt-20 lg:pt-24">
               {/* One line from lg up, sized by the window's width (4.6vw,
                   48 to 68px: the line is about 15.4em wide, so 71% of the
-                  window, and 1047px at most in a column of 1088px), so it
+                  window, and 1047px at most in a column up to 1440px), so it
                   stays inside the rails and its own box. At 72px in a box
                   held to 64rem it ran 86px past the box's right edge on a
                   wide screen: off centre, and its last words cut off until
@@ -113,47 +109,15 @@ export default function LandingPage() {
               >
                 {hero.subtitle}
               </p>
-              {/* The sign-up pair for a visitor, or one Open WorkIt for a
-                  signed-in student, as the header does (`SessionSwap`:
-                  both are drawn, and landing.css shows one by <html
-                  data-signed-in>, so the page stays prerendered). The hero
-                  offered "Sign up" to a student the header already greeted
-                  with Open WorkIt (2026-11-21). Then Download for Mac
-                  (KAN-922) as a `SecondaryButton`, only while there is a
-                  build. The row wraps, so a third button needs no other
-                  change. */}
+              {/* One call to action (get-started-button.tsx) and nothing
+                  under it: the header's Download offers the desktop app
+                  (the user's call, 2026-12-24, KAN-1126). */}
               <div
                 data-hero-box
-                className="hero-reveal mt-7 flex w-full flex-col flex-wrap items-center justify-center gap-3 sm:flex-row"
+                className="hero-reveal mt-7 flex w-full justify-center"
                 style={{ "--rd": ".4s" } as CSSProperties}
               >
-                <SessionSwap
-                  signedOut={
-                    <>
-                      <SocialSignUpButton provider="google" />
-                      <SocialSignUpButton provider="linkedin_oidc" />
-                    </>
-                  }
-                  signedIn={
-                    <PrimaryButton href="/go-home" prefetch={false} size="lg">
-                      Open WorkIt
-                    </PrimaryButton>
-                  }
-                />
-                {DESKTOP_DOWNLOAD_URL && (
-                  <SecondaryButton href={site.download.href}>
-                    <DownloadSimpleIcon aria-hidden className="size-5" />
-                    Download for Mac
-                  </SecondaryButton>
-                )}
-                <SessionSwap
-                  signedOut={
-                    <div className="w-full text-center sm:basis-full">
-                      <EmailSignUpLink />
-                    </div>
-                  }
-                  signedIn={null}
-                />
+                <GetStartedButton />
               </div>
             </div>
             {/* The city's room under the text: it is scaled to the panel's

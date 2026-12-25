@@ -7,6 +7,12 @@ import { cn } from "./cn.ts";
 // Forked (2026-11-10): `containerClassName` and `containerRef` reach the
 // scroll box around the table, so a page table can scroll inside itself
 // (components/fill-page.ts, TABLE_FILL). `shadcn add table` drops them.
+//
+// NO `[&:has([role=checkbox])]:pr-0` ON A CELL, either (2026-12-21).
+// shadcn's head and cell drop the right padding of any cell that holds a
+// checkbox, for a column of only checkboxes. WorkIt's page tables put the
+// row's checkbox in the title's cell, so a long job title in the Auto Apply
+// queue ran right up to the next column. A checkbox column sets `pr-0` itself.
 function Table({
   className,
   containerClassName,
@@ -77,7 +83,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "text-foreground h-10 px-2 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "text-foreground h-10 px-2 text-left align-middle font-medium whitespace-nowrap",
         className,
       )}
       {...props}
@@ -89,7 +95,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
   return (
     <td
       data-slot="table-cell"
-      className={cn("p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0", className)}
+      className={cn("p-2 align-middle whitespace-nowrap", className)}
       {...props}
     />
   );

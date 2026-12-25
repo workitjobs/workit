@@ -8,8 +8,8 @@ import { cn } from "@/lib/cn";
 
 import { DraftLines } from "./draft-lines";
 import { Fit } from "./fit";
-import { useLoopsHeld } from "./hooks";
-import { StudioBox, TYPE } from "./layout-parts";
+import { useLoopsHeld, useMounted, useReplay } from "./hooks";
+import { PICTURE_FIRST, StudioBox, TYPE, WORDS_FIRST } from "./layout-parts";
 
 export type ProductItem = {
   title: string;
@@ -19,6 +19,11 @@ export type ProductItem = {
   /** Its deep dive on the feature page (`deepDiveAnchor`). */
   href: string;
   visual: ReactNode;
+  /** The picture fills the box and plays when its row opens
+   *  (features/visuals/scene.tsx). */
+  fills?: boolean;
+  /** How long the row stays open, in ms, when not `TURN`. */
+  turn?: number;
 };
 
 /** How long each row stays open before the next opens, in ms. */
@@ -31,8 +36,10 @@ const TURN = 6000;
  * open row shows its body and its arrow link to its deep dive, a line in
  * the feature's colour fills along its foot over `TURN` (`.row-fill` in
  * landing.css), and when it is full the next row opens, back to the first
- * after the last; the box shows the open row's still scene, swapping with a
- * fade.
+ * after the last; the box shows the open row's picture, swapping with a
+ * fade: a still scene, or one that plays as its row opens (`Layer`). While
+ * the turns run each plays once, then its row gives way to the next; once
+ * they stop, or wait on a reader, the open row's picture loops.
  *
  * It plays only while someone can watch: with the section well on screen,
  * the tab shown, and no pointer or keyboard focus on the rows (a reader
@@ -68,6 +75,8 @@ export function ProductAccordion({
   // Once the reader picks a row, the turns stop and stay stopped.
   const [taken, setTaken] = useState(false);
   const [inView, setInView] = useState(false);
+  // On screen once: the first picture waits for it to play.
+  const [seen, setSeen] = useState(false);
   const [resting, setResting] = useState(false);
   const hidden = useLoopsHeld();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -101,9 +110,13 @@ export function ProductAccordion({
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), {
-      threshold: 0.35,
-    });
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setInView(entry.isIntersecting);
+        if (entry.isIntersecting) setSeen(true);
+      },
+      { threshold: 0.35 },
+    );
     observer.observe(root);
     return () => observer.disconnect();
   }, []);
@@ -118,17 +131,20 @@ export function ProductAccordion({
   return (
     <div
       ref={rootRef}
-      className="relative grid w-full gap-y-8 lg:grid-cols-2 lg:items-center lg:gap-x-16 lg:gap-y-0"
+      className={cn(
+        "relative grid w-full gap-y-8 lg:items-center lg:gap-y-0",
+        flip ? PICTURE_FIRST : WORDS_FIRST,
+      )}
     >
       {/* The drafting grid's frame round the section: out of the grid's
           flow, so it takes no cell. */}
-      <DraftLines gap="1.5rem" />
+      <DraftLines gap="3rem" />
       {/* The heading at the top of the column and the rows at its foot,
           level with the box; below lg its children join the grid so the
           box can sit between them. */}
       <div
         className={cn(
-          "contents lg:flex lg:flex-col lg:justify-between lg:gap-8 lg:self-stretch",
+          "contents lg:flex lg:flex-col lg:justify-between lg:gap-10 lg:self-stretch",
           flip && "lg:order-2",
         )}
       >
@@ -213,7 +229,7 @@ export function ProductAccordion({
                     )}
                     style={{
                       background: accent,
-                      animationDuration: `${TURN}ms`,
+                      animationDuration: `${item.turn ?? TURN}ms`,
                       animationPlayState: playing ? "running" : "paused",
                     }}
                     onAnimationEnd={() => setActive((at) => (at + 1) % items.length)}
@@ -227,12 +243,23 @@ export function ProductAccordion({
       <StudioBox
         ground={ground}
         className={cn(
-          "order-2 aspect-square w-full max-w-[34rem] justify-self-center lg:max-w-[min(34rem,calc(100svh-8rem))]",
+          "order-2 aspect-square w-full sm:aspect-[3/2]",
+          // From lg as tall as the words beside it, so the words set the
+          // section's height. With a shape of its own the box was taller than
+          // they were, and the spare room opened a hole between the heading
+          // and the rows (the user's catch, 2026-12-24).
+          "lg:aspect-auto lg:self-stretch",
           flip && "lg:order-1",
         )}
       >
         {items.map((item, i) => (
-          <Layer key={item.title} shown={i === active}>
+          <Layer
+            key={item.title}
+            shown={i === active}
+            fills={item.fills}
+            seen={seen}
+            loops={!playing}
+          >
             {item.visual}
           </Layer>
         ))}
@@ -241,9 +268,39 @@ export function ProductAccordion({
   );
 }
 
-/** One scene in the box, scaled to it, faded in while its row is open. */
-function Layer({ shown, children }: { shown: boolean; children: ReactNode }) {
+/** One picture in the box, faded in while its row is open: a still scene is
+ *  scaled to the box; one that fills it plays from its first frame each time
+ *  its row opens, again and again while it `loops`, and the first waits for
+ *  the box to be seen. */
+function Layer({
+  shown,
+  fills,
+  seen,
+  loops,
+  children,
+}: {
+  shown: boolean;
+  fills?: boolean;
+  seen: boolean;
+  loops: boolean;
+  children: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
+  const mounted = useMounted();
+  useReplay(box, mounted && !!fills && shown && seen && loops);
+  if (fills)
+    return (
+      <div
+        ref={box}
+        data-play={mounted && shown ? (seen ? "on" : "wait") : undefined}
+        className={cn(
+          "absolute inset-0 transition-opacity duration-300 ease-out motion-reduce:transition-none",
+          shown ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+      >
+        {children}
+      </div>
+    );
   return (
     <div
       ref={box}

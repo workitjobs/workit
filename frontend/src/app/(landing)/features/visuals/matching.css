@@ -1,0 +1,358 @@
+/*
+ * Job Matching's pictures (matching-score.tsx, matching-reasons.tsx,
+ * matching-filters.tsx, matching-sources.tsx), on the pictures' canvas
+ * (landing.css, `.tool-scene`).
+ */
+@layer components {
+  /* The student's resume beside a job posting: side by side in a wide box,
+     and in a square one the posting steps down and over the page's right
+     side, below the name (`--lap`, how much the box lacks). Two narrow
+     columns there were too small to read and left bands above and below. In
+     container units, so a strip runs from a line on one side to a line on
+     the other at every size: `--l` and `--r` are each side's em, `--up` and
+     `--down` where each side's middle is, `--leaves` and `--meets` where a strip
+     leaves the page and meets the posting. */
+  .match-sides {
+    --u: calc(100cqmin / 30);
+    --w: min(100cqw - 1.6 * var(--u), 39.4 * var(--u));
+    --lap: calc(39.4 * var(--u) - var(--w));
+    --page: calc(20.5 * var(--u));
+    --job: calc(17.4 * var(--u) - 0.109 * var(--lap));
+    --l: calc(var(--page) / 17.8);
+    --r: calc(var(--job) / 17.4);
+    --up: calc(50% - 0.068 * var(--lap));
+    --down: calc(50% + 0.21 * var(--lap));
+    --meets: calc(var(--w) - var(--job) + 1.2 * var(--r));
+    --leaves: calc(16.85 * var(--l));
+    --strip: calc(1.5 * var(--u));
+    /* A clear sky blue, lighter than the tags it carries. At 14% of their
+       blue it read as grey, and was lost on the green ground (the user). */
+    --strip-ground: #a3c8ff;
+    position: absolute;
+    inset-block: 0;
+    left: calc(50% - var(--w) / 2);
+    width: var(--w);
+  }
+  .match-page {
+    position: absolute;
+    left: 0;
+    top: calc(var(--up) - 11.52 * var(--l));
+    width: var(--page);
+    aspect-ratio: 8.5 / 11;
+    font-size: var(--l);
+  }
+  .match-job {
+    position: absolute;
+    right: 0;
+    top: calc(var(--down) - 12.6 * var(--r));
+    width: var(--job);
+    height: 25.2em;
+    font-size: var(--r);
+  }
+  /* The glass frame's edge where it lies on the white page. */
+  .match-job::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 1.5em;
+    box-shadow:
+      0 0 0 1px rgb(15 23 42 / 0.07),
+      0 0 1.8em rgb(15 23 42 / 0.16);
+  }
+  /* One strip in three pieces, one colour: along the page's line, across
+     the gap (`.match-link`) and along the posting's line. */
+  .match-strip {
+    position: absolute;
+    top: calc(50% - var(--strip) / 2);
+    height: var(--strip);
+    background: var(--strip-ground);
+    transform-origin: left;
+  }
+  .match-link {
+    display: none;
+    position: absolute;
+    left: var(--leaves);
+    width: calc(var(--meets) - var(--leaves));
+    clip-path: inset(-9em -1em);
+  }
+  .match-link path {
+    fill: none;
+    stroke: var(--strip-ground);
+    stroke-width: var(--strip);
+    vector-effect: non-scaling-stroke;
+  }
+  /* With the posting over the page there is no gap to cross: the page's
+     line runs under the posting. */
+  @container (min-aspect-ratio: 13/10) {
+    .match-link {
+      display: block;
+    }
+  }
+  /* Two job cards, one under the other, in the middle of the box. In a
+     square box each has the match tile under its header, as a phone's card
+     has; in a wide one the tile is beside it, and the card has room for two
+     of the job's facts. */
+  .match-pair {
+    --u: calc(100cqmin / 30);
+    --gap: calc(1 * var(--u));
+    --w: min(100cqw - 1.8 * var(--u), 31 * var(--u));
+    --h: min((100cqh - 1.4 * var(--u) - var(--gap)) / 2, 15 * var(--u));
+    /* How far down the list starts: the first card near the middle, the next
+       one's top in view under it. */
+    --below: calc(0.42 * var(--h));
+    position: absolute;
+    left: calc(50% - var(--w) / 2);
+    top: calc(50% - var(--h) - var(--gap) / 2);
+    width: var(--w);
+  }
+  .match-card {
+    position: relative;
+    height: var(--h);
+  }
+  .match-card + .match-card {
+    margin-top: var(--gap);
+  }
+  .match-head {
+    display: grid;
+    grid-template: "logo title" "logo company" / auto 1fr;
+    align-items: center;
+    column-gap: 0.75em;
+    padding: 0.7em 1.1em 0;
+  }
+  .match-facts {
+    display: none;
+  }
+  .match-tile {
+    inset: 4.05em -0.95em 0.7em;
+  }
+  /* What the job asks for that the student lacks, in the ring's colour. */
+  .match-asked {
+    background: color-mix(in srgb, var(--color-match-fair) 20%, white);
+  }
+  @container (min-aspect-ratio: 11/8) {
+    .match-pair {
+      --w: min(100cqw - 2 * var(--u), 40 * var(--u));
+    }
+    .match-head {
+      grid-template: "logo company" "title title" / auto 1fr;
+      row-gap: 0.5em;
+      padding: 1.25em 1.25em 0;
+    }
+    .match-facts {
+      display: grid;
+    }
+    .match-tile {
+      inset: 0.95em -0.95em 0.95em auto;
+      width: 21em;
+    }
+  }
+  /* The Jobs page's list in Best Match order, four jobs of it in view, under
+     its filter row. A narrow box has each job's ring alone, as the app's
+     narrow card has. */
+  .match-list {
+    --u: calc(100cqmin / 30);
+    --w: min(100cqw - 1.8 * var(--u), 38 * var(--u));
+    --head: calc(7.55 * var(--u));
+    --row: calc((100cqh - 2.15 * var(--u) - var(--head)) / 4);
+    position: absolute;
+    left: calc(50% - var(--w) / 2);
+    top: calc(0.8 * var(--u));
+    width: var(--w);
+    height: calc(100cqh - 1.6 * var(--u));
+  }
+  .match-filters {
+    position: absolute;
+    inset: 1.1em 1.05em auto;
+    display: grid;
+    gap: 0.5em;
+  }
+  .match-chip {
+    gap: 0.3em;
+    padding-inline: 0.5em 0.6em;
+  }
+  /* Any job past the fourth waits under the page's foot. */
+  .match-rows {
+    position: absolute;
+    inset: calc(var(--head) - 0.55em) 0 auto;
+    height: calc(4 * var(--row));
+    clip-path: inset(-1em -3em 0);
+  }
+  .match-row {
+    position: absolute;
+    inset-inline: 0;
+    height: var(--row);
+  }
+  .match-score {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+  }
+  .match-ring {
+    width: 3.3em;
+    height: 3.3em;
+  }
+  :is(.match-caret, .match-band) {
+    display: none;
+  }
+  @container (min-aspect-ratio: 11/8) {
+    :is(.match-caret, .match-band) {
+      display: block;
+    }
+    .match-chip {
+      gap: 0.4em;
+      padding-inline: 0.75em;
+    }
+    .match-ring {
+      width: 3em;
+      height: 3em;
+      font-size: 0.9em;
+    }
+    .match-score {
+      width: 5.6em;
+      height: calc(100% - 0.7em);
+      border-radius: 0.7em;
+      background: var(--color-well);
+    }
+  }
+  /* A wall of logos over the whole box, and the Jobs page they go to, whose
+     list runs off the box's foot. All in the box's own places, so a logo
+     finds the wall from its card: `--in` is the cards' left edge, `--list`
+     their top. The wall is five by five in a square box and six by four in a
+     wide one. */
+  .match-wall {
+    --u: calc(100cqmin / 30);
+    --w: min(100cqw - 1.8 * var(--u), 36 * var(--u));
+    --in: calc(50cqw - var(--w) / 2 + 1.45 * var(--u));
+    --list: calc(5.65 * var(--u));
+    --logo: calc(2.4 * var(--u));
+    --card: calc(8.6 * var(--u));
+    --step: calc(9.2 * var(--u));
+    --big: 1.85;
+    position: absolute;
+    inset-block: 0;
+    left: calc(50% - 50cqw);
+    width: 100cqw;
+  }
+  .match-jobs {
+    position: absolute;
+    left: calc(50% - var(--w) / 2);
+    top: calc(0.8 * var(--u));
+    width: var(--w);
+    height: calc(100cqh + 1.2 * var(--u));
+  }
+  .match-job-row {
+    position: absolute;
+    inset-inline: 0.9em;
+    top: calc(var(--list) - 1.35 * var(--u) + var(--slot) * var(--step));
+  }
+  .match-logo {
+    --x: calc(var(--in) + 0.8 * var(--u));
+    --y: calc(var(--list) + 0.8 * var(--u));
+    --wall-x: calc((var(--c5) + 0.5) * 20cqw);
+    --wall-y: calc((var(--r5) + 0.5) * 20cqh);
+    --to-wall-x: calc(var(--wall-x) - var(--x) - var(--logo) / 2);
+    --to-wall-y: calc(var(--wall-y) - var(--y) - var(--row) * var(--step) - var(--logo) / 2);
+    position: absolute;
+    left: var(--x);
+    top: calc(var(--y) + var(--slot) * var(--step));
+    width: var(--logo);
+    height: var(--logo);
+  }
+  .match-menu {
+    position: absolute;
+    left: var(--in);
+    top: calc(var(--list) + 8.2 * var(--u));
+  }
+  @container (min-aspect-ratio: 11/8) {
+    .match-wall {
+      --big: 2.25;
+    }
+    .match-logo {
+      --wall-x: calc((var(--c6) + 0.5) * 100cqw / 6);
+      --wall-y: calc((var(--r6) + 0.5) * 25cqh);
+    }
+  }
+}
+/* The match, counted up: the number, and its ring's length and colour, all
+   from one animation, so they cannot part. A step a find, each from what
+   the last left; the third's end is the finished picture's own. A browser
+   without `@property` jumps to each number. */
+@property --count {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+.match-count {
+  counter-reset: count var(--count);
+}
+.match-count-number::before {
+  content: counter(count);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-play] .match-count {
+    --grow: 1s cubic-bezier(0.35, 0.3, 0.35, 1);
+    animation:
+      match-count-0 var(--grow) var(--at-0) both,
+      match-count-1 var(--grow) var(--at-1) forwards,
+      match-count-2 var(--grow) var(--at-2) forwards;
+  }
+  [data-play] .match-once {
+    animation: match-count-0 var(--grow) var(--at-0) both;
+  }
+  [data-play] .match-link {
+    animation: match-link var(--for) linear var(--at) both;
+  }
+  /* The wall leaves gently: with the kit's quick start it was a list in a
+     fifth of a second, before the eye could follow one logo. */
+  [data-play] .act.match-fly {
+    animation-timing-function: cubic-bezier(0.6, 0, 0.25, 1);
+  }
+  [data-play="wait"] :is(.match-count, .match-link) {
+    animation-play-state: paused;
+  }
+}
+@keyframes match-count-0 {
+  from {
+    --count: 0;
+    stroke: transparent;
+    stroke-dasharray: 0 100;
+  }
+  12% {
+    stroke: var(--tone-0);
+  }
+  to {
+    --count: var(--to-0);
+    stroke: var(--tone-0);
+    stroke-dasharray: var(--to-0) 100;
+  }
+}
+@keyframes match-count-1 {
+  from {
+    --count: var(--to-0);
+    stroke: var(--tone-0);
+    stroke-dasharray: var(--to-0) 100;
+  }
+  to {
+    --count: var(--to-1);
+    stroke: var(--tone-1);
+    stroke-dasharray: var(--to-1) 100;
+  }
+}
+@keyframes match-count-2 {
+  from {
+    --count: var(--to-1);
+    stroke: var(--tone-1);
+    stroke-dasharray: var(--to-1) 100;
+  }
+  to {
+    --count: var(--to-2);
+    stroke: var(--tone-2);
+    stroke-dasharray: var(--to-2) 100;
+  }
+}
+@keyframes match-link {
+  from {
+    clip-path: inset(-9em 100% -9em 0);
+  }
+}
