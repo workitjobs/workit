@@ -1292,12 +1292,14 @@ selling line that says what the product does** and "See how", a
     mix of skills and never languages alone, never a soft skill (the app's
     keyword reader leaves them out), and only a line that takes a skill is
     tinted. The app makes every change at once and also lists each skill
-    under Skills. **The fourth is the Documents page in Grid View**
-    (`resume-shelf.tsx`), which a student picks, since the page opens in the
-    list: the resume the third one tailored arrives, its job lands on it, a
-    search finds it and Download PDF takes it. Two or four columns, by one
-    switch (`--four` in `.tool-shelf`, landing.css) that every card's place
-    and move is worked out from. **What a resume says is
+    under Skills. **The fourth is the Documents page's table**
+    (`resume-shelf.tsx`): the resume the third one tailored arrives under
+    the primary one, its job beside it, a search finds it and Download PDF
+    takes it, the file coming out into the room the search left. Name,
+    Target Job and ⋮, with Date Modified in a wide box (`.tool-shelf`,
+    landing.css); Type is left out for room. It drew the Grid View until
+    the app archived that (2026-12-25): **a picture shows a view the app
+    still has**. **What a resume says is
     grey pills in every picture, on a letter page, placed as
     the app places it** (the user; `Line` and its rows in
     `resume-page.tsx`). **A keyword is the exception**: one solid tag, the
@@ -2865,11 +2867,11 @@ selling line that says what the product does** and "See how", a
   about 1500px a Card View job card falls under the 1190px where its facts
   keep one row (241px tall, 295px with two). It never opens over the page. WorkIt Auto
   Apply's window draws the same panel, its Mode and Usage tiles as rows. **Each section has one name in the panel**
-  (Application Tracker, Experiences, Documents), short enough for a tile: a
+  (Application Tracker, Experiences, Resumes & Letters), short enough for a tile: a
   `short` for the tile beside a longer name in the sheet ("Applications
   Tracker") read as two sets of names for one app (2026-11-05). A name may
   take two lines on its tile, no more (`RAIL_BUTTON` wraps one where shadcn
-  cut it): "Application Tracker" takes two (KAN-1113), and the bar's title
+  cut it): "Application Tracker" (KAN-1113) and "Resumes & Letters" take two, and the bar's title
   is cut short with an ellipsis on a 375px phone. **The
   rail lists the places a student works in** (2026-11-23): a page read one
   time (a download, a promotion) is a link inside the section it belongs
@@ -2879,7 +2881,8 @@ selling line that says what the product does** and "See how", a
   everywhere a student reads them**: the bar's title, page titles, Back
   links, breadcrumbs and any line that sends them there ("in Personal
   Details", "on Experiences"). Never "Applications Tracker", "Resumes & Experiences" or
-  "My Profile" again. Documents' tabs, Resumes and Cover Letters
+  "My Profile" again, nor "Documents" for Resumes & Letters (its name until
+  2026-12-25; older notes here keep it). Its tabs, Resumes and Cover Letters
   (KAN-766), name its two pages and their Back links ("Back to
   Resumes"). On hover
   and press only the fills move; the icon stays still (KAN-426), since a
@@ -5208,7 +5211,10 @@ are in `docs/auth.md`.
   Tailor's Pick a Resume keeps), and once the table scrolled with the page
   a switch of layout also switched how the page scrolled. The loading
   frame draws the layout the cookie names ((list)/loading.tsx), or the
-  page jumped from a table to the grid as it loaded. **It is laid
+  page jumped from a table to the grid as it loaded. **The grid is
+  archived** (`GRID_VIEW_LIVE` in `resumes/view.ts`, false; the user's
+  call, 2026-12-25): the table is the only layout and there is no switch,
+  as with the Jobs page's Card View. Its code and cookie stay. **It is laid
   out as the Applications Tracker is**, so keep the two alike: the search
   on its own row, then the Sort dropdown first (Date Modified, the
   default, and the rest in `?sort=`, KAN-366; first in the row since

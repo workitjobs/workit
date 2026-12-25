@@ -34,7 +34,7 @@ const APP_RAIL: { label: string; path: string }[] = [
   { label: "Application Info", path: "/settings/work-authorization" },
   { label: "Application Tracker", path: "/applications" },
   { label: "Experiences", path: "/experiences" },
-  { label: "Documents", path: "/resumes" },
+  { label: "Resumes & Letters", path: "/resumes" },
 ];
 
 type Entry = { id: number; at: string; body: string; check: MessageCheck };

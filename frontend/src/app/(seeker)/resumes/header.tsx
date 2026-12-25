@@ -6,7 +6,8 @@ import { PAGE_SEARCH } from "@/components/ui/search-field";
 export type ResumesView = "resumes" | "cover-letters" | "experiences";
 
 /**
- * The header of Documents' two tabs and of Experiences: on Documents
+ * The header of Resumes & Letters' two tabs (Documents until 2026-12-25; many
+ * comments still say so) and of Experiences: on Resumes & Letters
  * (/resumes and /cover-letters, KAN-766), a row of tabs, Resumes then Cover
  * Letters, over the view's search on the left and its actions on the
  * right; on Experiences, the search and its action alone. On a phone the
@@ -20,6 +21,10 @@ export type ResumesView = "resumes" | "cover-letters" | "experiences";
  * resume, match and written answer reads, not a kind of document, and the
  * switcher, which is for two looks of the same content, sat where a tab
  * should. Documents' tabs are tabs (`ui/tabs.tsx`) for the same reason.
+ *
+ * No hairline under the tabs (2026-12-25, the user's call): the search, the
+ * filters and the table's own card are all below, and a rule between the
+ * tabs and what they switch cut the page's top in two.
  */
 export function ResumesHeader({
   view,
@@ -34,8 +39,7 @@ export function ResumesHeader({
     <header className="flex flex-col gap-4">
       {view !== "experiences" && (
         <TabLinks
-          ruled
-          label="Documents"
+          label="Resumes & Letters"
           value={view}
           options={[
             { value: "resumes", label: "Resumes", href: "/resumes" },
