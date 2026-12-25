@@ -55,6 +55,19 @@ def test_a_bullet_that_is_not_a_stack_line_stays(bullet):
     assert fix_project("Planner", "Course Project", [], [bullet, "Shipped it."]) is None
 
 
+def test_the_projects_own_link_after_the_bar_is_no_context():
+    title, link = "Gitlytics | github.com/jd/gitlytics", "https://www.github.com/jd/gitlytics/"
+    change = fix_project(title, None, ["React"], ["Built it."], link)
+    assert change is not None
+    assert (change.title, change.organization, change.tools) == ("Gitlytics", None, ["React"])
+    assert fix_project(change.title, change.organization, change.tools, ["Built it."], link) is None
+    # Another address is the project's words, and so is a phrase beside a link
+    other = fix_project(title, None, ["React"], ["Built it."], "https://gitlytics.dev")
+    assert other is not None and other.organization == "github.com/jd/gitlytics"
+    phrase = fix_project("Gitlytics | Repo Stats", None, ["React"], ["Built it."], link)
+    assert phrase is not None and phrase.organization == "Repo Stats"
+
+
 def test_tools_already_set_keep_the_bullets_and_a_context_keeps_the_title():
     assert fix_project("Planner", "Course Project", ["React"], [STACK]) is None
     assert fix_project("Line Robot | Line Club", "Robotics Club", [], ["Won first place."]) is None
@@ -70,7 +83,7 @@ async def test_the_fix_moves_stack_bullets_adds_skills_and_runs_once(database):
         upload = uuid.uuid4()
         session.add(Resume(id=upload, applicant_id=student, original_filename="r.pdf", storage_path="local:r.pdf"))
         await session.flush()
-        read, typed, tooled = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        read, typed, tooled, linked = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
         session.add_all([
             Bank_Entry(id=read, applicant_id=student, resume_id=upload, section=bank_section.projects,
                        title="Shelfwise | Book Swap App"),
@@ -78,6 +91,9 @@ async def test_the_fix_moves_stack_bullets_adds_skills_and_runs_once(database):
             Bank_Entry(id=typed, applicant_id=student, section=bank_section.projects, title="Planner | Side App"),
             Bank_Entry(id=tooled, applicant_id=student, resume_id=upload, section=bank_section.projects,
                        title="Quizly", tools=["Vue"]),
+            Bank_Entry(id=linked, applicant_id=student, resume_id=upload, section=bank_section.projects,
+                       title="Gitlytics | github.com/jd/gitlytics", tools=["Vue"],
+                       link="https://github.com/jd/gitlytics"),
         ])
         await session.flush()
         bullets = [(read, STACK), (read, "Built a swap feed for 300 students."), (read, "Cut load time by 40%."),
@@ -112,6 +128,8 @@ async def test_the_fix_moves_stack_bullets_adds_skills_and_runs_once(database):
     assert [(p, t) for e, p, t in lines if e == read] == [
         (0, "Built a swap feed for 300 students."), (1, "Cut load time by 40%.")]
     assert (entries[typed].title, entries[typed].tools) == ("Planner | Side App", [])
+    assert (entries[linked].title, entries[linked].organization) == ("Gitlytics", None)
+    assert entries[linked].link == "https://github.com/jd/gitlytics"
     assert (entries[tooled].tools, [t for e, _, t in lines if e == tooled]) == (["Vue"], [STACK])
     assert [t for e, _, t in lines if e == typed] == [STACK]
     assert skills == {("next.js", None, upload), ("TypeScript", None, upload), ("Tailwind CSS", None, upload),

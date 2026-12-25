@@ -451,8 +451,10 @@ would read "Marketing - May 2026" as a range.
   read them right but replaces every entry the upload owns, which deletes
   the student's edits and drops those entries from built resumes. The
   script moves a project's leading stack bullets into its empty tools,
-  splits the title into the name and its Context, adds the tools the
-  upload's skills lack, and leaves a project the student typed as it is.
+  splits the title into the name and its Context (the name alone when the
+  phrase is the project's own link, as the import does since KAN-896), adds
+  the tools the upload's skills lack, and leaves a project the student
+  typed as it is.
   It takes a bullet as a stack line only when at least half its items are
   catalog skills, since the tools-line shape alone takes "Mentored 3
   interns, ran standups, wrote docs", and a run that deletes saved

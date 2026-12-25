@@ -31,7 +31,9 @@ added by hand is left as typed):
   its items in the skills catalog (`_stack_line`): the shape alone takes
   "Mentored 3 interns, ran standups, wrote docs", and a one-off that
   deletes saved bullets must not;
-- a title "Name | phrase" with no organization is the name and its Context;
+- a title "Name | phrase" with no organization is the name and its Context,
+  or the name alone when the phrase is the project's own link ("Gitlytics |
+  github.com/jd/gitlytics", KAN-896), which a resume prints from the link;
 - each of those tools the upload's own skills lack becomes an ungrouped
   skill of that upload, if the skills catalog knows it and the student never
   removed it (KAN-369), as an import adds a project's tools;
@@ -60,6 +62,7 @@ from app.services.bank import clear_embedding, removed_skills
 # The import's own steps, so a fixed row matches a fresh reading
 from app.services.bank_import import (
     _BAR_RE,
+    _address_key,
     _clip,
     _tools,
     skill_pairs,
@@ -105,7 +108,9 @@ def _subtitle_and_stack(text: str) -> tuple[str, str] | None:
     return head, rest
 
 
-def fix_project(title: str, organization: str | None, tools: list[str], bullets: list[str]) -> ProjectFix | None:
+def fix_project(
+    title: str, organization: str | None, tools: list[str], bullets: list[str], link: str | None = None,
+) -> ProjectFix | None:
     """The fix for one project, given its bullets in order, or None when a
     fresh reading would leave it as it is. `bank_import.with_tools_split`
     and `_split_fields` are the import's own versions of these steps.
@@ -124,7 +129,9 @@ def fix_project(title: str, organization: str | None, tools: list[str], bullets:
     if not new_org and spaced.count(" | ") == 1:
         head, tail = (part.strip() for part in spaced.split(" | "))
         if head and tail:
-            new_title, new_org = head, _clip(tail)
+            # The project's own link after the bar is no Context, as in `_split_fields`
+            own_link = bool(link) and _address_key(tail) == _address_key(link)
+            new_title, new_org = head, None if own_link else _clip(tail)
     stack = 0
     if not tools:
         while stack < len(bullets):
@@ -183,7 +190,8 @@ async def fix(session: AsyncSession, applicant_id: uuid.UUID | None = None) -> R
     removed: dict[uuid.UUID, set[str]] = {}
     for row in rows:
         lines = bullets.get(row.id, [])
-        change = fix_project(row.title, row.organization, list(row.tools or []), [b.text for b in lines])
+        change = fix_project(
+            row.title, row.organization, list(row.tools or []), [b.text for b in lines], row.link)
         if change is None:
             continue
         if (change.title, change.organization) != (row.title, row.organization):
