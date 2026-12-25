@@ -330,18 +330,18 @@ sign-in. The code is `backend/app/services/app_sign_in.py` (the web
 view's half beside the app's), the routes in
 `backend/app/routers/apply_app.py`, the website's route
 `frontend/src/app/app-session/` (`route.ts`, and `hand-over.ts` for its
-checks and its page), and the app's side `apply.workit`'s
-`web_view_link`.
+checks), and the app's side `apply.workit`'s `web_view_link` and
+`apply.site_view`'s `load_hand_over`.
 
 ```
 app      ──POST /apply-app/web-view-code, Bearer (the app's own session)──▶ FastAPI
                      refused (401) unless the token's session is the app's (app_sessions, kind app)
                      a one-time code, its sha256 kept 60 seconds (web_view_codes); 30 an hour
-app      loads https://workitjobs.ai/app-session#code=<code>&next=<page> in the web view
-         (the web view's own load, never a link or a script on a page)
-GET      /app-session: served only to a load no page started (Sec-Fetch-Site none, or none sent);
-         its one script takes the fragment off the address and posts it in a form, same origin
-POST     /app-session: the browser's Origin must be the site's own
+app      posts code=<code>&next=<page> to https://workitjobs.ai/app-session?load=<random>
+         as the web view's own load (never a link, a form or a script on a page)
+POST     /app-session: taken only from a load no page started, with the app's header
+         (X-WorkIt-App: web-view; Sec-Fetch-Site none, mode navigate, dest document; a browser
+         with no Sec-Fetch headers: no Origin, or null)
          Next server ──POST /apply-app/web-view-session {code}──▶ FastAPI
                      the code goes at the first try; generate_link(magiclink) and /verify as for
                      the app: a new session, its session_id kept as the web view's (kind web_view)
@@ -349,7 +349,9 @@ POST     /app-session: the browser's Origin must be the site's own
          signs out the session the web view held, if any (scope local);
          setSession writes the sb-* cookies (httpOnly, sessionCookieWrites)
          303 to <page>, a path on the site (/home when none, or one refused);
-         a failure goes to /login?error=app_session, which the app catches
+         a failure goes to /login?error=app_session, which the app catches;
+         any answer that is no redirect (a 403, an error page) the app never shows
+GET      /app-session: 405, no page
 web view the website's pages, signed in; src/proxy.ts refreshes its session as in any browser
 ```
 
@@ -381,19 +383,27 @@ to the browser except as the httpOnly cookies.
   (`web_view_codes`), with the account that asked, and the first trade
   spends it (`traded_at`). No PKCE: a verifier would travel the same way
   as the code, in the address the app loads, so it would prove nothing.
-- **It may sit in the URL's fragment, never its query.** A browser never
-  sends a fragment to a server, so no request log holds the code: the
-  website's Worker logs each request's URL (`observability` in
-  `frontend/wrangler.jsonc`), and so would any proxy log or `Referer`.
-  The page's script takes the fragment off the address, and out of the
-  web view's history, before it posts the code in a form's body. Nothing
-  in WorkIt logs the code: the route logs only why a hand-over failed,
-  and the API only the account.
-- **The page's referrer policy is `same-origin`, never `no-referrer`.**
-  Under `no-referrer` a browser sends `Origin: null` on a form's POST
-  (the Fetch standard), and the Origin check below refused the page's own
-  post (found in the browser, 2026-12-02). A `Referer` never holds a
-  fragment, so `same-origin` gives nothing away.
+- **It travels only in the body of the app's own POST, never in an
+  address** (2026-12-24). The website's Worker logs each request's URL
+  (`observability` in `frontend/wrangler.jsonc`), and so would any proxy
+  log or `Referer`. Until 2026-12-24 the app loaded the code in the
+  address's fragment, which no browser sends, and a page this route
+  served posted it on; the adversarial review's third round found two
+  ways a page read it there. The page the hand-over replaced read the new
+  address as it unloaded (`pageswap`'s activation entry), and an error
+  answer to the load (a cookie set on `Path=/app-session` made it "too
+  large") committed with the code in its address, so the next website
+  page read it, unspent, from `navigation.entries()`. Nothing in WorkIt
+  logs the code: the route logs only why a hand-over failed, and the API
+  only the account. **The app adds a random query to each load**
+  (`site_view.fresh_hand_over`): a website page that set its own address
+  to `/app-session` got the app's load as a move inside itself, stayed,
+  and read the code (2026-12-22, the adversarial review).
+- **The hand-over's own answer never shows.** The website answers with a
+  redirect, to the page or to `/login`; the app cancels any other answer
+  from `/app-session` (a 403, an error page) and takes it as signed out,
+  so it is never a page that runs, nor an entry in the web view's
+  history.
 - **A copy is worth little.** The code is spent by the request that
   carries it, within a second of being made. One read off the web view's
   traffic (which is not pinned: a proxy on the Mac can read it) trades
@@ -406,29 +416,65 @@ student who has the app can make codes for their own account, so they
 could try to sign another person's browser in to their account and read
 what that person then saves (login CSRF). Three checks stop it:
 
-- **The page runs only for a load no page started**
-  (`loadNoPageStarted`): the app's own load of its web view sends
-  `Sec-Fetch-Site: none`. A link or a script on another site, or on
-  WorkIt itself, sends `cross-site`, `same-site` or `same-origin`, and a
-  frame another `Sec-Fetch-Dest`: all get a 403. The page also sets
-  `frame-ancestors 'none'`.
-- **Only the page posts a code** (`postedByThePage`): the POST must name
-  the site's own Origin, which another site's form can't.
-- **A code lives 60 seconds.** A link with a code, sent by mail or chat
-  and opened from there (a browser sends `Sec-Fetch-Site: none` for a
-  link another app opens), must be opened within a minute of its making.
+- **Only a load no page started posts a code** (`postedByTheApp`): the
+  app's POST is its web view's own load, which WebKit sends as
+  `Sec-Fetch-Site: none`, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest:
+  document` and `Origin: null`, with the app's own header
+  `X-WorkIt-App: web-view` (`APP_HEADER`; all checked in WebKit by
+  `apply-agent/tests/test_site_view_webkit.py`). No form or move of a
+  page can send a header, and another site's `fetch()` that adds one is
+  asked first (CORS), which the route never answers. A form on another site,
+  or on one of WorkIt's own pages, sends `cross-site`, `same-site` or
+  `same-origin`, a script's `fetch()` another mode, and a frame another
+  destination: all get a 403. A script's `fetch()` on one of WorkIt's own
+  pages, and a form a page in the web view posted, each once signed the
+  web view in to the account its code named (2026-12-22 and 2026-12-24,
+  the adversarial review). No link can carry a code: a link is a GET,
+  and GET answers 405.
+- **The app lets no page reach `/app-session`**: it cancels every move
+  of a page there, a post included, in the page or in any frame of it,
+  and lets through only the one POST it started (`site_view`'s action
+  policy). A page's post once went through a gate the app opened for the
+  hand-over page's own post, and an error page could open it too
+  (2026-12-24, the adversarial review); a frame's post went, the gate
+  aside, and only the website's fetch-metadata check refused it (the
+  review's fourth round).
+- **A code lives 60 seconds** and is spent by its first trade.
 
-**Residual:** a browser that sends no fetch metadata (Safari before 16.4,
-which D18's macOS 13 can still have) gets the page for any link, so for
-it the 60 seconds are the whole defense. The app must also cancel any
-navigation to `/app-session` it did not start itself, so a link inside a
-page the web view shows can't switch its account.
+**Fixed** (2026-12-24; found by the adversarial review, 2026-12-22): a
+service worker on WorkIt's own origin answered the app's load of
+`/app-session` before any request reached the server, so it read the
+code, and the post from its page looked like the hand-over page's. The
+app's web view now runs no service worker (WebKit's Service Workers
+switch, off), and a hostile WebKit test with a control run shows it;
+`apply-agent/docs/apply-window.md` has the details and the residual.
+
+**Fixed** (2026-12-24, the review's fourth round): a browser that sends
+no fetch metadata (Safari before 16.4, and the app's own WebKit on
+macOS 13.0 to 13.2, which D18 supports) leaves the route only the
+Origin, and a page makes `Origin: null` at will (a form under
+`no-referrer`, or in a sandboxed frame): such a form signed the visitor
+in to the account its code named. The route now asks every post for
+the app's header too. **Residual:** a script on WorkIt's own origin
+can send that header with a `fetch()` of its own, and in a browser with
+no fetch metadata nothing else tells it from the app; a script there
+already acts as the student, so it gains nothing it lacked.
+
+**The website's Sign Out ends only its own browser's session**
+(`signOut({ scope: "local" })` in `frontend/src/app/actions.ts`,
+2026-12-24). Supabase's default scope is global: it ended every session
+of the account, so a Sign Out in the app's web view signed the app itself
+out, and one on a phone signed out the laptop.
 
 ### D28: only the app's own session downloads the Fill engine
 
 The app pins its traffic to WorkIt (D28) so that a proxy on the Mac
 can't read the engine's download. The web view's traffic is not pinned,
-so its session must open nothing the app's opens.
+so its session must open nothing the app's opens. That gap was accepted
+on 2026-12-22 (the user's call), when the Student build turned the web
+view on: WKWebView takes the system's trust and offers no pin, and what a
+proxy the Mac trusts reads there is the website, as any browser on that
+Mac would show it.
 
 - **WorkIt keeps every session it makes**, by the `session_id` every
   access token of it carries, which stays the same across refreshes
@@ -480,8 +526,8 @@ so its session must open nothing the app's opens.
   token was only in the web view's memory, and the next launch's route
   finds no cookie to sign out.
 - **What ends a web view session:** the website's own sign-out in the
-  web view, a password change, account deletion, a sign-out everywhere,
-  and a hand-over in the same web view. **The app's sign-out and its
+  web view (its own session only, since 2026-12-24), a password change,
+  account deletion, and a hand-over in the same web view. **The app's sign-out and its
   quit do not**: the app must sign its web view out first (load the
   website's sign-out in it). The API can't end one Supabase session by
   its id.
@@ -505,13 +551,18 @@ so its session must open nothing the app's opens.
   own account; a web view session can't start an app sign-in; a 503
   keeps nothing), `backend/tests/test_app_sign_in.py` (the trade keeps
   the app's session), and `frontend/src/app/app-session/hand-over.test.ts`
-  (where `next` may go, the fetch-metadata and Origin checks, the page's
-  script and policy).
+  (where `next` may go, the fetch-metadata and Origin checks).
+- **In WebKit, on a Mac:** `apply-agent/tests/test_site_view_webkit.py`
+  posts the hand-over as the app does and pins the headers WebKit sends,
+  with the attacks of three adversarial reviews (a page's post, a race,
+  a page at the hand-over's address, a service worker, `pageswap`, an
+  error answer, a page left running after a sign-out).
 - **In a browser, on this computer** (2026-12-02, Chromium, `next dev`
-  with no API behind it): the page ran under its policy, took the
-  fragment off the address and posted; the route passed the Origin check
-  and, with no API, sent the browser to `/login?error=app_session`,
-  logging only "the API did not answer". A script on a WorkIt page
+  with no API behind it, before the code moved into the app's POST): the
+  page ran under its policy, took the fragment off the address and
+  posted; the route passed the Origin check and, with no API, sent the
+  browser to `/login?error=app_session`, logging only "the API did not
+  answer". A script on a WorkIt page
   moving to `/app-session`, a link from another site, and another site's
   form post were each refused (403). Not yet checked: the trade with a
   real Supabase session and the cookies it writes. Supabase Auth did not
@@ -520,9 +571,8 @@ so its session must open nothing the app's opens.
   deployed:** sign the app in again (an older login gets 401), open the
   window, and check that its web view lands on Home signed in, that a
   reload keeps it signed in, that the app's next run still downloads the
-  engine, and that `/app-session#code=...` pasted into Safari or Chrome
-  from a link on another page shows "Open WorkIt from WorkIt Auto
-  Apply".
+  engine, and that `/app-session` opened in Safari or Chrome shows "Open
+  WorkIt from WorkIt for Mac." (405).
 
 ### What an adversarial review should try
 
@@ -534,14 +584,16 @@ so its session must open nothing the app's opens.
 3. Use a code twice, after 60 seconds, from two requests at once, or as
    another account's (the `UPDATE ... RETURNING` spends it once).
 4. Sign someone else's browser in (login CSRF): a link or form from
-   another site, a frame, a same-origin link or script, a link opened
-   from mail or chat, a browser with no fetch metadata.
+   another site, a frame, a same-origin link, form or script, a page in
+   the web view posting while the app's own POST is under way, a browser
+   with no fetch metadata.
 5. Leave the site through `next`: `//host`, `/\host`, encoded dots,
    tabs and newlines, a full URL, a very long one.
-6. Get the fragment's values into the page's markup (the script must
-   only set form fields), or run another script (the CSP hash).
-7. Find the code in a log: the Worker's request log, Next's, the API's,
-   a `Referer`, the web view's history.
+6. Get the app's POST answered by anything but the website's server (a
+   service worker, a cache), or shown when it is no redirect.
+7. Find the code in a log or a page: the Worker's request log, Next's,
+   the API's, a `Referer`, the web view's history, the page the
+   hand-over replaces (`pageswap`, the Navigation API).
 8. Read the allow-list wrong: a token of another account's app session,
    a token with no `session_id`, a malformed one, a company account.
 9. Leave two live sessions where one should be: a hand-over over a

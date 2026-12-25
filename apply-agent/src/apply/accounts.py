@@ -120,7 +120,7 @@ NO_RESET = (
 # No general job-site password (keychain.CHOSEN) to make a new account with: Apply never makes one up (2026-12-09).
 # Only a Developer checkout meets it: the app's Start runs nothing until one is set (AccountsTab.unready).
 NO_GENERAL = ("{site} needs a new account, and Apply has no general job-site password to make it with. Set one in "
-              "Auto Apply, under Application Info{where}, then apply to this job again.")
+              "Auto Apply, under Job-Site Accounts{where}, then apply to this job again.")
 # A rehearsal (a reopened form's too) never resets a password (KAN-878's review): a reset changes the account
 # Lisul uses, and a rehearsal only fills a form.
 NO_RESET_IN_REHEARSAL = (NEEDS_SIGN_IN + "{site} already has an account for {login}, and {kept} no password for it. "

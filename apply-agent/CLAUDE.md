@@ -203,7 +203,42 @@ has neither.
   page. The app's one way into the page is `hook_call` (2026-12-03): it
   asks the website's `window.__workitApp` to `go` or `prefetch` a path it
   checked, reads back one yes or no, and loads the address itself on any
-  other answer. A change to `site_view.py`, or anything that lets a page reach the
+  other answer. Its one other load is the sign-in hand-over
+  (`load_hand_over`): a POST of a one-time code to `/app-session`, the
+  code in the body and never in an address (2026-12-24: in the fragment,
+  pages read it), at an address of its own each time
+  (`fresh_hand_over`), with a header no page can send (`APP_HEADER`,
+  which the website asks for); no page's or frame's move there goes, a
+  post included, and an answer from it that is no redirect never shows. **The web view runs
+  no service worker** (2026-12-24, `SERVICE_WORKERS_OFF`): one on the
+  website's origin answered the hand-over on the Mac and read its code,
+  and dropping registrations first didn't stop it; a WebKit with no
+  switch for them gets no web view (`NotBuilt`). **A sign-out closes
+  the web view and builds a new one** (`forget`): emptying its data
+  store left the page running. **Downloads keep only `KEEPS`' kinds of
+  file**, each marked as downloaded, `DOWNLOADS_AT_ONCE` at once,
+  then one each `DOWNLOAD_EVERY`, `DOWNLOADS_MOST` in all for a web
+  view, none past `DOWNLOAD_LARGEST` (`Allowance`), each written alone
+  in a hidden folder of its own (`PARTS`), watched as it writes and
+  named into Downloads only once it finishes; a cancel, a failure or a
+  sign-out deletes that folder whole. **A build that runs after
+  `attach` gave up builds nothing**: the bridge had let go of it, and it
+  showed the last student's website over the next one's window. **No
+  rail press shows the website over a page that is not the Apply
+  window** (`Bridge._site_off`, by `APPLY_WINDOW`): one drew it over the
+  Removed screen, signed in; Remove All My Data forgets the website
+  first, as a sign-out does, and closes the rail in the same hold of the
+  lock (`_forget_site(off=True)`).
+  **pywebview's own view loads the window's own page and nothing else, in
+  no frame** (`apply.own_page`, 2026-12-22): `own_page.lock()` before
+  `webview.start` refuses every move but to `about:blank` and the folder
+  address `load_html` gives, and a web link (`http`, `https`) to a new
+  window still opens in the student's browser. The Mac only; Windows and Linux are unlocked
+  until F4. **The Student build shows the website's pages on a Mac**
+  (2026-12-22, the user's call: the window's copies had drifted), the live
+  website's only; Windows and Linux keep the copies (F4, KAN-1103), which
+  nothing keeps in step with the website. A change to `site_view.py` or
+  `own_page.py`, or anything that lets a page reach the
   bridge, joins `tests/test_site_view_webkit.py`'s hostile pages and gets an
   adversarial review before it merges, as the guards do (KAN-666;
   `docs/apply-window.md`, "The website's pages").

@@ -2949,7 +2949,11 @@ selling line that says what the product does** and "See how", a
   the API authorizes as everywhere. In the mode: the Chrome
   extension's parts go (the ask for the extension, the Written Answers and
   Workday Sign-Up cards, through `OutsideApp`); `/auto-apply` reads nothing, since
-  the app draws its own queue over it; and an Auto Apply button, Top
+  the app draws its own queue over it; Auto Apply's tabs gain Job-Site
+  Accounts (`/auto-apply/accounts`, 2026-12-22), the one tab beside the
+  Queue there, a stand-in the app covers with its own tab, where it keeps
+  each job site's password on the Mac and the general job-site password a
+  run needs (not found outside the app); and an Auto Apply button, Top
   Matches' Add to Queue and a removal or an Undo change the queue through
   the API as ever, then tell the app (`queue-changed`) where they would ask
   the extension to open tabs. **The messages only tell the app what
@@ -4897,6 +4901,12 @@ issues the session; the Python API verifies the token and authorizes.
 auth or adding an API call.** The login, signup and OAuth flows on this side
 are in `docs/auth.md`.
 
+- **Every sign-out here is local scope** (`signOut({ scope: "local" })`):
+  it ends this browser's session at Supabase and no other. Sign Out's
+  default global scope ended every session of the account, so a Sign Out
+  in WorkIt for Mac's web view signed the app itself out (2026-12-24, the
+  adversarial review). `/app-session` takes only the app's own POST of its
+  code and serves no page (`docs/auth.md`, "WorkIt Auto Apply's web view").
 - **The token travels server-side.** The browser holds only Supabase's `sb-*`
   cookies; server code reads the access token and forwards it to `apiFetch()`
   as a Bearer header, so the API never sees cookies and needs no CORS. Use

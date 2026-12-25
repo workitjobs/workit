@@ -4,8 +4,10 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { TabLinks, type TabLink } from "@/components/ui/tabs";
+import { useAppMode } from "@/components/workit-app";
 
 const ANSWERS = "/auto-apply/answers";
+const ACCOUNTS = "/auto-apply/accounts";
 
 const under = (pathname: string, path: string) =>
   pathname === path || pathname.startsWith(`${path}/`);
@@ -43,15 +45,25 @@ const under = (pathname: string, path: string) =>
  *
  * IN WORKIT AUTO APPLY'S WINDOW (D36) Queue still opens /auto-apply, where
  * the app draws its own queue once the page tells it where it is (`page`,
- * lib/workit-app.ts).
+ * lib/workit-app.ts). A second tab, Job-Site Accounts, shows only there
+ * (2026-12-22, the user's call), so the row is drawn there: the app's own
+ * page, as the app's tabs over its Queue have it, which keeps each
+ * account's password on the Mac and heads with the general job-site
+ * password a run needs (./accounts/page.tsx).
  */
 const TABS: TabLink[] = [{ value: "queue", label: "Queue", href: "/auto-apply" }];
+const APP_TABS: TabLink[] = [
+  ...TABS,
+  { value: "accounts", label: "Job-Site Accounts", href: ACCOUNTS },
+];
 
 export function AutoApplyTabs() {
   const pathname = usePathname();
+  const inApp = !!useAppMode();
+  const options = inApp ? APP_TABS : TABS;
   // One tab says nothing; Written Answers is a page under the queue.
-  const hidden = TABS.length < 2 || under(pathname, ANSWERS);
-  const value = "queue";
+  const hidden = options.length < 2 || under(pathname, ANSWERS);
+  const value = inApp && under(pathname, ACCOUNTS) ? "accounts" : "queue";
 
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -68,7 +80,7 @@ export function AutoApplyTabs() {
   return (
     // mb-4: Documents' gap between its tabs and its toolbar.
     <div ref={row} className="-mx-1 -mt-1 mb-4 [scrollbar-width:none] overflow-x-auto px-1 pt-1">
-      <TabLinks label="Auto Apply" value={value} className="min-w-max" options={TABS} />
+      <TabLinks label="Auto Apply" value={value} className="min-w-max" options={options} />
     </div>
   );
 }

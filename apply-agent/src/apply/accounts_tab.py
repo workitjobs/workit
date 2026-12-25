@@ -3,7 +3,8 @@ himself later, to check an application's status, and his general job-site passwo
 made with (KAN-838; no random one since 2026-12-09). WorkIt Auto Apply shows the accounts in Auto Apply, under
 Job-Site Accounts (app_window.Bridge.accounts, KAN-1005; in Settings until 2026-12-09), with no Open sign-in page: its
 window's Tracker has no rows, so Open had only the site's front page, blank on Workday. Its general password and the
-email for new accounts are in Auto Apply, under Application Info, and its Start runs nothing until the password is
+email for new accounts head that tab, in Job-Site Sign-Up (under Application Info until 2026-12-22, when the Mac app's
+web view showed the website's Application Info, which has none), and its Start runs nothing until the password is
 set (unready).
 
 A password lives in the secrets file (keychain.Secrets), whose key is in Keychain. Show password sends one account's
@@ -14,7 +15,7 @@ saves the password he set on the site itself (a reset, say), since Apply keeps n
 a password in a log, a Trace or a Record, and the tab keeps no copy.
 
 Each account signs in with its own email (accounts.Accounts.login_at). New accounts are made with the profile's email,
-or the one Lisul chooses for them (choose_email; in WorkIt Auto Apply, under Application Info). Add lists an account
+or the one Lisul chooses for them (choose_email; in WorkIt Auto Apply, in Job-Site Sign-Up). Add lists an account
 he has already, perhaps with another email, so Apply signs in there and never makes a second one; Change email fixes
 a listed one's (KAN-1005)."""
 
@@ -35,7 +36,7 @@ from apply.tracker import EmployerAccount, account_at, account_site
 
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 # Start's answer while no general job-site password is set (AccountsTab.unready).
-NO_GENERAL_YET = ("Set your general job-site password first, in Auto Apply, under Application Info. Auto Apply makes "
+NO_GENERAL_YET = ("Set your general job-site password first, in Auto Apply, under Job-Site Accounts. Auto Apply makes "
                   "each new job-site account with it.")
 
 
@@ -174,7 +175,7 @@ class AccountsTab:
         return self._password(self._listed(site))
 
     def general(self) -> str:
-        """Lisul's general job-site password, for the window to show in Application Info's Job-Site Sign-Up when he
+        """Lisul's general job-site password, for the window to show in Job-Site Sign-Up when he
         presses it. Only the window's own page reaches the bridge (D36), as for Show password, and Lisul typed it."""
         try:
             password = self._keychain.password(CHOSEN)

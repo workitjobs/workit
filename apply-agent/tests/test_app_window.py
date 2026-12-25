@@ -1040,8 +1040,7 @@ def test_open_workit_opens_only_the_websites_own_pages(board):
 def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatch):
     """Fault: the page area loads another site's address (a path like "@host/" after the origin names that host), the
     web view goes into the window twice, the bridge says shown with no web view (so the rail's row opens nothing), a
-    sign-in or Removed screen keeps the website over it, the website's own sign-in shows inside the window, or the window
-    takes a website that isn't local or a Student build takes one at all."""
+    sign-in or Removed screen keeps the website over it, or the website's own sign-in shows inside the window."""
     from types import SimpleNamespace
 
     from apply import site_view
@@ -1049,8 +1048,10 @@ def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatc
     did, attached, real_attach = [], [], site_view.attach
     view = SimpleNamespace(show=lambda path: did.append(("show", path)), hide=lambda: did.append(("hide",)),
                            cover=lambda on: did.append(("cover", on)))
-    monkeypatch.setattr(site_view, "attach", lambda window, v, path, left, top: attached.append((path, left, top)))
+    monkeypatch.setattr(site_view, "attach",
+                        lambda window, v, path, left, top, hand_over=None: attached.append((path, left, top)))
     bridge = Bridge(board, WorkIt(workit.LIVE), lambda url: None)
+    monkeypatch.setattr(bridge, "_site_link", lambda path: None)  # no hand-over here: its own test, below
     bridge._window = SimpleNamespace(load_html=lambda page: did.append(("load",)))
     assert not bridge.show_site("/home")  # no web view: the page opens the row in the browser
     bridge._site = view
@@ -1065,16 +1066,307 @@ def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatc
     bridge.cover_site(1)
     bridge._load("<p>signed out</p>")
     assert did[1:] == [("cover", True), ("hide",), ("load",)]
-    monkeypatch.setenv(app_window.SITE_VIEW, "https://workitjobs.ai")
-    assert app_window.site_view_for(None, "darwin") is None
     monkeypatch.setenv(app_window.SITE_VIEW, "http://localhost:3100")
-    assert app_window.site_view_for(None, "linux") is None
     made = app_window.site_view_for(None, "darwin")
-    assert made.site == site_view.Site.of("http://localhost:3100") and made.catch == site_view.SIGN_IN_PATHS
-    monkeypatch.setattr(app_window.build, "STUDENT", True)
-    assert app_window.site_view_for(None, "darwin") is None
     with pytest.raises(ValueError):  # attach checks a path itself too, as show does
         real_attach(SimpleNamespace(), made, "@example.com/", system="darwin")
+
+
+def test_the_web_view_shows_the_live_website_in_the_student_build(monkeypatch):
+    """Fault: a student's window shows the window's own copies of Jobs, Tracker and Application Info (no web view in
+    the Student build, the drift of 2026-12-22), or its web view shows a site the environment names (the Student build
+    is on the live WorkIt only, D28), or one off a Mac (WKWebView only, F4), or a Developer checkout's shows a site that
+    is neither its own WorkIt's nor local, or can't keep the copies with SITE_VIEW=off."""
+    from apply import site_view, workit
+
+    live = site_view.Site.of(workit.LIVE.web)
+    for name in ("APPLY_WORKIT_WEB", app_window.SITE_VIEW):
+        monkeypatch.delenv(name, raising=False)
+    assert app_window.site_view_for(None, "darwin").site == live  # a Developer checkout: its own WorkIt's
+    assert app_window.site_view_for(None, "linux") is None and app_window.site_view_for(None, "win32") is None
+    for named, site in (("http://localhost:3100", "http://localhost:3100"), ("https://workitjobs.ai", workit.LIVE.web),
+                        ("https://example.com", None), ("off", None), ("OFF", None)):
+        monkeypatch.setenv(app_window.SITE_VIEW, named)
+        made = app_window.site_view_for(None, "darwin")
+        assert (made and made.site) == (site and site_view.Site.of(site)), named
+    monkeypatch.setenv(app_window.SITE_VIEW, "http://localhost:3100")
+    monkeypatch.setattr(app_window.build, "STUDENT", True)
+    made = app_window.site_view_for(None, "darwin")
+    assert made.site == live and made.catch == site_view.SIGN_IN_PATHS
+    for named in ("off", "https://example.com"):
+        monkeypatch.setenv(app_window.SITE_VIEW, named)
+        assert app_window.site_view_for(None, "darwin").site == live
+    assert app_window.site_view_for(None, "linux") is None
+
+
+def test_the_web_view_signs_in_as_the_window_s_student(board, monkeypatch):
+    """Fault: the web view never signs in (the website's pages stay signed out, or show another account's), asks for a
+    code on every rail press, keeps the last student's session after a sign-out or a new sign-in of the window (with no
+    code, the next student saw it: the adversarial review), sends the code to WorkIt's own website when the web view
+    shows another (a Developer checkout's local one), or stops the rail when WorkIt gives no code or a broken answer."""
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    did, codes = [], []
+    view = SimpleNamespace(site=site_view.Site.of("http://localhost:3100"), show=lambda path: did.append(("show", path)),
+                           load_hand_over=lambda url: did.append(("hand-over", url)), hide=lambda: None,
+                           forget=lambda: did.append(("forget",)))
+    monkeypatch.setattr(site_view, "attach", lambda window, v, path, left, top, hand_over=None:
+                        did.append(("attach", path, hand_over)))
+
+    def link(page, web=None):
+        if codes and codes[-1] == "fail":
+            raise workit.WorkItError("POST /apply-app/web-view-code: 404 Not Found", 404)
+        if codes and codes[-1] == "broken":
+            raise KeyError("code")  # an answer of another shape
+        codes.append(page)
+        return f"{web}/app-session#code=c{len(codes)}&next={page}"
+
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "web_view_link", link)
+    bridge = Bridge(board, client, lambda url: None)
+    bridge._window, bridge._site = SimpleNamespace(load_html=lambda page: None), view
+    clock = [100.0]  # (the broken answer, below, waits HAND_OVER_AGAIN after the failure before it)
+    monkeypatch.setattr(app_window.time, "monotonic", lambda: clock[0])
+
+    assert bridge.show_site("/home")
+    assert did == [("attach", "/home", "http://localhost:3100/app-session#code=c1&next=/home")]
+    assert bridge.show_site("/applications") and did[-1] == ("show", "/applications") and codes == ["/home"]
+    bridge._site_signed_out()  # the website went to its sign-in
+    assert bridge.show_site("/jobs") and did[-1] == ("hand-over", "http://localhost:3100/app-session#code=c2&next=/jobs")
+    monkeypatch.setattr(bridge._client, "sign_out", lambda: None)
+    assert bridge.sign_out() == {} and ("forget",) in did  # the next student never gets this one's pages
+    shown = len(did)
+    assert bridge.show_site("/jobs") and len(did) == shown  # on the sign-in screen: no website, and no browser
+    bridge._load(f"{app_window.APPLY_WINDOW}\"t\";</script><p>the next student's window</p>")  # their sign-in
+    codes.append("fail")
+    assert bridge.show_site("/resumes") and did[-1] == ("show", "/resumes")  # no code: the page, loaded fresh
+    codes[-1] = "broken"
+    clock[0] += app_window.HAND_OVER_AGAIN
+    assert bridge.show_site("/resumes") and did[-1] == ("show", "/resumes")  # not raised to the rail
+    codes.pop()
+    assert bridge.show_site("/profile") and did[-1] == ("show", "/profile")  # not asked again so soon
+    clock[0] += app_window.HAND_OVER_AGAIN
+    assert bridge.show_site("/profile") and did[-1][0] == "hand-over" and codes == ["/home", "/jobs", "/profile"]
+
+
+def test_a_mac_that_cant_build_the_web_view_opens_the_browser(board, monkeypatch):
+    """Fault: a WebKit with no switch for service workers (site_view.NotBuilt) raised to the rail, or left the page
+    area blank under a lit row: each press opens the website in the browser instead (False), from then on."""
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    tries = []
+
+    def attach(window, v, path, left, top, hand_over=None):
+        tries.append(path)
+        raise site_view.NotBuilt("no switch")
+
+    monkeypatch.setattr(site_view, "attach", attach)
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "web_view_link", lambda page, web=None: None)
+    bridge = Bridge(board, client, lambda url: None)
+    bridge._window = SimpleNamespace(load_html=lambda page: None)
+    bridge._site = SimpleNamespace(site=site_view.Site.of("http://localhost:3100"))
+    assert bridge.show_site("/home") is False and bridge.show_site("/jobs") is False and tries == ["/home"]
+
+
+def _signed_in_web_view(did: list):
+    """The bridge's web view (site_view.SiteView) as the bridge uses it, attached and signed in: each call recorded."""
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    return SimpleNamespace(site=site_view.Site.of(workit.LIVE.web), show=lambda path: did.append(("show", path)),
+                           load_hand_over=lambda url: did.append(("hand-over", url)), hide=lambda: did.append(("hide",)),
+                           cover=lambda on: did.append(("cover", on)), forget=lambda: did.append(("forget",)))
+
+
+def test_no_rail_press_draws_the_website_over_a_screen_with_no_rail(board, monkeypatch):
+    """Fault: a rail press that went out just before a screen with no rail loaded drew the website over it: the first
+    page's sign-in screen, unmarked (the review's fourth round), and Remove All My Data's Removed screen, only the
+    sign-in screen being marked (Bridge._site_off; the fifth round). The REMOVED page has no script to hide it again,
+    and Remove All My Data kept the web view's website session too (no _forget_site), so the website showed signed in
+    as the student over the only list of submits WorkIt never got. The Apply window's own page lets presses through."""
+    from types import SimpleNamespace
+
+    did: list = []
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "sign_out", lambda: None)
+
+    def signed_out(page, web=None):  # signed out: WorkIt gives no code, and the press shows the page as it is
+        raise workit.NotLoggedIn("not logged in")
+
+    monkeypatch.setattr(client, "web_view_link", signed_out)
+    said = f"Removed. {first_run.UNSENT}: Acme, Intern. Mark each one applied on WorkIt, then quit the app."
+    bridge = Bridge(board, client, lambda url: None, remove=lambda forget: (forget(), said)[1])
+    bridge._window = SimpleNamespace(load_html=lambda page: did.append(("load", "Your Data Is Removed" in page)),
+                                     destroy=lambda: did.append(("destroyed",)))
+    bridge._site, bridge._site_in, bridge._site_signed = _signed_in_web_view(did), True, True
+
+    assert bridge._html() == app_window.sign_in_page()  # the window opens on the sign-in screen
+    assert bridge.show_site("/jobs") and did == []
+    bridge._load(app_window.student_page(board))  # signed in: the Apply window
+    assert bridge.show_site("/jobs") and did[-1] == ("show", "/jobs")
+    forget = bridge._forget_site
+
+    def forget_then_press(off=False):  # a press that takes the lock as the forget lets it go (the sixth round)
+        forget(off=off)
+        bridge.show_site("/applications")
+
+    monkeypatch.setattr(bridge, "_forget_site", forget_then_press)
+    assert bridge.remove_data()["said"].startswith("Removed")
+    forgot, removed = did.index(("forget",)), did.index(("load", True))
+    assert forgot < removed, did  # the website's session goes before the Removed screen shows
+    assert bridge.show_site("/jobs")  # the press that went out before the Removed screen loaded
+    assert not [d for d in did[forgot + 1:] if d[0] in ("show", "hand-over")], did
+
+
+def test_two_loads_at_once_leave_the_window_and_its_mark_on_the_same_page(board):
+    """Fault: _load set the window's mark (_site_off, _on_sign_in) under the lock but loaded the page after letting it
+    go, so two loads at once (a run's end showing the Apply window, while account() found the sign-in ended) left the
+    mark of one page and the window on the other: a press drew the website over the sign-in screen, or the Apply
+    window's rail lit rows over a blank page and account() never showed the sign-in (the review's sixth round)."""
+    import threading
+    from types import SimpleNamespace
+
+    sign_in, apply_window = app_window.sign_in_page(), app_window.student_page(board)
+    shown, first_loading, second_loading = [], threading.Event(), threading.Event()
+
+    def load_html(page):
+        if page is sign_in:
+            first_loading.set()
+            second_loading.wait(0.5)  # the other load, if it can get in now
+        else:
+            second_loading.set()
+        shown.append(page)
+
+    bridge = Bridge(board, WorkIt(workit.LIVE), lambda url: None)
+    bridge._window = SimpleNamespace(load_html=load_html)
+    other = threading.Thread(target=lambda: (first_loading.wait(5), bridge._load(apply_window)))
+    other.start()
+    bridge._load(sign_in)
+    other.join(5)
+    assert len(shown) == 2 and bridge._site_off == (app_window.APPLY_WINDOW not in shown[-1]), (bridge._site_off,
+                                                                                                 shown[-1][:80])
+
+
+def test_a_press_behind_one_whose_web_view_was_not_built_attaches_nothing(board, monkeypatch):
+    """Fault: show_site read self._site only before it took _site_lock. A first press held the lock in attach, which
+    gave up (NotBuilt: the main thread busy past 10 s) and let go of the web view; a second press that passed the check
+    before that then attached None, which swapped the window's content view and raised an AttributeError onto the rail
+    as a raw toast (the review's fifth round). Any error from attach is the browser's, never the rail's."""
+    import threading
+    import time
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    passed, attached = threading.Event(), []
+    real_is_path = site_view.is_path
+
+    def is_path(path):  # runs after show_site's first `self._site is None` check, before its lock
+        if path == "/applications":
+            passed.set()
+        return real_is_path(path)
+
+    def attach(window, view, path, left, top, hand_over=None):
+        attached.append(view)
+        if path == "/jobs":
+            assert passed.wait(5)
+            time.sleep(0.3)  # the second press waits on _site_lock
+            raise site_view.NotBuilt("the web view wasn't built in time")
+        raise AttributeError("'NoneType' object has no attribute 'site'")  # the real attach, given None
+
+    monkeypatch.setattr(site_view, "is_path", is_path)
+    monkeypatch.setattr(site_view, "attach", attach)
+    bridge = Bridge(board, WorkIt(workit.LIVE), lambda url: None)
+    monkeypatch.setattr(bridge, "_site_link", lambda path: None)
+    bridge._window = SimpleNamespace(load_html=lambda page: None)
+    bridge._load(app_window.student_page(board))
+    bridge._site = _signed_in_web_view([])
+    first = threading.Thread(target=bridge.show_site, args=("/jobs",))
+    first.start()
+    time.sleep(0.1)  # the first press holds the lock, in attach
+    second = bridge.show_site("/applications")
+    first.join(5)
+    assert second is False and None not in attached and bridge._site is None and not bridge._site_in, attached
+
+    def closing(window, view, path, left, top, hand_over=None):  # the window closed under the build
+        raise KeyError("BrowserView.instances")
+
+    monkeypatch.setattr(site_view, "attach", closing)
+    bridge._site = _signed_in_web_view([])
+    assert bridge.show_site("/jobs") is False and bridge._site is None  # the browser's, never a raw error
+
+
+def test_a_web_view_built_after_attach_gave_up_builds_nothing(board, monkeypatch):
+    """Fault: attach's 10 s wait for the main thread ran out and raised NotBuilt, so the bridge let go of the web view
+    (each press opens the browser), but the build it had queued still ran once the main thread was free: it put the
+    web view over the page area, shown, and posted the student's code into it. No hide, cover or sign-out reached it
+    again, and the next student signed in under the last one's website (2026-12-24, the adversarial review's fourth
+    round). A build that runs after the wait ends builds nothing; and one that fails once its web view is in closes
+    it, since the bridge lets go of it all the same (the sixth round)."""
+    import functools
+    import threading
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    class QuickEvent(threading.Event):  # attach's wait cut to 50 ms: the main thread is busy past it
+        def wait(self, timeout=None):
+            return super().wait(0.05)
+
+    queued: list = []
+    monkeypatch.setattr(site_view, "_main", queued.append)  # the main thread is busy: each call waits in its queue
+    monkeypatch.setattr(site_view, "threading", SimpleNamespace(Event=QuickEvent, Lock=threading.Lock,
+                                                                Thread=threading.Thread, Timer=threading.Timer))
+    monkeypatch.setattr(site_view, "attach", functools.partial(site_view.attach, system="darwin"))
+    built: list = []
+
+    def build(window, view, left, top):  # what _build leaves: the web view in the window's frame
+        built.append(True)
+        view.web = SimpleNamespace(setHidden_=lambda hidden: None)
+
+    posted: list = []
+    monkeypatch.setattr(site_view, "_build", build)
+    monkeypatch.setattr(site_view, "_post", lambda web, url, body: posted.append(body))
+    client = WorkIt(workit.LIVE)
+    monkeypatch.setattr(client, "web_view_link", lambda page, web=None: f"{web}/app-session#code={'B' * 43}&next={page}")
+    bridge = Bridge(board, client, lambda url: None)
+    bridge._window = SimpleNamespace(load_html=lambda page: None)
+    bridge._site = site_view.SiteView(site_view.Site.of(workit.LIVE.web))
+
+    assert bridge.show_site("/jobs") is False and bridge._site is None  # gave up: the rail opens the browser
+    while queued:  # the main thread is free again
+        queued.pop(0)()
+    assert not built and not posted, "the web view was built and signed in after the bridge let go of it"
+
+    def fails(web, url, body):
+        raise RuntimeError("the post failed")  # any error once the web view is built
+
+    closed: list = []
+    monkeypatch.setattr(site_view, "_main", lambda call: call())  # the main thread free
+    monkeypatch.setattr(site_view, "_post", fails)
+    monkeypatch.setattr(site_view, "_close_web", lambda web, delegate: closed.append(web))
+    bridge._site = view = site_view.SiteView(site_view.Site.of(workit.LIVE.web))
+    assert bridge.show_site("/jobs") is False and bridge._site is None
+    assert closed and view.web is None, "a web view attach built, then failed, stayed up with no one to hide it"
+
+
+def test_the_web_view_link_takes_only_a_code_of_the_websites_shape(monkeypatch):
+    """Fault: an answer with no code, or a code of another shape, put into the hand-over's address unchecked: the
+    website refuses it and the press fails, or a stray character changes what the address says."""
+    client = WorkIt(workit.LIVE)
+    for answer in ({}, None, {"code": "short"}, {"code": "A" * 42 + "&"}):
+        monkeypatch.setattr(client, "call", lambda method, path, answer=answer: answer)
+        with pytest.raises(workit.WorkItError):
+            client.web_view_link("/home")
+    monkeypatch.setattr(client, "call", lambda method, path: {"code": "A" * 43})
+    assert client.web_view_link("/jobs", web="http://localhost:3100") == \
+        f"http://localhost:3100/app-session#code={'A' * 43}&next=%2Fjobs"
 
 
 def test_app_pages_stay_light():
@@ -1264,6 +1556,31 @@ def test_the_profile_menus_account_is_workits_with_its_photo_fetched_with_no_ses
         assert bridge.photo() is None
         client.sign_out()
         assert "error" in bridge.account() and bridge.photo() is None  # never the last account's
+
+
+def test_a_sign_in_workit_refuses_for_good_shows_the_sign_in_screen(board, monkeypatch):
+    """Fault: the account menu said "Signed In" over a sign-in WorkIt refused for good (its refresh token gone), and
+    the website's pages never signed in (2026-12-22, the user's report); or the move loaded twice, as the bar and the
+    menu both ask, or cut a run's forms; or `apply window state` called it the Apply window."""
+    client = WorkIt(workit.LIVE)
+    bridge = Bridge(board, client)
+    loads: list[str] = []
+    bridge._window = types.SimpleNamespace(load_html=loads.append)
+
+    def ended():
+        raise workit.LoginExpired("Supabase refused the refresh token")
+
+    monkeypatch.setattr(client, "account", ended)
+    bridge._running.set()
+    assert "error" in bridge.account() and loads == []  # a run's forms stay
+    bridge._running.clear()
+    assert bridge.account() == {"error": "Your WorkIt sign-in ended. Sign in again."}
+    bridge.account()
+    assert len(loads) == 1 and app_window.SIGN_IN_SCREEN in loads[0]
+    from apply import app_control
+
+    monkeypatch.setattr(bridge, "signed_in", lambda: True)  # the refused login is still saved
+    assert app_control.screen(bridge)["shows"] == "sign-in"  # `apply window state` says what the window draws
 
 
 def test_settings_shows_the_claude_switch_only_to_a_max_plan_developer_window(monkeypatch):
