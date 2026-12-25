@@ -4,6 +4,12 @@ name: CI
 on:
   pull_request:
 
+# A new push to a PR stops the run of the push before it. One group per PR, so PRs never stop each other.
+# The PR's number, not its branch name: two forks can use the same branch name.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   frontend:
     runs-on: ubuntu-latest

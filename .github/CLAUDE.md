@@ -4,6 +4,29 @@ Loaded on top of the root `../CLAUDE.md` when working in `.github/`. The jobs
 themselves are in `workflows/*.yml`; this file holds why they are shaped that
 way and what bites.
 
+## Which workflows cancel an older run (KAN-1035)
+
+A run that only tests may be cancelled. A run that writes data, deploys
+production or publishes is never cancelled once it starts: that could leave
+it half done.
+
+- **Cancel:** `ci.yml` (one group per PR, by the PR's number, since two
+  forks can share a branch name), `publish-extension.yml`'s PR check (a
+  group per PR) and `deploy-preview.yml` (the last run wins).
+- **Never cancel:** `deploy.yml`, `publish-app.yml`, `publish-engine.yml`,
+  `publish-extension.yml`'s publish, and every workflow that writes data or
+  opens PRs.
+- **A PR run never shares a group with a run that must finish.** GitHub
+  keeps one waiting run per group and cancels the one already waiting, and
+  `cancel-in-progress: false` protects only the active run. Two
+  still share: `scrape.yml` (KAN-1118 fixes it) and `job-alerts.yml`, where
+  the risk is low, since it has no schedule and runs rarely.
+- **No `if: always()` in `ci.yml`:** such a step keeps running after a
+  cancel. Use `!cancelled()`.
+- A cancelled run is not a failed one: the merge rule reads the newest
+  commit. Quick pushes can hide which commit broke a test, because the runs
+  between them do not finish.
+
 ## CI (`workflows/ci.yml`)
 
 `scout/` has no job of its own: the backend installs it, so the backend job
@@ -884,8 +907,10 @@ not a re-run.
   submission — store listing, screenshots, privacy-practice
   justifications — is a one-time manual step in the Dashboard; this
   workflow has nothing to push to until that exists.
-- **One run at a time**, same reasoning as the other workflows: two
-  overlapping publishes could submit two versions out of order.
+- **One publish at a time**, same reasoning as the other workflows: two
+  overlapping publishes could submit two versions out of order. The PR
+  check has a group per PR, so a PR push never cancels a waiting publish
+  ("Which workflows cancel an older run", above).
 - **Still open:** no notification when a submitted version clears (or
   fails) Google's review — that's checked by hand in the Dashboard for
   now.
