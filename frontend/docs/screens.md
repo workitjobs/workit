@@ -3016,14 +3016,27 @@ switcher (for two looks of the same content) sat where a tab should, and
 cover letters needed a home beside the resumes. **Cover Letters**
 (`cover-letters/cover-letters.tsx`, step 1 of `docs/cover_letters.md`)
 lists every cover letter WorkIt wrote as a written answer or WorkIt for
-Mac sent, in the Resumes table's card, headings and column widths: Job (logo, role over
-company), Status (the stage badge), Date Written and Copy, under a search
-over the job and the text. A row opens the letter read-only in a dialog
-with Copy and Open Application. Both Copies say "Cover letter copied." in
-a toast, as a job's Share does (KAN-818); the row's said it in its
-tooltip and the dialog's in a line by its buttons. With none it says "No Cover Letters
-Yet". Uploads, the letter each application sent and writing one in
-WorkIt wait on the design's review. **That design is drawn at
+Mac sent. **Since 2026-12-25 it is the Resumes tab's table** (`ResumeList`)
+with Name ("<company> Cover Letter"), Target Job, Type and Date Modified,
+under a search over the name and the job and a sort kept in the address
+(`?sort=`). A row opens **the letter's own page** (`/cover-letters/<job_id>?letter=<name>`,
+`[jobId]/page.tsx`): Back, the name, and the letter on the editor's desk
+with its zoom. The query names the question because a form can ask for two
+letters; an address whose question is gone shows the job's newest letter,
+since a saved letter becomes the sent one, under another key, once the
+student submits. **Download** (`letter-title.tsx`) is the page's one filled
+button and saves a PDF the API makes: the letter under the student's name and
+contact line, as the letters both Auto Apply apps send are headed. The page
+shows the words alone, so the heading is only in the file. The button says
+"Making PDF…" and takes no second click; characters the font lacks wait for
+Download Anyway, as a resume's do. **It holds only what works today**: Upload,
+Rename and Delete wait for the API, and with them the select boxes and
+the ⋮ column (`ResumeList`'s `actions={false}`), which would hold nothing;
+the Type filter and Group By wait for a second type. Until then it had
+columns of its own (Job, Status, Date Written, Copy), a search over the
+letter's text and a dialog with Copy and Open Application; the user took
+all of those out in the design's review. With none it says "No Cover Letters
+Yet". **The whole design is drawn at
 `/cover-letters/mock`** (a 404 in any build but `next dev`, and no sign-in
 needed: its page is in `app/(mock)/`, whose layout draws the seeker's frame
 and reads no session; its parts are in `(seeker)/cover-letters/mock/`;
@@ -3045,8 +3058,7 @@ Delete says so when an application not sent yet would lose its letter. The first
 user found no reason for two tables on one page to differ. **The search
 reads the name and the target job, as Resumes' does** (2026-12-25, the
 user's call), never the letter's text or the applications an upload went
-with: neither shows in a row, so a row stayed with no visible reason. (The
-tab built today still searches the text.) The type and the order are the
+with: neither shows in a row, so a row stayed with no visible reason. The type and the order are the
 address's (`?type=`, `?sort=`), so Back and a reload keep them, and the
 search's words are the page's own, as on Resumes. **A click opens
 the letter's own page** (`/cover-letters/mock/[letterId]`, 2026-12-25, the
@@ -3064,8 +3076,9 @@ letter opened in a panel beside the list before that, which hid two of the
 table's columns, and in a dialog under 1024px. The two pages share one set
 of letters (`letters-store.tsx`), so a rename on one shows on the other
 until a reload. The resume pages' own parts draw it: `TitleName`
-(`resume-title.tsx`), the desk (`slim-bar.ts`) and `Zoom`.
-When the real tab takes this design, delete both.
+(`resume-title.tsx`), the desk (`slim-bar.ts`) and `Zoom`. The real tab and
+the mock draw one row and one paper (`letter-row.tsx`, `letter-paper.tsx`).
+When the real tab has the rest of this design, delete the mock.
 
 ## Experiences (`/experiences`)
 

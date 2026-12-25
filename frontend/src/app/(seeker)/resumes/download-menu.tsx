@@ -162,7 +162,17 @@ export function DownloadMenu({
 
 /** What a download has to say: the missing-character warning, or the
  *  API's error. Nothing while there is neither. */
-export function DownloadNotes({ download }: { download: ResumeDownload }) {
+export function DownloadNotes({
+  download,
+  fix = "Change them on the resume or in Experiences, or use the Word file.",
+}: {
+  download: Pick<ResumeDownload, "error" | "keep" | "cancel"> & {
+    held: { missing_characters: string[] } | null;
+  };
+  /** What to do about a character the font lacks; a cover letter's page says
+   *  its own (../cover-letters/letter-title.tsx). */
+  fix?: string;
+}) {
   const { held, error, keep, cancel } = download;
   return (
     <>
@@ -170,8 +180,7 @@ export function DownloadNotes({ download }: { download: ResumeDownload }) {
         <div role="alert" className="text-note text-ink-muted">
           <p>
             The PDF&apos;s font cannot show {held.missing_characters.join(" ")}. These characters
-            will be missing from the PDF. Change them on the resume or in Experiences, or use the
-            Word file.
+            will be missing from the PDF. {fix}
           </p>
           <div className="mt-1.5 flex gap-3">
             <Button variant="ghost" onClick={keep}>

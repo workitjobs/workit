@@ -4,7 +4,6 @@ import { ArrowSquareOutIcon, FileArrowDownIcon } from "@phosphor-icons/react/ssr
 import { useRef } from "react";
 
 import { EllipsisIcon, PencilIcon, TrashIcon } from "@/components/icons";
-import { RESUME_TYPE_ICON } from "@/components/resume-row";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,32 +14,13 @@ import {
 import { IconButton } from "@/components/ui/icon-button";
 import { useToast } from "@/components/ui/toast";
 
-import type { Letter, LetterType } from "./fake-letters";
-
-/** The Type filter's options and the Type column's words, with the Resumes
- *  tab's glyphs. */
-export const LETTER_TYPES = [
-  { value: "tailored", label: "Tailored", Icon: RESUME_TYPE_ICON.tailored },
-  { value: "uploaded", label: "Uploaded", Icon: RESUME_TYPE_ICON.uploaded },
-] as const;
+import type { Letter } from "./fake-letters";
 
 /** A letter's job in one line, as a tailored resume's reads under its name;
  *  null for an upload, which belongs to no one job. */
 export function letterJob(letter: Letter) {
   const job = letter.type === "uploaded" ? null : letter.applications[0];
   return job ? `${job.role} at ${job.company}` : null;
-}
-
-/** A type is a kind, not a status: its grey glyph and its word, no colour
- *  (docs/design.md, "A kind is not a status"). */
-export function LetterTypeLabel({ type }: { type: LetterType }) {
-  const { Icon, label } = LETTER_TYPES.find((t) => t.value === type)!;
-  return (
-    <span className="text-ink-muted flex items-center gap-1.5">
-      <Icon aria-hidden className="text-ink-meta size-4 shrink-0" />
-      {label}
-    </span>
-  );
 }
 
 export const MOCK_LETTERS = "/cover-letters/mock";

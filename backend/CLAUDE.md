@@ -880,6 +880,9 @@ Find files with a directory listing; these are the rules for where code goes.
   also holds the name of the student's own file, or a "Yes". An
   application that sent a letter lists that one, not an answer saved for the
   job before. Read-only. Tests: `tests/test_pasted_answers.py`.
+  **`GET .../cover-letters/{job_id}/pdf?name=` makes one a PDF** for its
+  page's Download and keeps nothing (`services/resume_render/letter.py`).
+  `name` is in the query because a form's question key can hold a slash.
 - **Problem reports from the extension's panel** (KAN-403, fix reports
   KAN-369; `routers/fill_reports.py` over `queries/fill_reports.py`, table
   `fill_reports`, migrations `c4e1a9f2d803`, `e5b8d2a7c914`): `POST

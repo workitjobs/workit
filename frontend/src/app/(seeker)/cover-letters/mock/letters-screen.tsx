@@ -1,29 +1,18 @@
 "use client";
 
 import { FileArrowDownIcon, SignatureIcon, TagIcon } from "@phosphor-icons/react/ssr";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ChangeEvent } from "react";
 
 import { AllFiltersBody, AllFiltersDialog, FilterSection } from "@/components/all-filters-dialog";
-import { ClickableRow } from "@/components/clickable-row";
 import { FieldFacet } from "@/components/field-facet";
-import { rowFill } from "@/components/fill-page";
 import { AllFiltersButton, ClearFiltersButton } from "@/components/filter-actions";
 import { OptionChip } from "@/components/filter-controls";
 import { PencilIcon, SearchIcon, TrashIcon, UploadIcon } from "@/components/icons";
 import { matches, searchWords } from "@/components/resume-list";
-import {
-  RenameField,
-  RESUME_TARGET_COL,
-  RESUME_TD,
-  RESUME_TYPE_COL,
-  TargetJob,
-  type Rename,
-} from "@/components/resume-row";
+import { RenameField, type Rename } from "@/components/resume-row";
 import { RESUME_ACCEPT, resumeFileError } from "@/components/resume-upload";
-import { PickBox, SELECTION_ROW, SelectionAction, SelectionBar } from "@/components/selection-bar";
-import { Checkbox } from "@/components/shadcn/checkbox";
+import { SELECTION_ROW, SelectionAction, SelectionBar } from "@/components/selection-bar";
 import { TableCell, TableRow } from "@/components/shadcn/table";
 import { SortMenu } from "@/components/sort-menu";
 import { GroupHeadingRow, useFolds } from "@/components/table-group";
@@ -35,35 +24,26 @@ import { SearchField } from "@/components/ui/search-field";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 
-import { LocalDate } from "../../local-time";
 import { DeleteDialog } from "../../resumes/delete-confirm";
 import { RESUMES_SEARCH, ResumesHeader } from "../../resumes/header";
 import { RESUME_GROUP_BY } from "../../resumes/resume-filters";
 import { ResumeList } from "../../resumes/resume-list";
-import type { Letter, LetterType } from "./fake-letters";
+import { LETTER_SORTS, type LetterSort } from "../cover-letters";
+import { LETTER_TYPES, LetterRow, type LetterType } from "../letter-row";
+import type { Letter } from "./fake-letters";
 import {
   deleteNote,
-  LETTER_TYPES,
   letterHref,
   letterJob,
   LetterMenu,
-  LetterTypeLabel,
   MOCK_LETTERS,
   useMockOnly,
-  type LetterActions,
 } from "./letter-parts";
 import { useLetters } from "./letters-store";
 
 /** Uploads a student may keep, as resumes (docs/cover_letters.md, question
  *  5: not decided). */
 const MAX_LETTER_UPLOADS = 5;
-
-const SORTS = [
-  { value: "modified", label: "Date Modified" },
-  { value: "oldest", label: "Oldest First" },
-  { value: "name", label: "Name (A to Z)" },
-] as const;
-type Sort = (typeof SORTS)[number]["value"];
 
 /**
  * Documents' Cover Letters tab as KAN-766 designs it, on mock letters
@@ -83,7 +63,7 @@ export function LettersScreen() {
   const push = useShallowPush();
   const picks = params.get("type")?.split(",") ?? [];
   const types = LETTER_TYPES.map((t) => t.value).filter((t) => picks.includes(t));
-  const sort = SORTS.find((s) => s.value === params.get("sort"))?.value ?? "modified";
+  const sort = LETTER_SORTS.find((s) => s.value === params.get("sort"))?.value ?? "modified";
   const [folded, fold] = useFolds();
   const [pickedIds, setPickedIds] = useState<ReadonlySet<string>>(new Set());
   const [allOpen, setAllOpen] = useState(false);
@@ -96,7 +76,7 @@ export function LettersScreen() {
 
   // The type and the order ride in the address, as on Resumes, so Back and a
   // reload keep them; each replaces the entry, so a tick is not a step of Back.
-  function move(next: { types?: LetterType[]; sort?: Sort }) {
+  function move(next: { types?: LetterType[]; sort?: LetterSort }) {
     const search = new URLSearchParams(params);
     const t = next.types ?? types;
     const o = next.sort ?? sort;
@@ -200,24 +180,42 @@ export function LettersScreen() {
         </TableRow>
       );
     }
+    const job = letter.type === "uploaded" ? null : letter.applications[0];
     return (
       <LetterRow
         key={letter.id}
-        letter={letter}
-        picked={pickedIds.has(letter.id)}
-        onPick={(on) =>
-          setPickedIds((ids) => {
-            const next = new Set(ids);
-            if (on) next.add(letter.id);
-            else next.delete(letter.id);
-            return next;
-          })
+        id={rowId(letter.id)}
+        href={letterHref(letter)}
+        name={letter.name}
+        job={
+          job && {
+            role: job.role,
+            company: { name: job.company, logoUrl: null, domain: job.domain },
+            line: letterJob(letter) ?? "",
+          }
         }
-        actions={{
-          onOpen: () => router.push(letterHref(letter)),
-          onRename: () => setRenamingId(letter.id),
-          onDelete: () => setDeleting([letter]),
+        type={letter.type}
+        modifiedAt={letter.modifiedAt}
+        pick={{
+          picked: pickedIds.has(letter.id),
+          onPick: (on) =>
+            setPickedIds((ids) => {
+              const next = new Set(ids);
+              if (on) next.add(letter.id);
+              else next.delete(letter.id);
+              return next;
+            }),
         }}
+        menu={
+          <LetterMenu
+            letter={letter}
+            actions={{
+              onOpen: () => router.push(letterHref(letter)),
+              onRename: () => setRenamingId(letter.id),
+              onDelete: () => setDeleting([letter]),
+            }}
+          />
+        }
       />
     );
   };
@@ -281,7 +279,11 @@ export function LettersScreen() {
               />
             </SelectionBar>
           )}
-          <SortMenu value={sort} options={[...SORTS]} onChange={(next) => move({ sort: next })} />
+          <SortMenu
+            value={sort}
+            options={[...LETTER_SORTS]}
+            onChange={(next) => move({ sort: next })}
+          />
           <FieldFacet
             label="Type"
             Icon={TagIcon}
@@ -399,76 +401,6 @@ export function LettersScreen() {
 }
 
 const rowId = (id: string) => `letter-${id}`;
-
-/** One letter, cell for cell as a resume's row (`ResumeCard`). */
-function LetterRow({
-  letter,
-  picked,
-  onPick,
-  actions,
-}: {
-  letter: Letter;
-  picked: boolean;
-  onPick: (on: boolean) => void;
-  actions: LetterActions;
-}) {
-  const job = letter.type === "uploaded" ? null : letter.applications[0];
-  const about = letterJob(letter);
-  return (
-    <ClickableRow href={letterHref(letter)} className={cn("h-14", rowFill(picked))}>
-      <TableCell className={cn(RESUME_TD, "overflow-hidden py-2")}>
-        <div className="flex min-w-0 items-center gap-2">
-          <PickBox>
-            <Checkbox
-              className="border-ink-meta"
-              checked={picked}
-              onCheckedChange={(on) => onPick(on === true)}
-              aria-label={`Select ${letter.name}`}
-            />
-          </PickBox>
-          <Link
-            id={rowId(letter.id)}
-            href={letterHref(letter)}
-            title={letter.name}
-            className="text-label text-ink hover:text-brand focus-visible:ring-brand-ring -my-1 min-w-0 truncate rounded-xs py-1 font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-          >
-            {letter.name}
-          </Link>
-        </div>
-        {about && <p className="text-note text-ink-meta truncate pl-6 @4xl:hidden">{about}</p>}
-      </TableCell>
-      <TableCell className={cn(RESUME_TD, RESUME_TARGET_COL)}>
-        {job ? (
-          <TargetJob
-            role={job.role}
-            company={{ name: job.company, logoUrl: null, domain: job.domain }}
-            className="hidden @4xl:flex"
-          />
-        ) : (
-          <span className="hidden @4xl:inline">
-            <span aria-hidden="true" className="text-ink-faint">
-              —
-            </span>
-            <span className="sr-only">No target job</span>
-          </span>
-        )}
-      </TableCell>
-      <TableCell className={cn(RESUME_TD, RESUME_TYPE_COL)}>
-        <span className="hidden @2xl:flex">
-          <LetterTypeLabel type={letter.type} />
-        </span>
-      </TableCell>
-      <TableCell className={cn(RESUME_TD, "overflow-hidden")}>
-        <LocalDate at={letter.modifiedAt} />
-      </TableCell>
-      <TableCell className="pr-2 pl-0">
-        <div className="flex items-center justify-end">
-          <LetterMenu letter={letter} actions={actions} />
-        </div>
-      </TableCell>
-    </ClickableRow>
-  );
-}
 
 /** All Filters: Type as chips, for a row too narrow to show it. */
 function LetterFilters({
