@@ -12,12 +12,12 @@ import {
 import {
   CaretDownIcon,
   CheckIcon,
-  CursorIcon,
   FileTextIcon,
   LockIcon,
   PaperclipIcon,
 } from "@phosphor-icons/react/ssr";
 
+import { Cursor } from "@/components/cursor";
 import { SparkleIcon } from "@/components/sparkle-icon";
 import { Logo } from "@/components/logo";
 import { cn } from "@/lib/cn";
@@ -107,12 +107,29 @@ const SCENES = [
 type SceneId = (typeof SCENES)[number]["id"];
 const LEVEL: Record<SceneId, number> = { one: 0, nine: 1, twentyFive: 2, fortyNine: 3 };
 
-export default function AutoApplyVisual() {
-  // The darker green: white on the brand green is 2.8:1.
+/** Whether the written question is filled with a saved answer (`Field`). */
+const SavedAnswer = React.createContext(false);
+
+/**
+ * `accent` is the caption's disc: Auto Apply's gold, or the colour of a
+ * page that is not Auto Apply's own (the Download page's violet).
+ * `savedAnswer` is for a page about the Chrome extension: only the desktop
+ * app drafts an answer with WorkIt's AI, and the extension fills in one
+ * the student gave before.
+ */
+export default function AutoApplyVisual({
+  accent = "bg-gold-ink",
+  savedAnswer = false,
+}: {
+  accent?: string;
+  savedAnswer?: boolean;
+}) {
   return (
-    <Story scenes={SCENES} rest="fortyNine" accent="bg-gold-ink" stageHeight={H}>
-      {(scene) => <Stage level={LEVEL[scene]} />}
-    </Story>
+    <SavedAnswer value={savedAnswer}>
+      <Story scenes={SCENES} rest="fortyNine" accent={accent} stageHeight={H}>
+        {(scene) => <Stage level={LEVEL[scene]} />}
+      </Story>
+    </SavedAnswer>
   );
 }
 
@@ -345,7 +362,7 @@ function Application({ live, style }: { live: boolean; style: React.CSSPropertie
           {live && active >= COUNT && (
             <motion.span
               aria-hidden="true"
-              className="text-ink absolute top-0 left-0 z-10"
+              className="absolute top-0 left-0 z-10 block size-0"
               initial={{ x: W * 0.86, y: VIEW + 10, opacity: 0 }}
               animate={{
                 x: W / 2 + 28,
@@ -362,12 +379,21 @@ function Application({ live, style }: { live: boolean; style: React.CSSPropertie
                 scale: { duration: 0.25 },
               }}
             >
-              {/* A white pointer with a dark edge: Phosphor fills a glyph by its weight, so
-                  the fill and the outline are two glyphs stacked. */}
-              <span className="grid drop-shadow *:col-start-1 *:row-start-1">
-                <CursorIcon aria-hidden weight="fill" className="size-5 text-white" />
-                <CursorIcon aria-hidden className="size-5" />
-              </span>
+              {/* An arrow on its way, a hand once it is on the button. */}
+              <motion.span
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 0 }}
+                transition={{ delay: 0.5, duration: 0.01 }}
+              >
+                <Cursor className="text-[13px]" />
+              </motion.span>
+              <motion.span
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.5, duration: 0.01 }}
+              >
+                <Cursor shape="hand" className="text-[13px]" />
+              </motion.span>
             </motion.span>
           )}
         </AnimatePresence>
@@ -445,6 +471,7 @@ function Field({
 }) {
   const on = state !== "empty";
   const kind = field.kind ?? "text";
+  const saved = React.use(SavedAnswer);
   return (
     <div data-field={field.id} className={field.half ? undefined : "col-span-2"}>
       <p className="text-ink mb-1 flex items-center gap-1.5 text-[10.5px] leading-tight font-medium">
@@ -457,8 +484,8 @@ function Field({
             initial={instant ? false : { opacity: 0, x: 6 }}
             animate={{ opacity: 1, x: 0 }}
           >
-            <SparkleIcon className="size-3" aria-hidden="true" />
-            Drafted from your experience bank
+            {!saved && <SparkleIcon className="size-3" aria-hidden="true" />}
+            {saved ? "Your saved answer" : "Drafted from your experience bank"}
           </motion.span>
         )}
       </p>

@@ -328,8 +328,9 @@ class ClaudeFill:
         """`sign_in` takes the open posting to its form by plain code first,
         on a job system whose sign-in needs no Claude (Oracle's emailed code).
         `resume` is for a pop-up that asks for it before the form can be used.
-        `sms_opt_in` and `marketing_opt_in` are Lisul's policies: the drive
-        guard lets Claude tick only an opt-in they say yes to. `accounts`
+        `sms_opt_in` and `marketing_opt_in` come from Lisul's tick settings
+        (apply.tick_settings.opt_ins): the drive guard lets Claude tick only
+        an opt-in they say yes to. `accounts`
         signs in or makes an account on a page in the way of the form
         (apply.account_pages), where Claude may fill `account_facts`;
         without it, such a page is a Handoff. `page_gates` is Lisul's policy: a step with
@@ -343,6 +344,7 @@ class ClaudeFill:
         when the policy says a provider sign-in in the way of the form is signed in with Google by plain code
         (provider_sign_in.with_google, KAN-878); without it, that sign-in is the applicant's."""
         self._claude = claude
+        self._company = getattr(accounts, "company", "") or ""  # the Posting's, for the engine's attestation check
         self._account_pages = AccountPages(accounts, account_facts or {})
         self._url = ""  # the Posting's, to go back to once a mailed link is opened
         self._resume = resume
@@ -483,6 +485,10 @@ class ClaudeFill:
         return [(labels[name], value) for name, value in answers.items()
                 if name in labels and value != "" and self._passed(name) and name not in self._put]
 
+    def _company_name(self) -> str:
+        """The Posting's company, or the one its open page named."""
+        return self._company or self.names[0]
+
     @property
     def shown_so_far(self) -> Readback:
         """What each field filled so far shows, on every step: a Handoff's Record keeps it."""
@@ -494,7 +500,7 @@ class ClaudeFill:
         questions = []
         robots = [q for q in found if CAPTCHA_QUESTION.search(str(q.get("label") or ""))]
         attesting = fill_engine.call_without_page("asksAttestation", [{"label": str(q.get("label") or ""), "options": list(
-            q.get("options") or ())} for q in robots]) if robots else []
+            q.get("options") or ())} for q in robots], self._company_name()) if robots else []
         captchas = {id(q) for q, attests in zip(robots, attesting) if not attests}  # a box that also certifies is Lisul's
         for q in found:
             if id(q) in captchas:
@@ -513,9 +519,9 @@ class ClaudeFill:
         kinds = {q.name: q.kind for q in questions}
         # Attestations and signatures (KAN-676): Lisul's own to tick or sign. Claude leaves each as it is and reads it
         # back, so a required one left unticked on this step stops the form here, before its Next.
-        found = fill_engine.attestations(questions)
+        found = fill_engine.attestations(questions, self._company_name())
         attests = {name for name in found if name not in answers}
-        # One the plan answered (attest_from_sources, KAN-761; full_auto's tick_attestations), or that Lisul ticked
+        # One the plan answered (a fact's box or a tick setting, KAN-1037), or that Lisul ticked
         # himself: its answer, as given.
         settled = {name for name in found if name in answers}
         required = {q.name for q in questions if q.required}
@@ -600,7 +606,8 @@ class ClaudeFill:
             # A box whose words attest, which Claude didn't list (one that also says "not a robot"), is listed by plain
             # code: the plan names it as Lisul's, never answered.
             unlisted = _new_questions(page, questions, [*(done.get("unlisted") or []),
-                                                        *_unlisted_attestations(page, questions, done.get("unlisted") or [])],
+                                                        *_unlisted_attestations(page, questions, done.get("unlisted") or [],
+                                                                                self._company_name())],
                                       self._sectioned.setdefault((self._steps, self._adds), set()))
             if unlisted:
                 found = _with_formats(page, _with_sections(page, _with_options(page, self._questions(unlisted))))
@@ -1145,7 +1152,7 @@ def _shows_text(page: Page, label: str) -> bool:
         return False
 
 
-def _unlisted_attestations(page: Page, questions: QuestionSet, listed: list[dict]) -> list[dict]:
+def _unlisted_attestations(page: Page, questions: QuestionSet, listed: list[dict], company: str = "") -> list[dict]:
     """The boxes on this step whose words attest, certify or sign that neither Apply's questions nor Claude's `listed`
     hold: one Claude left out ("I certify that I am not a robot and ..."). Plain code lists it, so the plan names it."""
     try:
@@ -1160,7 +1167,8 @@ def _unlisted_attestations(page: Page, questions: QuestionSet, listed: list[dict
     new = [b for b in boxes if not any(same(_key(b["label"]), k) for k in known)]
     if not new:
         return []
-    attest = fill_engine.call_without_page("asksAttestation", [{"label": b["label"], "options": b["options"]} for b in new])
+    attest = fill_engine.call_without_page("asksAttestation", [{"label": b["label"], "options": b["options"]} for b in new],
+                                           company)
     return [b for b, attests in zip(new, attest) if attests]
 
 

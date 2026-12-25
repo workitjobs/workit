@@ -1,11 +1,14 @@
 """KAN-664: personal values stay out of Apply's output, and `apply data` shows shapes only."""
 
 import json
+import os
+import shlex
 import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
+from conftest import hook_command
 
 from apply import cli, data_command, home, masked
 from apply.masked import Known, sized
@@ -153,9 +156,10 @@ def test_the_command_prints_shapes(folder, capsys, monkeypatch):
     assert home.HOME.is_dir()
 
 
-def hook(command: str, tool: str = "Bash") -> subprocess.CompletedProcess:
-    return subprocess.run([str(HOOK)], input=json.dumps({"tool_name": tool, "cwd": "/x/.config/apply", "tool_input": {"command": command}}),
-                          capture_output=True, text=True)
+def hook(command: str, tool: str = "Bash", first_on_path: Path | None = None) -> subprocess.CompletedProcess:
+    env = {**os.environ, "PATH": f"{first_on_path}{os.pathsep}{os.environ['PATH']}"} if first_on_path else None
+    return subprocess.run(hook_command(shlex.quote(HOOK.as_posix())), input=json.dumps({"tool_name": tool, "cwd": "/x/.config/apply", "tool_input": {"command": command}}),
+                          capture_output=True, text=True, env=env)
 
 
 @pytest.mark.parametrize("command", [
@@ -185,6 +189,16 @@ def test_the_hook_blocks_a_raw_read(command):
 def test_the_hook_lets_the_rest_through(command):
     assert hook(command).returncode == 0, command
 
+
+def test_the_hook_refuses_everything_when_no_reader_runs(tmp_path):
+    """Fault: the hook took a python3 that is on the PATH for one that runs. Windows' Microsoft Store stub only
+    prints "Python was not found", the command read was empty, and every raw read went through (KAN-956)."""
+    for name in ("jq", "python3", "python"):
+        stub = tmp_path / name
+        stub.write_text('#!/bin/sh\necho "Python was not found" >&2\nexit 49\n')
+        stub.chmod(0o755)
+    done = hook("cat ~/.config/apply/applicant-profile.yaml", first_on_path=tmp_path)
+    assert done.returncode == 2 and "can't be checked" in done.stderr
 
 def test_the_hook_ignores_the_folder_it_runs_in():
     assert hook("cat README.md").returncode == 0  # the fixture's cwd is under .config/apply

@@ -46,6 +46,14 @@ class FakeRegistry:
             raise FileNotFoundError(path)
         return self.values[(root, path, "")][1]
 
+    def DeleteKey(self, root, path):
+        """As winreg's: only a key that is there and has no subkey."""
+        if any(k[1].startswith(path + "\\") for k in self.values):
+            raise PermissionError(f"{path} has subkeys")
+        if not any(k[:2] == (root, path) for k in self.values):
+            raise FileNotFoundError(path)
+        self.values = {k: v for k, v in self.values.items() if k[:2] != (root, path)}
+
 
 class NoRegistry:
     def __getattr__(self, name):

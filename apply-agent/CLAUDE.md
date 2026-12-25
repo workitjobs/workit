@@ -103,7 +103,10 @@ has neither.
   `--app` elsewhere, found by its profile), showing a folder
   (`plain/seed_setup.reveal`), a tile's capture (`window_capture.mode`),
   and keeping the computer awake during a run
-  (`awake.awake`: `caffeinate` on the Mac, `SetThreadExecutionState` on Windows). FocusKeeper (`focus.py`) is the
+  (`awake.awake`: `caffeinate` on the Mac, `SetThreadExecutionState` on Windows), and what the Windows
+  installer adds and its uninstall removes (`windows_setup`: Velopack's hooks, Settings' Uninstall, which only
+  the app its Setup installed shows, and the one window a Windows session runs; the Mac's are the `.app`'s
+  `Info.plist` and the Trash). FocusKeeper (`focus.py`) is the
   Mac's only: elsewhere `focus.KEEPER` is a `NoKeeper`. So is ejecting the
   installer's disk image (`updates.eject_installer`, `hdiutil`): elsewhere
   it does nothing. A new Chrome path or OS
@@ -232,7 +235,7 @@ this folder's `CLAUDE.md` for its area.
 - `docs/todo-tracker.md`: the developer-only application to-do tracker (`todos.py`, `todo_scan.py`, `apply app --todos`, `APPLY_DEV_TODOS`, the window's To-dos, `apply window todos`).
 - `docs/captchas-and-bot-blocks.md`: a captcha wait, a block's handoff, or `captcha.py`.
 - `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`: the secrets file, its one key in the keychain through `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
-- `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_app.py`), changing what goes into the app, or launching and testing the built app.
+- `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_mac.py`), changing what goes into the app, or launching and testing the built app.
 - `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt Auto Apply's window with no port (`apply app`, `app_window.py`), the website's pages in the window (`site_view.py`, D36), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
 - `docs/plain-workers/guide.md`: `apply/plain/`, `worker_mode`, `--into`, or the worker extension; `docs/plain-workers/worker-extension-todo.md` for its store package and what is left.
@@ -347,6 +350,12 @@ left out of the app's build.
   It refuses `cat`, `grep`, `sed`, Python and other readers on
   `~/.config/apply` or `$APPLY_HOME`. It can't see a path that is built at run
   time.
+  It reads each command with `jq`, else `python3` or `python`, and **counts
+  a reader only if it ran** (KAN-956, 2026-12-23): Windows' `python3` can be
+  the Microsoft Store's stub, which is on the PATH but only says "Python was
+  not found", and taken for a reader it let every raw read through. With no
+  reader that runs, it refuses every command. On Windows, Claude Code runs it
+  in Git Bash.
 - For a test run, set `APPLY_HOME` and `APPLY_PROFILES` to a scratch folder,
   so the run does not write into your real data folder.
 - `apply rehearse`, `apply run` and `approve-pass` refuse an `APPLY_HOME` or
@@ -711,8 +720,11 @@ app's build (W8) finds them.
   `pyproject.toml` joins it on the next run, and a dev dependency never
   does. Code that ships without a Python package (a macOS framework, a
   font, Nuitka's runtime) joins `BY_HAND` in the script, with its license
-  text in `legal/licenses/`. The build runs the script with `--strict`
-  (`build_app.py --release`), which fails while a text is missing. The
+  text in `legal/licenses/`, and so does the text of a package that
+  ships no license file (`FILLS`: velopack, proxy_tools). A part only one
+  OS's app holds names it (`Hand.system`: Sparkle is the Mac's). The
+  build runs the script with `--strict` (`--release`), which fails on
+  any part with no text, the Python's own too. The
   build runs it on its own Python with `UV_PYTHON` set to it, so the
   notices name the Python the app ships: on uv's first-found 3.12 they
   named Anaconda's 3.12.2 for an app that ships 3.12.14 (2026-11-24).
@@ -732,13 +744,55 @@ app's build (W8) finds them.
 
 ## Building the app
 
-`python3 scripts/build_app.py`, on an Apple Silicon Mac, builds WorkIt Auto
+`python3 scripts/build_mac.py`, on an Apple Silicon Mac, builds WorkIt Auto
 Apply into `build/out/WorkIt.app` (KAN-833, W8 of
 `../docs/desktop_application_auto_apply.md`). Its docstring lists the steps.
-Any teammate's Mac builds the same app: it needs only Xcode's Command Line
+**One build script for each OS, one file of shared stages** (KAN-859,
+2026-12-16): `scripts/build_common.py` holds what every OS's build does
+alike (the venv, `STUDENT = True`, the comment strip, the inputs, the
+release's copy of the commit, `LEAVE_OUT`, and `check_app`, the checks
+that refuse an app), and each OS's script (`build_mac.py`, and
+`build_windows.py` with P10 of `../docs/windows_desktop.md`) imports it
+and keeps its own compile, signing and package. A change to a shared
+stage changes every OS's app, so it is tested on each. `python
+scripts/build_windows.py` makes a Windows test build (`--release`: a
+release, as the Mac's) in `build\out\WorkIt\` (`WorkIt.exe`), unsigned, and
+packs it with Velopack's
+`vpk` into `build\out\releases\` (the Setup, the `.nupkg` updates
+download, and the feed; `docs/app-build.md`, "The Windows installer").
+**Never rename `PACK_ID` to the app's name:** Velopack installs into
+`%LocalAppData%\<PACK_ID>` and its uninstall deletes that folder whole,
+and `%LocalAppData%\WorkIt Auto Apply` is the data folder. Its
+icon is the committed `assets/app-icon.ico`, never made at build time
+(`docs/app-build.md`, "The Windows icon"): Pillow in the build's venv
+went into the app through pypdf's optional import, with no notice.
+Nuitka compiles with Dependency Walker from a zip the build pins by its
+sha256 (`DEPENDS_SHA256`), and may download nothing else: it fetched
+one with no check before. The build tries WorkIt's copy on R2
+(`https://downloads.workitjobs.ai/tools/depends22_x64.zip`) before the
+old site, so an outage there doesn't stop a release (and the Mac's with
+it); put that copy there once (`docs/app-build.md`).
+On a 16 GB laptop, pass `--jobs 6`: Nuitka runs one C compile per CPU by
+default, and 24 at once used up the memory, so the compile was stopped.
+**A built app is not the Mac app** (found 2026-12-17): code that takes a
+Mac-only path in the built app (PyObjC, Sparkle, Apple events) checks
+`build.MAC_APP`, and a Windows-only one `build.WINDOWS_APP`, read when
+the code runs, never `"__compiled__"` alone. With `__compiled__` alone,
+`sign_in_link` and `updates` loaded PyObjC in the Windows app, which
+stopped at its start; no run from source shows it, since there the flag
+is False. The two flags live in `apply.build` only (2026-12-23): copies
+in two modules let a test set one while the other stayed as it was.
+**Every tool the build runs has a pinned version** (found 2026-12-16):
+`third_party_notices.py` ran `uvx pip-licenses` unpinned, and 6.0.2
+failed the first Windows build with `KeyError: 'license_text'` (the Mac's
+release still built); it is `PIP_LICENSES` now. The notices' tests use sample rows, so CI never runs
+the tool. Any teammate's Mac builds the same app: it needs only Xcode's Command Line
 Tools, uv and the network, and any `python3` runs the script, macOS's own
 3.9 too (standard library only; checked 2026-11-21 in an empty environment
-with only the system folders and uv on the `PATH`).
+with only the system folders and uv on the `PATH`). So the build scripts use
+nothing newer than 3.9.6 has: `tarfile`'s `filter="data"` (3.9.17 and up)
+stopped a 3.9.6 release build until `committed` passed it only where it
+exists (found in review, 2026-12-23).
 A developer's Mac makes test builds, signed ad hoc, so each opens on the
 Mac that built it and nowhere else. Releases come only from
 `../.github/workflows/publish-app.yml` on a GitHub Mac (steps 2 and 4,
@@ -747,7 +801,7 @@ the certificate. Sparkle (step 3) is in every build. `--release` makes the
 notices strict (above).
 
 - **What ships is decided in three places only**: `INPUTS` and `LEAVE_OUT`
-  in `scripts/build_app.py`, and `build.DEVELOPER`; beyond those, the
+  in `scripts/build_mac.py`, and `build.DEVELOPER`; beyond those, the
   modules the Student path imports and every non-Python file in
   `src/apply`. Remove a file from `INPUTS` only after the code stops
   reading it, then launch the built app: the build doesn't check what the
@@ -759,7 +813,7 @@ notices strict (above).
   an untracked or uncommitted file can't get in, and says when the working
   tree has changes it leaves out. Only the inputs come from the commit: the
   build script itself runs from the working tree, so a release refuses to
-  start while `scripts/build_app.py` has uncommitted changes, which would
+  start while `scripts/build_mac.py` or `scripts/build_common.py` has uncommitted changes, which would
   decide what the app holds while `WorkItCommit` names another commit. Before, Apply installed from its folder
   with every untracked file in it (hatchling takes any file git doesn't
   ignore), Nuitka shipped every data file of the package, and the inputs
@@ -896,7 +950,10 @@ notices strict (above).
   `FEED` or `SPARKLE_PUBLIC_KEY`:** every app keeps both for good, so after
   a change no installed app updates again. `apply.updates` starts Sparkle's
   updater once the run loop runs, in a built app with the framework and
-  the key; a run from source starts none. A new Sparkle version changes
+  the key; a run from source starts none. The Windows app's updater is
+  Velopack's (`updates.check_windows`, P10 of `../docs/windows_desktop.md`), which downloads only what the
+  signed feed names (`WINDOWS_FEED_KEY`; **never change it** once a Windows release holds it, for the same
+  reason as `SPARKLE_PUBLIC_KEY`). A new Sparkle version changes
   `SPARKLE_SHA256` and `legal/licenses/Sparkle-LICENSE.txt` in the same PR.
   Tested end to end on 2026-11-24 (`docs/app-build.md`, "Test an update"):
   an older build installed a newer one on quit, and refused one that
@@ -929,7 +986,8 @@ notices strict (above).
   message, because `sign_update`'s error repeats
   the key it was given. The key reaches `sign_update` on stdin only, and
   the script removes it from its own environment first.
-- **`CFBundleVersion` is the build's UTC time** (`YYYYMMDDHHMM`), so it only
+- **`CFBundleVersion` is the build's UTC time** (`YYYYMMDDHHMM`, `--build`, or
+  the clock: `build_common.build_number`), so it only
   grows: Sparkle offers an update only when the feed's number is higher
   than the app's, and `pyproject.toml`'s version, the one the student sees
   (`CFBundleShortVersionString`), stays the same over many builds. Not a

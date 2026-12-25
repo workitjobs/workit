@@ -11,8 +11,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - run: npm ci
@@ -40,7 +40,7 @@ jobs:
       run:
         working-directory: autofiller_extension
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: needs.engine.outputs.set == 'true'
         with:
           submodules: true
@@ -58,9 +58,9 @@ jobs:
           git -C autofiller_extension/fill-engine fetch --depth 1 origin "$PINNED"
           git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
           echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: needs.engine.outputs.set != 'true'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - run: npm ci
@@ -95,8 +95,8 @@ jobs:
       backend: ${{ steps.filter.outputs.backend }}
     steps:
       # A PR's files come from the API; any other event diffs the checkout.
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -149,7 +149,7 @@ jobs:
       # apply-agent/ less what no Mac step reads: the student page (its own job, apply-window, and apply-fast's
       # test_app_window.py check it), its built file and the docs (KAN-837). A file counts only when it matches every
       # pattern here, so each `!` takes a folder out; under the first step's default ('some') a `!` takes nothing out.
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: apply_code
         with:
           predicate-quantifier: every
@@ -177,7 +177,7 @@ jobs:
       run:
         working-directory: autofiller_extension/test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0
@@ -205,7 +205,7 @@ jobs:
       - name: Smoke specs
         timeout-minutes: 6
         run: npx playwright test --grep-invert @nightly --workers=2 $(grep -v '^#' ci-smoke.txt)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: extension-test-results
@@ -223,16 +223,38 @@ jobs:
   #
   # Each step has its own limit, and the job's is their sum, so a hang fails in its own step and the
   # job's limit never stops a run whose every step is inside its own (KAN-780).
+  #
+  # Windows runs the same lists (KAN-956): a test that can't run there skips itself with its reason, so a new file
+  # joins both OS's at once. Its runner is slower, so its steps have their own limits; PYTHONUTF8 is the checks'
+  # (P13 of docs/windows_desktop.md), and lint runs once, on Linux. fail-fast is off: a red Windows run never
+  # cancels the Linux one.
   apply-fast:
+    name: apply-fast (${{ matrix.os }})
     needs: [changes, engine]
     if: needs.changes.outputs.apply == 'true' && needs.engine.outputs.set == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            fast: 5
+            tile: 3
+            job: 18
+          - os: windows-2025
+            fast: 12
+            tile: 6
+            job: 26
+            utf8: "1"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.job }}
+    env:
+      PYTHONUTF8: ${{ matrix.utf8 }}
     defaults:
       run:
+        shell: bash  # Windows' default is PowerShell, which can't read the lists' "\" line ends
         working-directory: apply-agent
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         timeout-minutes: 3
         with:
           submodules: true
@@ -248,7 +270,7 @@ jobs:
       # each has its own limit, so a hang fails that step (KAN-780). `nightly`
       # tests run in apply-nightly.yml instead.
       - name: Fast tests
-        timeout-minutes: 5
+        timeout-minutes: ${{ matrix.fast }}
         run: |
           uv run pytest -q -n auto --durations=15 -m "not nightly" \
             tests/test_accounts.py \
@@ -258,6 +280,8 @@ jobs:
             tests/test_applicant_name.py \
             tests/test_app_control.py \
             tests/test_app_window.py \
+            tests/test_auto_submit.py \
+            tests/test_reasons.py \
             tests/test_site_view.py \
             tests/test_first_run.py \
             tests/test_ask.py \
@@ -338,7 +362,6 @@ jobs:
             tests/test_rescue_elsewhere.py \
             tests/test_resume_check.py \
             tests/test_restart.py \
-            tests/test_safety.py \
             tests/test_sameness.py \
             tests/test_schedule.py \
             tests/test_send_click.py \
@@ -350,6 +373,7 @@ jobs:
             tests/test_tailored_resume.py \
             tests/test_temp_state.py \
             tests/test_third_party_notices.py \
+            tests/test_tick_settings.py \
             tests/test_strip_js_comments.py \
             tests/test_todo_scan.py \
             tests/test_todos.py \
@@ -361,6 +385,7 @@ jobs:
             tests/test_truth.py \
             tests/test_student_build.py \
             tests/test_updates.py \
+            tests/test_windows_setup.py \
             tests/test_worker_date.py \
             tests/test_worker_extension_store.py \
             tests/test_workit_login.py
@@ -368,7 +393,7 @@ jobs:
       # process, as beside other test processes they missed their timing (KAN-780).
       - name: Tile tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        timeout-minutes: 3
+        timeout-minutes: ${{ matrix.tile }}
         run: |
           uv run pytest -q --durations=10 -m "not nightly" \
             tests/test_plain_tile_identity.py \
@@ -379,7 +404,7 @@ jobs:
       # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
       # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
       - run: uv run ruff check .
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && runner.os == 'Linux' }}
         timeout-minutes: 2
       # No apply-browsers here: the fast tests' and the tile's files have browser cases that skip without one, and
       # with the browsers installed first they ran in parallel and hung the fast tests (2026-11-15).
@@ -395,7 +420,7 @@ jobs:
       run:
         working-directory: apply-agent
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         timeout-minutes: 3
         with:
           submodules: true
@@ -440,8 +465,8 @@ jobs:
       run:
         working-directory: apply-agent/window
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -468,7 +493,7 @@ jobs:
       run:
         working-directory: apply-agent
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         timeout-minutes: 3
         with:
           submodules: true
@@ -504,8 +529,8 @@ jobs:
       run:
         working-directory: backend/cloudflare
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - run: npm ci
@@ -546,7 +571,7 @@ jobs:
       # The Rules table's tests (tests/test_rules_watermark.py, KAN-756) read
       # the fill-engine submodule's table and run its round trip with Node;
       # without FILL_ENGINE_TOKEN they skip and the rest runs.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: needs.engine.outputs.set == 'true'
         with:
           submodules: true
@@ -560,20 +585,20 @@ jobs:
           git -C autofiller_extension/fill-engine fetch --depth 1 origin "$PINNED"
           git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
           echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: needs.engine.outputs.set != 'true'
       # Node 22 reads the engine's TypeScript fixtures as they are.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: needs.engine.outputs.set == 'true'
         with:
           node-version-file: .nvmrc
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --locked
         id: sync
       # Real Tectonic for the template text test (KAN-204). The cache key
       # follows the pinned version and the fixed resume, so a change to
       # either warms again; a miss only costs the ~1 minute download.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: backend/vendor
           key: tectonic-${{ hashFiles('backend/scripts/fetch_tectonic.py', 'backend/app/services/resume_render/*.py', 'backend/app/services/resume_render/*.tex') }}
@@ -596,11 +621,11 @@ jobs:
       run:
         working-directory: scraper
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@v7
       # Stdlib-only package: nothing to install, so ruff and pytest run as one-off tools.
       - run: uvx pytest -v
       # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to

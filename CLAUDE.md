@@ -306,13 +306,15 @@ with the failure it prevents.
   bank is embedded.
 - `docs/auto_apply_in_jobs.md` — a plan, superseded the same day
   (2026-11-09) by a 1024px Cards column and a queue count on the sidebar's
-  Auto Apply row, which stays; kept for its reasons. It proposed: the
+  Auto Apply row, which stays; kept for its reasons. A right column came
+  back from 102rem of page (KAN-1132, 2026-12-21). It proposed: the
   Auto Apply queue becomes a tab of the Jobs page (`/jobs/queue`, with a
   redirect from `/auto-apply`), the Jobs page gets a 960px column and a
   right column, and the sidebar loses its Auto Apply row. Application
-  Info and Written Answers keep their addresses and never go back to
-  Profile (KAN-550). Read it before changing the seeker sidebar, the
-  Jobs page's layout or any `/auto-apply` address.
+  Info never went back to Profile (KAN-550); since 2026-12-21 it is in
+  Settings (`/settings/<part>`), and `/auto-apply/info` forwards there.
+  Read it before changing the seeker sidebar, the Jobs page's layout or
+  any `/auto-apply` address.
 - `docs/secrets.md` — KAN-899, being set up: every shared secret lives in
   Infisical (`workit-dev`, `workit-prod` and `workit-logins`, every team
   member an Admin of all three), and GitHub and Cloudflare hold copies a sync or a workflow

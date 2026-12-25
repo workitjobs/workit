@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { ScrollEdges } from "@/components/scroll-edges";
 import {
@@ -13,11 +13,19 @@ import {
 } from "@/components/shadcn/dialog";
 import { cn } from "@/lib/cn";
 
-import { SECTIONS, SettingsNav, type SectionKey } from "./settings-nav";
+import {
+  isInfoPart,
+  MENU,
+  SECTIONS,
+  SettingsNav,
+  type MenuKey,
+  type SectionKey,
+} from "./settings-nav";
 import { SettingsStepContext } from "./settings-step";
 import {
   DiscardBar,
   UnsavedChangesProvider,
+  useHasUnsaved,
   useLeaveGuard,
   usePendingLeave,
 } from "./unsaved-changes";
@@ -31,9 +39,9 @@ const PANE =
 
 /** The section an address names, /settings/<key>; Personal Details for
  *  bare /settings or anything else. */
-function sectionOf(pathname: string): SectionKey {
+function sectionOf(pathname: string): MenuKey {
   const key = pathname.split("/")[2];
-  return SECTIONS.find((s) => s.key === key)?.key ?? "personal";
+  return MENU.find((s) => s.key === key)?.key ?? "personal";
 }
 
 /**
@@ -53,7 +61,8 @@ function sectionOf(pathname: string): SectionKey {
  * over Home (./layout.tsx), and closing goes there (`closeTo`).
  * Escape, the close button and a click outside all close; with unsaved
  * edits they ask first (./unsaved-changes), in a bar across the modal's
- * foot. Nothing opens over the modal (KAN-563): a row's form (Change Email,
+ * foot, and so does a link in a section that leaves Settings
+ * (`useLinkGuard`: Answer Bank's Open Written Answers, 2026-12-21). Nothing opens over the modal (KAN-563): a row's form (Change Email,
  * Change Password, Delete Account) is a step that takes the section's place
  * (./settings-step.tsx), and there Escape is Back. The section stays
  * mounted, hidden, under a step, and gets its scroll back with Back.
@@ -103,26 +112,68 @@ function SectionTitle({ label }: { label: string }) {
   return <title key={round} ref={own}>{`${label} · WorkIt`}</title>;
 }
 
+/**
+ * A link in a section that leaves Settings asks first while something is
+ * unsaved, as a close does. Next's router gives no way to hold a soft
+ * navigation, and following one unmounts the modal with every edit in it,
+ * so the click is caught before the link's own handler, and only while
+ * something is unsaved: with nothing to lose, the link works as it always
+ * does. Application Info had its own copy of this while it was a page
+ * (2026-11-24 to 2026-12-21); in Settings its Open Written Answers is such
+ * a link. A link to another Settings address, the menu's, stays in the
+ * modal and is let through.
+ */
+function useLinkGuard(box: RefObject<HTMLDivElement | null>, guard: (leave: () => void) => void) {
+  const router = useRouter();
+  const hasUnsaved = useHasUnsaved();
+  useEffect(() => {
+    function onClick(event: MouseEvent) {
+      // A modified click opens another tab; the modal stays.
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
+      if (!link || link.target === "_blank" || link.origin !== window.location.origin) return;
+      // Only the modal's own links: the popup is portalled, and the page
+      // under it takes no clicks while it is open.
+      if (!box.current?.contains(link)) return;
+      if (link.pathname.startsWith("/settings") || !hasUnsaved()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const href = `${link.pathname}${link.search}${link.hash}`;
+      guard(() => router.push(href));
+    }
+    // Capture: ahead of the link's own handler, which would navigate.
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [box, guard, hasUnsaved, router]);
+}
+
 export function SettingsModal({
   sections,
+  info,
   closeTo,
 }: {
   sections: Record<SectionKey, ReactNode>;
+  /** Application Info's parts, one block that shows the open part
+   *  (./application-info/application-info.tsx). */
+  info: ReactNode;
   /** Where closing goes after a hard load, with nothing to go back to. */
   closeTo?: string;
 }) {
   return (
     <UnsavedChangesProvider>
-      <ModalFrame sections={sections} closeTo={closeTo} />
+      <ModalFrame sections={sections} info={info} closeTo={closeTo} />
     </UnsavedChangesProvider>
   );
 }
 
 function ModalFrame({
   sections,
+  info,
   closeTo,
 }: {
   sections: Record<SectionKey, ReactNode>;
+  info: ReactNode;
   closeTo?: string;
 }) {
   const router = useRouter();
@@ -130,6 +181,7 @@ function ModalFrame({
   const active = sectionOf(usePathname());
   const leave = usePendingLeave();
   const popup = useRef<HTMLDivElement>(null);
+  useLinkGuard(popup, guard);
   const scroller = useRef<HTMLDivElement>(null);
   const stepBox = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<ReactNode>(null);
@@ -163,7 +215,7 @@ function ModalFrame({
     }
   }, [step]);
 
-  function select(key: SectionKey) {
+  function select(key: MenuKey) {
     // The nav leaves a step for the picked section, at its top.
     opener.current = null;
     setStep(null);
@@ -188,11 +240,12 @@ function ModalFrame({
         initialFocus={popup}
         className="h-[min(46rem,calc(100dvh-2rem))] overflow-hidden sm:max-w-4xl"
       >
-        <SectionTitle label={SECTIONS.find((s) => s.key === active)?.label ?? "Settings"} />
+        <SectionTitle label={MENU.find((s) => s.key === active)?.label ?? "Settings"} />
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription className="sr-only">
-            Your details, sign-in, notifications, integrations and Auto Apply.
+            Your details, sign-in, notifications, integrations, Auto Apply and the answers WorkIt
+            fills into your applications.
           </DialogDescription>
         </DialogHeader>
         {/* Out to the sheet's sides and foot: the section scrolls to them. */}
@@ -214,6 +267,9 @@ function ModalFrame({
                     {sections[key]}
                   </div>
                 ))}
+                <div hidden={step != null || !isInfoPart(active)} className={PANE}>
+                  {info}
+                </div>
                 {step != null && (
                   <div ref={stepBox} className={PANE}>
                     {step}

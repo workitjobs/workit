@@ -690,7 +690,13 @@ def test_a_hosts_chrome_is_the_browser_above_it_read_with_no_ps(monkeypatch, tmp
     chrome = subprocess.Popen(fake_chrome.command(tmp_path / "plain-1", sys.executable, "-c", host),
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
-        assert window_capture.chrome_of(int(chrome.stdout.readline())) == chrome.pid
+        host_pid = int(chrome.stdout.readline())
+        browser = chrome.pid
+        if sys.platform == "win32" and sys.prefix != sys.base_prefix:
+            # A Windows venv's python.exe is a launcher: the fake Chrome is the Python it starts, with the same
+            # arguments (a real chrome.exe has none)
+            [browser] = [child.pid for child in psutil.Process(chrome.pid).children()]
+        assert window_capture.chrome_of(host_pid) == browser
     finally:
         chrome.stdin.close()
         chrome.wait(5)

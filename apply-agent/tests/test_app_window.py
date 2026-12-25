@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fake_workit import FakeWorkIt
 
-from apply import app_window, build, dashboard, first_run, workit
+from apply import app_window, auto_submit, build, dashboard, first_run, workit
 from apply.answer_bank import AnswerBank
 from apply.app_window import SHIM, Bridge, first_run_page
 from apply.dashboard import NO_PORT, Dashboard
@@ -895,6 +895,37 @@ def test_remove_all_my_data_only_in_the_student_build_and_never_during_a_run(boa
     assert not home.exists() and forgot == [True]
 
 
+def test_uninstall_is_the_installed_windows_apps_only_deletes_the_passwords_only_when_ticked_and_stops_on_unsent(
+        board, monkeypatch):
+    """Fault: a Mac, a checkout or a Windows build its Setup never installed (no Update.exe: the data went, then the
+    uninstall failed) offers Uninstall, or one starts during a run; the tick box left off deletes the passwords, or
+    ticked keeps them; or the uninstall goes on past the submits WorkIt never got, which the student then never
+    reads: they get the window to themselves, as after Remove All My Data."""
+    from apply import windows_setup
+
+    asked, removed, said, installed = [], [], ["Removed."], [False]
+    monkeypatch.setattr(windows_setup, "request_uninstall", lambda: asked.append(True))
+    monkeypatch.setattr(windows_setup, "can_uninstall", lambda: installed[0])
+    window = Window()
+    window.destroy = lambda: None
+    bridge = Bridge(board, WorkIt(workit.LIVE), remove=lambda forget: removed.append(True) or said[0])
+    bridge._window = window
+    assert "error" in bridge.uninstall(True) and asked == removed == [] and not bridge.settings_state()["uninstall"]
+    monkeypatch.setattr(build, "WINDOWS_APP", True)
+    assert "error" in bridge.uninstall(True) and asked == removed == [] and not bridge.settings_state()["uninstall"]
+    installed[0] = True
+    assert bridge.settings_state()["uninstall"]
+    bridge._running.set()
+    assert "error" in bridge.uninstall(False) and asked == []
+    bridge._running.clear()
+    assert bridge.uninstall(False)["said"].startswith("Uninstalling") and (asked, removed) == ([True], [])
+    said[0] = f"Removed. {first_run.UNSENT}: <Acme>, Intern."
+    assert bridge.uninstall(True) == {"said": said[0]} and (asked, removed) == ([True], [True])
+    assert "&lt;Acme&gt;, Intern." in window.loaded[-1]
+    said[0] = "Removed."
+    assert bridge.uninstall(True)["said"].startswith("Uninstalling") and (asked, removed) == ([True] * 2, [True] * 2)
+
+
 def test_the_submits_workit_never_got_are_all_the_window_shows_once_the_data_is_gone(board):
     """Fault: the only record of them is a line in Settings, which a click on another tab takes away, or the window
     closes on it."""
@@ -946,6 +977,7 @@ def test_report_this_application_finds_the_record_of_a_form_the_run_held(board, 
     assert "error" in bridge.review_report("form", "It picked the wrong school.", application_id="gh-2")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="os.kill on Windows ends the process at once (TerminateProcess): no handler runs, and pytest itself ends. Windows closes the app through its window, not tested here")
 @pytest.mark.parametrize("quit_by", ["SIGTERM", "SIGINT", "SIGHUP"])
 def test_kill_closes_the_window_instead_of_raising_inside_cocoa(quit_by):
     """Fault: `kill <pid>` raised KeyboardInterrupt inside a Cocoa callback, and macOS showed "python quit
@@ -1027,8 +1059,9 @@ def test_the_website_shows_in_the_window_only_on_its_own_paths(board, monkeypatc
     assert did == []  # not in the window yet
     for refused in ("@example.com/", "https://example.com", "//example.com", "home", "", None):
         assert not bridge.show_site(refused)
-    assert bridge.show_site("/resumes") and attached == [("/resumes", app_window.SITE_LEFT, app_window.SITE_TOP)]
-    assert bridge.show_site("/profile") and attached == [("/resumes", 88, 64)] and did == [("show", "/profile")]
+    assert bridge.show_site("/resumes") and attached == [("/resumes", app_window.site_left, app_window.SITE_TOP)]
+    assert bridge.show_site("/profile") and attached == [("/resumes", app_window.site_left, 64)]
+    assert did == [("show", "/profile")]
     bridge.cover_site(1)
     bridge._load("<p>signed out</p>")
     assert did[1:] == [("cover", True), ("hide",), ("load",)]
@@ -1248,30 +1281,40 @@ def test_settings_shows_the_claude_switch_only_to_a_max_plan_developer_window(mo
         assert bridge.settings_state()["claude"]["best"] is False
 
 
-def test_settings_shows_and_changes_the_safety_level():
-    """Fault: Settings showing another level than the one read, a level no policy knows kept, or a level the rail's
-    Mode menu has no line for."""
+def test_settings_shows_and_changes_each_tick_setting_and_auto_submit(monkeypatch):
+    """Fault: Settings showing another switch than the one read, a category no policy knows kept, a switch with no
+    words, or Auto-submit's switch or its wait missing from the Student build (D2); turned off, a countdown on screen
+    going on to a press (KAN-1082); or a developer's own wait (policies.yaml) not in the list, or one that isn't a
+    number of minutes shown as another than the countdown uses."""
     from apply import profile
 
     with Dashboard(1, OneFrame(), serve=False) as board:
         bridge = Bridge(board, WorkIt(workit.LIVE))
-        assert bridge.settings_state()["safety"] == "balanced"
         state = bridge.settings_state()
-        assert set(state["summaries"]) == set(state["levels"]) and all(state["summaries"].values())
-        assert bridge.set_safety_level("full_auto") == {"safety": "full_auto"}
-        assert bridge.settings_state()["safety"] == "full_auto"
-        assert profile.load_policies()["auto_submit"] is True
-        assert "error" in bridge.set_safety_level("yolo") and bridge.settings_state()["safety"] == "full_auto"
-        assert list(bridge.settings_state()["levels"]) == ["careful", "balanced", "full_auto"]
-
-
-def test_only_a_developer_checkouts_settings_says_full_auto_submits(monkeypatch):
-    """Fault: a student told that Full auto submits without them, which the Student build never does."""
-    with Dashboard(1, OneFrame(), serve=False) as board:
-        bridge = Bridge(board, WorkIt(workit.LIVE))
-        assert "10 minutes" in bridge.settings_state()["differences"][-1][-1]
+        assert state["tick"] == profile.load_policies()["tick"] and state["auto_submit"] is False
+        assert [c["name"] for c in state["categories"]] == list(state["tick"])
+        assert all(c["label"] and c["example"] for c in state["categories"]) and state["facts"] and state["never"]
+        assert bridge.set_tick("marketing", True)["tick"]["marketing"] is True
+        assert bridge.settings_state()["tick"]["marketing"] is True and profile.load_policies()["tick"]["marketing"]
+        assert "error" in bridge.set_tick("everything", True)
+        assert bridge.set_auto_submit(True) == {"auto_submit": True} and profile.load_policies()["auto_submit"] is True
+        board.update(0, auto_at=9e9)  # a form counting down
+        assert bridge.set_auto_submit(False) == {"auto_submit": False}
+        assert board.state()["tiles"][0]["auto_at"] is None and board.auto_cancel_asked(0)
+        mine = profile.OVERRIDE.read_text(encoding="utf-8")
+        profile.OVERRIDE.write_text(mine + "auto_submit_wait: 20\n", encoding="utf-8")
+        assert (bridge.settings_state()["auto_submit_wait"], bridge.settings_state()["waits"]) == (20, [5, 10, 15, 20, 30, 60])
+        profile.OVERRIDE.write_text(mine + "auto_submit_wait: 0\n", encoding="utf-8")
+        assert bridge.settings_state()["auto_submit_wait"] == 10
+        assert auto_submit.wait_s(profile.ApplicantProfile({}, profile.HOME)) == 600  # WorkIt's profile: no file
+        profile.OVERRIDE.write_text(mine, encoding="utf-8")
         monkeypatch.setattr(build, "STUDENT", True)
-        assert "10 minutes" not in str(bridge.settings_state())
+        assert bridge.settings_state()["auto_submit"] is False  # app.json's, which keeps none yet
+        assert bridge.set_auto_submit(True) == {"auto_submit": True} and bridge.settings_state()["auto_submit"] is True
+        # Auto-submit's wait: one Settings offers is kept, and another refused with words the page can show.
+        assert bridge.settings_state()["waits"] == [5, 10, 15, 30, 60] and bridge.settings_state()["auto_submit_wait"] == 10
+        assert bridge.set_auto_submit_wait(30) == {"auto_submit_wait": 30} and bridge.settings_state()["auto_submit_wait"] == 30
+        assert "not 7" in bridge.set_auto_submit_wait(7)["error"]
 
 
 def test_settings_offers_automatic_workers_until_the_student_picks_a_count(tmp_path, monkeypatch):
@@ -1333,6 +1376,7 @@ def test_links_sent_in_are_taken_once_per_posting(tmp_path):
                                             "https://jobs.lever.co/acme/2"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="os.kill on Windows ends the process at once (TerminateProcess): no handler runs, and pytest itself ends. Windows closes the app through its window, not tested here")
 def test_a_second_kill_while_it_closes_ends_the_app_after_its_chromes_stopped(monkeypatch):
     """Fault: every quit signal stayed a no-op once the first closed the window: a stuck close left only `kill -9`,
     which skips the exit sweep, and the Workers' Chromes stayed open."""
@@ -1539,3 +1583,28 @@ def test_job_reads_the_job_page_s_three_routes_and_says_a_refusal_in_plain_words
     gone, down = bridge.job("gone")["error"], bridge.job("down")["error"]
     assert "open any more" in gone and "Try again" in down
     assert not any(word in gone + down for word in ("404", "500", "/jobs", "api."))
+
+
+def test_the_website_starts_where_the_rail_ends_at_each_window_width():
+    """Fault: the web view sat at a fixed 88px, so from a 1280px window, where the rail is a 224px panel (KAN-1133),
+    the website covered the panel's names ("Hom", "Appli"; 2026-12-24)."""
+    from apply import site_view
+
+    assert [app_window.site_left(w) for w in (900, 1279, 1280, 1512, 1728)] == [88, 88, 224, 224, 224]
+    assert site_view.page_area(1512, 949, app_window.site_left, 64) == (224, 64, 1288, 885)
+    assert site_view.page_area(1100, 700, app_window.site_left, 64) == (88, 64, 1012, 636)
+    assert site_view.page_area(60, 40, app_window.site_left, 64) == (88, 64, 0, 0)  # never less than nothing
+    assert site_view.page_area(1512, 949, 88, 52) == (88, 52, 1424, 897)  # a fixed edge, as before
+
+
+def test_the_rail_widths_the_page_draws_are_the_ones_the_web_view_follows():
+    """Fault: shared-ui's RAIL_WIDTH changed (a width, or the breakpoint it turns at) and the web view kept the old
+    place, leaving a strip of the website under the rail or a gap beside it. The built page says 5.5rem, and 14rem
+    from 80rem, which site_left must match."""
+    from pathlib import Path
+
+    page = (Path(app_window.__file__).parent / "student_page" / "index.html").read_text(encoding="utf-8")
+    assert "[--rail-width:5.5rem] xl:[--rail-width:14rem]" in page
+    rule = page.index(".xl\\:\\[--rail-width\\:14rem\\]")
+    assert page[page.rindex("@media", 0, rule):].startswith("@media (width>=80rem)")
+    assert (app_window.RAIL, app_window.PANEL, app_window.PANEL_FROM) == (5.5 * 16, 14 * 16, 80 * 16)

@@ -21,7 +21,10 @@ import {
 
 import { MatchingAnimation } from "../animations";
 import type { FeatureContent } from "../types";
-import { BestMatchVisual, ReasonsVisual, ScoreVisual, SourcesVisual } from "../visuals/matching";
+import { SourcesVisual } from "../visuals/matching-sources";
+import { BestMatchVisual } from "../visuals/matching-filters";
+import { ReasonsVisual } from "../visuals/matching-reasons";
+import { ScoreVisual } from "../visuals/matching-score";
 
 const content: FeatureContent = {
   line: "Every job posting scored on how well you fit.",
@@ -51,6 +54,8 @@ const content: FeatureContent = {
         "Older postings rank a little lower",
       ],
       visual: ScoreVisual,
+      fills: true,
+      turn: 9_800,
     },
     {
       title: "See why a job fits, or why it does not",
@@ -62,6 +67,8 @@ const content: FeatureContent = {
       icon: ListChecksIcon,
       body: "Before you spend an evening on an application, see what the job wants and what you bring. Then decide in seconds.",
       visual: ReasonsVisual,
+      fills: true,
+      turn: 13_000,
     },
     {
       title: "Your best match, every time",
@@ -75,6 +82,8 @@ const content: FeatureContent = {
       icon: TargetIcon,
       body: "Find the jobs that match both your experience and your preferences. WorkIt remembers them every time you come back.",
       visual: BestMatchVisual,
+      fills: true,
+      turn: 12_000,
     },
     {
       title: "Every job, in one place",
@@ -90,6 +99,8 @@ const content: FeatureContent = {
       icon: BuildingsIcon,
       body: "No more checking one careers page after another. WorkIt reads thousands of them, puts every job in one list and links each one to the company's own application.",
       visual: SourcesVisual,
+      fills: true,
+      turn: 12_400,
     },
   ],
   howItWorks: {

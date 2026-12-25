@@ -22,6 +22,11 @@ export type SideNavItem = {
   /** How many things the part holds, at the item's end (Experiences'
    *  sections). */
   count?: number;
+  /** A group's name, over this item and the ones after it, from `sm` up
+   *  (Settings' Application Info, 2026-12-21). The phone's row has no
+   *  room for it. A `fill` menu's only: the track measures an item from
+   *  its `li`, which the name would sit in. */
+  group?: string;
 };
 
 /** Where a sliding layer stands: an item's top and height in the list. */
@@ -41,8 +46,7 @@ const MARK_INSET = 8;
  * glyph and a label; on a phone, a row that scrolls sideways above the
  * part, since long labels do not fit equal widths. Used by Settings
  * (settings/settings-nav.tsx, which switches its part in place with
- * `onSelect`), Application Info (auto-apply/info, whose parts are cards
- * down one page: `onSelect` scrolls to one) and Experiences. The column
+ * `onSelect`, Application Info's parts among them) and Experiences. The column
  * stays put while the page scrolls (`sticky`), so a menu never leaves the
  * screen.
  *
@@ -192,7 +196,7 @@ export function SideNav({
             track && "sm:pb-0",
           )}
         >
-          {items.map(({ key, label: name, href, Icon, count }, i) => {
+          {items.map(({ key, label: name, href, Icon, count, group }, i) => {
             const isCurrent = key === active;
             const select = onSelect
               ? (event: MouseEvent) => {
@@ -208,6 +212,11 @@ export function SideNav({
                 // In turn, 30ms apart, capped so a long menu never waits
                 style={track ? { animationDelay: `${Math.min(i, 8) * 30}ms` } : undefined}
               >
+                {group && (
+                  <p className="text-note text-ink-meta border-border-subtle mt-2 mb-1 hidden border-t px-3 pt-3 font-medium sm:block">
+                    {group}
+                  </p>
+                )}
                 <Link
                   href={href}
                   ref={isCurrent ? current : undefined}

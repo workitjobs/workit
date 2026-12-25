@@ -1,0 +1,94 @@
+/* The Application Tracker's pictures (tracker-*.tsx), over the picture kit's
+   own rules (`.tool-*` in landing.css). */
+@layer components {
+  /* The browser window a picture stands in: as wide as the box allows, up to
+     43em, and its table's columns: Job, Status and Match, with Date Applied
+     where there is room for it (`.tool-wide`). Few columns with air between
+     them: with Resume as well, and the date on a phone, each cell touched the
+     next. The page is drawn larger in a wide box (`--zoom`). `--tile` and
+     `--card` are a job's match tile's width and its card's height
+     (tracker-jobs.tsx). `--u` is the
+     canvas's em, so a length is the same at every font size. */
+  .tracker {
+    --u: calc(100cqmin / 30);
+    --half: min(50cqw - 1.1 * var(--u), 21.4 * var(--u));
+    --zoom: 1;
+    --status: 7.2em;
+    --date: 0em;
+    --match: 4.4em;
+    --cols: minmax(0, 1fr) var(--status) var(--match);
+    --tile: 6.4em;
+    --card: 16.2em;
+  }
+  /* The list whose Match column has been dragged next to Job. `--hop` is how
+     far the heading goes first: just short of Date Applied's left edge, or half
+     way over Status where there is no date. */
+  .tracker-list {
+    --status: 7.6em;
+    --match: 4.8em;
+    --hop: 3.8em;
+    --cols: minmax(0, 1fr) var(--match) var(--status);
+  }
+  /* An application's own page (tracker-page.tsx): `--sheet` is the width of
+     the Create Event dialog over it. */
+  .tracker-app {
+    --sheet: 25.6em;
+  }
+  /* The sent resume (tracker-sent.tsx): `--view` is how much of the page under
+     the tabs is in the box, and `--page` the letter page's width, as large as
+     that height lets it be, or the window's width in a tall box. */
+  .tracker-sent {
+    --view: calc(100cqh - 4.15 * var(--u));
+    --page: min(
+      calc((var(--view) - 5.5 * var(--u)) * 8.5 / 11),
+      calc(2 * var(--half) - 7.8 * var(--u))
+    );
+  }
+  .tracker-page {
+    font-size: calc(var(--zoom) * 1em);
+  }
+  /* A job's title: two lines at most, so none is cut in a narrow table. */
+  .tracker-title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  @container (min-aspect-ratio: 11 / 10) {
+    .tracker-list {
+      --match: 5.8em;
+    }
+  }
+  @container (min-aspect-ratio: 6 / 5) {
+    .tracker {
+      --status: 8.3em;
+      --date: 5.3em;
+      --match: 4.9em;
+      --cols: minmax(0, 1fr) var(--status) var(--date) var(--match);
+      --tile: 9.4em;
+    }
+    .tracker-list {
+      --status: 8.3em;
+      --date: 5.7em;
+      --match: 6em;
+      --hop: 5.2em;
+      --cols: minmax(0, 1fr) var(--match) var(--status) var(--date);
+    }
+    .tracker-app {
+      --sheet: 28em;
+    }
+  }
+  @container (min-aspect-ratio: 11 / 8) {
+    .tracker {
+      --zoom: 1.12;
+    }
+    /* A touch smaller, so its three groups all stand in the window. */
+    .tracker-list {
+      --zoom: 1.04;
+    }
+    /* So the status, the timeline and the dates are on screen together. */
+    .tracker-app {
+      --zoom: 1.04;
+    }
+  }
+}

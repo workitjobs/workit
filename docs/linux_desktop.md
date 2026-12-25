@@ -153,13 +153,15 @@ Each one: what breaks, the fix, the test, the ticket.
 
 ### L11. The build (KAN-1097)
 
-- **Breaks:** `scripts/build_app.py` stops on anything but an Apple
+- **Breaks:** `scripts/build_mac.py` stops on anything but an Apple
   Silicon Mac (`preflight`). It calls Nuitka with `--mode=app`, which on
-  Linux makes one self-extracting file, not a folder. And
-  `updates.start` imports Sparkle's PyObjC in any built app: a Linux
-  build would fail there.
-- **Fix:** a Linux branch with `--mode=standalone`; `updates.start` on
-  the Mac only.
+  Linux makes one self-extracting file, not a folder.
+- **Fix:** `scripts/build_linux.py` beside `build_mac.py` and
+  `build_windows.py` (KAN-859), importing the stages every OS shares
+  from `build_common.py`, with `--mode=standalone` as Windows' build
+  has. `updates.start` already starts Sparkle only in the Mac app
+  (`build.MAC_APP`, KAN-859): a Linux build gets no updater until it
+  has one of its own.
 - **Test:** the tarball runs on clean Ubuntu, Fedora and Arch.
 
 ### L12. Later

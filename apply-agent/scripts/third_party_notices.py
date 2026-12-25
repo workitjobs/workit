@@ -12,7 +12,11 @@ Writes one plain-text file with the license of each part of other people's softw
 4. BY_HAND: what no Python package gives, each with its license name. A hand entry whose package
    pip-licenses already lists is left out, so pywebview's entry goes by itself once W5 adds it to
    the dependencies. The full text of a hand entry comes from legal/licenses/<file>; until that
-   file exists the entry says so, and --strict fails (W8's build runs with --strict).
+   file exists the entry says so, and --strict fails (W8's build runs with --strict). A hand entry
+   with a `system` is in that OS's app only (Sparkle, the Mac's updater).
+5. FILLS: the text of a package that ships no license file (velopack, proxy_tools), from
+   legal/licenses/. --strict fails on any part with no text at all: a package FILLS lacks, or a
+   Python whose LICENSE.txt wasn't found (Windows keeps it beside python.exe, not in Lib).
 
 Run it on the Mac that builds the app: packages resolve for the platform the script runs on. It
 needs uv and the network (uvx fetches pip-licenses, pinned in PIP_LICENSES; the new environment downloads
@@ -31,9 +35,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LICENSES = ROOT / "legal" / "licenses"
 RULE = "=" * 78
+# The app's name as a page about it says it (KAN-1126): the notices are made on the OS whose app they go in.
+APP_NAME = "WorkIt for Windows" if sys.platform == "win32" else "WorkIt for Mac"
 THIN = "-" * 78
 # Pinned: uvx fetched the newest, and 6.0.2 (2026-12-12) crashed on --with-license-file with KeyError 'license_text',
-# which failed every app build. Move it only after a build passes on the new version.
+# which failed every app build (the first Windows build too, 2026-12-16). Move it only after a build passes on the
+# new version, on the Mac and on Windows.
 PIP_LICENSES = "pip-licenses==5.5.0"
 
 
@@ -55,6 +62,16 @@ class Hand:
     file: str  # the full text, under legal/licenses/
     note: str
     package: str = ""  # its Python package, once Apply depends on it
+    system: str = ""  # the one sys.platform whose app holds it; "" for every OS's
+
+
+# A package that ships no license file: pip-licenses' name, lowercased, to its text under legal/licenses/ (the
+# shipped version's, from its project), and the license's name when the package's metadata says another.
+FILLS = {
+    "velopack": ("velopack-LICENSE.txt", "MIT"),  # its wheel ships only an SBOM: LICENSE from its 1.2.161 tag
+    # LICENSE.txt from its repository, unchanged since the day 0.1.0 was released; PyPI's metadata says MIT.
+    "proxy_tools": ("proxy_tools-LICENSE.txt", "BSD (its LICENSE.txt; PyPI's metadata says MIT)"),
+}
 
 
 BY_HAND = (
@@ -65,7 +82,7 @@ BY_HAND = (
          "Ed25519 (zlib) and SUSignatureVerifier (BSD)", "https://github.com/sparkle-project/Sparkle",
          "Sparkle-LICENSE.txt",
          "The app's updater (W8): a macOS framework, not a Python package. Copy LICENSE from the Sparkle "
-         "release the build uses."),
+         "release the build uses.", system="darwin"),
     Hand("Nuitka runtime", "AGPL-3.0, with the Nuitka runtime exception: the compiled app is not bound by the "
          "AGPL", "https://nuitka.net/", "Nuitka-LICENSE-RUNTIME.txt",
          "Nuitka compiles the app (W8) and puts its runtime code in it. Copy LICENSE-RUNTIME from the Nuitka "
@@ -124,11 +141,11 @@ BY_HAND = (
 )
 
 
-def by_hand(listed: set[str], licenses: Path = LICENSES) -> tuple[list[Part], list[str]]:
-    """The hand entries pip-licenses doesn't list, and the license files they still lack."""
+def by_hand(listed: set[str], licenses: Path = LICENSES, system: str = sys.platform) -> tuple[list[Part], list[str]]:
+    """The hand entries pip-licenses doesn't list, in `system`'s app, and the license files they still lack."""
     parts, missing = [], []
     for hand in BY_HAND:
-        if hand.package and hand.package.lower() in listed:
+        if (hand.package and hand.package.lower() in listed) or (hand.system and hand.system != system):
             continue
         path = licenses / hand.file
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
@@ -139,12 +156,27 @@ def by_hand(listed: set[str], licenses: Path = LICENSES) -> tuple[list[Part], li
     return parts, missing
 
 
-def packages(rows: list[dict]) -> list[Part]:
-    """pip-licenses' JSON rows as parts, without Apply itself."""
-    return [Part(row["Name"], row["License"], "" if row.get("URL") == "UNKNOWN" else row.get("URL", ""),
-                 row.get("Version", ""),
-                 "\n\n".join(t for t in (row.get("LicenseText"), row.get("NoticeText")) if t and t != "UNKNOWN"))
-            for row in sorted(rows, key=lambda r: r["Name"].lower()) if row["Name"].lower() != "apply"]
+def packages(rows: list[dict], licenses: Path = LICENSES) -> list[Part]:
+    """pip-licenses' JSON rows as parts, without Apply itself; a package that ships no license file takes FILLS'."""
+    parts = []
+    for row in sorted(rows, key=lambda r: r["Name"].lower()):
+        if row["Name"].lower() == "apply":
+            continue
+        text = "\n\n".join(t for t in (row.get("LicenseText"), row.get("NoticeText")) if t and t != "UNKNOWN")
+        license = row["License"]
+        if not text and row["Name"].lower() in FILLS:
+            file, license = FILLS[row["Name"].lower()]
+            path = licenses / file
+            text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        parts.append(Part(row["Name"], license, "" if row.get("URL") == "UNKNOWN" else row.get("URL", ""),
+                          row.get("Version", ""), text))
+    return parts
+
+
+def without_text(parts: list[Part]) -> list[str]:
+    """The parts with no license text at all, as --strict names them."""
+    return [f"{p.name}: no license text (add it to FILLS, with its text in legal/licenses/)"
+            for p in parts if not p.text.strip()]
 
 
 def driver(folder: Path) -> list[Part]:
@@ -162,9 +194,9 @@ def driver(folder: Path) -> list[Part]:
 
 def render(parts: list[Part], made: date) -> str:
     head = [
-        "WorkIt for Mac: third-party notices",
+        f"{APP_NAME}: third-party notices",
         "",
-        "WorkIt for Mac includes the software below. Each part keeps its own license, and its license text",
+        f"{APP_NAME} includes the software below. Each part keeps its own license, and its license text",
         "follows. The rest of the app is under the app's own license (EULA.txt). Where a license asks us to say",
         "where its source code is (certifi's MPL-2.0, for one), the link with each part names it.",
         "",
@@ -183,9 +215,11 @@ def render(parts: list[Part], made: date) -> str:
 
 
 # Run in the new environment: where its Playwright driver and its Python's license are, and its Python's version.
-WHERE = """import json, pathlib, platform, sysconfig, playwright
+# Python's LICENSE.txt is in its stdlib folder on the Mac, and beside python.exe on Windows (sys.base_prefix).
+WHERE = """import json, pathlib, platform, sys, sysconfig, playwright
+found = [p for p in (pathlib.Path(sysconfig.get_paths()["stdlib"]), pathlib.Path(sys.base_prefix)) if (p / "LICENSE.txt").is_file()]
 print(json.dumps([str(pathlib.Path(playwright.__file__).parent / "driver"),
-                  str(pathlib.Path(sysconfig.get_paths()["stdlib"]) / "LICENSE.txt"), platform.python_version()]))"""
+                  str((found or [pathlib.Path(sys.base_prefix)])[0] / "LICENSE.txt"), platform.python_version()]))"""
 
 
 def _run(*command: str, cwd: Path = ROOT) -> str:
@@ -210,13 +244,14 @@ def build() -> tuple[str, list[str]]:
                  Part("Python", "PSF-2.0, with the licenses of the code Python includes", "https://www.python.org/",
                       python_version, python_license.read_text(encoding="utf-8") if python_license.is_file() else ""),
                  *hand]
-        return render(parts, datetime.now(UTC).date()), missing
+        # A hand entry with no file says so in its text, and is named once, by its file.
+        return render(parts, datetime.now(UTC).date()), missing + without_text([p for p in parts if p not in hand])
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=ROOT / "dist" / "THIRD-PARTY-NOTICES.txt")
-    parser.add_argument("--strict", action="store_true", help="fail while a hand entry has no license file")
+    parser.add_argument("--strict", action="store_true", help="fail while any part has no license text")
     args = parser.parse_args(argv)
     text, missing = build()
     args.out.parent.mkdir(parents=True, exist_ok=True)

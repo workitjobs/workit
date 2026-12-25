@@ -1,388 +1,385 @@
-import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 import {
-  ArrowCounterClockwiseIcon,
-  BriefcaseIcon,
   CheckIcon,
-  CodeIcon,
-  FileArrowDownIcon,
   GraduationCapIcon,
+  PathIcon,
   PlusIcon,
-  ScissorsIcon,
-  WarningIcon,
-  WrenchIcon,
+  RocketLaunchIcon,
+  UploadSimpleIcon,
 } from "@phosphor-icons/react/ssr";
+import type { ReactNode } from "react";
 
-import { SparkleIcon } from "@/components/icons";
-import { cn } from "@/lib/cn";
+import { candidate } from "../../feature-data";
+import { LineBullet, LineName, LineRow, PageSection, Sheet } from "./resume-page";
+import { Act, Frame, Pointer, Scene, Typed } from "./scene";
 
-import { FaviconLogo } from "../../favicon-logo";
-import { candidate, followedJob, matchingFeature } from "../../feature-data";
-import { GroundNote, Label, Vignette } from "./parts";
+/** The Resume Builder's pictures, with the tour's student and the Stripe
+ *  posting every picture follows (feature-data.ts). The others are
+ *  resume-editor.tsx, resume-tailor.tsx and resume-shelf.tsx. */
 
-/** The Resume Builder page's deep dives, with the tour's student and the
- *  Stripe posting every stop follows (feature-data.ts). */
+/** The import picture's two stories, in seconds: a resume is uploaded and
+ *  fills Experiences, then Experiences is filled by hand and makes the
+ *  resume. One thing moves at a time. */
+const UPLOAD = { press: 0.6, open: 0.7, read: 1.1, part: 1.8, land: 2.2, done: 3.15 };
+const SCRATCH = 4.3;
+const BUILD = {
+  list: SCRATCH + 0.15,
+  press: SCRATCH + 0.85,
+  type: SCRATCH + 0.95,
+  rest: SCRATCH + 1.6,
+  generate: SCRATCH + 2.65,
+  part: SCRATCH + 2.8,
+  write: SCRATCH + 3.2,
+  done: SCRATCH + 4.2,
+};
 
-const BANK: { section: string; icon: PhosphorIcon; title: string; detail: string }[] = [
-  {
-    section: "Education",
-    icon: GraduationCapIcon,
-    title: "B.S. Computer Science",
-    detail: "Northview University",
-  },
-  {
-    section: "Experience",
-    icon: BriefcaseIcon,
-    title: "Teaching Assistant",
-    detail: "Data Structures",
-  },
-  {
-    section: "Experience",
-    icon: BriefcaseIcon,
-    title: "IT Support Intern",
-    detail: "Campus Help Desk",
-  },
-  { section: "Projects", icon: CodeIcon, title: "Budget Tracker", detail: "React · Node.js" },
+const ENTRIES = [
+  { icon: GraduationCapIcon, title: "B.S. Computer Science", detail: "Northview University" },
+  { icon: PathIcon, title: "Teaching Assistant", detail: "Data Structures" },
+  { icon: PathIcon, title: "IT Support Intern", detail: "Campus Help Desk" },
+  { icon: RocketLaunchIcon, title: "Budget Tracker", detail: "React, Node.js" },
+];
+const SKILLS = ["Python", "SQL", "React", "Git"];
+
+/** The page's parts, one for each entry and one for the skills, so a part
+ *  can be read, or written, on its own: its heading, then its lines, where
+ *  a bullet is a width. */
+const PARTS: { head?: string; title?: [number, number]; under?: number; bullets: number[] }[] = [
+  { head: "Education", title: [6.4, 2.6], under: 7.2, bullets: [] },
+  { head: "Experience", title: [5.6, 3.4], under: 4.4, bullets: [11.6, 9.2] },
+  { title: [5, 3], under: 5.2, bullets: [10.4, 11.9] },
+  { head: "Projects", title: [4.6, 3.2], bullets: [11.2, 8.4] },
+  { head: "Technical Skills", bullets: [] },
 ];
 
-/** The experience bank, filled from an uploaded resume. */
-export function BankVisual() {
+/** The student's resume, each part drawn through `part`. */
+function ResumePage({ part }: { part: (index: number, content: ReactNode) => ReactNode }) {
   return (
-    <Vignette className="px-6">
-      <div className="surface-card rounded-2xl p-4">
-        <div className="flex items-center justify-between">
-          <p className="text-ink text-[13px] font-semibold">Experience Bank</p>
-          <span className="bg-positive-tint text-positive-ink inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold">
-            <CheckIcon className="size-3" weight="bold" />
-            Read from Alex_Morgan_Resume.pdf
-          </span>
-        </div>
-        <div className="mt-2.5 grid gap-1">
-          {BANK.map(({ section, icon: Icon, title, detail }) => (
-            <div
-              key={title}
-              className="flex items-center gap-2.5 rounded-xl bg-white px-2.5 py-1 ring-1 ring-slate-900/5"
-            >
-              <span className="bg-advanced-tint text-advanced grid size-7 shrink-0 place-items-center rounded-lg">
-                <Icon className="size-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-ink truncate text-[11px] font-semibold">{title}</p>
-                <p className="text-ink-meta text-[10px]">{detail}</p>
+    <>
+      <LineName name={candidate.name} />
+      {PARTS.map(({ head, title, under, bullets }, i) =>
+        part(
+          i,
+          <div className={head ? undefined : "pt-[0.3em]"}>
+            {head && (
+              <div className="mb-[0.2em]">
+                <PageSection>{head}</PageSection>
               </div>
-              <span className="text-ink-muted text-[10px] font-medium">{section}</span>
-            </div>
-          ))}
-        </div>
-        <div className="mt-2.5 flex items-center gap-1.5">
-          <WrenchIcon className="text-ink-meta size-3.5" />
-          {matchingFeature.profile.skills.map((skill) => (
-            <span
-              key={skill}
-              className="text-ink rounded-full bg-slate-50 px-2 py-0.5 text-[10px] font-medium ring-1 ring-slate-900/5"
-            >
-              {skill}
-            </span>
-          ))}
-        </div>
-      </div>
-    </Vignette>
+            )}
+            {title && <LineRow left={title[0]} right={title[1]} strong />}
+            {under && <LineRow left={under} />}
+            {bullets.map((w) => (
+              <LineBullet key={w} w={w} />
+            ))}
+            {!title && (
+              <>
+                <LineRow left={12.8} />
+                <LineRow left={9.6} />
+              </>
+            )}
+          </div>,
+        ),
+      )}
+    </>
   );
 }
 
-/** Jake's Resume is set in Latin Modern; the closest faces a browser has
- *  (resume-visual.tsx). */
-const JAKES_FACE = '"Latin Modern Roman", "CMU Serif", "Computer Modern", Georgia, serif';
-
-/** A bullet's line on the page, as a bar of its length. */
-function Line({ width }: { width: string }) {
-  return <span className="block h-[5px] rounded-full bg-slate-300/70" style={{ width }} />;
-}
-
-function PageSection({
-  name,
-  entries,
-  typed,
-}: {
-  name: string;
-  entries: [string, string][];
-  /** The first entry's first bullet, being typed on the page. */
-  typed?: string;
-}) {
+/** The page's side of the picture: a letter page (8.5 by 11) whose em
+ *  follows its width, so the whole page fits the column at every size. */
+function PageSide({ children, over }: { children: ReactNode; over?: ReactNode }) {
   return (
-    <div className="mt-2.5">
-      <p className="text-ink border-b border-slate-400 pb-0.5 text-[9px] font-bold tracking-wide uppercase">
-        {name}
-      </p>
-      {entries.map(([title, place], i) => (
-        <div key={title} className="mt-1.5">
-          <p className="text-ink flex justify-between gap-2 text-[9px] font-bold">
-            {title}
-            <span className="font-normal italic">{place}</span>
-          </p>
-          <div className="mt-1 grid gap-1 pl-2">
-            {i === 0 && typed ? <TypedLine text={typed} /> : <Line width="92%" />}
-            <Line width="78%" />
-          </div>
-        </div>
-      ))}
+    <div className="tool-page">
+      <Sheet className="inset-0 overflow-hidden rounded-[0.3em] px-[1.3em] pt-[1.3em]">
+        {children}
+      </Sheet>
+      {over}
     </div>
   );
 }
 
-/** A bullet open in the editor: the field over the line, in the page's own
- *  face, with the editor's 1.5px ring and a caret (frontend/docs/screens.md,
- *  Resume editor, "Click a line and type"). */
-function TypedLine({ text }: { text: string }) {
+/** Experiences, the list both stories share: four entries and the skills. */
+function ExperienceList({
+  typed,
+  action,
+  entry,
+  skills,
+}: {
+  /** The first entry is typed in. */
+  typed?: boolean;
+  action?: ReactNode;
+  entry: (index: number, row: ReactNode) => ReactNode;
+  skills: (row: ReactNode) => ReactNode;
+}) {
   return (
-    <span className="ring-advanced text-ink relative -mx-1 block rounded-[3px] bg-white px-1 py-0.5 text-[8px] leading-tight ring-[1.5px]">
-      • {text}
-      <span
-        aria-hidden="true"
-        className="caret-blink bg-ink ml-px inline-block h-[9px] w-px align-[-1px]"
-      />
-    </span>
-  );
-}
-
-/** A resume generated from the bank, in Jake's Resume, edited on the page
- *  (a bullet being typed), and the Download menu's three formats. */
-export function BuildVisual() {
-  return (
-    <Vignette className="items-center">
-      <div
-        className="w-[230px] bg-white px-5 py-4 shadow-[0_24px_48px_-24px_rgb(15_23_42/0.3)] ring-1 ring-slate-900/8"
-        style={{ fontFamily: JAKES_FACE }}
-      >
-        <p className="text-ink text-center text-[15px] font-bold">{candidate.name}</p>
-        <p className="text-ink-meta text-center text-[8px]">
-          alex@example.com · linkedin.com/in/alexmorgan
-        </p>
-        {/* The typed line sits in Education, above the Download menu: in
-            Experience the menu covered it. */}
-        <PageSection
-          name="Education"
-          typed="Coursework: Data Structures, Algorithms"
-          entries={[["Northview University", "May 2027"]]}
-        />
-        <PageSection
-          name="Experience"
-          entries={[
-            ["Teaching Assistant", "Data Structures"],
-            ["IT Support Intern", "Campus Help Desk"],
-          ]}
-        />
+    // Its rows come from outside it, so nothing is cut at its edge.
+    <Frame className="inset-0" inner="overflow-visible px-[0.85em] pt-[0.8em]">
+      <div className="flex h-[1.9em] items-center justify-between">
+        <span className="text-[0.95em] font-semibold">Experiences</span>
+        {action}
       </div>
-      <div className="surface-card absolute right-6 bottom-8 w-28 rounded-xl p-1.5">
-        <p className="text-ink flex items-center gap-1 px-1.5 pt-0.5 pb-1 text-[11px] font-semibold">
-          <FileArrowDownIcon className="size-3.5" />
-          Download
-        </p>
-        {["PDF", "Word", "LaTeX"].map((format, i) => (
-          <p
-            key={format}
-            className={cn(
-              "text-ink rounded-md px-1.5 py-1 text-[11px]",
-              i === 0 && "bg-advanced-tint",
-            )}
-          >
-            {format}
-          </p>
-        ))}
-      </div>
-    </Vignette>
-  );
-}
-
-/** A resume over one page in the editor: the Projects section runs past the
- *  page break, and the editor's own Over One Page notice offers Fit to One
- *  Page (`FitToast` in resumes/[resumeId]/fit-notice.tsx, its words and
- *  button). Projects is the section Fit gives way first of those shown
- *  (docs/cut_to_one_page.md). */
-export function FitVisual() {
-  return (
-    <Vignette className="items-start pl-5">
-      <div
-        className="w-[192px] bg-white px-4 py-3.5 shadow-[0_24px_48px_-24px_rgb(15_23_42/0.3)] ring-1 ring-slate-900/8"
-        style={{ fontFamily: JAKES_FACE }}
-      >
-        <p className="text-ink text-center text-[14px] font-bold">{candidate.name}</p>
-        <PageSection name="Education" entries={[["Northview University", "May 2027"]]} />
-        <PageSection
-          name="Experience"
-          entries={[
-            ["Teaching Assistant", "Data Structures"],
-            // Short, so title and place share a line on the narrower page.
-            ["IT Support Intern", "Help Desk"],
-          ]}
-        />
-        {/* The page break, as the editor's pages meet: what is under it
-            runs onto page 2. */}
-        <div className="relative -mx-4 mt-3 border-t border-dashed border-slate-400">
-          <span className="text-ink-muted absolute -top-[7px] left-2 bg-white px-1 font-sans text-[8px] font-semibold">
-            Page 2
-          </span>
-        </div>
-        <PageSection name="Projects" entries={[["Budget Tracker", "React · Node.js"]]} />
-      </div>
-      <div className="surface-card absolute right-3 bottom-8 flex w-[164px] items-start gap-2 rounded-xl p-3">
-        <span className="bg-warning-tint text-warning grid size-6 shrink-0 place-items-center rounded-full">
-          <WarningIcon className="size-3.5" />
-        </span>
-        <div className="min-w-0">
-          <p className="text-ink text-[11px] font-semibold">Over One Page</p>
-          <p className="text-ink-meta mt-0.5 text-[9.5px] leading-snug">
-            About 4 lines run onto page 2.
-          </p>
-          <span className="bg-ink mt-2 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-semibold whitespace-nowrap text-white">
-            <ScissorsIcon className="size-3" />
-            Fit to One Page
-          </span>
-        </div>
-      </div>
-    </Vignette>
-  );
-}
-
-/** Tailor's keyword step: what the resume shows, the missing keywords the
- *  student picks, and a reworded bullet in the editor with its Undo. */
-export function TailorVisual() {
-  const ring = 2 * Math.PI * 26;
-  const missing = [
-    {
-      label: "Required",
-      keywords: [
-        ["TypeScript", true],
-        ["REST APIs", true],
-      ],
-    },
-    { label: "Preferred", keywords: [["GraphQL", false]] },
-  ] as const;
-  return (
-    <Vignette className="gap-3 px-4">
-      <div className="surface-card flex gap-4 rounded-2xl p-4">
-        <div className="flex w-[84px] shrink-0 flex-col items-center gap-1">
-          <svg viewBox="0 0 64 64" className="size-16 -rotate-90">
-            <circle
-              cx="32"
-              cy="32"
-              r="26"
-              fill="none"
-              strokeWidth="7"
-              className="stroke-slate-200"
-            />
-            <circle
-              cx="32"
-              cy="32"
-              r="26"
-              fill="none"
-              strokeWidth="7"
-              strokeLinecap="round"
-              strokeDasharray={`${ring * 0.6} ${ring}`}
-              className="stroke-advanced"
-            />
-          </svg>
-          <p className="text-ink text-[11px] font-semibold">6 of 10</p>
-          <p className="text-ink-meta text-[9px]">keywords on it</p>
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-ink text-[12px] font-semibold">Add the Keywords You Have Used</p>
-          {missing.map((group) => (
-            <div key={group.label} className="mt-2">
-              <Label>{group.label}</Label>
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                {group.keywords.map(([keyword, picked]) => (
-                  <span
-                    key={keyword}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset",
-                      picked
-                        ? "bg-advanced-tint text-advanced ring-advanced/40"
-                        : "text-ink bg-white ring-slate-900/10",
-                    )}
-                  >
-                    {picked ? (
-                      <CheckIcon className="size-3" weight="bold" />
-                    ) : (
-                      <PlusIcon className="size-3" />
-                    )}
-                    {keyword}
-                  </span>
-                ))}
+      {ENTRIES.map(({ icon: Icon, title, detail }, i) => (
+        <div key={title} className="mt-[0.5em] h-[3.2em]">
+          {entry(
+            i,
+            <div className="flex h-[3.2em] items-center gap-[0.7em] rounded-[0.7em] border border-slate-900/10 bg-white px-[0.7em]">
+              <Icon className="text-advanced size-[1.15em] shrink-0" />
+              <div>
+                <p className="text-[0.78em] leading-[1.3] font-semibold whitespace-nowrap">
+                  {typed && i === 0 ? <Typed at={BUILD.type}>{title}</Typed> : title}
+                </p>
+                <p className="text-ink-meta text-[0.66em] leading-[1.35] whitespace-nowrap">
+                  {typed && i === 0 ? <Typed at={BUILD.type + 0.3}>{detail}</Typed> : detail}
+                </p>
               </div>
-            </div>
-          ))}
-          <span className="bg-ink mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-white">
-            <SparkleIcon className="size-3.5" />
-            Tailor Resume
-          </span>
+            </div>,
+          )}
         </div>
+      ))}
+      <div className="mt-[0.75em]">
+        {skills(
+          <div className="flex gap-[0.4em]">
+            {SKILLS.map((skill) => (
+              <span
+                key={skill}
+                className="bg-brand-tint text-brand-ink rounded-[0.5em] px-[0.6em] py-[0.22em]"
+              >
+                <span className="block text-[0.68em] font-medium">{skill}</span>
+              </span>
+            ))}
+          </div>,
+        )}
       </div>
-      <div className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-900/5">
-        <p className="text-ink min-w-0 flex-1 text-[11px] leading-snug">
-          <span className="bg-advanced-tint rounded-[3px] px-0.5">
-            Built a budget tracker in TypeScript and React on a REST API
-          </span>{" "}
-          used by 200 students
-        </p>
-        <span className="text-ink inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold">
-          <ArrowCounterClockwiseIcon className="size-3" />
-          Undo
-        </span>
-      </div>
-    </Vignette>
+    </Frame>
   );
 }
 
-/** The Applications page's list, each row's Resume cell naming the resume
- *  it went out with (View Resume, KAN-267). Shared with the tracker page. */
-export function SentResumeVisual() {
-  const rows = [
-    {
-      job: matchingFeature.jobs[1],
-      status: "Interviewing",
-      date: "Oct 1",
-      file: "Alex_Morgan_Stripe",
-    },
-    { job: matchingFeature.jobs[3], status: "Applied", date: "Oct 3", file: "Resume #2" },
-    { job: matchingFeature.jobs[4], status: "Applied", date: "Oct 6", file: "Resume #2" },
-  ];
+/** What a story ends on, over the foot of the side it filled. */
+function Done({ at, children }: { at: number; children: string }) {
   return (
-    <Vignette className="px-3">
-      <div className="surface-card rounded-2xl p-3">
-        <div className="text-ink-muted flex px-2 pb-1.5 text-[10px] font-semibold">
-          <span className="flex-1">Role</span>
-          <span className="w-[132px]">Resume</span>
-        </div>
-        <div className="grid gap-1">
-          {rows.map(({ job, date, file }, i) => (
-            <div
-              key={job.id}
-              className="flex min-w-0 items-center rounded-xl bg-white px-2 py-1.5 ring-1 ring-slate-900/5"
-            >
-              <span className="flex min-w-0 flex-1 items-center gap-2">
-                <FaviconLogo domain={job.domain} className="size-7" />
-                <span className="min-w-0">
-                  <span className="text-ink block truncate text-[11px] font-semibold">
-                    {job.title}
-                  </span>
-                  <span className="text-ink-meta block text-[10px]">
-                    {job.company} · {date}
-                  </span>
-                </span>
-              </span>
-              <span
-                className={cn(
-                  "text-ink w-[132px] shrink-0 truncate rounded-lg px-2 py-1 text-[10px] font-semibold ring-1 ring-inset",
-                  i === 0 ? "bg-advanced-tint ring-advanced/40" : "ring-slate-900/10",
-                )}
-              >
-                {file}
-              </span>
-            </div>
+    <div className="absolute inset-x-0 -bottom-[1em] flex justify-center text-[length:var(--u)]">
+      <Act at={at} from="translateY(0.6em)">
+        <p className="flex items-center gap-[0.45em] rounded-full bg-white px-[0.9em] py-[0.5em] shadow-[var(--pipe-lift)]">
+          <span className="bg-positive grid size-[1.15em] place-items-center rounded-full text-white">
+            <CheckIcon weight="bold" className="size-[0.65em]" />
+          </span>
+          <span className="text-[0.74em] font-medium whitespace-nowrap">{children}</span>
+        </p>
+      </Act>
+    </div>
+  );
+}
+
+/**
+ * The two ways to start, one after the other (2026-12-24, the user:
+ * "everything is thrown at you without showing a process", then "either
+ * upload or make one from scratch that makes use of the experiences
+ * panel"). First a resume is uploaded, opens alone, is read part by part,
+ * and each part lands in Experiences. Then, with nothing, an entry is typed
+ * into Experiences, the rest follow, and Generate Resume writes the page
+ * from them. The page is always on the left and the list on the right, so
+ * the second story is the first one backwards, and the last frame, the list
+ * beside the page it made, says both. It showed the file, the page and the
+ * list at once, the list over half of the page. The page is a letter page of
+ * line pills (the user: not "super thin", and it need not be real text).
+ */
+export function ImportVisual() {
+  return (
+    <Scene>
+      <div className="tool-split">
+        <div className="relative grid w-[21em] grid-cols-2 rounded-full bg-white/35 p-[0.3em] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.6)]">
+          <Act
+            shown
+            at={SCRATCH}
+            length={0.4}
+            from="translateX(-100%)"
+            className="absolute inset-y-[0.3em] left-1/2 w-[calc(50%-0.3em)] rounded-full bg-white shadow-[var(--mk-shadow-float)]"
+          />
+          {["From your resume", "From scratch"].map((way) => (
+            <span key={way} className="relative py-[0.4em] text-center">
+              <span className="text-[0.78em] font-semibold whitespace-nowrap">{way}</span>
+            </span>
           ))}
         </div>
+        <div className="tool-sides">
+          <Act leave at={SCRATCH} length={0.25} className="absolute inset-0">
+            <UploadStory />
+          </Act>
+          <ScratchStory />
+        </div>
       </div>
-      <GroundNote className="mt-3">Sent to {followedJob.company} on Oct 1</GroundNote>
-    </Vignette>
+    </Scene>
+  );
+}
+
+function UploadStory() {
+  return (
+    <>
+      <Act
+        shown
+        at={UPLOAD.part}
+        length={0.5}
+        from="translateX(var(--page-mid))"
+        className="tool-left"
+      >
+        <Act at={UPLOAD.open} length={0.4} from="translateY(-2em)">
+          <PageSide>
+            <ResumePage
+              part={(i, content) => (
+                <div key={i} className="relative isolate">
+                  {/* Marked as it is read, plain again as it leaves. */}
+                  <Act
+                    leave
+                    at={UPLOAD.land + i * 0.17}
+                    length={0.3}
+                    className="absolute -inset-x-[0.4em] inset-y-0 -z-10"
+                  >
+                    <Act
+                      shown
+                      at={UPLOAD.read + i * 0.12}
+                      length={0.3}
+                      from="scaleX(0)"
+                      className="bg-advanced/12 h-full origin-left rounded-[0.3em]"
+                    />
+                  </Act>
+                  {content}
+                </div>
+              )}
+            />
+          </PageSide>
+        </Act>
+      </Act>
+      <Act at={UPLOAD.part + 0.1} length={0.4} from="translateX(3em)" className="tool-right">
+        <ExperienceList
+          entry={(i, row) => (
+            <Act at={UPLOAD.land + i * 0.17} length={0.45} from="translateX(var(--hop))">
+              {row}
+            </Act>
+          )}
+          skills={(row) => (
+            <Act at={UPLOAD.land + 0.68} length={0.45} from="translateX(var(--hop))">
+              {row}
+            </Act>
+          )}
+        />
+        <Done at={UPLOAD.done}>Added 4 entries and 4 skills</Done>
+      </Act>
+      <Act
+        leave
+        at={UPLOAD.press + 0.05}
+        length={0.2}
+        className="absolute inset-0 grid place-items-center"
+      >
+        <div className="relative flex items-center gap-[0.9em] rounded-[1.1em] bg-white px-[1.2em] py-[1.1em] shadow-[var(--pipe-lift)]">
+          <span className="bg-brand-tint text-brand grid size-[2.6em] place-items-center rounded-[0.8em]">
+            <UploadSimpleIcon className="size-[1.3em]" />
+          </span>
+          <div className="pr-[1.4em]">
+            <p className="text-[0.95em] leading-[1.35] font-semibold whitespace-nowrap">
+              Upload a Resume
+            </p>
+            <p className="text-ink-meta text-[0.74em] leading-[1.4] whitespace-nowrap">
+              A PDF or Word file
+            </p>
+          </div>
+          <div className="absolute right-[2.6em] bottom-[1.2em]">
+            <Pointer
+              leg={0.45}
+              stops={[
+                { x: 5, y: 6, at: 0 },
+                { x: 0, y: 0, at: UPLOAD.press - 0.45, press: true, over: "hand" },
+              ]}
+            />
+          </div>
+        </div>
+      </Act>
+    </>
+  );
+}
+
+function ScratchStory() {
+  return (
+    <>
+      <Act
+        shown
+        at={BUILD.part}
+        length={0.5}
+        from="translateX(var(--list-mid))"
+        className="tool-right"
+      >
+        <Act at={BUILD.list} length={0.35} from="translateY(1.5em)" className="h-full">
+          <ExperienceList
+            typed
+            action={
+              <span className="bg-brand flex h-[1.9em] items-center gap-[0.3em] rounded-[0.55em] px-[0.65em] text-white">
+                <PlusIcon weight="bold" className="size-[0.7em]" />
+                <span className="text-[0.7em] font-medium whitespace-nowrap">Add Experience</span>
+              </span>
+            }
+            entry={(i, row) => (
+              <Act
+                at={i === 0 ? BUILD.press + 0.05 : BUILD.rest + i * 0.13}
+                length={0.3}
+                from="translateY(0.8em)"
+                className="relative"
+              >
+                {row}
+                {i === 0 && (
+                  <Act
+                    leave
+                    at={BUILD.rest}
+                    className="ring-brand absolute inset-0 rounded-[0.7em] ring-[0.12em] ring-inset"
+                  />
+                )}
+              </Act>
+            )}
+            skills={(row) => (
+              <Act at={BUILD.rest + 0.52} length={0.3} from="translateY(0.8em)">
+                {row}
+              </Act>
+            )}
+          />
+          <Act
+            leave
+            at={BUILD.generate + 0.1}
+            length={0.2}
+            className="absolute inset-x-0 -bottom-[1.1em] flex justify-center"
+          >
+            <Act at={BUILD.rest + 0.7} length={0.3} from="translateY(0.8em)">
+              <span className="bg-brand flex h-[2.4em] items-center rounded-[0.65em] px-[1.1em] text-white shadow-[var(--pipe-lift)]">
+                <span className="text-[0.82em] font-medium whitespace-nowrap">Generate Resume</span>
+              </span>
+            </Act>
+          </Act>
+          <Act leave at={BUILD.generate + 0.15} length={0.25} className="absolute top-0 right-0">
+            <ListPointer />
+          </Act>
+        </Act>
+      </Act>
+      <Act at={BUILD.part + 0.1} length={0.4} from="translateX(-3em)" className="tool-left">
+        <PageSide over={<Done at={BUILD.done}>Resume #1 is ready to edit</Done>}>
+          <ResumePage
+            part={(i, content) => (
+              <Act key={i} at={BUILD.write + i * 0.16} length={0.4} from="translateX(4em)">
+                {content}
+              </Act>
+            )}
+          />
+        </PageSide>
+      </Act>
+    </>
+  );
+}
+
+/** From Add Experience to Generate Resume, measured from the list's top
+ *  right corner. */
+function ListPointer() {
+  return (
+    <Pointer
+      leg={0.45}
+      stops={[
+        { x: 1, y: 7, at: BUILD.list + 0.15 },
+        { x: -4, y: 2.4, at: BUILD.press - 0.45, press: true, over: "hand", then: "arrow" },
+        { x: -5.6, y: 22.7, at: BUILD.generate - 0.45, press: true, over: "hand", then: "arrow" },
+      ]}
+    />
   );
 }

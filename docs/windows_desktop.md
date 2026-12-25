@@ -2,7 +2,10 @@
 
 **Status (KAN-929):** being built. P1 to P5, P7 to P9, P12, P13 and
 P11's keep awake, notices and temp folder are built and tested on the Mac. The Windows checks began on 2026-11-29:
-P6 was measured and fixed there (KAN-973), and section 7's check list goes on. This note takes F4 and W4's "Found on the way" list
+P6 was measured and fixed there (KAN-973), and section 7's check list goes on.
+P10, the package, is built (KAN-859, PR #935): Velopack, decided 2026-12-16; its
+steps 1 to 5 are in, step 6 (the download page's link) is a later PR, and
+the first publish runs after the merge. This note takes F4 and W4's "Found on the way" list
 (`desktop_application_auto_apply.md`) one problem at a time. Paths
 without a folder are under `apply-agent/src/apply/`.
 
@@ -360,13 +363,239 @@ reads `chrome_kind()`, and the Seed step comes only for Google Chrome
 - **Still open (Windows):** `uv run apply app` with `plain_chrome:
   testing` gets past first run with no seed.
 
-### P10. The Windows package
+### P10. The Windows package: built, not yet published (KAN-859)
 
-What a user downloads. Today it is a notarized Mac DMG with Sparkle
-updates (D17), for Apple Silicon only (D18). Windows needs a Nuitka build
-(W8), a code-signing certificate so that SmartScreen doesn't warn, an
-installer, updates (WinSparkle or similar), pywebview on WebView2, and
-decisions beside D17 and D18.
+What a user downloads. The Mac's is a notarized DMG with Sparkle updates
+(D17), for Apple Silicon only (D18). Windows needs a Nuitka build (W8),
+an installer, updates, pywebview on WebView2, and a signature.
+
+**Decided (2026-12-16):**
+
+- **Velopack installs and updates,** not Inno Setup with WinSparkle, nor
+  MSIX. One tool: a `Setup.exe` that installs for the one Windows user
+  with no admin prompt and no wizard, and opens the app at once; updates
+  from a static feed on R2 (full packages for now, step 5b). Its setup has no pages to configure:
+  what it does beyond copying files is Apply's own code, in Velopack's
+  hooks. MSIX is out: it moves an app's `HKCU` writes into its container,
+  so Chrome would never see the native host key (P5).
+- **The install folder is not the data folder.** Velopack's uninstall
+  deletes `%LOCALAPPDATA%\<packId>` whole, so the packId is
+  `WorkItAutoApply`, never `WorkIt Auto Apply` (`home.APP_FOLDER`). The
+  host's `.bat` names the program in Velopack's `current\` folder, whose
+  path stays the same across updates.
+- **Shortcuts:** the Start menu and the Desktop.
+- **Unsigned at first** (no Authenticode; the update feed is signed
+  with a key of our own, step 2). SmartScreen warns at the download ("Windows
+  protected your PC", then More info, Run anyway). The publish leaves a
+  place for a signature: Azure Trusted Signing is the likely one, since a
+  workflow can sign with it, as with the Mac's keys.
+- **Uninstall removes the student's data, but not the job-site
+  passwords unless the student says so.** Velopack's uninstall hook may
+  show no window, must end within 30 s, and can't stop the uninstall. So:
+  - **In the app,** Settings has Uninstall the App beside
+    Remove All My Data: a warning and a tick box, "Also delete my saved
+    job-site passwords". Ticked, it runs Remove All My Data first, which
+    sends the waiting writes and deletes `secrets.bin` and its key;
+    unticked, the hook keeps both and the queue of waiting writes, which a
+    reinstall sends. Then it quits, and Velopack's uninstall starts once
+    the window and its Workers have closed (built 2026-12-22, revised
+    2026-12-23).
+  - **From Windows' Settings** (the hook, no window): it deletes the data
+    folder except `secrets.bin`, the keychain item that opens it, and the
+    queue of writes waiting for WorkIt. A WorkIt server never holds the
+    passwords (`desktop_application_auto_apply.md`, 3.5), so a deletion
+    the student didn't choose would lock them out of each account Apply
+    made; a reinstall finds both files and sends the waiting writes.
+- **The install hook claims `workit-auto-apply://`** under
+  `HKCU\Software\Classes`, so sign-in finishes on Windows (section 8's
+  Developer sign-in problem is the same gap). The uninstall hook removes
+  it.
+
+**Steps:**
+
+1. Compile on Windows: `scripts/build_windows.py`, beside
+   `build_mac.py`, with the stages they share from `build_common.py` (a
+   Nuitka standalone folder, an `.ico`; no swiftc, Sparkle, codesign or
+   DMG). **Built (2026-12-17):** on a 16 GB laptop with `--jobs 6`, 490
+   C files, 936 modules, 190 MB, and `check_app` passed. The program
+   opened its window on WebView2 at the sign-in page, closed cleanly,
+   and with `--worker-host` took the relay path and opened no window.
+   Found by the build, and fixed:
+   - **"Built" meant "built for the Mac."** `sign_in_link` and `updates`
+     loaded PyObjC in any built app, so the Windows app stopped at its
+     start with "No module named 'PyObjCTools'". Their flag is
+     `MAC_APP` now, true only on the Mac: the Windows app has no updater
+     and signs in with the pasted code until step 2.
+   - **The build's Pillow shipped:** pypdf imports it when it is there,
+     so the app held it with no notice. The `.ico` it made is committed
+     now (`assets/app-icon.ico`), and Pillow left the `build` group.
+   Not yet checked: a real Worker's Chrome starting the program as its
+   host. A Mac's test build after the shared code moved works
+   (`scripts/build_mac.py`, a teammate's Mac, 2026-12-23).
+2. Velopack in the app: `velopack.App().run()` first in
+   `scripts/app_entry.py`, the hooks above, and `updates.py`'s Windows
+   entry (check at launch and daily, download in the background, apply
+   when the student quits). **Velopack runs in the app (2026-12-21):**
+   `velopack` is a Windows-only dependency, `App().run()` runs after the
+   host check (so Chrome's relay loads none of it), and the build takes
+   `--include-module=logging`. The built program opened its window, ran
+   `--veloapp-install` and exited in 1.1 s with no window, and still took
+   the relay path on `--worker-host`. **The hooks (2026-12-21,
+   `apply.windows_setup`):** the install hook writes the link's key, with
+   the program's path; the uninstall hook deletes it and the Workers' host
+   key, stops every Chrome on a profile in the data folder (Windows
+   deletes no open file), and deletes the data folder but for
+   `secrets.bin` and `workit-queue.json`; the keychain item stays, since
+   no hook touches it. A Developer checkout keeps its data. On the built
+   program both hooks exited 0, the uninstall in 1 s. **The link's
+   hand-off (2026-12-21):** Windows starts a new copy of the program with
+   the link; it writes the link to the window's sign-in inbox
+   (`sign_in_link.deliver`) and quits with no window, before Velopack.
+   Tested on the built program: the open window stayed the only copy, and
+   the inbox held the link. Not yet: the window coming in front of the
+   browser (`bring_forward` is the Mac's only). **The updater
+   (2026-12-21, `updates.check_windows`):** Velopack's `UpdateManager`
+   on `https://downloads.workitjobs.ai/windows` (a folder apart from the
+   Mac's files) checks at launch and each day, downloads a newer build in
+   the background, and has Velopack's `Update.exe` install it when the
+   student quits, with no window and no restart, as the Mac's Sparkle
+   does. `Update.exe` ends our other programs in the app's folder first
+   (the Workers' relays), so the app stops none itself. A failed check
+   waits a day; a build Setup didn't install has no updater. Not tested
+   end to end until step 3 makes a feed.
+   **Found in review (2026-12-23): the install was asked for at the
+   download, and closed the open window a minute later.** Velopack
+   1.2.161's `wait_exit_then_apply_updates` waits only 60 s for the app
+   to exit, then stops every program in its folder (`operation_wait`,
+   then `force_stop_package`), and with no restart. The test's fake
+   did what we assumed Velopack does, so it passed. Now the download
+   only keeps the update, and `windows_setup.on_quit` asks for the
+   install once the window and its Workers have closed (`app_entry.py`,
+   after `app()`), as the app exits. The same review found: **one
+   window at a time** (`windows_setup.only_copy`, a named mutex taken
+   before Velopack runs): Windows starts a second copy from a shortcut,
+   whose start swept the open forms' files, and Velopack's start could
+   install a waiting update under the first window; **Settings'
+   Uninstall only where Update.exe is** (`can_uninstall`), since a build
+   run from `build\` removed the data and then failed; the uninstall
+   starts after the normal shutdown (`request_uninstall`, `on_quit`);
+   the hook clears `APP_FOLDER`, never `APPLY_HOME`, and keeps a
+   `secrets-unreadable-*.bin`; and a ticked Uninstall that names
+   submits WorkIt never got shows only them, as Remove All My Data does.
+   **The feed is signed** (2026-12-23, review finding): Velopack trusts
+   the feed beside a package, and both are on R2, so R2 access alone
+   could have put code on every Windows student's computer; the Mac's
+   Sparkle checks its own EdDSA key. The publish signs the feed
+   (`WINDOWS_FEED_SIGNING_KEY`), and the app downloads only what it
+   names (`updates.signed`, `WINDOWS_FEED_KEY`). The key was made on
+   2026-12-23 with `publish_engine make-key`; its public half is in the
+   app, and the publish refuses until its private half is the
+   environment's `WINDOWS_FEED_SIGNING_KEY` (`docs/secrets.md`).
+   Open for the release (step 5), closed in step 5a: velopack's wheel
+   ships no license text (only an SBOM of its Rust crates), and the
+   notices made on Windows listed Sparkle, which only the Mac's app
+   holds.
+3. `vpk pack` in the build: the Setup, the feed, the shortcuts.
+   **Built (2026-12-21):** `build_windows.py` ends with `vpk pack`
+   (`vpk` 1.2.161, the library's version, on the .NET 8 SDK) into
+   `build\out\releases\`, for `win-x64` (vpk's default is x86), with no
+   portable zip. The version is `0.1.0-b<UTC time>`: Velopack has one
+   version, which must grow, and a 12-digit part is refused. The app
+   (193 MB) packs to a 78 MB Setup. Tested: the Setup installed in 4 s
+   with no question and opened the window; both shortcuts, the link's
+   key and the Apps list's entry were there; the uninstall removed all
+   of them in 2 s and kept the two files. Not yet: an update from one
+   release to the next (it needs a feed the app reads, which is
+   `downloads.workitjobs.ai` only).
+4. Settings' Uninstall, with its tick box.
+   **Built (2026-12-22):** `settings_state` says `uninstall` only in
+   the Windows app (`build.WINDOWS_APP`) that Setup installed, and Settings'
+   Account and data then shows Uninstall the App under Remove All My
+   Data, with the tick box "Also delete my saved job-site passwords",
+   off at each ask. `Bridge.uninstall` refuses during a run; ticked, it
+   runs Remove All My Data first (the waiting writes sent, signed out,
+   `secrets.bin` and its key deleted) and stops there when that names
+   submits WorkIt never got, so the student reads them and presses
+   again; then the window closes, and `windows_setup.on_quit` starts
+   `Update.exe --uninstall --silent` from the install folder once the
+   app has shut down, whose hook deletes the rest (revised 2026-12-23).
+   Tested on the installed app (2026-12-22): signed in through the
+   link's hand-off, then Uninstall with the box ticked removed the
+   install folder, both shortcuts, the Apps list's entry, both registry
+   keys and the whole data folder, `secrets.bin` too. The build's own
+   `build\out\WorkIt Auto Apply\` stays: it is no install.
+5. `publish-app.yml`: a Windows job beside the Mac's, to R2.
+   **5a, the release build (2026-12-22):** `build_windows.py --release`
+   builds from the commit (`build_common.committed`), refuses
+   uncommitted build scripts, makes strict notices and writes
+   `"release": true` into `build-info.json`; `--build` takes the build
+   number (5b gives both OS's the same one). Every build compiles with
+   Dependency Walker from a zip pinned by its sha256, in a download
+   folder of the build's own (`NUITKA_CACHE_DIR_DOWNLOADS`), and Nuitka
+   may download nothing else. Strict notices now refuse any part with
+   no text, not only a hand entry's, which found three gaps on Windows:
+   velopack and proxy_tools ship no license file (their texts are in
+   `legal/licenses/`, through `FILLS`), and Python's `LICENSE.txt` is
+   beside `python.exe` on Windows, where the script didn't look; Sparkle
+   is the Mac's only (`Hand.system`). proxy_tools is in the Mac's app
+   too, so its notices gain its text. Not checked: the Mac's notices
+   under the new strict rule, which a Mac's next release build checks
+   (a part with no text there stops it, with its name).
+   **5b, the workflow (2026-12-22):** `publish-app.yml` builds both
+   OS's from one commit and one build number, and publishes both or
+   neither (`../.github/CLAUDE.md`, Publish WorkIt Auto Apply): full
+   packages, no deltas, with no Authenticode, to `windows/` on R2 (the
+   `.nupkg`, `WorkIt-Auto-Apply-Setup.exe`, `releases.win.json` and its
+   signature `releases.win.json.sig`). Not run yet: a
+   workflow runs only from `main`. The first two runs after the merge
+   are the update test: install from the first, and the second updates
+   it when the app quits.
+   **The name (2026-12-23):** KAN-1126 named the Mac app WorkIt on
+   `main` while this was built, and the Windows app follows its rule:
+   `WorkIt.exe`, "WorkIt" in the Start menu and Apps list, "WorkIt for
+   Windows" in the notices, "the app" in Settings' Uninstall, and the
+   Setup saves as "WorkIt Setup.exe". The identifiers keep the old name:
+   the pack ID `WorkItAutoApply` (so its install folder), the data
+   folder, the link scheme and the Setup's address on R2.
+6. The download page: a Windows link beside the Mac's. **Moved to a
+   later PR** (2026-12-23): KAN-1126 removed the signed-in Desktop App
+   tab, so the link goes on the public `/download` page once the first
+   publish has put a Setup on R2.
+
+**Left before the first Windows release** (2026-12-23):
+`WINDOWS_FEED_SIGNING_KEY` is in Infisical and synced to the
+`auto-apply-desktop` environment. A teammate's Mac built this branch
+with `scripts/build_mac.py` (2026-12-23); its `--release` (strict
+notices, signing) is first checked by the publish's `build-mac`. After the merge: test `main`'s Mac
+app, run `publish-app.yml`, install from the Setup's address, and publish
+again to test an update.
+
+**To find out early:**
+
+- **Measured (2026-12-16): Nuitka and Velopack work together, and a
+  GUI program gets its pipes.** A probe built as the app is (Nuitka
+  4.3.5, `--mode=standalone`, `--windows-console-mode=disable`, MSVC
+  14.3, velopack 1.2.161) echoed lines through the stdin and stdout it
+  was started with, one at a time as Chrome sends them, so the host
+  works from the app's one program with no console. `App().run()`
+  returned on a plain start, and on `--veloapp-install` it ran the hook
+  and exited in 0.5 s before any of the probe's own code. Two rules for
+  the build:
+  - **`--include-module=logging`.** `velopack.pyd` imports `logging`
+    from its Rust code, which Nuitka can't see: without it, every start
+    crashed with "Failed to initialize python logging".
+  - Nuitka downloaded Dependency Walker (`depends.exe`) from
+    dependencywalker.com on its first Windows build, as it would ccache
+    on the Mac: a release must not fetch a program with no check.
+  A start of a build that Velopack didn't install prints
+  `NotInstalled("Could not auto-locate app manifest")` to stderr and goes
+  on: that is no error.
+- Windows can't replace a running program, and Chrome starts the app's
+  program as each Worker's host, again every 2 s from an orphan Worker
+  (P7). An update must stop the Workers first, or it fails halfway.
+- How an app starts its own uninstall: Velopack's docs don't say.
+  **Found (2026-12-22):** it starts `Update.exe --uninstall --silent`,
+  one folder above the program (step 4).
 
 ### P11. Smaller gaps
 
@@ -505,11 +734,30 @@ CLAUDE.md`, "Every test earns its place"). The built fixes' tests are in
 | P11 account list | Built: `tests/test_keychain_contract.py`, 100 accounts, their passwords and their list save and read back through a fake keychain that refuses an item over 2,560 bytes, and it holds one item; `tests/test_first_run.py`, Remove All My Data deletes the file and its key | The 18th account isn't saved on Windows |
 | All | A real plain Worker on Chrome for Testing says hello and fills (`test_plain_workers.py`, `test_plain_guards.py`, `test_plain_routing.py`) | A break anywhere between Apply and the extension |
 
-- **A Windows CI job: later** (decided 2026-11-24). A `windows-latest`
-  job for the fast list (`apply-fast`'s files), with only the files that
-  pass, and more as each fix lands; after M2, the real plain Worker tests
-  on Chrome for Testing. Without it, the next Mac-only change breaks
-  Windows with no red check. Write it into `.github/CLAUDE.md`.
+- **A Windows CI job: built** (KAN-956, 2026-12-23; decided
+  2026-11-24 as a list of only the files that pass, revised the day it
+  was built). `apply-fast` runs on `windows-2025` beside Ubuntu, with
+  **the same lists**: a test that can't run on Windows skips there with
+  its reason, and one that only assumed a POSIX computer was fixed to run
+  on both (`../.github/CLAUDE.md`, the Apply jobs). Measured first on a
+  Windows 11 laptop: 96 of the 113 fast files and 33 of the tile's 43
+  tests passed as they were. The rest found two faults in the app, fixed:
+  - **The data-folder hook let every raw read through**
+    (`tools/block-apply-home-reads.sh`): with no `jq`, it took Windows'
+    Microsoft Store `python3` stub for a reader. It now counts only a
+    reader that ran, and refuses with none.
+  - **A form's tile could show and press its old tab** (`plain/tile.py`):
+    it picked the tab shown last by `time.monotonic()`, which moves in
+    15.6 ms steps on Windows, so a pop-up whose first frame came in its
+    opener's step tied with it. It orders by the frame's number now.
+  - **Two link sends from one process named one inbox file**
+    (`app_window.send_links`, found by the first CI run): its name was
+    `time.time_ns()`, which moves in the same 15.6 ms steps, and Windows'
+    rename refuses a file that is there. A count in the name now.
+  Not looked into: `test_review_kan717_hostile.py`'s real-Worker press
+  fails with "Failed to fetch" on a Windows laptop with Chrome for
+  Testing; CI installs no browser there, so it skips. Next, after M2: the
+  real plain Worker tests on Chrome for Testing, that one first.
 - **The tests' Chrome reaper does nothing off POSIX**
   (`tests/chrome_reaper.py`): a test run that is killed on Windows leaves
   its Chromes open. Close them in Task Manager.
@@ -633,6 +881,9 @@ says so.
     may not exist (now the temp folder off POSIX).
   - **Still open (Windows):** run step 2 again and write each failure
     that is left here, with its error.
+- `tests/test_updates.py`'s installer test fails on Windows (2026-12-17):
+  it checks the Mac's `/AppTranslocation/` path, which a Windows path
+  never holds. The code it tests runs on the Mac only.
 - **A Developer checkout's sign-in on Windows** (found 2026-11-29).
   Nothing claims the page's `workit-auto-apply://` link, and the page
   shows its code only to WorkIt's admins, so `apply login` can't finish
