@@ -728,7 +728,7 @@ app's build (W8) finds them.
   does. Code that ships without a Python package (a macOS framework, a
   font, Nuitka's runtime) joins `BY_HAND` in the script, with its license
   text in `legal/licenses/`, and so does the text of a package that
-  ships no license file (`FILLS`: velopack, proxy_tools). A part only one
+  ships no license file (`FILLS`: velopack, proxy_tools, and three of pyobjc's packages on the Mac). A part only one
   OS's app holds names it (`Hand.system`: Sparkle is the Mac's). The
   build runs the script with `--strict` (`--release`), which fails on
   any part with no text, the Python's own too. The
