@@ -38,11 +38,6 @@ CONSENT = {"tick": NOTHING["tick"] | {"privacy": True, "policies": True}}
 POSTING = Posting("p", "Acme", "Software Engineer Intern", "https://job-boards.greenhouse.io/acme/jobs/1")
 CAREFUL = ApplicantProfile.load(FIXTURES / "planner-profile.yaml", APPLY / "policies.default.yaml")
 CAREFUL._policies = CAREFUL._policies | NOTHING
-# Cases Fill engine 0.4.1 (fill-engine#210) still gets wrong: a second claim joined to a fact's own sentence ("so I
-# commit to a two-year term", "with an active security clearance", "(and a US citizen)") is ticked with the fact. Strict, so the engine's
-# fix turns each back into a plain test. 0.4.1 fixed the rest of 0.4.0's gaps, now plain tests: an option that says
-# more than yes, "Applicant Certification" sent to a model to draft, and the name typed into a confirmation by name.
-ENGINE_0_4_1 = pytest.mark.xfail(strict=True, reason="fill-engine 0.4.1 ticks a second claim beside a fact (KAN-1037 follow-up)")
 CACI_FORM = FORMS / "workday-caci"
 CACI_URL = "https://caci.wd1.myworkdayjobs.com/external/job/Florham-Park-NJ-US/Software-Engineering-Intern---Summer-2027_332543"
 NOW = datetime(2026, 10, 15, 9, 30)
@@ -349,19 +344,27 @@ def test_a_profile_that_needs_sponsorship_leaves_the_same_box_and_nothing_is_sen
     assert "Attested from sources" not in row.reason
 
 
-@pytest.mark.parametrize("label", [
-    pytest.param("I attest that I will not require sponsorship, so I commit to a two-year term", marks=ENGINE_0_4_1),
-    pytest.param("I certify that I am at least 18 years old (and a US citizen)", marks=ENGINE_0_4_1),
-    pytest.param("I certify that I am authorized to work in the United States with an active security clearance",
-                 marks=ENGINE_0_4_1),
+@pytest.mark.parametrize(("label", "fact", "unbacked"), [
+    ("I attest that I will not require sponsorship, so I commit to a two-year term",
+     "you need no visa sponsorship, now or later", {"work_authorization.requires_sponsorship_now_or_future": True}),
+    ("I certify that I am at least 18 years old (and a US citizen)", "you are 18 or older", {"identity.age_18_or_over": False}),
+    ("I certify that I am authorized to work in the United States with an active security clearance",
+     "you may work in the US", {"work_authorization.authorized_to_work_us": False}),
 ])
-def test_a_second_claim_joined_by_another_word_is_never_attested(tmp_path, label):
-    # PR fe#126's second adversarial review: a clause must match a fact's wording whole. The profile backs every fact
-    # each box names (the test profile keeps no age fact), so only the second claim can leave the box to Lisul.
-    path = profile_with(tmp_path, policies=NOTHING, **{"identity.age_18_or_over": True})
-    q = Question("q1", label, "select", True, ("I Confirm", "I Do Not Confirm"))
-    planned = fill_engine.plan([q], POSTING, ApplicantProfile.load(path))
-    assert planned.answers == {} and planned.attested == {} and "q1" in planned.attestations
+def test_a_claim_no_category_names_is_not_read_so_the_box_follows_its_fact(tmp_path, label, fact, unbacked):
+    # The rule (fill-engine#210): a box is ticked when every category it names holds, and a claim no category names
+    # (a two-year term, US citizenship, a security clearance) is not read. Ticked, the box is listed for Lisul's check
+    # with its fact ("Attested from sources"). Fault: the second claim leaves the box to Lisul (a clause read whole,
+    # which #210 dropped), or the tick comes from anything but the fact, so a profile without it still ticks the box.
+    def plan(folder, **facts):
+        folder.mkdir()
+        path = profile_with(folder, policies=NOTHING, **{"identity.age_18_or_over": True} | facts)
+        q = Question("q1", label, "select", True, ("I Confirm", "I Do Not Confirm"))
+        return fill_engine.plan([q], POSTING, ApplicantProfile.load(path))
+
+    backed, without = plan(tmp_path / "backed"), plan(tmp_path / "unbacked", **unbacked)
+    assert backed.answers == {"q1": "I Confirm"} and backed.attested == {"q1": fact} and backed.attestations == {}
+    assert without.answers == {} and without.attested == {} and "q1" in without.attestations
 
 
 @pytest.mark.parametrize("options", [("Yes, and I accept the offer terms", "No"), ("Agree to all terms", "Decline")])

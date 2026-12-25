@@ -190,15 +190,21 @@ with no `tick`, which would tick no permission box. Never lower it: apps
 at 0.2.0 would stay on the last build published for them. The Chrome
 extension sends the same eight defaults from Store version 1.0.12
 (`autofiller_extension/src/background/engine.js`, `POLICIES`). Engine
-0.4.1 (fill-engine#210, from 2026-12-23) closed most of the gaps that
-KAN-1037's adversarial review found in 0.4.0, each now a plain case in
+0.4.1 (fill-engine#210, from 2026-12-23) closed the gaps that KAN-1037's
+adversarial review found in 0.4.0, each now a plain case in
 `tests/test_attestation_hostile.py`: the option that said more than yes
 ("Yes, and I accept the offer terms"), "Applicant Certification" sent to
 a model to draft, and the name typed into "Type your full legal name to
-confirm" whatever `signatures` said. **Still open** (strict `xfail`
-there): a second claim joined to a fact's own sentence ("I am authorized
-to work in the US with an active security clearance", "I am at least 18
-years old (and a US citizen)") is ticked with the fact. It is the engine's to fix.
+confirm" whatever `signatures` said. **A second claim joined to a fact's
+own sentence is ticked on the fact, by the rule** ("I am authorized to
+work in the US with an active security clearance", "I am at least 18
+years old (and a US citizen)"): no category names the claim, so it is
+not read, and the box is listed with its fact on Check before Submit.
+The same file holds it, and holds that the box is Lisul's when the
+profile lacks the fact. Until 2026-12-25 these cases were strict `xfail`
+marks that expected the engine to leave the box to Lisul, the rule of
+fe#126 that #210 replaced. To leave such a box to Lisul, add a category
+for its claim to the engine, only when a real form shows one.
 
 A box that states a fact ("I have a valid driver's license") still follows
 the profile. A trap is never ticked, whatever the tick settings: a box
