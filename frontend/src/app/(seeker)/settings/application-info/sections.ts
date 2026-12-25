@@ -67,11 +67,17 @@ export const INFO_SECTIONS = [
 
 export type InfoSectionKey = (typeof INFO_SECTIONS)[number]["key"];
 
-export const INFO_ROOT = "/auto-apply/info";
-
 /**
- * Application Info's parts, in its menu's order (./info-nav.tsx): each a
- * page of its own at `/auto-apply/info/<key>`, as Settings' sections are.
+ * Application Info's parts, in their order in Settings' menu (../settings-nav.tsx):
+ * each a Settings section of its own at `/settings/<key>`.
+ *
+ * IN SETTINGS SINCE 2026-12-21 (the user's call): Auto Apply was the queue
+ * under three tabs, Queue, Application Info and Desktop App, and the user
+ * found the page cluttered. With My Profile gone into Home (2026-12-19),
+ * Settings is where a student's own details live: Personal Details holds
+ * the contact details the extension fills too, so everything a form takes
+ * from WorkIt is in one place. The parts already worked as Settings'
+ * sections do (a menu beside one part, each card an open form with Save).
  *
  * A PART IS A PAGE BECAUSE ITS CARD IS AN OPEN FORM (2026-11-24). The two
  * go together: cards that show answers first are short, so they fit one
@@ -99,27 +105,29 @@ export const INFO_PARTS = [
 
 export type InfoPartKey = (typeof INFO_PARTS)[number]["key"];
 
-export const partHref = (key: InfoPartKey) => `${INFO_ROOT}/${key}`;
+export const partHref = (key: InfoPartKey) => `/settings/${key}`;
 
 export function infoPart(key: string) {
   return INFO_PARTS.find((part) => part.key === key) ?? null;
 }
 
-/** The part an address shows, or null (the bare root, an unknown part). */
+/** The part a Settings address shows, or null (another section). */
 export function partOf(pathname: string): InfoPartKey | null {
-  if (!pathname.startsWith(`${INFO_ROOT}/`)) return null;
-  return infoPart(pathname.slice(INFO_ROOT.length + 1).split("/")[0])?.key ?? null;
+  if (!pathname.startsWith("/settings/")) return null;
+  return infoPart(pathname.slice("/settings/".length).split("/")[0])?.key ?? null;
 }
 
-/** Where a card that was a page of its own until 2026-11-24 is now. */
+/** Where a card that was a page of its own until 2026-11-24 is now: its
+ *  old address under /auto-apply/info forwards here
+ *  (../../auto-apply/info, Application Info's home until 2026-12-21). */
 export const MOVED_PARTS: Record<string, string> = {
   transcript: `${partHref("files")}#section-transcript`,
   "writing-samples": `${partHref("files")}#writing-samples`,
   workday: `${partHref("files")}#section-workday`,
 };
 
-/** Where an old hash on the bare root leads (./page.tsx): the WorkIt
- *  Autofiller opens `/auto-apply/info#writing-samples`. */
+/** Where an old hash on the old bare root leads (../../auto-apply/info/page.tsx):
+ *  the WorkIt Autofiller opens `/auto-apply/info#writing-samples`. */
 export function hashHref(hash: string): string {
   const card = INFO_SECTIONS.find((section) => section.hash === hash);
   if (!card) return partHref("work-authorization");

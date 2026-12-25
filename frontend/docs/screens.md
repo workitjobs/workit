@@ -271,6 +271,11 @@ Back or Forward, or a job page's "Back" (restoreScrollOn). (seeker)/scroll-memor
 keeps each address's position, since the shell scrolls its <main> and not the
 window, so the browser can't; a page reached any other way starts at the top.
 
+**The Card View is archived** (2026-12-21, `CARD_VIEW_LIVE` in
+`jobs/view.ts`): the Jobs page and /search show the Split view alone, with
+no switch, and a `cards` cookie opens Split. The paragraph below describes
+both views as they draw when the Card View is shown.
+
 **The Jobs page has two views, Cards and Split** (KAN-519): an icon switch at the
 heading's right end (`jobs/view-switch.tsx`), named by its tooltips, kept in the
 `workit-jobs-view` cookie
@@ -1771,8 +1776,11 @@ KAN-359 put jobs first: Up Next, Ready to Queue and History, below.
 
 **In WorkIt Auto Apply's window the queue is the app's** (D36,
 `auto-apply/app-queue.tsx`): this page reads nothing, and the app draws its
-own queue over it once the page tells it where it is. The tabs are Queue
-and Application Info. `frontend/CLAUDE.md` has the mode's rules.
+own queue over it once the page tells it where it is. The website draws
+no tabs over it since 2026-12-21; the window's own queue keeps its own
+Application Info tab, which opens `/auto-apply/info` and so reaches
+Settings through the forward (Application Info, below).
+`frontend/CLAUDE.md` has the mode's rules.
 
 **The header holds no button** (asked for 2026-10-29, `auto-apply/
 (queue)/page.tsx`): the app's page headers keep their top right for a
@@ -1882,19 +1890,21 @@ opened the page sees every own answer New.
 
 **Jobs lead the page** (KAN-359): the heading, with no button since
 2026-10-29, and under the title the queue in a line ("2 ready to apply
-· 1 needs you", each part only when it counts something); then the
-extension notice while the extension is missing; then **Up Next**, all
-under **Auto Apply's tabs**. It opened
+· 1 needs you", each part only when it counts something); then **Up
+Next**, alone: **Auto Apply has no tabs and no banner since 2026-12-21**
+(the user's call, the page had too much on it). It opened
 with a "Resume List" table of every resume until KAN-359, then a line
 naming the default resume, which the user removed: each queued job now
 shows and changes its own resume. Manage Resumes and Add to Claude sat
 beside Start until KAN-424, three bordered buttons of one weight for a
 page with one action.
 
-- **The tabs** (`auto-apply/layout.tsx`, `auto-apply-tabs.tsx`,
-  2026-11-23): Queue and Application Info, Documents' tabs
-  (`ui/tabs.tsx`, ruled), over the section's pages. The bar's title is
-  "Auto Apply" on each, and none has a Back to Auto Apply. **Written
+- **The tabs are gone** (`auto-apply/layout.tsx`, `auto-apply-tabs.tsx`):
+  from 2026-11-23 to 2026-12-21 they were Queue, Application Info and
+  Desktop App, Documents' tabs, over the section's pages. Application Info
+  moved into Settings (Application Info, below) and Desktop App's page went
+  for `/download` (KAN-1126, below), so a row of one tab said nothing and
+  `AutoApplyTabs` draws none until a second page comes back. **Written
   Answers is not a tab**: it was the third, with a count of the questions
   waiting, for a few hours, and the user took it out, since the queue is
   where each job is managed and a row's status and the questions notice
@@ -1913,14 +1923,20 @@ page with one action.
   2026-10-29, and students read all three as required; only the extension
   is.
 
-- **The extension notice** (`auto-apply/extension-notice.tsx`): the shared
-  amber notice over the queue, only while the Chrome extension is missing,
-  with **Add to Chrome**, which opens the extension's Chrome Web Store
-  page (`EXTENSION_INSTALL_URL` in `lib/autofill-extension.ts`:
+- **The ask for the extension** (`auto-apply/extension-dialog.tsx`,
+  2026-12-21): a dialog, "Add the WorkIt Extension", when a student
+  presses Auto Apply and no extension answers (`run/open` says
+  `not_installed`), with **Not Now** and **Add to Chrome**, which opens
+  the extension's Chrome Web Store page in a new tab
+  (`EXTENSION_INSTALL_URL` in `lib/autofill-extension.ts`:
   `NEXT_PUBLIC_EXTENSION_INSTALL_URL`, else the Store page for the
-  extension's id, which is public). The extension answers a `ping` on
-  load and when the tab comes back into focus; until it answers, and once
-  it is added, nothing shows. Onboarding's extension step still waits for
+  extension's id, which is public). A job's own Auto Apply (its card, its
+  page, the Jobs page's Apply) and Add Jobs queue the job anyway and ask
+  once a tab; Up Next's Auto Apply asks every time, in place of its toast.
+  The seeker layout draws the one dialog. It replaced the extension
+  notice, the amber notice over the queue while the extension was missing
+  (2026-11-23), which the user found cluttered the page; a student who
+  never presses Auto Apply is never asked. Onboarding's extension step still waits for
   the variable (`CAN_INSTALL`), so it skips itself while it is unset. A
   row with no resume says Choose Resume in its Resume cell, and a row's
   Questions to Write status opens its tab, where the student's Claude
@@ -2224,32 +2240,7 @@ are the runner's live states, kept for when the extension reports them;
 the statuses are `job_applications.stage` and the routes are in
 `backend/app/routers/auto_apply.py`.
 
-## WorkIt for Mac on the website (KAN-835, KAN-922, KAN-1126)
-
-**The website offers Mac and Windows since KAN-1154** (2026-12-23; the
-notes below this one describe the Mac-only pages, kept for their reasons).
-- **Names** (the user's call): a page for both systems says "the WorkIt
-  app" (Application Info's Answers From the WorkIt App, Settings, the
-  Connect page, Privacy, Terms, the feature page, the admin's Desktop App
-  AI). "WorkIt for Mac" and "WorkIt for Windows" are only where a student
-  picks one: `/download`'s buttons and cards.
-- **`/download`**: the headline is "Download WorkIt"; the hero's buttons
-  are Download for Mac, Download for Windows and Add to Chrome; Pick your
-  version has three cards; the comparison's column is "The WorkIt app"
-  under Apple's and Windows' marks, and its heading is "Why Auto Apply is
-  better in the app". The picture is still the Mac window's screenshot.
-- **Each system has its own address** in `lib/auto-apply-desktop.ts`, and
-  a system with none shows Coming soon with no link.
-  `WINDOWS_DOWNLOAD_URL` is null: KAN-859's publish has not put a Setup on
-  R2 yet. Set it after the first publish.
-- **The home hero's button is "Download the app"**, shown while the Mac
-  has a build, as before.
-- **Not checked on Windows:** Privacy's and Terms' Windows facts (the key
-  in Credential Manager, Remove all my data) come from
-  `../../docs/windows_desktop.md`, not from a run of the Windows app.
-  **Still open:** the Windows card says "Windows 11", the one version the
-  team ran; the app's own window still says "your Mac" in places
-  (`apply-agent/window/`), which is KAN-859's.
+## The desktop app on the website (KAN-835, KAN-922, KAN-1126)
 
 **One download page, `/download`, and no Desktop App tab** (KAN-1126,
 the user's call, 2026-12-21). From 2026-11-23 Auto Apply had a third tab,
@@ -2258,21 +2249,45 @@ Desktop row at `/auto-apply-desktop`, KAN-835), that offered the Mac app
 to a signed-in student. With the marketing site's `/download` and the
 Auto Apply feature page, that made three places that sold the app, and
 the tab and `/download` each sold the app and Auto Apply at once, which
-the user found confusing. So the tab and its page are deleted,
-`next.config.ts` sends both old addresses to `/download`, and the tabs are
-Queue and Application Info (`auto-apply/auto-apply-tabs.tsx`). The jobs
+the user found confusing. So the tab and its page are deleted, and
+`next.config.ts` sends both old addresses to `/download`; Application
+Info moved into Settings the same day, so Auto Apply draws no tabs
+(`auto-apply/auto-apply-tabs.tsx`). The jobs
 are now split: **`/download` sells the app, the Auto Apply feature page
 explains the feature.** In WorkIt Auto Apply's window (D36) the tab was
 already gone.
 
-**The app is sold as "WorkIt for Mac"**: its sidebar holds the website's
+**The marketing site offers the desktop app, never the Chrome extension,
+as the download** (the user's call, 2026-12-24). `/download` had Add to
+Chrome beside Download for Mac, and a card for "WorkIt for Chrome", which
+read as a third version of WorkIt. It is not one: the app needs an
+extension of its own as well, and WorkIt would rather a student use the
+app. So the page's buttons are the app's, for Mac and for Windows, and the
+Auto Apply feature page starts with Get the desktop app, where it said Add
+WorkIt to Chrome from the Chrome Web Store. **The extension has a section
+of its own under the table** (`ExtensionSection`, `/download#browser`, the
+user's ask the same day), so the hero stays the app's: "Auto Apply, right
+inside Chrome", three points, the Auto Apply page's filling-form scene on
+WorkIt's violet (its caption's disc takes the page's colour, `accent`, and
+its written question shows "Your saved answer", `savedAnswer`: only the
+desktop app drafts one with WorkIt's AI), and **Add to Chrome**, which opens the Chrome Web Store page
+(`EXTENSION_INSTALL_URL`) in a new tab. The quiet link under the hero's
+buttons ("Or use WorkIt in your browser") jumps to it. It was first a grey
+band, "On Windows, or prefer your browser?", with a button to sign-up: the
+user found it ugly, and it sold nothing. The store needs no sign-up first,
+since a new install opens `/extension-setup`, which starts with the
+account. **Its points must hold for the version the store serves**, not for
+main: on 2026-12-24 the store had 1.0.1 and main 1.0.12, since every
+automatic publish had failed.
+
+**The app is WorkIt itself**: its sidebar holds the website's
 own sections (Home, Jobs, the Application Tracker, Experiences,
 Documents) as well as Auto Apply (`apply-agent/docs/apply-window.md`,
 "The window's frame is the website's own"), so it is the WorkIt app for
 Mac, with Auto Apply built in. **The app is named WorkIt** (KAN-1126,
 the same day; D19, revised): its bundle, window and menu bar say WorkIt,
 and the website's pages about it (the sign-in page, Application Info,
-Settings, Privacy, Terms) say WorkIt for Mac. It was WorkIt Auto Apply;
+Settings, Privacy, Terms) say the WorkIt app, for Mac and Windows (KAN-1154). It was WorkIt Auto Apply;
 its identifiers keep that name (the root `GLOSSARY.md`, WorkIt for Mac). "Your whole search, in one window" claims only what the sidebar
 shows; whether each of those pages works in a student's build is W14's
 (D36), not shipped yet.
@@ -2280,89 +2295,72 @@ shows; whether each of those pages works in a student's build is W14's
 **`/download` is laid out as Claude's download page** (claude.com/download,
 the user's ask; `app/(landing)/download/page.tsx`). On the white page,
 under the app's Dock icon, a centred hero names the download ("Download
-WorkIt for Mac"), says in one line what the app is and that nothing is
-sent until the student approves it, and gives the two ways as its two
-buttons, Download for Mac beside Add to Chrome, with one quiet line on
-the price under them. **The page is the launch page before
-the launch too** (the user's call, 2026-12-21: "make this page's content
-sound like WorkIt for Mac exists"): while there is no build, the only
-change is that each Mac button is drawn faded, with Coming soon on it and
-no link (`DownloadButton` with a null `href`), so no button offers a file
-that does not exist and the layout does not move at the launch. The hero
-had the sign-up in the Mac button's place, a "coming soon" headline and a
-"When can I download it?" question; the sign-up stays in the header and
-the closing section. **Download for Mac and Add to Chrome are two
-choices, not two steps**: WorkIt for Mac needs Google Chrome, not
-WorkIt for Chrome. It sets up a Chrome of its own the first time it
-opens, and that setup adds its own helper, the Worker extension, to that
-Chrome, never to the student's (design doc 3.1); a posting a site blocks
-goes to the student's everyday Chrome, where WorkIt for Chrome can fill
-it (1.3). The FAQ's "Do I need WorkIt for Chrome too?" says so. Under the
-hero stands the app's real window on Auto Apply's Queue, in a
-`StudioBox` on WorkIt's violet. Then sections as Claude sets them: a
-hairline above, the heading and its line on the left and the cards on
-the right from lg. **Pick your version** ("Same profile, same queue,
-either way.") has a card for each way to fill the queue, WorkIt for Mac
-and WorkIt for Chrome, each its platform's mark on a grey tile, a name,
-one line on what it is and whom it is for ("The desktop app, for Apple
-Silicon Macs on macOS 13 or later."; "The browser extension, for Windows
-and any Mac.") and its button under a hairline. **The two cards share
-their rows** (`grid-rows-subgrid`, `row-span-4`), so the mark, the name,
-the line and the button stand level across the pair whatever the words'
-length: each card had a row with a name and a foot of its own, and the
-pair's hairlines and buttons stood at different heights (the user's
-catch, 2026-12-21). Keep the two cards' parts the same, in the same
-order.
-**Why Auto Apply is better on Mac** is a product's feature table: a real
-`<table>` with a column for each way (its mark over its name; "Mac" and
-"Chrome" on a phone) and a row for each step the app takes off the
-student, named as a feature. WorkIt for Mac's cell is a tick (the Pricing
-page's violet disc); WorkIt for Chrome's says in a few words how the
-student does that step there ("You fill the form", "One tab at a
-time", "You press Submit"). It links to the feature page (See how Auto
-Apply works). The FAQ and the sign-up close it. **The sign-up is the
-home page's own get started** (`getStarted` in data.ts, on WorkIt's
-violet blend at 22%, the user's call, 2026-12-21): the page closed on
-"Set up WorkIt first" over Auto Apply's gold backdrop, and gold is Auto
-Apply's colour across the site, so it said the page was Auto Apply's.
-The page sells WorkIt, so it closes on WorkIt's colour. A page that is
-not one feature's never wears that feature's colour. It is marketing
-copy, so it is in sentence case. The rules it set:
-- **The table shows only why WorkIt for Mac is better** (the user's
-  asks, 2026-12-21: the section was What's in the app, a row a thing the
-  app does, and a student choosing between the two could not tell how
-  they differ; then a row a step of a run with a sentence for each way,
-  which read as two paragraphs side by side, so the user asked for "a
-  table with proper columns like a product comparison, with checkmarks";
-  then for it to "sound more like an improvement"; then "we don't need to
-  show the features where they overlap, purely show why WorkIt for Mac
-  is better"). So no row is ticked for both: what both do (the queue, the
-  profile) is the cards' line, "Same profile, same queue, either way.",
-  and this section's line says only what the table is ("What the Mac app
-  takes off your hands."). Where each runs is the cards', never a row. **Chrome's cell says how,
+WorkIt"), says in one line what the app is and that nothing is sent until
+the student approves it, and gives a button for each system, then the
+browser link, then one quiet line on the price and the Macs it needs.
+Under it stands the app's real window on Auto Apply's Queue, in a
+`StudioBox` on WorkIt's violet. **A system with no build has a grey button
+that says "Windows coming soon", with no link** (`DownloadButton` with a
+null `href`), so nothing offers a file that does not exist, the layout does not
+move at a launch, and the one violet button is the one a student can
+press. Windows has none yet (KAN-859): give its button the Setup's address
+once it is published, and what it needs in the line under it. Then one
+section as Claude sets them: a hairline above, the heading and its line on
+the left and the table on the right from lg. **Pick your version went**
+(2026-12-24): a card for each way to fill the queue, which without
+Chrome's was the hero's two buttons again.
+**Auto Apply does more on desktop** is a product's feature table: a real
+`<table>` with a column each for the desktop app and the browser and a row
+for each step the app takes off the student, named as a feature. The app's
+cell is a tick (the Pricing page's violet disc); the browser's says in a
+few words how the student does that step there ("You press Submit", "A tab
+for each form", "One at a time"). The extension's section right under it
+sells the browser version, so the table reads as a step up, never as the
+only way. It links to the feature page (See how Auto Apply works).
+The FAQ and the sign-up close the page. **The FAQ answers for both
+versions** (the user's copy review, 2026-12-24: it spoke for the app alone,
+under a section that sells the extension): a Desktop app line and a Browser
+line wherever they differ. **Its first answer leaves out the app's
+Auto-submit switch until a build that has it is published**: the switch
+merged on 2026-12-23, after the build at the download address, and the
+sentence to add then is kept beside `WHO_SUBMITS`
+(`lib/auto-apply-desktop.ts`). With the switch in view, the page says "you
+decide what gets sent" and the Auto Apply page "nothing is sent until you
+say so"; the Terms page says that the app submits "only after you approve
+it in the app", which changes with the same build. **The sign-up is the home page's own get started**
+(`getStarted` in data.ts, on WorkIt's violet blend at 22%, the user's
+call, 2026-12-21): the page closed on Auto Apply's gold, which said the
+page was Auto Apply's. A page that is not one feature's never wears that
+feature's colour. It is marketing copy, so it is in sentence case. The
+rules it set:
+- **The table shows only why the desktop app is better** (the user's
+  asks, 2026-12-21: "a table with proper columns like a product
+  comparison, with checkmarks", then "purely show why WorkIt for Mac is
+  better"). So no row is ticked for both. **The browser's cell says how,
   never a dash**: a dash reads as a missing feature, the few words as the
-  work the app saves. Each cell is still a claim tied to its source in
-  `COMPARE`'s comment, so the step up is told only with what each way
-  really does. **No row says the app is faster** (asked 2026-12-21):
-  nothing measures the two against each other, the app fills with one to
-  four Workers and the extension in up to five tabs, and the site sells
-  quality, never volume, so no row gives a count of forms at once either.
-  When either way changes (the extension gains a submit, the app's
-  Workers move out of view, the app reaches Windows), change its row.
+  work the app saves. Each cell is a claim tied to its source in
+  `COMPARE`'s comment. **No row says the app is faster**: nothing measures
+  the two against each other, and the site sells quality, never volume, so
+  no row gives a count of forms at once either. When either way changes
+  (the extension gains a submit, the app's Workers move out of view),
+  change its row. **Read both apps' code before writing a row, never an
+  older row or note** (the user's catch, 2026-12-24): two of the four were
+  wrong. "Fill in missing answers from the app" is no difference, since
+  the extension's panel asks for them too; and "One tab at a time" was
+  false, since the extension fills five tabs at once, more than the app's
+  two to four. Two real differences stay off the table: the app keeps a
+  waiting form's session open, which no job site has proved live yet
+  (`apply-agent/docs/research/session-timeouts.md`), and its AI drafts,
+  next.
 - **Each fact is said once on the page** (the user's copy review,
-  2026-12-21: "don't be redundant like saying Chrome twice"). The hero
-  says what the app is and that it sends only what the student approves;
-  the line under its buttons gives the price; each card gives what it is
-  and whom it is for; the table, why the Mac is better; the FAQ, only what
-  those leave open (that the app needs Google Chrome and not the
-  extension, and what to set up on WorkIt first). Before, the Mac card's
-  line was the hero's line word for word, the Macs it needs and the price
-  stood under the hero, in the Mac card's foot and in two questions, and
-  the Chrome card said "Chrome" five times. A word the platform's name
-  already says (Chrome on WorkIt for Chrome's card, beside its Add to
-  Chrome) is not said again in its line. The extension's card names the
-  systems the team runs it on, Windows and the Mac, never Linux, which
-  nobody has tested.
+  2026-12-21). The hero says what the app is, what it costs and what it
+  needs; the table, why the app is better; the FAQ, only what those leave
+  open.
+- **The FAQ says that the app needs an extension** (2026-12-24). It said
+  "Just Google Chrome", and the app's first run then asked for one: its
+  own, the Worker extension, which goes into the app's own Chrome and never
+  the student's (design doc 3.1). It is not WorkIt for Chrome, so the two
+  are never named as one.
 - **A row is something the app does because it is a desktop app, never
   something a plan gives** (the user's call, 2026-12-21). "Written
   answers drafted for you" went: the app's written answers come from
@@ -2379,14 +2377,13 @@ copy, so it is in sentence case. The rules it set:
 - **A row's name is a feature's name, never a sentence about how it
   works** (the user's asks, 2026-12-21: "Leaves your own Chrome free
   while it fills" read as an explanation). A few words a reader takes in
-  at a glance, the way a product's feature list reads ("Every form in one
-  window", "Keeps your own Chrome free"), each on one line at a laptop's
+  at a glance, the way a product's feature list reads ("Review every form
+  in one window", "Keeps your own Chrome free"), each on one line at a laptop's
   width. How the feature works is the feature page's job. **A name says
   the difference, not a thing both have**: "Live view of every form" was
   confusing, since the Chrome tabs show their forms too; what differs is
   that the app shows them all in one window. "One place for missing
-  details" was vague: it is filling in the answers the profile lacks
-  from the app, without opening the form. No two names end on the same
+  details" was vague. No two names end on the same
   words ("at once" was on two).
 - **What it replaced**: a green hero with a drawing of the app's window
   over a Chrome window, four tiles of drawings of a run and "Two ways to
@@ -2408,21 +2405,14 @@ copy, so it is in sentence case. The rules it set:
   page in the system's Chrome behind a fake bridge; retake them after a
   change to the window's look that the picture shows. The sample student
   is the marketing site's Alex Morgan, with an `example.edu` address.
-- **Each platform wears its own mark** (`download/brand-marks.tsx`, the
-  one place they are drawn): Apple's on Download for Mac, the Mac card and
-  the comparison's head, Chrome's on every Add to Chrome, the Chrome card
-  and the comparison's head. A Download with a longer label keeps the
-  download arrow. **The marks are the platforms' real ones** (the user's
-  ask, 2026-12-21): Phosphor's Apple glyph is a drawing of the logo and
-  did not look like it, so Apple's is Simple Icons' path of the real
-  mark; Chrome's is Google's own file in colour, unchanged
-  (`public/download/chrome-logo.svg`, from google.com/chrome), drawn as an
-  image, since inline copies would share its gradients' ids and a copy
-  hidden at one width took the colour from the rest. Apple's trademark
+- **Each system wears its own mark** (`download/brand-marks.tsx`, the one
+  place they are drawn), on its download button. **Apple's is its real
+  one** (the user's ask, 2026-12-21): Phosphor's glyph is a drawing of the
+  logo and did not look like it, so it is Simple Icons' path of the real
+  mark. Windows' is four plain squares, drawn there. Apple's trademark
   guidelines allow its logo only under a licence from Apple, which WorkIt
-  does not hold.
-- **A short button is named for a screen reader**: the Mac card's
-  Download adds "WorkIt for Mac" in hidden words.
+  does not hold. The comparison's heads are plain glyphs, a desktop and a
+  browser window: Chrome's logo there read as one more thing to get.
 - **Its button follows `DESKTOP_DOWNLOAD_URL`** (frontend/CLAUDE.md, "The
   Mac app's offers wait for its build"). The tab had its own address,
   `https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg` (KAN-950), so a
@@ -2433,7 +2423,7 @@ copy, so it is in sentence case. The rules it set:
 
 **The Queue scene** (KAN-1126, 2026-12-21,
 `components/auto-apply-desktop/queue-scene.tsx` and its `.css`) is the
-Auto Apply feature page's `onMac` section, on that page's ground in a
+Auto Apply feature page's `onDesktop` section, on that page's ground in a
 `StudioBox` (through `QueueSceneAnimation` in `features/animations.tsx`,
 so only that page loads it); it stood under the tab's hero for a day. It
 replaced a still drawing of the app's window over a Chrome window, on
@@ -2685,8 +2675,8 @@ them merged (2026-12-19). Where each part went:
   (KAN-1104). **Top Skills** and the three link cards went: Home is for
   the search, and the rail already links to each place.
 - **`/profile` forwards to Home**, and `/profile#writing-samples`, which
-  extension versions before KAN-550 open, to Application Info's Writing
-  Samples, with a full load (`(seeker)/profile/page.tsx`, a client page:
+  extension versions before KAN-550 open, to Writing Samples in
+  Settings' Files & Sign-Up, with a full load (`(seeker)/profile/page.tsx`, a client page:
   a hash never reaches the server). The sidebar's Profile row, its bar
   title and its Back link went with it.
 - **Its cache went too** (`profile-cache.tsx`, `getProfilePage`): Home
@@ -2694,7 +2684,7 @@ them merged (2026-12-19). Where each part went:
 
 **What left on KAN-550:** the work authorization and self-identification
 answers, Application Answers, the Transcript and Writing Samples moved to
-Application Info (`/auto-apply/info`, below), since only the autofiller and
+Application Info (in Settings since 2026-12-21, below), since only the autofiller and
 the student's Claude read them; they made My Profile a long form the
 student scrolled past to find their own name and links.
 
@@ -2723,25 +2713,31 @@ signed URL valid for an hour — so it is fetched per page load, never stored.
 fetches it per render (`(seeker)/account-status.tsx`); the company bar still
 shows initials.
 
-## Application Info (`/auto-apply/info`, KAN-550)
+## Application Info (Settings, `/settings/<part>`, KAN-550)
 
 Everything the extension and the student's Claude fill into a form that is
-not on a resume, under the feature that uses it. It is a tab of Auto
-Apply (2026-11-23): the top bar reads "Auto Apply", the h1 on every part
-(each part's card is an h2 under it, KAN-822), and the tabs over the menu
-are the way to the queue. Reached from Auto Apply's tabs (and from My
-Profile's Application Info card, until the page went). Until then its bar title was "Application
-Info" and the setup row linked it.
+not on a resume. **It is in Settings since 2026-12-21** (the user's call,
+`settings/application-info/sections.ts` says why): its five parts are
+Settings sections, under an "Application Info" group name in Settings'
+menu after Settings' own five (`MENU` in `settings/settings-nav.tsx`; the
+name shows from `sm` up, since a phone's row has no room), and the
+modal's title names the open part. Settings draws the parts in one block
+(`application-info.tsx`) in its scroller, beside its own sections. It was
+a tab of Auto Apply from 2026-11-23 (the top bar read "Auto Apply"), and
+before that a page reached from My Profile.
 
 **It works as Settings does** (2026-11-24): a menu beside one part at a
-time, the shared side menu (`components/side-nav.tsx`), Settings' own, a
-glyph and a label per part at body size. The parts are Work Authorization,
+time, the shared side menu (`components/side-nav.tsx`), a glyph and a
+label per part at body size. The parts are Work Authorization,
 Self-Identification, Application Answers, Answer Bank (W11, its own
 section below, with Answers From the WorkIt App under it) and Files &
-Sign-Up (`auto-apply/info/sections.ts`), each
-at `/auto-apply/info/<part>`. A
+Sign-Up, each at `/settings/<part>` (`settings/[part]/page.tsx`). A
 click in the menu switches the part in place, with no read, and one
-history entry stands for the page.
+history entry stands for the modal. **The old addresses forward**:
+`/auto-apply/info/<part>` and the cards that had pages of their own go to
+their Settings section on the server, and the bare `/auto-apply/info`
+forwards by its hash in the browser, with a full load so Settings opens
+over Home and its close goes there.
 
 **Each card is an open form**: every answer is a picker or a field, with
 Settings' Save row under them (`save-row.tsx`). Save is off until
@@ -2755,20 +2751,20 @@ applications. **Self-Identification stays closed until Show** (KAN-550),
 the one card that does not open with its page. School Year, which WorkIt
 works out, is facts under Application Answers' fields.
 
-**Unsaved changes are guarded as in Settings** (`unsaved.tsx`). A move to
-another part loses nothing, since every part stays mounted. A click on a
-link that leaves Application Info (the rail, the tabs) asks "Discard Your
-Changes?" in Settings' bar under the cards, with Keep Editing and Discard
-Changes; Escape keeps editing. **The question opens the part it is
-about**: when the changes are on a part that is not the open one, that
-part opens before the bar asks, so the changed fields are in view above
-it. A reload or a closed tab gets the browser's warning. The browser's
-Back is not caught.
+**Unsaved changes are guarded by Settings' own guard**
+(`settings/unsaved-changes.tsx`). A move to another part or section loses
+nothing, since every one stays mounted. Closing the modal with something
+unsaved, or a link in it that leaves Settings (Answer Bank's Open Written
+Answers), asks "Discard Your Changes?" in the bar at the modal's foot,
+with Keep Editing and Discard Changes; Escape keeps editing. A reload or
+a closed tab gets the browser's warning. Until 2026-12-21 Application Info
+had a guard of its own, which also opened the part the changes were on
+before it asked; the modal's bar does not.
 
 **Files & Sign-Up holds Transcript, Writing Samples and Workday Sign-Up**:
 each is about 150px tall, and a page each was a card over an empty screen.
 Their old addresses forward here, and so does `/auto-apply/info#writing-
-samples`, which the WorkIt Autofiller opens.
+samples`, which the WorkIt Autofiller opens (to `/settings/files#writing-samples`).
 
 **Each card opens with the same head** (`card-head.tsx`, 2026-11-23): the
 card's glyph on the option row's grey tile (`GLYPH_TILE`,
@@ -2787,12 +2783,9 @@ settles it is in `sections.ts`: an open form gets a page; a card that
 reads first can share one. Six cards down one page (until 2026-11-11, and
 again for a day on 2026-11-23) fits cards that read first; six pages of
 read-first cards left each page mostly empty. On a phone the menu is a row that
-scrolls sideways above the part. It has no Back at its head since it
+scrolls sideways above the part. It has had no Back at its head since it
 became a tab (2026-11-23); from KAN-822 its head was the app's `BackLink`
-("Back to Auto Apply", or "Back to Profile").
-`/auto-apply/info` opens the part an old address's hash names, else the
-first: the WorkIt Autofiller still opens `#writing-samples`, from the one
-page. Each part's glyph is its own, drawn nowhere else (a stamp, a framed
+("Back to Auto Apply", or "Back to Profile"). Each part's glyph is its own, drawn nowhere else (a stamp, a framed
 person, a speech bubble, a scroll, a pen nib, a key); the first set
 borrowed the Tracker's checklist, Tailored's pencil and the Student
 backpack. Each card's actions (Edit, Show Answers, Replace, Add, Remove)
@@ -5882,8 +5875,9 @@ not it scrolls.
   only: two cards of rows, Sign Out, then Delete Account:
   Sign-In (Email with Change, Password with Change Password or, for a
   Google- or LinkedIn-only account, Set Password; each opens a step),
-  Sign-In Methods (Google and LinkedIn, each Connected with Disconnect, or
-  Connect; no Disconnect on the last method), and Sign Out, a line and its
+  Sign-In Methods (Google, Connected with Disconnect, or Connect; LinkedIn
+  only for an account that already has it, to disconnect it; no Disconnect
+  on the last method), and Sign Out, a line and its
   button with no heading (one said "Sign Out" twice), which does what
   the menu's does (local drafts first, then the session, on every device).
   Claude moved to Integrations and Workday Sign-Up to Application Info

@@ -3,7 +3,7 @@
 import { SegmentedToggle } from "@/components/ui/segmented-control";
 import { VIEWS, viewOption } from "@/components/views";
 
-import type { JobsView } from "./view";
+import { CARD_VIEW_LIVE, type JobsView } from "./view";
 import { chooseJobsView, useJobsView } from "./view-store";
 
 /**
@@ -18,9 +18,13 @@ import { chooseJobsView, useJobsView } from "./view-store";
  * list of compact cards and draws one, on both pages. /search called it
  * "List View" at every width until KAN-917, when it had no open job beside
  * its list (`listOnly`): one switch under two names.
+ *
+ * Nothing while the Card View is archived (`CARD_VIEW_LIVE`, ./view.ts): a
+ * switch with one view in it chooses nothing.
  */
 export function ViewSwitch({ view }: { view: JobsView }) {
   const shown = useJobsView(view);
+  if (!CARD_VIEW_LIVE) return null;
   return (
     <SegmentedToggle
       label="View"

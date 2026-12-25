@@ -1,18 +1,30 @@
-import { ArrowDownIcon, CheckIcon, CursorIcon } from "@phosphor-icons/react/ssr";
+import {
+  ArrowDownIcon,
+  ArrowUUpLeftIcon,
+  ArrowUUpRightIcon,
+  CheckIcon,
+  DotsSixVerticalIcon,
+  FileArrowDownIcon,
+  FilePdfIcon,
+  PencilSimpleIcon,
+  StackIcon,
+} from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 
-import { MatchGlyph } from "@/components/match-badge";
+import { STAGE_COLOR, STAGE_LABEL, type StageKey } from "@/app/(seeker)/stage-colors";
+import { Cursor } from "@/components/cursor";
 import { cn } from "@/lib/cn";
 import { matchColor, matchTier } from "@/lib/match";
 
 import { heroFits } from "./data";
 import { FaviconLogo } from "./favicon-logo";
-import { followedJob, resumeFeature } from "./feature-data";
+import { autoApplyFeature, followedJob, resumeFeature } from "./feature-data";
 import { FEATURES, type FeatureSlug } from "./features/catalog";
 import { FeatureIcon } from "./features/feature-icon";
 import { HoldOffscreen } from "./hold-offscreen";
-import { StudioBox, studioGround } from "./layout-parts";
+import { GLASS_SKY, StudioBox, studioGround } from "./layout-parts";
+import { RESUME_FACE } from "./resume-face";
 
 /**
  * The whole pipeline (KAN-923's hero, redrawn 2026-11-21; under That's why
@@ -21,15 +33,31 @@ import { StudioBox, studioGround } from "./layout-parts";
  * order a search meets them, with its mark and name over one framed box
  * (`StudioBox`, on the product's own sky, as its section further down the
  * page): the resume reworded for the posting, the posting's match, the
- * form filled with Submit left to the student, and the application in the
- * tracker. Every cell shows the followed application (`followedJob`), so
- * the four read as one story.
+ * form filled and sent by the student, and the application moving to
+ * Applied in the tracker. Every cell shows the followed application
+ * (`followedJob`), so the four read as one story.
+ *
+ * **Every line of text is real words** (the user's call, 2026-12-24: grey
+ * bars for text "don't resemble the real app and look like AI"). A picture
+ * this small holds one piece of the app close up, never a whole screen
+ * shrunk, and each does one thing: what it was, then what WorkIt or the
+ * student made of it (`Swap`).
+ *
+ * **Each card stands in a glass frame, and the piece the scene is about
+ * steps out over its edge** (`Glass`, `LIFTED`; the user, 2026-12-24:
+ * "they still look kind of boring"). Four white cards centred on four
+ * pastels had one depth and no focal point. Now the reworded line, the
+ * match ring, the Submit button and the Stripe row are the largest thing
+ * in their picture and rise as they change, and a glint crosses the glass
+ * as the scene lands. Shapes in the feature's colour behind the glass were
+ * tried and turned down: under a card this large only their corners
+ * showed.
  *
  * It plays as a wave (2026-12-08): a line in the product's colour fills
  * along each cell's top rule (the product rows' own fill line,
- * `.row-fill`) while its 1.2s scene plays, each cell starting 0.25s
+ * `.row-fill`) while its 1.6s scene plays, each cell starting 0.25s
  * after the one before, so all four payoffs are on screen within about
- * 2.5s; they hold, then clear and play again in the same wave. One cell
+ * 3s; they hold, then clear and play again in the same wave. One cell
  * at a time, the last payoff came 14.5s in, after most readers had
  * scrolled on; at 2.4s a scene, the wave still read as slow. As
  * the section arrives (`.pipe-arrive`) the cells are drawn left to right,
@@ -98,7 +126,7 @@ export function HeroPipeline({ className }: { className?: string }) {
                   />
                 </p>
                 <StudioBox
-                  ground={studioGround({ glow: feature.glow })}
+                  ground={studioGround({ glow: feature.glow, strength: GLASS_SKY })}
                   className="pipe-scene mt-3 aspect-[5/4]"
                 >
                   <div aria-hidden="true" className="pipe-stage">
@@ -172,8 +200,10 @@ export function PipelineQuad() {
                 {feature.name}
               </p>
               <StudioBox
-                ground={studioGround({ glow: feature.glow })}
-                className="pipe-scene mt-3 aspect-[5/4]"
+                ground={studioGround({ glow: feature.glow, strength: GLASS_SKY })}
+                // Held to half the window less the frame's two bars, so a
+                // short window is not made to scroll by a decoration.
+                className="pipe-scene mt-3 aspect-[5/4] max-w-[max(15.75rem,calc((100svh-16.75rem)*0.625))]"
               >
                 <div className="pipe-stage">{scene}</div>
               </StudioBox>
@@ -185,180 +215,432 @@ export function PipelineQuad() {
   );
 }
 
-/** A white piece of mock UI on a scene's sky, its corner and place in em. */
-function Card({ className, children }: { className?: string; children?: ReactNode }) {
+/** A white card in a glass frame on a scene's sky (`.pipe-glass`,
+ *  landing.css): a clear band with a bright rim, and a glint that crosses it
+ *  once as the scene lands. `className` places the frame, `inner` pads the
+ *  card. */
+function Glass({
+  className,
+  inner,
+  face,
+  children,
+}: {
+  className?: string;
+  inner?: string;
+  /** The card's typeface, where it is a page of its own. */
+  face?: string;
+  children?: ReactNode;
+}) {
   return (
     <div
-      className={cn(
-        "absolute rounded-[0.75em] bg-white shadow-[var(--mk-shadow-float)]",
-        className,
-      )}
+      className={cn("pipe-glass absolute inset-x-[0.85em] rounded-[1.15em] p-[0.42em]", className)}
     >
-      {children}
+      <span className="absolute inset-0 overflow-hidden rounded-[inherit]">
+        <span className="pipe-anim pipe-glint absolute inset-y-0 left-0 w-1/2" />
+      </span>
+      <div
+        className={cn("relative h-full rounded-[0.75em] bg-white", inner)}
+        style={{ fontFamily: face }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
 
-/** A grey bar that stands for a line of text. */
-function Bar({ className }: { className?: string }) {
-  return <span className={cn("block h-[0.34em] rounded-full bg-slate-900/[0.12]", className)} />;
+/** The one piece a scene is about, lifted out over the glass frame's edge
+ *  as it changes. */
+const LIFTED = "pipe-lift absolute bg-white shadow-[var(--pipe-lift)]";
+
+/** One moment of a scene, in the order they play (`.pipe-a` to `.pipe-e`,
+ *  landing.css). */
+type Beat = "a" | "b" | "c" | "d" | "e";
+const BEAT: Record<Beat, string> = {
+  a: "pipe-anim pipe-a",
+  b: "pipe-anim pipe-b",
+  c: "pipe-anim pipe-c",
+  d: "pipe-anim pipe-d",
+  e: "pipe-anim pipe-e",
+};
+
+/** What a piece becomes, laid over what it was: `after` is opaque and
+ *  covers `before` in one grid cell, so nothing has to fade out first and
+ *  the finished picture is right with no motion at all. */
+function Swap({
+  at,
+  before,
+  after,
+  className,
+}: {
+  at: Beat;
+  before: ReactNode;
+  after: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span className={cn("grid *:[grid-area:1/1]", className)}>
+      {before}
+      <span className={cn(BEAT[at], "grid")}>{after}</span>
+    </span>
+  );
 }
 
-/** Resume Builder: the resume, two lines reworded for the posting in the
- *  product's blue as the keywords the student picked tick off. */
+/** A keyword the rewording put on the page: the tint draws in under it. */
+function Marked({ children }: { children: ReactNode }) {
+  return (
+    <span className="relative isolate whitespace-nowrap">
+      <span
+        className={cn(
+          BEAT.d,
+          "pipe-draw bg-advanced/20 absolute -inset-x-[0.1em] inset-y-0 -z-10 rounded-[0.25em]",
+        )}
+      />
+      {children}
+    </span>
+  );
+}
+
+/** Resume Builder: the editor close up, its toolbar over the page. The
+ *  bullet under the pointer shows the six dots that drag it, is reworded
+ *  with the posting's keywords, and says so with an Undo. The bullet says
+ *  the same work before and after: Tailor rewords, it never invents. It was
+ *  two keyword chips over a loose page, with no tool in it (2026-12-24, the
+ *  user: "I don't see any tools or editor related assets"). */
 function ResumeScene() {
+  const [typescript, rest] = resumeFeature.job.keywords;
   return (
     <>
-      <Card className="top-[1.2em] left-[1.1em] h-[12em] w-[7.6em] rounded-b-none px-[0.85em] py-[1em]">
-        <span className="bg-ink block h-[0.5em] w-1/2 rounded-full" />
-        <Bar className="mt-[0.55em] w-4/5" />
-        <Bar className="mt-[1em] w-1/3 bg-slate-900/30" />
-        <Bar className="mt-[0.55em]" />
-        <span className="pipe-anim pipe-grow-a bg-advanced mt-[0.55em] block h-[0.34em] w-[88%] rounded-full" />
-        <span className="pipe-anim pipe-grow-b bg-advanced mt-[0.55em] block h-[0.34em] w-3/5 rounded-full" />
-        <Bar className="mt-[1em] w-1/3 bg-slate-900/30" />
-        <Bar className="mt-[0.55em]" />
-        <Bar className="mt-[0.55em] w-3/4" />
-        <Bar className="mt-[0.55em]" />
-      </Card>
-      <div className="absolute top-[1.5em] left-[9.4em] grid justify-items-start gap-[0.45em]">
-        {resumeFeature.job.keywords.map((keyword, i) => (
-          <span
-            key={keyword}
-            className={cn(
-              "pipe-anim flex items-center gap-[0.3em] rounded-full bg-white px-[0.6em] py-[0.3em] shadow-[var(--mk-shadow-float)]",
-              i === 0 ? "pipe-pop-a" : "pipe-pop-b",
-            )}
-          >
-            <CheckIcon weight="bold" className="text-advanced size-[0.7em]" />
-            <span className="text-[0.66em] font-medium">{keyword}</span>
+      <Glass className="top-[0.9em] -bottom-[1.2em]" inner="overflow-hidden">
+        <div className="flex h-[2.1em] items-center gap-[0.5em] border-b border-slate-900/10 px-[0.7em]">
+          <Swap
+            at="b"
+            before={<ArrowUUpLeftIcon className="text-ink-faint size-[0.85em]" />}
+            after={<ArrowUUpLeftIcon className="size-[0.85em] bg-white" />}
+          />
+          <ArrowUUpRightIcon className="text-ink-faint size-[0.85em]" />
+          <span className="flex h-[1.5em] items-center gap-[0.3em] rounded-[0.4em] border border-slate-900/15 px-[0.45em]">
+            <StackIcon className="size-[0.75em]" />
+            <span className="text-[0.6em] font-medium whitespace-nowrap">Add Experiences</span>
           </span>
-        ))}
+          <span className="bg-brand ml-auto grid size-[1.5em] place-items-center rounded-[0.4em] text-white">
+            <FileArrowDownIcon className="size-[0.85em]" />
+          </span>
+        </div>
+        <div className="px-[1.1em] pt-[0.4em] lining-nums" style={{ fontFamily: RESUME_FACE }}>
+          <PageHeading>Projects</PageHeading>
+          <p className="mt-[0.3em] flex items-baseline justify-between">
+            <span className="text-[0.74em] font-bold">Budget Tracker</span>
+            <span className="text-[0.64em] italic">React, Node.js</span>
+          </p>
+          <PageHeading className="mt-[5.3em]">Technical Skills</PageHeading>
+        </div>
+      </Glass>
+      <div
+        className={cn(
+          BEAT.b,
+          LIFTED,
+          "inset-x-[0.4em] top-[6.35em] flex gap-[0.25em] rounded-[0.6em] py-[0.55em] pr-[0.7em] pl-[0.4em]",
+        )}
+      >
+        <DotsSixVerticalIcon
+          weight="bold"
+          className="text-ink-meta mt-[0.05em] size-[0.9em] shrink-0"
+        />
+        <div className="lining-nums" style={{ fontFamily: RESUME_FACE }}>
+          <Swap
+            at="b"
+            before={<Bullet>Built a budget tracker that 200 students use every week</Bullet>}
+            after={
+              <Bullet>
+                Built a <Marked>{typescript}</Marked> budget tracker on <Marked>{rest}</Marked> that
+                200 students use every week
+              </Bullet>
+            }
+          />
+        </div>
+        <span
+          className={cn(
+            BEAT.d,
+            "pipe-rise absolute right-[0.7em] -bottom-[1.2em] flex items-center gap-[0.35em] rounded-full bg-white py-[0.3em] pr-[0.6em] pl-[0.35em] shadow-[var(--mk-shadow-float)]",
+          )}
+        >
+          <span className="bg-advanced-tint text-advanced grid size-[1.15em] place-items-center rounded-full">
+            <PencilSimpleIcon weight="bold" className="size-[0.6em]" />
+          </span>
+          <span className="text-[0.62em] font-semibold">Reworded</span>
+          <span className="mx-[0.1em] h-[0.9em] w-px bg-slate-900/15" />
+          <ArrowUUpLeftIcon className="size-[0.75em]" />
+          <span className="text-[0.62em] font-medium">Undo</span>
+        </span>
       </div>
     </>
   );
 }
 
-/** Job Matching: the posting's card, its match filling to the app's band. */
+function PageHeading({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className={cn("border-b border-slate-900/40 pb-[0.15em]", className)}>
+      <span className="block text-[0.66em] leading-tight tracking-[0.05em] uppercase">
+        {children}
+      </span>
+    </div>
+  );
+}
+
+/** Three lines' room, before and after, so the piece keeps its height. */
+function Bullet({ children }: { children: ReactNode }) {
+  return (
+    <span className="block bg-white">
+      <span className="flex min-h-[3.9em] gap-[0.4em] text-[0.76em] leading-[1.3]">
+        <span>•</span>
+        <span>{children}</span>
+      </span>
+    </span>
+  );
+}
+
+/** Job Matching: the posting's match fills to its score, then says why, in
+ *  the app's own reasons (backend matching/highlights.py). */
 function MatchScene() {
   const { title, company, domain, score } = followedJob;
   return (
     <>
-      <Card className="inset-x-[2.2em] top-[2em] h-[4em] bg-white/55 shadow-none" />
-      <Card className="inset-x-[1.2em] top-[3em] p-[0.8em]">
-        <div className="flex items-center gap-[0.55em]">
-          <FaviconLogo domain={domain} eager className="size-[1.9em] rounded-[0.45em]" />
+      <Glass className="top-[1em]" inner="px-[0.85em] pt-[0.85em] pb-[1em]">
+        <div className="flex items-center gap-[0.6em]">
+          <FaviconLogo domain={domain} eager className="size-[2em] rounded-[0.5em]" />
           <div className="min-w-0">
             <p className="truncate text-[0.74em] leading-tight font-semibold">{title}</p>
-            <p className="text-ink-meta text-[0.68em] leading-tight">{company}</p>
+            <p className="text-ink-meta mt-[0.1em] text-[0.68em] leading-tight">{company}</p>
           </div>
         </div>
-        <div className="mt-[0.85em] flex items-center gap-[0.35em]">
-          <MatchGlyph score={score} className="pipe-anim pipe-pop-b size-[0.95em]" />
-          <span
-            className="pipe-anim pipe-pop-b text-[0.7em] font-semibold"
-            style={{ color: matchColor(score) }}
-          >
+        <div className="mt-[0.85em] border-t border-slate-900/[0.08] pt-[0.85em]">
+          <p className={cn(BEAT.c, "text-[0.86em] font-semibold whitespace-nowrap")}>
             {matchTier(score)}
-          </span>
-          <span className="ml-auto text-[0.74em] font-semibold tabular-nums">{score}%</span>
+          </p>
+          {REASONS.map((reason, i) => (
+            <p
+              key={reason}
+              className={cn(
+                BEAT[i === 0 ? "d" : "e"],
+                "pipe-rise mt-[0.45em] flex items-center gap-[0.3em] whitespace-nowrap",
+              )}
+            >
+              <CheckIcon weight="bold" className="text-positive-ink size-[0.75em] shrink-0" />
+              <span className="text-[0.68em]">{reason}</span>
+            </p>
+          ))}
         </div>
-        <div className="mt-[0.45em] h-[0.3em] overflow-hidden rounded-full bg-slate-900/[0.08]">
-          <span
-            className="pipe-anim pipe-grow-a block h-full rounded-full"
-            style={{ width: `${score}%`, background: matchColor(score) }}
+      </Glass>
+      <div
+        className={cn(
+          BEAT.c,
+          LIFTED,
+          "right-[0.35em] bottom-[0.55em] grid size-[5.2em] place-items-center rounded-full",
+        )}
+      >
+        <svg viewBox="0 0 40 40" className="absolute inset-[0.45em] -rotate-90">
+          <circle
+            cx="20"
+            cy="20"
+            r="17"
+            fill="none"
+            strokeWidth="5"
+            className="stroke-slate-900/10"
           />
-        </div>
-      </Card>
+          <circle
+            cx="20"
+            cy="20"
+            r="17"
+            fill="none"
+            strokeWidth="5"
+            strokeLinecap="round"
+            pathLength={100}
+            strokeDasharray="100"
+            className="pipe-anim pipe-ring"
+            style={
+              {
+                stroke: matchColor(score),
+                strokeDashoffset: "var(--ring-rest)",
+                "--ring-rest": 100 - score,
+              } as CSSProperties
+            }
+          />
+        </svg>
+        <span className={cn(BEAT.c, "pipe-pop text-[1.12em] font-semibold tabular-nums")}>
+          {score}%
+        </span>
+      </div>
     </>
   );
 }
 
-/** Auto Apply: the form's basic fields fill, and Submit is the student's. */
-function ApplyScene() {
-  const field = (grow: string, pop: string, width: string) => (
-    <div className="mt-[0.6em]">
-      <Bar className="h-[0.28em] w-1/3 bg-slate-900/30" />
-      <div className="mt-[0.35em] flex h-[1.6em] items-center justify-between rounded-[0.4em] px-[0.5em] shadow-[inset_0_0_0_1px_rgb(15_23_42/0.14)]">
-        <span className={cn("pipe-anim bg-ink/45 block h-[0.34em] rounded-full", grow, width)} />
-        <CheckIcon weight="bold" className={cn("pipe-anim text-positive size-[0.75em]", pop)} />
+const REASONS = ["Uses 3 of your skills", "Fits your major"];
+
+/** The three fields the scene fills, from the tour's sample application. */
+const applyField = (id: string) =>
+  autoApplyFeature.sections.flatMap((section) => section.fields).find((field) => field.id === id)!;
+
+/** One field of the company's form: empty, then typed in, in the green the
+ *  extension leaves on what it filled. */
+function FormField({ id, at, file }: { id: string; at: Beat; file?: boolean }) {
+  const { label, value } = applyField(id);
+  return (
+    <div className="min-w-0">
+      <p className="text-ink-muted text-[0.62em] leading-tight font-medium">{label}</p>
+      <div className="relative mt-[0.2em] h-[1.45em] overflow-hidden rounded-[0.4em] shadow-[inset_0_0_0_1px_rgb(15_23_42/0.16)]">
+        <span
+          className={cn(
+            BEAT[at],
+            "bg-positive-tint absolute inset-0 rounded-[0.4em] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-positive)_45%,transparent)]",
+          )}
+        />
+        {/* Typed: a window slides in from the left while its words slide
+            the other way, so the words stand still and are uncovered. */}
+        <span className={cn(BEAT[at], "pipe-type absolute inset-0 overflow-hidden")}>
+          <span
+            className={cn(
+              BEAT[at],
+              "pipe-typed flex h-full items-center gap-[0.35em] px-[0.55em] whitespace-nowrap",
+            )}
+          >
+            {file && <FilePdfIcon className="text-danger size-[0.95em] shrink-0" />}
+            <span className="text-[0.7em]">{value}</span>
+            {file && (
+              <CheckIcon weight="bold" className="text-positive-ink ml-auto size-[0.75em]" />
+            )}
+          </span>
+        </span>
       </div>
     </div>
   );
+}
+
+/** Auto Apply: the company's own form fills in, the tailored resume
+ *  attached, and the student's pointer presses Submit. */
+function ApplyScene() {
+  const button = "flex h-[2.35em] items-center justify-center gap-[0.35em] rounded-[0.65em]";
   return (
-    <Card className="inset-x-[1.2em] top-[1.1em] p-[0.8em]">
-      <p className="text-ink-meta truncate text-[0.66em] leading-tight font-medium">
-        {followedJob.company} · {followedJob.title}
-      </p>
-      {field("pipe-grow-a", "pipe-pop-a", "w-3/5")}
-      {field("pipe-grow-b", "pipe-pop-b", "w-2/5")}
-      <div className="relative mt-[0.8em]">
-        <span className="bg-ink inline-flex h-[1.7em] items-center rounded-[0.45em] px-[0.9em] text-white">
-          <span className="text-[0.68em] font-semibold">Submit</span>
-        </span>
-        <CursorIcon
-          weight="fill"
-          className="pipe-anim pipe-in-c text-ink absolute top-[0.9em] left-[3.4em] size-[1.15em] drop-shadow-[0_1px_1px_rgb(255_255_255/0.9)]"
+    <>
+      <Glass className="top-[0.75em]" inner="px-[0.85em] pt-[0.7em] pb-[1.75em]">
+        <p className="truncate text-[0.74em] leading-tight font-semibold">
+          Apply to {followedJob.company}
+        </p>
+        <div className="mt-[0.45em] grid grid-cols-2 gap-x-[0.6em] gap-y-[0.4em]">
+          <FormField id="first" at="a" />
+          <FormField id="last" at="b" />
+          <div className="col-span-2">
+            <FormField id="resume" at="c" file />
+          </div>
+        </div>
+      </Glass>
+      <div className={cn(BEAT.e, LIFTED, "inset-x-[0.4em] bottom-[0.85em] rounded-[0.65em]")}>
+        <Swap
+          at="e"
+          before={
+            <span className={cn(button, "bg-ink text-white")}>
+              <span className="text-[0.8em] font-semibold">Submit application</span>
+            </span>
+          }
+          after={
+            <span className={cn(button, "bg-positive-ink text-white")}>
+              <CheckIcon weight="bold" className="size-[0.9em]" />
+              <span className="text-[0.8em] font-semibold">Submitted</span>
+            </span>
+          }
+        />
+        <Cursor
+          shape="hand"
+          className={cn(BEAT.d, "pipe-point absolute top-[1.45em] left-[10.9em]")}
         />
       </div>
-    </Card>
+    </>
   );
 }
 
-/** One row of the tracker's table: a company and its stage. */
+/** Application Tracker: the application that was just sent moves from Saved
+ *  to Applied, in the list with the student's others. The stages' names and
+ *  colours are the app's (stage-colors.ts). */
+function TrackerScene() {
+  const [datadog, figma] = heroFits.filter((fit) => fit.company !== followedJob.company);
+  const day = "text-ink-meta block bg-white text-[0.64em] leading-tight whitespace-nowrap";
+  return (
+    <>
+      <Glass className="top-[0.75em]">
+        <div className="text-ink-muted flex justify-between px-[0.85em] pt-[0.6em]">
+          <span className="text-[0.62em] font-semibold">Company</span>
+          <span className="text-[0.62em] font-semibold">Stage</span>
+        </div>
+        {/* The lifted row's own place in the list. */}
+        <div className="h-[3.45em]" />
+        <TrackerRow {...datadog} day={<span className={day}>Nov 12, 1 PM</span>}>
+          <StagePill stage="interviewing" />
+        </TrackerRow>
+        <TrackerRow {...figma} day={<span className={day}>Applied Sep 28</span>}>
+          <StagePill stage="applied" />
+        </TrackerRow>
+      </Glass>
+      <div className={cn(BEAT.b, LIFTED, "inset-x-[0.4em] top-[2.75em] rounded-[0.75em]")}>
+        <TrackerRow
+          {...followedJob}
+          className="h-[3em] border-t-0 px-[1.3em]"
+          day={
+            <Swap
+              at="b"
+              before={<span className={day}>Saved Oct 1</span>}
+              after={<span className={day}>Applied today</span>}
+            />
+          }
+        >
+          <Swap
+            at="b"
+            className="justify-items-end"
+            before={<StagePill stage="saved" />}
+            after={<StagePill stage="applied" />}
+          />
+        </TrackerRow>
+      </div>
+    </>
+  );
+}
+
+function StagePill({ stage }: { stage: StageKey }) {
+  const { tint, onTint } = STAGE_COLOR[stage];
+  return (
+    <span className="rounded-full bg-white">
+      <span className={cn("block rounded-full px-[0.55em] py-[0.32em]", tint, onTint)}>
+        <span className="block text-[0.64em] leading-tight font-medium">{STAGE_LABEL[stage]}</span>
+      </span>
+    </span>
+  );
+}
+
+/** One application in the tracker's list. */
 function TrackerRow({
   company,
   domain,
+  day,
   className,
   children,
 }: {
   company: string;
   domain: string;
+  day: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <div
       className={cn(
-        "flex h-[2.3em] items-center gap-[0.5em] border-t border-slate-900/[0.07] px-[0.8em]",
+        "flex h-[2.6em] items-center gap-[0.5em] border-t border-slate-900/[0.07] px-[0.85em]",
         className,
       )}
     >
-      <FaviconLogo domain={domain} eager className="size-[1.35em] rounded-[0.35em]" />
-      <span className="text-[0.72em] font-medium">{company}</span>
+      <FaviconLogo domain={domain} eager className="size-[1.75em] rounded-[0.45em]" />
+      <div className="mr-auto min-w-0">
+        <p className="text-[0.74em] leading-tight font-semibold">{company}</p>
+        <div className="mt-[0.1em]">{day}</div>
+      </div>
       {children}
     </div>
-  );
-}
-
-const STAGE_PILL = "ml-auto rounded-full px-[0.75em] py-[0.25em]";
-const STAGE_TEXT = "block text-[0.62em] leading-tight font-semibold";
-
-/** Application Tracker: the application lands as a row, at Applied. */
-function TrackerScene() {
-  const saved = heroFits.filter((fit) => fit.company !== followedJob.company).slice(0, 2);
-  return (
-    <Card className="inset-x-[1.2em] top-[1.5em] overflow-hidden">
-      <div className="text-ink-meta flex justify-between px-[0.8em] py-[0.55em]">
-        <span className="text-[0.56em] font-semibold tracking-[0.06em] uppercase">Company</span>
-        <span className="text-[0.56em] font-semibold tracking-[0.06em] uppercase">Stage</span>
-      </div>
-      <TrackerRow
-        company={followedJob.company}
-        domain={followedJob.domain}
-        className="pipe-anim pipe-in-a"
-      >
-        <span className={cn("pipe-anim pipe-pop-b bg-brand-tint text-brand-ink", STAGE_PILL)}>
-          <span className={STAGE_TEXT}>Applied</span>
-        </span>
-      </TrackerRow>
-      {saved.map((fit) => (
-        <TrackerRow key={fit.domain} company={fit.company} domain={fit.domain}>
-          <span className={cn("text-ink-meta bg-slate-900/[0.06]", STAGE_PILL)}>
-            <span className={STAGE_TEXT}>Saved</span>
-          </span>
-        </TrackerRow>
-      ))}
-    </Card>
   );
 }

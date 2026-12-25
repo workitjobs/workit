@@ -68,7 +68,7 @@ export default function TermsPage() {
       <p>
         The WorkIt app is our desktop app for Mac and Windows, in a free beta. It fills job
         applications with your WorkIt information, in Chrome windows of its own. It comes with its
-        own license, which you accept when you install it. These terms apply to the app too; where
+        own license, which you accept before you use it. These terms apply to the app too; where
         the two disagree about the app, its license wins.
       </p>
       <ul>

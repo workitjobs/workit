@@ -137,6 +137,9 @@ base64-encoded besides. Then:
 
 ## OAuth (Google, LinkedIn)
 
+No screen has offered LinkedIn since 2026-12-24; it stays on in Supabase for
+the accounts that have it (`frontend/docs/auth.md`).
+
 Supabase's native `google` and `linkedin_oidc` providers, plus a "Choose
 Account Type" step. `signInWithOAuth()` lets Supabase create the `auth.users`
 row itself, never through this API, so `app_metadata.account_type` and the
@@ -242,7 +245,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   can't stop a phisher who starts the sign-in with their own challenge,
   sends a signed-in student the page's link and asks for "the code to
   verify your account": the phisher holds the verifier. So the page opens
-  the app's link by itself, and its Open WorkIt for Mac button opens
+  the app's link by itself, and its Open the WorkIt App button opens
   it again with no `href`: nothing on screen to copy or send. Only for
   WorkIt's admins (`WORKIT_ADMINS`; the API answers `paste`) the page
   shows the code with Copy Code, for a Developer checkout where the
@@ -296,13 +299,13 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   2. Paste the same code again: "That sign-in is over". Wait 5 minutes
      with a new code: the same.
   3. Signed out, open the page's link: `/login` comes back to it after a
-     password, a Google and a LinkedIn sign-in. If LinkedIn lands on
-     Home, add a `**` entry for the origin's `/auth/callback` in
-     Supabase's redirect list.
+     password and a Google sign-in. (If LinkedIn is offered again and lands
+     on Home, add a `**` entry for the origin's `/auth/callback` in
+     Supabase's redirect list.)
   4. Change the password in Settings: the next `apply doctor` says the
      login expired.
   5. Signed in as an account not on `WORKIT_ADMINS`, the page shows no
-     code after Connect, only Open WorkIt for Mac.
+     code after Connect, only Open the WorkIt App.
 - Against a local stack, set `APPLY_WORKIT_WEB` and `APPLY_WORKIT_API`
   (`apply-agent/docs/workit.md`) in a Developer checkout; the built app
   ignores them and is always on the live WorkIt. The local API's database

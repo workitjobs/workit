@@ -24,7 +24,7 @@ export async function AutoApplySection() {
       </SectionHeading>
       {/* It names the desktop app (Mac and Windows, KAN-1154): on the website "Auto Apply" is also the queue the Chrome
           extension fills, and the extension never reads this switch. */}
-      <p className="text-body text-ink-meta">Choose what the WorkIt desktop app writes for you.</p>
+      <p className="text-body text-ink-meta">Choose what the WorkIt app writes for you.</p>
       <ul className="divide-border-subtle flex flex-col divide-y">
         <li className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
           <div className="min-w-0 flex-1">

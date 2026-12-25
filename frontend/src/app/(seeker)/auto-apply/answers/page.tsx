@@ -52,7 +52,7 @@ export const metadata: Metadata = {
  * any question waits, starts the student's own Claude on them instead.
  * While their Claude has no WorkIt connector (GET .../connector) it is
  * Connect Claude: this is where the optional Claude step lives, since
- * Auto Apply's notice asks only for the extension (../extension-notice.tsx).
+ * Auto Apply's dialog asks only for the extension (../extension-dialog.tsx).
  *
  * YOUR ANSWERS. Below, every written question already answered, newest
  * application first, with the company brief fact the answer names (its

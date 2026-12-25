@@ -74,7 +74,6 @@ export const AI_FEATURES: readonly AiFeature[] = [
     help: "The WorkIt app, the desktop app for Mac and Windows, asks WorkIt's server to write and check answers.",
     Icon: LightningRoundedIcon,
     color: "var(--color-chart-5)",
-    note: "Not Public Yet",
   },
 ];
 

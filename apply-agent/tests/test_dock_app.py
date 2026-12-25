@@ -55,6 +55,7 @@ def test_the_dock_names_the_bundle_apply_with_its_own_icon(app):
     assert icon.read_bytes()[:4] == b"icns"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the Dock bundle is the Mac's: its launcher is a sh script that macOS runs")
 def test_opened_on_a_window_the_bundle_becomes_that_chrome(app, tmp_path):
     _launch(app, "--app=http://127.0.0.1:61234", f"--user-data-dir={tmp_path / 'profiles' / 'dashboard'}")
 
@@ -67,6 +68,7 @@ def test_opened_on_a_window_the_bundle_becomes_that_chrome(app, tmp_path):
 # Each click on Apply in the Dock left a Chrome tab: the New Tab closer was a thread of the
 # process that opened the window, and `apply watch` (the Apply icon pressed with no window
 # open) exits a moment after it opens one. The keeper now starts with the window's Chrome.
+@pytest.mark.skipif(sys.platform == "win32", reason="the Dock bundle is the Mac's: its launcher is a sh script that macOS runs")
 def test_the_window_starts_with_its_keeper_on_its_own_chrome(tmp_path):
     chrome = tmp_path / "chrome"
     chrome.write_text(f'#!/bin/sh\necho "$$" > "{tmp_path / "chrome.pid"}"\n')
@@ -147,6 +149,7 @@ def test_a_port_another_chrome_took_since_is_left_alone(keeper):
         DevTools.browser = "/devtools/browser/ours"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the Dock bundle is the Mac's: its launcher is a sh script that macOS runs")
 def test_opened_from_the_dock_with_no_window_it_runs_apply_watch(app, tmp_path):
     _launch(app)  # what a click on the Apply icon kept in the Dock, or a Spotlight search, does
 
@@ -161,6 +164,7 @@ def test_installing_again_leaves_an_unchanged_bundle_alone(app, tmp_path):
     assert again == app and os.stat(app / "Contents" / "Info.plist").st_mtime_ns == before
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the Dock bundle is the Mac's: its launcher is a sh script that macOS runs")
 def test_installing_from_another_checkout_points_the_bundle_there(app, tmp_path):
     other = _recorder(tmp_path / "other-python", tmp_path / "other.out")
     dock_app.install(tmp_path / "profiles", app, chrome=tmp_path / "chrome", python=other)

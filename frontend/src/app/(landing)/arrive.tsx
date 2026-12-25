@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
-import { useArrived } from "./hooks";
+import { useArrived, useMounted } from "./hooks";
 
 /**
  * Marks its box `data-arrived` "false" until it is well on screen, then
@@ -14,13 +14,7 @@ import { useArrived } from "./hooks";
  */
 export function Arrive({ className, children }: { className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  // False on the server and while hydrating, true after: React's own way
-  // to tell the two apart without a state set in an effect.
-  const mounted = useSyncExternalStore(
-    noSubscribe,
-    () => true,
-    () => false,
-  );
+  const mounted = useMounted();
   const arrived = useArrived(ref, mounted);
   return (
     <div ref={ref} className={className} data-arrived={mounted ? String(arrived) : undefined}>
@@ -28,5 +22,3 @@ export function Arrive({ className, children }: { className?: string; children: 
     </div>
   );
 }
-
-const noSubscribe = () => () => {};

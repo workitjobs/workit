@@ -1,11 +1,11 @@
 import Image from "next/image";
 
 /**
- * The platforms' own marks, as the Download page draws them on its
- * buttons, its Get started cards and its comparison (KAN-1126, the user's
- * ask, 2026-12-21: Phosphor's Apple glyph did not look like Apple's logo,
- * and Chrome's should be Chrome's real one). Each is decorative: the words
- * beside it name the platform.
+ * The systems' and Chrome's own marks, as the Download page draws them on
+ * its buttons and /login on its own (KAN-1126, the user's ask, 2026-12-21:
+ * Phosphor's Apple glyph did not look like Apple's logo, and Chrome's
+ * should be Chrome's real one). Each is decorative: the words beside it
+ * name it.
  */
 
 /** Apple's logo, in the colour of the text it sits beside (white on the
@@ -23,8 +23,8 @@ export function AppleMark({ className }: { className?: string }) {
 }
 
 /** Windows' logo, four squares in the colour of the text beside it, drawn
- *  here (KAN-1154). Microsoft's trademark rules cover it as Apple's cover
- *  Apple's: the same team call. */
+ *  here. Microsoft's trademark rules cover it as Apple's cover Apple's: the
+ *  same team call. */
 export function WindowsMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={className}>
@@ -35,12 +35,10 @@ export function WindowsMark({ className }: { className?: string }) {
 
 /** Chrome's logo in colour: Google's own file, unchanged
  *  (public/download/chrome-logo.svg, google.com/chrome's
- *  static/images/chrome-logo-m100.svg, fetched 2026-12-21). An image, not
- *  inline SVG: the page draws it up to six times, and inline copies would
- *  share its gradients' ids, so a copy hidden at one width (the
- *  comparison's heads below sm) took the colour from every copy after it.
- *  Google's brand rules ask that the logo stay as Google made it: no
- *  recolouring, no change of shape. */
+ *  static/images/chrome-logo-m100.svg, fetched 2026-12-21). Google's brand
+ *  rules ask that the logo stay as Google made it: no recolouring, no
+ *  change of shape. An image, not inline SVG: two inline copies on a page
+ *  share its gradients' ids. */
 export function ChromeMark({ className }: { className?: string }) {
   return (
     <Image

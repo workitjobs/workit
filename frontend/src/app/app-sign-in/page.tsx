@@ -10,7 +10,7 @@ import { SignInForm } from "./sign-in-form";
 
 export const metadata: Metadata = {
   title: "Connect the WorkIt App",
-  description: "Connect the WorkIt desktop app to your WorkIt account.",
+  description: "Connect the WorkIt app, the desktop app, to your WorkIt account.",
 };
 
 /** RFC 7636's S256 challenge: base64url with no padding, 43 characters. */

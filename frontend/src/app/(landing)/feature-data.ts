@@ -30,7 +30,7 @@ export const features: {
     id: "resumes",
     title: "A resume for every job",
     description:
-      "Put everything you’ve done in one experience bank, or upload the resume you have. Pick a template and WorkIt writes the resume, then tailors it to each job posting.",
+      "Put everything you’ve done in one experience bank, or upload the resume you have. WorkIt lays out the resume, then tailors it to each job posting.",
     seconds: 10,
   },
   {
@@ -172,7 +172,7 @@ export const matchingFeature = {
 
 export const candidate = { name: "Alex Morgan" };
 
-// --- Resumes: experience bank, template, generate, tailor ---
+// --- Resumes: experience bank, generate, tailor ---
 
 /** One loose entry in the experience bank, before it becomes a resume. */
 export interface BankEntry {
@@ -252,12 +252,6 @@ export const resumeFeature = {
       tilt: 2,
     },
   ] satisfies BankEntry[],
-  /** Jake's Resume is the template the app renders; the other two are looks to come. */
-  templates: [
-    { id: "jakes", label: "Jake's" },
-    { id: "modern", label: "Modern" },
-    { id: "compact", label: "Compact" },
-  ],
   job: {
     title: followedJob.title,
     company: followedJob.company,

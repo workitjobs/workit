@@ -67,7 +67,7 @@ export type ModelUse = {
 export type AccountUse = {
   /** The account id: the one thing on the page that names a student. */
   account: string;
-  /** On DESKTOP_APP_DEVELOPERS: the Mac App AI cap never stops it. */
+  /** On DESKTOP_APP_DEVELOPERS: the Desktop App AI cap never stops it. */
   developer: boolean;
   calls: number;
   input_tokens: number;

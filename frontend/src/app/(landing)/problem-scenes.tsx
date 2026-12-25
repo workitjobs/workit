@@ -24,10 +24,10 @@ import { HoldOffscreen } from "./hold-offscreen";
 import { delay, Panel } from "./scene-parts";
 
 /**
- * The six visuals at the centre of the problems hub (problems.tsx,
+ * The six pictures beside the problems hub's list (problems.tsx,
  * problem-hub.tsx, KAN-923): one thing a job seeker really sees at each
- * point of a search, drawn at about true size, centred on the hub's flat
- * grey stage. Mock UI of the search as it is, before WorkIt, so nothing
+ * point of a search, drawn at about true size, centred on the hub's
+ * dusty blue box. Mock UI of the search as it is, before WorkIt, so nothing
  * here is violet.
  *
  * **Each is the real kind of app it stands for** (the user's ask,
@@ -41,8 +41,8 @@ import { delay, Panel } from "./scene-parts";
  * and a bold title, in greys alone, and the section read as boring: the
  * rule above was drawn as "no colour" where it bans only WorkIt's violet.
  * **The colours are each app's own kind** (the constants below) and the
- * hub's only colour, so the open picture is where the eye goes; the cards
- * and the band stay white, ink and grey. **No product's logo or name**: a
+ * hub's only colour, so the open picture is where the eye goes; the list
+ * beside it stays ink and grey. **No product's logo or name**: a
  * green sheet reads as a spreadsheet without Google's or Microsoft's mark.
  * **One detail in each tells its card's story**: "Last edit 3 weeks ago",
  * postings months old in amber, the resume uploaded above the fields that
@@ -63,13 +63,16 @@ import { delay, Panel } from "./scene-parts";
  * motion. **Three keep moving, because their cards are about doing a
  * thing again and again**: the browser's tabs take turns, the forms take
  * turns and are typed into each time, and the question's box has a stock
- * line typed into it and deleted. All three run the hub's one clock
- * (`--board-loop`) and are held when it is. **A picture's motion says
+ * line typed into it and deleted. All three make one pass a turn
+ * (`--board-loop`) and stop while nobody sees the hub. **A picture's motion says
  * what its card says, or it has none.** All are `aria-hidden`: the problem beside them says what they
  * show. They replaced a clickable frame of three wide screens and, before
  * that, a screening machine, which the user found AI-made: a scan line is a
  * process nobody sees, and these are moments everybody has.
  */
+
+/** How far each window behind peeks out over the one before it, in px. */
+const STACK_STEP = 11;
 
 /** Every visual's window: centred on the stage, one width. `stacked`
  *  draws that many more windows peeking out behind it, each a step smaller
@@ -93,7 +96,14 @@ function Window({
       {/* On a stage with the room, the visual is drawn up to 1.2 times its
           size, so it leads the hub (`.problem-window` in landing.css, the
           user's ask, 2026-11-21). */}
-      <div className="problem-window @container relative w-full max-w-[30rem] min-w-0">
+      <div
+        className="problem-window @container relative w-full max-w-[30rem] min-w-0"
+        // Down half of what peeks out behind, so the whole stack is centred:
+        // without it the last one touched the stage's top on a phone. An
+        // offset, not a margin, which pushed the window past a short
+        // stage's foot.
+        style={stacked ? { top: (STACK_STEP * stacked) / 2 } : undefined}
+      >
         {Array.from({ length: stacked }, (_, i) => {
           const step = stacked - i;
           return (
@@ -101,7 +111,7 @@ function Window({
               key={step}
               className="journey-in absolute bottom-6"
               style={{
-                top: -11 * step,
+                top: -STACK_STEP * step,
                 left: 14 * step,
                 right: 14 * step,
                 opacity: 1 - step * 0.2,

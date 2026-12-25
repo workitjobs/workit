@@ -1,11 +1,11 @@
 """Build WorkIt Auto Apply, the Student build of Apply, as a Mac app (KAN-833, W8 of
 ../docs/desktop_application_auto_apply.md).
 
-    python3 scripts/build_app.py            (from apply-agent/, on an Apple Silicon Mac)
+    python3 scripts/build_mac.py [--release] [--build YYYYMMDDHHMM]   (from apply-agent/, on an Apple Silicon Mac)
 
 It needs Xcode's Command Line Tools (xcode-select --install), uv, and the network. Any python3 runs it, macOS's
 own 3.9 too: it uses the standard library only, and builds with a Python of its own. It writes
-build/out/WorkIt.app. In order:
+build/out/WorkIt.app. Steps 1 to 3 are the same on every OS, in scripts/build_common.py. In order:
 
 1. A venv of its own, build/venv, from uv.lock: uv's own Python 3.12 (one Python for every team Mac),
    Apply installed as a copy, not editable, with the `build` group (Nuitka) and without the dev group.
@@ -49,32 +49,35 @@ import shutil
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]  # apply-agent/
-BUILD = ROOT / "build"
-VENV = BUILD / "venv"
-PYTHON = VENV / "bin" / "python"
-DATA = BUILD / "data"  # the inputs the app reads beside its program, staged for Nuitka
-OUT = BUILD / "out"
-REPORT = OUT / "report.xml"
-SOURCE = BUILD / "source"  # a release's own copy of the commit's files
-# Each build step reads these from its source folder: the checkout for a test build, SOURCE for a release.
-ENTRY = Path("scripts", "app_entry.py")
-# The app's icon: WorkIt's logo at 1024 px, laid out on Apple's macOS icon grid (an 824 px shape, a transparent margin),
-# so it shows the size of other apps' icons. The build makes the .icns from it (`make_icon`).
-ICON = Path("assets", "app-icon.png")
+# The stages every OS's build shares. ROOT, OUT and venv_python are also read through this module by
+# notarize_app.py, publish_app.py and dmg_background.py.
+from build_common import (
+    BUILD,
+    DATA,
+    ENTRY,
+    ICON,
+    INPUTS,
+    LEAVE_OUT,
+    NAME,
+    NOTICES,
+    OUT,
+    PYTHON,
+    REPORT,
+    build_number,
+    check_app,
+    prepare,
+    run,
+    stage_inputs,
+    venv_python,
+)
+
 # The plain Workers' live tiles film a Worker's window with this Swift program (apply.plain.window_capture). A
 # checkout builds it with swiftc on first use; a student's Mac has no swiftc, so the app ships it, built here.
 CAPTURE_SOURCE = Path("src", "apply", "plain", "window_capture.swift")
 COMMIT_KEY = "WorkItCommit"  # Info.plist: the commit the app was built from
 RELEASE_KEY = "WorkItRelease"  # Info.plist: True for a --release build
-# Where uv puts the build's Python. The app carries this path (Python's build settings, sysconfig, and libpython's
-# own name), so it names no one: in uv's default place, ~/.local/share/uv, every copy of the app held the user
-# name of whoever built it. It is also the same path on every Mac that builds.
-PYTHON_HOME = Path("/Users/Shared/workit-auto-apply-build/python")
 
 # Sparkle, the app's updater (W8 step 3, KAN-941): one release, checked against its sha256 before any use.
 # legal/licenses/Sparkle-LICENSE.txt is this release's.
@@ -91,7 +94,6 @@ SPARKLE_PUBLIC_KEY = "qHsvDUdl7uTOnK60Vy1+qyUt7vVSKrkGUFWAUCdjHFg="
 # for compiling against it.
 SPARKLE_LEAVE_OUT = ("XPCServices", "Headers", "PrivateHeaders", "Modules")
 
-NAME = "WorkIt"  # D19, revised 2026-12-21 (KAN-1126): it was "WorkIt Auto Apply"; BUNDLE_ID stays
 BUNDLE_ID = "ai.workitjobs.autoapply"
 MIN_MACOS = "13.0"  # D18
 APP = OUT / f"{NAME}.app"
@@ -109,14 +111,7 @@ DMGBUILD = r"""
 import json, sys, dmgbuild
 dmgbuild.build_dmg(sys.argv[1], sys.argv[2], settings=json.loads(sys.argv[3]))
 """
-STUDENT_LINE = ("STUDENT = False\n", "STUDENT = True\n")
 
-# The checkout's inputs home.CODE names, staged as the app reads them. The Worker extension's vendor/ is what
-# `prepare` writes on one Mac (its .gitignore), never part of the app. The Test Person sample (sample/) is not one:
-# a student's app has no Test Person (2026-11-24); its data comes from WorkIt (W11).
-INPUTS = ("legal/EULA.txt", "policies.default.yaml", "worker-extension")
-SKIP = shutil.ignore_patterns("vendor", ".gitignore", ".DS_Store")
-NOTICES = "dist/THIRD-PARTY-NOTICES.txt"  # first_run.NOTICES
 
 # Flags from the shell (Homebrew's LLVM sets these) would compile and link against its headers and libraries,
 # which a student's Mac lacks: the first build linked Homebrew's libunwind. The app builds with Apple's clang and
@@ -124,12 +119,6 @@ NOTICES = "dist/THIRD-PARTY-NOTICES.txt"  # first_run.NOTICES
 COMPILER_ENV = ("CC", "CXX", "CFLAGS", "CPPFLAGS", "CXXFLAGS", "LDFLAGS", "LIBRARY_PATH", "CPATH")
 # Apple's own tools only: with Anaconda first on the PATH, Nuitka ran its install_name_tool, which failed.
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
-# Package files the app doesn't ship: the Swift source (the app ships the program built from it), the tools Claude
-# drives a page with (apply.plain.mcp, which only `claude -p` starts: a developer part, W3), and Playwright's web UIs
-# (its trace viewer, HTML report, recorder and dashboard, 3.6 MB), which Apply never opens: its driver starts Chrome
-# and drives pages without them (checked 2026-11-21).
-LEAVE_OUT = ("apply/plain/window_capture.swift", "apply/plain/mcp_tools.json", "playwright/driver/package/lib/vite",
-             "apply/Apply.icns")  # the developer's Dock icon (dock_app): the app's own is ICON
 # Why the app sends Apple events, as macOS asks it: FocusKeeper (apply.focus) has System Events bring the student's
 # app back in front of a Worker's window. With no reason in Info.plist, macOS refuses the event and never asks.
 APPLE_EVENTS_REASON = ("WorkIt brings the app you were using back to the front when a Worker's Chrome window "
@@ -153,27 +142,6 @@ CODESIGN_FIXES = {
     "errSecInternalComponent": "codesign may not use the Developer ID's key: its keychain is locked, or the key isn't "
                                "open to codesign. publish-app.yml's certificate step does both; check that it ran.",
 }
-# Text the checks look for in the program, read from the build's copy before the compile (`probes`), so a reworded
-# docstring or comment can't make a check pass by finding nothing: a string constant that must be there
-# (student.NO_MODEL), a docstring's first line that must be gone (student.NoClaude's) and a page code comment that must
-# be gone (the first in dashboard_page.PAGE). Run on the build's Python: Apply's source is Python 3.12's.
-PROBES = r"""
-import ast, json, re, sys
-package = sys.argv[1]
-def body(module):
-    return ast.parse(open(f"{package}/{module}.py").read()).body
-def value(module, name):
-    return next(ast.literal_eval(n.value) for n in body(module) if isinstance(n, ast.Assign)
-                and getattr(n.targets[0], "id", None) == name)
-doc = next(ast.get_docstring(n) for n in body("student") if isinstance(n, ast.ClassDef) and n.name == "NoClaude")
-comment = re.search(r"^[ \t]*//[ \t]*(\S[^\n]{19,})$", value("dashboard_page", "PAGE"), re.MULTILINE).group(1)
-print(json.dumps({"constant": value("student", "NO_MODEL"), "docstring": doc.splitlines()[0], "comment": comment}))
-"""
-
-
-def run(command: list[str], **kwargs) -> None:
-    print("+", " ".join(str(part) for part in command), flush=True)
-    subprocess.run(command, check=True, **kwargs)
 
 
 def codesign(*args: object) -> None:
@@ -194,30 +162,6 @@ def codesign(*args: object) -> None:
     sys.exit(f"codesign failed: {error}" + (f"\n{fix}" if fix else ""))
 
 
-def venv_python(code: str, *args: object) -> str:
-    """What `code` prints, run on the build's own Python with `args`."""
-    return subprocess.run([PYTHON, "-I", "-c", code, *map(str, args)], check=True, capture_output=True,
-                          text=True, encoding="utf-8").stdout.strip()
-
-
-def git(*args: str) -> str:
-    return subprocess.run(["git", "-C", str(ROOT), *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
-
-
-def committed(commit: str) -> Path:
-    """The commit's own files of this folder, in SOURCE: nothing from the working tree, tracked or not, gets in."""
-    shutil.rmtree(SOURCE, ignore_errors=True)
-    SOURCE.mkdir(parents=True)
-    prefix = git("rev-parse", "--show-prefix")  # "apply-agent/" in the WorkIt repo; "" once Apply has its own (W0)
-    # From the repo's top folder: run in a subfolder, git archive keeps only paths under it, inside the subtree too,
-    # which left nothing.
-    top = git("rev-parse", "--show-toplevel")
-    archive = subprocess.run(["git", "-C", top, "archive", "--format=tar", f"{commit}:{prefix}"], check=True,
-                             capture_output=True).stdout
-    subprocess.run(["/usr/bin/tar", "-x", "-C", str(SOURCE)], input=archive, check=True)
-    return SOURCE
-
-
 def preflight() -> None:
     if sys.platform != "darwin" or os.uname().machine != "arm64":
         sys.exit("Build WorkIt Auto Apply on an Apple Silicon Mac (D18).")
@@ -225,64 +169,6 @@ def preflight() -> None:
         sys.exit("Install Xcode's Command Line Tools first: xcode-select --install")
     if not shutil.which("uv"):
         sys.exit("Install uv first: https://docs.astral.sh/uv/")
-
-
-def make_venv(source: Path) -> Path:
-    """build/venv from `source`'s uv.lock, with Apply installed from `source`; returns the copy's apply/ folder."""
-    run(["uv", "sync", "--frozen", "--no-dev", "--group", "build", "--no-editable", "--reinstall-package", "apply",
-         "--managed-python", "--python", "3.12"], cwd=source,
-        env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(VENV), "UV_PYTHON_INSTALL_DIR": str(PYTHON_HOME)})
-    return Path(venv_python("import apply, pathlib; print(pathlib.Path(apply.__file__).parent)"))
-
-
-def set_student(package: Path) -> None:
-    flag = package / "build.py"
-    text = flag.read_text(encoding="utf-8")
-    if text.count(STUDENT_LINE[0]) != 1:
-        sys.exit(f"{flag} has no single line {STUDENT_LINE[0].strip()!r}: apply.build changed, so fix this script.")
-    flag.write_text(text.replace(*STUDENT_LINE), encoding="utf-8")
-
-
-def store_files(package: Path, source: Path) -> str:
-    """The set id of the Worker extension's built-in files (the guards, fixed.js, injected.js) as `package` makes
-    them. Apply finds the extension beside its checkout (home.CODE), so it runs here from a tree shaped like one."""
-    tree = BUILD / "store-check"
-    shutil.rmtree(tree, ignore_errors=True)
-    shutil.copytree(package, tree / "src" / "apply")
-    (tree / "worker-extension").symlink_to(source / "worker-extension")
-    stamp = subprocess.run([PYTHON, "-c", "from apply.plain import extension; print(extension.store_stamp()['files'])"],
-                           cwd=tree, env={**os.environ, "PYTHONPATH": str(tree / "src")}, check=True,
-                           capture_output=True, text=True, encoding="utf-8").stdout.strip()
-    shutil.rmtree(tree)
-    return stamp
-
-
-def strip_comments(package: Path, source: Path) -> None:
-    """No JavaScript comments in the copy's page code, with the Worker extension's store copy unchanged: a plain
-    Worker refuses guards or fixed functions whose sha256 isn't the store copy's."""
-    before = store_files(package, source)
-    node = package.parent / "playwright" / "driver" / "node"
-    run([PYTHON, "-I", source / "scripts" / "strip_js_comments.py", package, node])
-    if store_files(package, source) != before:
-        sys.exit("Stripping comments changed the Worker extension's store files: a module that plain/fixed.py, "
-                 "plain/guards.py or plain/extension.py takes page code from is missing from STORE_CODE in "
-                 "scripts/strip_js_comments.py.")
-
-
-def stage_inputs(source: Path, strict: bool) -> None:
-    shutil.rmtree(DATA, ignore_errors=True)
-    for name in INPUTS:
-        dest = DATA / name
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if (source / name).is_dir():
-            shutil.copytree(source / name, dest, ignore=SKIP)
-        else:
-            shutil.copy2(source / name, dest)
-    # On the build's own Python, which the notices name: their venv took the first Python 3.12 uv found (Anaconda's
-    # 3.12.2 on one Mac, while the app ships 3.12.14). UV_PYTHON reaches the script's own uv calls only: set on a
-    # `uv run`, it would also change the Python of the checkout's .venv.
-    run([PYTHON, "-I", source / "scripts" / "third_party_notices.py", "--out", DATA / NOTICES,
-         *(["--strict"] if strict else [])], cwd=source, env={**os.environ, "UV_PYTHON": str(PYTHON)})
 
 
 def fetch_sparkle() -> Path:
@@ -321,7 +207,7 @@ def make_icon(source: Path) -> Path:
 
 
 def compile_app(source: Path, developer: list[str], version: str, scheme: str, capture: str, release: bool,
-                commit: str) -> None:
+                commit: str, number: str) -> None:
     def xcrun(*args: str) -> str:
         return subprocess.run(["/usr/bin/xcrun", *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
 
@@ -356,7 +242,7 @@ def compile_app(source: Path, developer: list[str], version: str, scheme: str, c
     # The build number, which only grows: Sparkle offers an update only when the feed's is higher than the app's, and
     # pyproject's version (CFBundleShortVersionString, the one the student sees) stays the same over many builds. The
     # build time, not a commit count: a count drops when W0 moves Apply to its own repo, and differs between branches.
-    plist["CFBundleVersion"] = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")  # noqa: UP017 (UTC is 3.11's: macOS has 3.9)
+    plist["CFBundleVersion"] = number  # build_common.build_number: --build, or the time now
     # WorkIt's sign-in page sends the student back with a workit-auto-apply:// link: macOS opens this app for it
     # and hands it the link (apply.sign_in_link.listen).
     plist["CFBundleURLTypes"] = [{"CFBundleURLName": f"{BUNDLE_ID}.sign-in", "CFBundleURLSchemes": [scheme]}]
@@ -408,7 +294,7 @@ def sign_app(app: Path, identity: str) -> None:
     # A moved program (a new Playwright's Node) would lose its exception with no error, and fail only on students' Macs.
     if missing := [path for path in ENTITLEMENTS if not (app / path).exists()]:
         sys.exit(f"ENTITLEMENTS names what the app doesn't hold: {', '.join(missing)}. Fix the path in "
-                 "scripts/build_app.py.")
+                 "scripts/build_mac.py.")
     framework = app / "Contents" / "Frameworks" / "Sparkle.framework"
     program = app / "Contents" / "MacOS" / NAME  # signed with the app, as its main program
     for path in sorted(app.rglob("*")):
@@ -424,37 +310,16 @@ def sign_app(app: Path, identity: str) -> None:
 
 
 def check(developer: list[str], capture: str, probes: dict[str, str]) -> None:
-    """Refuse an app that carries a developer part, Python source or bytecode, a docstring, a page code comment or
-    the builder's home folder, or whose capture helper doesn't run."""
-    compiled = {module.get("name") for module in ET.parse(REPORT).getroot().iter("module")}
-    if found := sorted(compiled & set(developer)):
-        sys.exit(f"The app compiled in developer modules: {', '.join(found)}. Import them only where "
-                 "build.STUDENT never runs (apply-agent/CLAUDE.md).")
-    if found := sorted(str(p.relative_to(APP)) for p in APP.rglob("*") if p.suffix in (".py", ".pyc")):
-        sys.exit(f"The app holds Python source or bytecode, which reads back as code: {', '.join(found[:10])}")
-    if found := [path for path in LEAVE_OUT if (APP / "Contents" / "MacOS" / path).exists()]:
-        sys.exit(f"The app holds files it must leave out: {', '.join(found)}")
-    # --check answers 0 with Screen Recording permission and 3 without; anything else, it can't run here.
-    helper = APP / "Contents" / "MacOS" / capture
-    if subprocess.run([helper, "--check"], capture_output=True, check=False).returncode not in (0, 3):
-        sys.exit(f"The app's window capture helper ({capture}) doesn't run.")
+    """Refuse an app that fails the checks every OS's build makes (build_common.check_app), or whose capture helper
+    doesn't run."""
     folder = APP / "Contents" / "MacOS"
-    program = (folder / NAME).read_bytes()
-    if probes["constant"].encode() not in program:
-        sys.exit("The docstring check can't read the program's constants: it found no known string in it.")
-    if probes["docstring"].encode() in program:
-        sys.exit("The app still holds docstrings: Nuitka's no_docstrings flag didn't take.")
-    if probes["comment"].encode() in program:
-        sys.exit("The app still holds its page code's comments: scripts/strip_js_comments.py didn't take.")
-    # Only the files this build makes: third-party ones carry their own builders' paths (/Users/admin in Node,
-    # /Users/runner in cffi), which a teammate's home folder can match.
-    home = (str(Path.home()) + "/").encode()
+    # --check answers 0 with Screen Recording permission and 3 without; anything else, it can't run here.
+    if subprocess.run([folder / capture, "--check"], capture_output=True, check=False).returncode not in (0, 3):
+        sys.exit(f"The app's window capture helper ({capture}) doesn't run.")
     ours = [folder / NAME, folder / capture, *folder.glob("libpython*.dylib")]
-    if found := [p.name for p in ours if home in p.read_bytes()]:
-        sys.exit(f"The app names this Mac's home folder ({home.decode()}), and with it who built it: "
-                 f"{', '.join(found)}")
+    count = check_app(APP, folder, folder / NAME, ours, developer, probes)
     print(f"Checked: no developer module, no Python source or bytecode, no docstrings, no page code comments, "
-          f"no home folder ({len(compiled)} modules).")
+          f"no home folder ({count} modules).")
 
 
 def signer() -> str:
@@ -501,32 +366,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--release", action="store_true",
                         help="a build for students: complete notices (third_party_notices --strict), no ccache")
+    parser.add_argument("--build", help="the build number, YYYYMMDDHHMM in UTC (default: now)")
     args = parser.parse_args()
+    number = build_number(args.build)
     preflight()
     identity = signer()
-    commit = git("rev-parse", "HEAD")
-    changed = bool(git("status", "--porcelain", "--untracked-files=all", "--", "."))
-    if args.release:
-        # Only the inputs come from the commit: this script runs from the working tree. An uncommitted change to it
-        # would decide what the release holds while WorkItCommit names a commit that can't build that app again.
-        if git("status", "--porcelain", "--", "scripts/build_app.py"):
-            sys.exit("Commit scripts/build_app.py first: a release runs the committed build, and its commit is "
-                     "written into the app.")
-        source = committed(commit)
-        if changed:
-            print(f"Building the release from commit {commit[:12]}: this folder's uncommitted changes are not in it.")
-    else:
-        source, commit = ROOT, commit + ("+changes" if changed else "")
-    package = make_venv(source)
-    set_student(package)
-    probes = json.loads(venv_python(PROBES, package))
-    strip_comments(package, source)
-    developer = sorted(venv_python("import apply.build as b; print(*b.DEVELOPER)").split())
-    version = venv_python("import importlib.metadata as m; print(m.version('apply'))")
+    source, commit, probes, developer, version = prepare(args.release, Path(__file__).name)
     scheme = venv_python("from apply.sign_in_link import SCHEME; print(SCHEME)")
     capture = venv_python("from apply.plain.window_capture import BUNDLED_NAME; print(BUNDLED_NAME)")
     stage_inputs(source, strict=args.release)
-    compile_app(source, developer, version, scheme, capture, release=args.release, commit=commit)
+    compile_app(source, developer, version, scheme, capture, release=args.release, commit=commit, number=number)
     sign_app(APP, identity)
     check(developer, capture, probes)
     make_dmg(source, identity)

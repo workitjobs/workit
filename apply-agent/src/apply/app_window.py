@@ -50,6 +50,7 @@ the app's own page loads in this web view; the website's pages load in apply.sit
 import atexit
 import base64
 import html
+import itertools
 import json
 import os
 import re
@@ -70,8 +71,8 @@ from apply import (
     first_run,
     queued_names,
     report,
-    safety,
     sign_in_link,
+    tick_settings,
     title_bar,
     updates,
     workit,
@@ -89,7 +90,7 @@ from apply.tracker import FileTracker, Row
 TITLE = "WorkIt"  # WorkIt Auto Apply until 2026-12-21 (KAN-1126); its identifiers kept their old names
 # The student page, built from window/ by Vite (`npm run build`) into one file: CI checks it matches its source.
 STUDENT_PAGE = Path(__file__).with_name("student_page") / "index.html"
-# WorkIt's logo, the built app's icon (scripts/build_app.py's ICON): a checkout's window shows it in the Dock too.
+# WorkIt's logo, the built app's icon (scripts/build_mac.py's ICON): a checkout's window shows it in the Dock too.
 ICON = Path(__file__).parents[2] / "assets" / "app-icon.png"
 # How long Bridge.frames waits for a new frame before it answers none, so the page asks again.
 FRAMES_WAIT = 1.0
@@ -110,7 +111,16 @@ WORKIT_PAGES = ("home", "resumes", "experiences", "profile")
 # local address, until the web view's own sign-in ships (WorkIt.web_view_link needs the API's web view routes and
 # their tables): the web view's traffic is not pinned (D28), and the live website has no in-the-app mode yet.
 SITE_VIEW = "APPLY_SITE_VIEW"
-SITE_LEFT, SITE_TOP = 88, 64  # the web view's place: right of the rail (5.5rem) and under the bar (h-16)
+# The web view's place: under the bar (h-16) and right of the rail, whose width is shared-ui's RAIL_WIDTH: 5.5rem, and
+# 14rem from xl (80rem), where it is a panel of rows (KAN-1133). The app's page is as wide as the window, so the
+# window's width decides it as CSS does; tests/test_app_window.py reads the built page to keep the two in step.
+SITE_TOP = 64
+RAIL, PANEL, PANEL_FROM = 88, 224, 1280
+
+
+def site_left(width: float) -> float:
+    """The rail's width in a window `width` wide: where the website's page starts."""
+    return PANEL if width >= PANEL_FROM else RAIL
 
 
 def _light(style: str) -> str:
@@ -390,7 +400,7 @@ class Bridge:
     def take_link(self) -> dict:
         """The sign-in page's link, if the helper was handed it, traded as a pasted code is: {email} or {error};
         {} while there is none (the page asks again each second). The window then comes in front of the browser the
-        student pressed Open WorkIt for Mac in, signed in or saying why not."""
+        student pressed Open the WorkIt App in, signed in or saying why not."""
         if self._verifier is None:
             return {}
         link = self._link.take()
@@ -811,15 +821,21 @@ class Bridge:
     # Settings (W5 step 5).
 
     def settings_state(self) -> dict:
-        """What the student page's Settings shows: the Worker count, and the Safety level with what each one does
-        (`differences`: what a form asks, its examples, then each of `levels`' cell). With `apply app --max-plan` in a
-        Developer checkout, `claude` too: the Best model's switch, which login `claude -p` uses, and why the Best model
-        last paused."""
-        submits = safety.SUBMITS if build.STUDENT else (*safety.SUBMITS[:-1], safety.AUTO_SUBMITS)  # a checkout's only
+        """What the student page's Settings shows: the Worker count, each tick setting (`tick`, a category on or off,
+        and `categories`, its words), what no switch changes (`facts`, `never`), Auto-submit's switch, and its wait in
+        minutes (`auto_submit_wait`, one of `waits`). With
+        `apply app --max-plan` in a Developer checkout, `claude` too: the Best model's switch, which login `claude -p`
+        uses, and why the Best model last paused."""
+        chosen = first_run.tick_choices()
         state = {"workers": first_run.chosen_workers() or 0, "automatic": first_run.automatic_workers(),
-                 "safety": first_run.safety_level(), "levels": safety.NAMES, "summaries": safety.SUMMARIES,
-                 "always": list(safety.ALWAYS),
-                 "differences": [list(row) for row in (*safety.DIFFERENCES, submits)]}
+                 "tick": chosen["tick"], "auto_submit": chosen["auto_submit"],
+                 # A developer's own wait (policies.yaml) is listed too, so the list shows it.
+                 "auto_submit_wait": chosen["auto_submit_wait"],
+                 "waits": sorted({*tick_settings.WAITS, chosen["auto_submit_wait"]}),
+                 "categories": [{"name": name, "label": label, "example": example}
+                                for name, label, example in tick_settings.CATEGORIES],
+                 "facts": tick_settings.FACTS, "never": tick_settings.NEVER, "off": tick_settings.OFF,
+                 "uninstall": _can_uninstall()}
         from apply import student
 
         if not build.STUDENT and os.environ.get(student.MAX_PLAN):
@@ -835,10 +851,27 @@ class Bridge:
         """0 is Settings' Automatic: the count from the computer's memory."""
         return {"workers": first_run.set_workers(int(count) or None)}
 
-    def set_safety_level(self, level: str) -> dict:
+    def set_tick(self, name: str, on: bool) -> dict:
         try:
-            return {"safety": first_run.set_safety_level(level)}
+            return {"tick": first_run.set_tick(name, on)}
         except ValueError as error:
+            return {"error": str(error)}
+
+    def set_auto_submit(self, on: bool) -> dict:
+        """Auto-submit on or off. Off ends every countdown at once (Dashboard.cancel_every_auto); a run going reads the
+        switch again before each press too (rehearsal._Auto)."""
+        try:
+            kept = first_run.set_auto_submit(on)
+        except ValueError as error:
+            return {"error": str(error)}
+        if not kept:
+            self._dashboard.cancel_every_auto()
+        return {"auto_submit": kept}
+
+    def set_auto_submit_wait(self, minutes: int) -> dict:
+        try:
+            return {"auto_submit_wait": first_run.set_auto_submit_wait(int(minutes))}
+        except (TypeError, ValueError) as error:
             return {"error": str(error)}
 
     def cover_letters(self) -> dict:
@@ -899,7 +932,7 @@ class Bridge:
         if self._site_in:
             self._site.show(path)
         else:
-            site_view.attach(self._window, self._site, path, left=SITE_LEFT, top=SITE_TOP)
+            site_view.attach(self._window, self._site, path, left=site_left, top=SITE_TOP)
             self._site_in = True
         return True
 
@@ -1052,21 +1085,47 @@ class Bridge:
         """Remove All My Data (D25), then close the app: what it showed is gone."""
         if self._running.is_set():
             return {"error": "A run is going: close its forms first."}
-
-        def forget() -> None:
-            try:
-                self._client.sign_out()
-            except workit.WorkItError:
-                pass  # its refresh token couldn't be removed: the secrets file goes with the data folder all the same
-
-        said = self._remove(forget)
-        if not said.startswith("Removed") or self._window is None:
-            return {"said": said}
-        if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
-            self._load(REMOVED.replace("{said}", html.escape(said)))
-        else:
+        said = self._remove(self._forget)
+        if said.startswith("Removed") and self._window is not None and not self._show_unsent(said):
             threading.Timer(2.0, self._window.destroy).start()
         return {"said": said}
+
+    def _show_unsent(self, said: str) -> bool:
+        """After a removal that names submits WorkIt never got: only that, till the student has read it and quits
+        (REMOVED). In Settings, one click on another tab lost them, with the data folder that held them gone."""
+        if first_run.UNSENT not in said or self._window is None:
+            return False
+        self._load(REMOVED.replace("{said}", html.escape(said)))
+        return True
+
+    def _forget(self) -> None:
+        try:
+            self._client.sign_out()
+        except workit.WorkItError:
+            pass  # its refresh token couldn't be removed: the secrets file goes with the data folder all the same
+
+    def uninstall(self, passwords: bool = False) -> dict:
+        """Settings' Uninstall, in the Windows app Velopack installed (P10 step 4): with the tick box (`passwords`),
+        Remove All My Data first, which also deletes the secrets file and its key; then Velopack's uninstall, whose
+        hook deletes the rest of the data folder but for those two and the waiting writes, and the window closes.
+        A removal that names submits WorkIt never got stops before the uninstall, and shows only them (REMOVED), so
+        the student can read them. The uninstall itself starts once the window and its Workers have closed
+        (windows_setup.on_quit). Without the tick box the waiting writes stay in the data folder for a reinstall."""
+        if not _can_uninstall():
+            return {"error": "Only the Windows app installed by its Setup uninstalls from Settings."}
+        if self._running.is_set():
+            return {"error": "A run is going: close its forms first."}
+        if passwords:
+            said = self._remove(self._forget)
+            if not said.startswith("Removed") or first_run.UNSENT in said:
+                self._show_unsent(said)
+                return {"said": said}
+        from apply import windows_setup
+
+        windows_setup.request_uninstall()
+        if self._window is not None:
+            threading.Timer(1.0, self._window.destroy).start()
+        return {"said": "Uninstalling. The app closes now; your WorkIt account stays."}
 
     # Report a problem (D26): Settings' form, and an Application's card with its id.
 
@@ -1215,7 +1274,7 @@ def badge(count: int) -> None:
 def look_like_the_app(icon: Path = ICON) -> bool:
     """A Developer checkout's window as WorkIt Auto Apply in the Dock and the menu bar: its process is Python, so
     macOS showed Python's name and a blank page for its icon. The built app's bundle names it and gives its icon
-    (scripts/build_app.py), and has no `icon` file beside its code, so this changes nothing there. On a Mac only, and
+    (scripts/build_mac.py), and has no `icon` file beside its code, so this changes nothing there. On a Mac only, and
     before webview.start, so the menu bar reads the name as it starts. True when the icon was set."""
     if sys.platform != "darwin" or build.STUDENT or not icon.is_file():
         return False
@@ -1254,11 +1313,15 @@ def links_given(arguments: list[str]) -> tuple[list[str], list[str]]:
     return [w for w in words if LINK.match(w)], [w for w in words if not LINK.match(w)]
 
 
+_SENT = itertools.count()
+
+
 def send_links(links: list[str], inbox: Path = INBOX) -> Path:
     """Hand `links` to the running window (Bridge._take_inbox): one file in `inbox`, only the user's to read, written
     whole before it is named .json so the window never reads half of it."""
     inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = inbox / f"{time.time_ns()}-{os.getpid()}.json"
+    # The count: Windows' clock moves in 15.6 ms steps, so two sends from one process named one file (KAN-956)
+    path = inbox / f"{time.time_ns()}-{os.getpid()}-{next(_SENT):06d}.json"
     part = path.with_suffix(".part")
     part.write_text(json.dumps({"links": list(links)}), encoding="utf-8")
     part.chmod(0o600)
@@ -1362,6 +1425,15 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
         webview.start()  # no http_server: the page is a string, so pywebview opens no port either
     finally:
         PID_NOTE.unlink(missing_ok=True)
+
+
+def _can_uninstall() -> bool:
+    """Settings' Uninstall: only in the Windows app its Setup installed, which has Velopack's Update.exe."""
+    if not build.WINDOWS_APP:
+        return False
+    from apply import windows_setup
+
+    return windows_setup.can_uninstall()
 
 
 def site_view_for(window, system: str = sys.platform):

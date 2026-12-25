@@ -168,7 +168,8 @@ def test_the_keychain_holds_one_key_whatever_the_file_holds(tmp_path):
         tracker.add_employer_account(EmployerAccount("Acme", site, "test.person@example.com", date(2026, 12, 7)))
     Secrets("apply-workit", file).save("https://auth.example", "refresh-token-1")
 
-    assert list(backend.items) == [(KEY, str(tmp_path / "secrets.bin"))]
+    # its account by the rule: the temp folder is inside the home folder on Windows, not on the Mac
+    assert list(backend.items) == [(KEY, SecretsFile(tmp_path / "secrets.bin").account())]
     assert [secrets.password(site) for site in sites] == [f"Pass-{n}-word!" for n in range(100)]
     assert [a.site for a in tracker.employer_accounts()] == sites and secrets.password(ACCOUNT_LIST)
     assert Secrets("apply-workit", file).password("https://auth.example") == "refresh-token-1"
@@ -307,7 +308,8 @@ def test_only_a_developer_checkout_moves_a_keychain_item_into_the_file(student, 
         assert (EMPLOYER_ACCOUNTS, "acme.wd5.myworkdayjobs.com") in backend.items
         return
     assert secrets.password("acme.wd5.myworkdayjobs.com") == "By-Hand-1!"
-    assert list(backend.items) == [(KEY, str(tmp_path / "secrets.bin"))]  # moved, not copied
+    # its account by the rule: the temp folder is inside the home folder on Windows, not on the Mac
+    assert list(backend.items) == [(KEY, SecretsFile(tmp_path / "secrets.bin").account())]  # moved, not copied
     backend.items[(EMPLOYER_ACCOUNTS, "acme.wd5.myworkdayjobs.com")] = "Fixed-By-Hand-2!"  # a fix by hand wins,
     keychain.LOOKED.clear()  # at the next launch: one look a launch (keychain.LOOKED)
     assert secrets.password("acme.wd5.myworkdayjobs.com") == "Fixed-By-Hand-2!"
