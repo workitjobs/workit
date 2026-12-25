@@ -339,6 +339,9 @@ so one failed step never hides the next.
 a red PR merges. The root rule "merge only on a green check" is a habit
 until the ruleset targets the default branch and requires the checks.
 
+The frontend job runs the website's tests (`npm test`, since 2026-12-24: it
+ran none before, so a broken one merged green).
+
 The frontend job runs `format:check`, so an unformatted file fails the PR.
 Run `npm run format` before pushing. Markdown docs are in
 `frontend/.prettierignore`, so Prettier never rewrites prose.
