@@ -154,8 +154,8 @@ export function BestMatchVisual() {
           leg={0.55}
           stops={[
             { x: 19, y: "calc(var(--head) + 1.4 * var(--row))", at: 0.3 },
-            { x: 17.3, y: 2.9, at: OPEN - 0.55, press: true, over: "hand" },
-            { x: 20.1, y: 6.1, at: PICK - 0.65, leg: 0.4, press: PICK, over: "hand" },
+            { x: 17.3, y: 3.4, at: OPEN - 0.55, press: true, over: "hand" },
+            { x: 20.5, y: 6.65, at: PICK - 0.65, leg: 0.4, press: PICK, over: "hand" },
             { x: "calc(var(--w) - 5.4em)", y: 3, at: PICK + 0.35, leg: 0.6 },
             {
               x: 21.6,

@@ -31,10 +31,12 @@ const T = {
   spotify: { name: 8.3, email: 9, phone: 9.7, github: 10.4 },
   ask: 11.85,
 };
-/** A detail lifts off the card, then flies. */
-export const LIFT = 0.2;
-export const FLY = 0.72;
-export const land = (at: number) => at + LIFT + FLY;
+/** A detail lifts off the card and goes under the window beside it, then
+ *  comes out into its field (`Leaving`, `Filled`). */
+const LIFT = 0.2;
+const OUT = 0.6;
+const IN = 0.42;
+export const land = (at: number) => at + 0.92;
 /** The last name leaves first, since it stands in the first one's way. */
 const NEXT = 0.12;
 const SLIDE = 0.7;
@@ -88,7 +90,7 @@ const BESIDE = 4.05;
  * One profile, three companies' forms (2026-12-24). The student's card stands
  * still on the left. On the right a browser goes from one application to the
  * next, each laid out as its own hiring system lays one out (Greenhouse,
- * Workday, Lever), and the same few details light up on the card and fly into
+ * Workday, Lever), and the same few details light up on the card and go into
  * new places every time. The last form also asks something the card does not
  * say: nothing lights, and WorkIt marks it for the student.
  *
@@ -104,11 +106,11 @@ export function FillVisual() {
     <Scene>
       <div className="apply-fill absolute inset-0">
         <Profile />
+        <Details />
         <Frame className="top-[1.4em] bottom-[1.4em] left-(--form) w-(--form-w)">
           <Chrome />
           <Pages />
         </Frame>
-        <Flights />
         <Ask />
       </div>
     </Scene>
@@ -155,13 +157,8 @@ function Profile() {
           <span className="text-[0.76em] font-medium">Edit Profile</span>
         </span>
         <span className="bg-border-subtle absolute inset-x-[1.1em] top-[12em] h-px" />
-        <Detail
-          Icon={MapPinIcon}
-          y={ROW.location}
-          lit={[T.nike.city]}
-          rest={MINE.location.slice(MINE.city.length)}
-        >
-          {MINE.city}
+        <Detail Icon={MapPinIcon} y={ROW.location} lit={[T.nike.city]}>
+          {MINE.location}
         </Detail>
         <Detail Icon={GraduationCapIcon} y={ROW.school} lit={[T.stripe.school]} strong>
           {MINE.school}
@@ -203,7 +200,6 @@ function Detail({
   lit = [],
   strong,
   link,
-  rest,
   children,
 }: {
   Icon: ComponentType<{ className?: string }>;
@@ -211,8 +207,6 @@ function Detail({
   lit?: number[];
   strong?: boolean;
   link?: boolean;
-  /** What of the line no form takes. */
-  rest?: string;
   children: string;
 }) {
   return (
@@ -236,7 +230,6 @@ function Detail({
             style={{ fontSize: `${CARD.font}em` }}
           >
             <Lent at={lit}>{children}</Lent>
-            {rest}
           </span>
         </span>
       </p>
@@ -556,9 +549,9 @@ function Beside({
   );
 }
 
-/** A field, and the words that drop into it. They come in larger than they
- *  will stand and spring to size; the box gives under them and a gold ring
- *  opens from it, once. */
+/** A field, and the words that come into it from under its left edge. They
+ *  spring to size as they stop; the box gives under them and a gold ring opens
+ *  from it, once. */
 export function Filled({ at, children }: { at: number; children: string }) {
   const landed = land(at);
   return (
@@ -574,18 +567,16 @@ export function Filled({ at, children }: { at: number; children: string }) {
           style={when(landed, 1)}
         />
       </span>
-      <Act
-        at={landed}
-        length={0}
-        className="absolute inset-0 flex items-center px-[0.55em] whitespace-nowrap"
-      >
-        <span
-          className="apply-word truncate"
-          style={{ fontSize: `${FIELD.font}em`, ...when(landed, 0.5) }}
-        >
-          {children}
+      <span className="absolute inset-px flex items-center overflow-hidden rounded-[0.35em] px-[0.5em] whitespace-nowrap">
+        <span className="apply-enter flex min-w-0" style={when(landed - IN, IN)}>
+          <span
+            className="apply-word truncate"
+            style={{ fontSize: `${FIELD.font}em`, ...when(landed, 0.5) }}
+          >
+            {children}
+          </span>
         </span>
-      </Act>
+      </span>
     </span>
   );
 }
@@ -653,84 +644,93 @@ function Ask() {
   );
 }
 
-/** Every detail's way from the card into a field: to where its words will
- *  stand, from where the card has them. */
-function Flights() {
-  const row = `${u(CARD.x)} * var(--p)`;
+/** Every detail on its way off the card: when, and from which of its lines. */
+function Details() {
   /** The name is centred, so its two words are measured from its middle. */
   const name = (em: number) => `var(--card) / 2 + ${u(em)} * var(--p)`;
-  const whole = name(-3.415);
-  const surname = name(-0.75);
-  const page = u(WINDOW.rim + WINDOW.pad + FIELD.in);
-  const second = `${page} + ${HALF} + ${u(0.8)}`;
-  const beside = u(WINDOW.rim + WINDOW.pad + BESIDE + FIELD.in);
+  const [whole, surname] = [name(-3.415), name(-0.75)];
+  const row = `${u(CARD.x)} * var(--p)`;
   const { stripe, nike, spotify: lever } = T;
-  const flights: Flight[] = [
-    { at: stripe.name, word: MINE.last, from: [surname, CARD.name], to: [second, STRIPE.name] },
-    { at: stripe.name + NEXT, word: MINE.first, from: [whole, CARD.name], to: [page, STRIPE.name] },
-    { at: stripe.email, word: MINE.email, from: [row, ROW.email], to: [page, STRIPE.email] },
-    { at: stripe.phone, word: MINE.phone, from: [row, ROW.phone], to: [page, STRIPE.phone] },
-    { at: stripe.school, word: MINE.school, from: [row, ROW.school], to: [page, STRIPE.school] },
-    { at: nike.name, word: MINE.last, from: [surname, CARD.name], to: [page, NIKE.last] },
-    { at: nike.name + NEXT, word: MINE.first, from: [whole, CARD.name], to: [page, NIKE.first] },
-    { at: nike.city, word: MINE.city, from: [row, ROW.location], to: [page, NIKE.city] },
-    { at: nike.phone, word: MINE.phone, from: [row, ROW.phone], to: [page, NIKE.phone] },
-    { at: lever.name, word: MINE.name, from: [whole, CARD.name], to: [beside, SPOTIFY.name] },
-    { at: lever.email, word: MINE.email, from: [row, ROW.email], to: [beside, SPOTIFY.email] },
-    { at: lever.phone, word: MINE.phone, from: [row, ROW.phone], to: [beside, SPOTIFY.phone] },
-    { at: lever.github, word: MINE.github, from: [row, ROW.github], to: [beside, SPOTIFY.github] },
-  ];
-  return flights.map((flight) => <Flying key={`${flight.at}${flight.word}`} {...flight} />);
+  const named = [
+    ...[stripe.name, nike.name].flatMap((at) => [
+      { at, word: MINE.last, x: surname },
+      { at: at + NEXT, word: MINE.first, x: whole },
+    ]),
+    { at: lever.name, word: MINE.name, x: whole },
+  ].map((one) => ({ ...one, y: CARD.name, look: "font-semibold", font: CARD.nameFont }));
+  const lines = [
+    { word: MINE.location, y: ROW.location, look: "text-ink-muted", ats: [nike.city] },
+    { word: MINE.school, y: ROW.school, look: "font-medium", ats: [stripe.school] },
+    { word: MINE.email, y: ROW.email, lined: true, ats: [stripe.email, lever.email] },
+    { word: MINE.phone, y: ROW.phone, lined: true, ats: [stripe.phone, nike.phone, lever.phone] },
+    { word: MINE.github, y: ROW.github, lined: true, ats: [lever.github] },
+  ].flatMap(({ ats, ...one }) => ats.map((at) => ({ ...one, at, x: row, font: CARD.font })));
+  return [...named, ...lines].map(({ word, x, y, font, ...one }) => (
+    <Leaving
+      key={`${one.at}${word}`}
+      {...one}
+      x={`var(--left) + ${x}`}
+      y={`50cqh + ${u(y - CARD.tall / 2)} * var(--p)`}
+      font={`${font} * var(--p)`}
+      under="var(--form)"
+    >
+      {word}
+    </Leaving>
+  ));
 }
 
-type Place = [x: string, y: number];
-type Flight = { at: number; word: string; from: Place; to: Place };
-
 /**
- * The words themselves on their way, in no box (2026-12-24, the user: "I
- * don't like the dark yellow containers"). They stand at their landing place
- * and start from the card, at the card's size and weight. Across and up are
- * two moves with their own speeds, which is what bends the path: over the top
- * of the field, then down into it (auto-apply.css).
+ * Words on their way off a card, in no box (2026-12-24, the user: "I don't
+ * like the dark yellow containers"). They lift, slide along their own line,
+ * where the card is empty, and go under the window beside it; the field they
+ * are for has them come out from its left edge (`Filled`).
+ *
+ * They flew over the window until 2026-12-25. The fields stand one under
+ * another, so nearly every word crossed one that was not its own, whatever the
+ * curve: the school went over the phone number just filled in. Draw it before
+ * the window, which has to cover it.
  */
-function Flying({ at, word, from, to }: Flight) {
-  const x = `var(--form) + ${to[0]}`;
-  const y = PAGE + to[1];
-  const [size, weight, lined] =
-    from[1] === CARD.name
-      ? [CARD.nameFont, 600]
-      : from[1] === ROW.school
-        ? [CARD.font, 500]
-        : [CARD.font, 400, from[1] !== ROW.location];
+export function Leaving({
+  at,
+  x,
+  y,
+  font,
+  under,
+  look,
+  lined,
+  children,
+}: {
+  at: number;
+  /** Where the words start and their middle, on the canvas; their size in its
+   *  em; and the left edge of the window. All CSS lengths but the size. */
+  x: string;
+  y: string;
+  font: number | string;
+  under: string;
+  look?: string;
+  lined?: boolean;
+  children: string;
+}) {
   return (
     <div
-      className="apply-fly absolute z-10"
-      style={
-        {
-          left: `calc(${x})`,
-          top: `${y - FIELD.tall / 2}em`,
-          ...when(at, LIFT + FLY, {
-            "--lift": `${LIFT}s`,
-            "--fly": `${FLY}s`,
-            "--dx": `calc(var(--left) + ${from[0]} - (${x}))`,
-            "--dy": `calc(50cqh + ${u(from[1] - CARD.tall / 2)} * var(--p) - ${u(y)})`,
-            "--size": `calc(var(--p) * ${size / FIELD.font})`,
-            "--weight": weight,
-            "--tone": from[1] === ROW.location ? "var(--color-ink-muted)" : "var(--color-ink)",
-          }),
-        } as CSSProperties
-      }
+      className="apply-leaves absolute"
+      style={{
+        left: `calc(${x})`,
+        top: `calc(${y} - 1em)`,
+        ...when(at, OUT, { "--out": `calc(${under} + 1em - (${x}))` }),
+      }}
     >
-      <div className="apply-fly-y">
-        <div className="apply-fly-x">
-          <div className="apply-fly-lift flex h-[2em] items-center whitespace-nowrap">
-            <span className="apply-fly-look relative" style={{ fontSize: `${FIELD.font}em` }}>
-              {word}
-              {lined && <span className="apply-fly-line bg-ink absolute inset-x-0 h-px" />}
-            </span>
-          </div>
-        </div>
-      </div>
+      <span className="flex h-[2em] items-center whitespace-nowrap">
+        <span className={cn("relative", look)} style={{ fontSize: `calc(${font} * 1em)` }}>
+          {children}
+          {lined && (
+            <span
+              className="apply-leaves-line bg-ink absolute inset-x-0 h-px"
+              style={when(at, 0.35)}
+            />
+          )}
+        </span>
+      </span>
     </div>
   );
 }

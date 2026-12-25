@@ -1296,8 +1296,11 @@ selling line that says what the product does** and "See how", a
     and move is worked out from. **What a resume says is
     grey pills in every picture, on a letter page, placed as
     the app places it** (the user; `Line` and its rows in
-    `resume-page.tsx`). **A keyword is the exception**: one solid tag, the
-    same in every picture (`keyword.tsx`). **The cursor is a computer's own**
+    `resume-page.tsx`). **A bullet's dot is `Dot`, a painted circle**: a
+    small box with round corners is snapped to whole pixels, so the dots
+    came out as ovals of two sizes (the user, 2026-12-25). **A keyword is
+    the exception**: one solid tag, the same in every picture
+    (`keyword.tsx`). **The cursor is a computer's own**
     (`Cursor`, `components/cursor.tsx`; the user: "white with a black border
     while changing to proper states"): an arrow on its way, a pointing hand
     on a button, which dips as it presses, an open hand on the six dots, a
@@ -1326,7 +1329,12 @@ selling line that says what the product does** and "See how", a
     drawing now (`switch-tabs.tsx`). **WorkIt never submits in a picture before the
     student approves**, and Auto-submit is not drawn until its build is
     published. **A word that travels never crosses other words**: what is in
-    its way clears first; and a new window slides in solid, never faded, or
+    its way clears first, or the word goes under the window and comes out in
+    its own field (`Leaving`, `Filled`; over the window nearly every one
+    crossed a field that was not its own, 2026-12-25); and **a card never
+    empties before it moves**: the question's card folds into its row of the
+    Answer Bank with its words on it (`Folding`), where it dropped away as a
+    bare white box; and a new window slides in solid, never faded, or
     two forms' words stand on each other. WorkIt's cards lie over the forms,
     where the app has them in its own window.
     **The Tracker's four** (`tracker-parts.tsx`, `tracker.css`) show the

@@ -52,7 +52,7 @@ export const JOBS_POINTS = {
   },
   view: {
     x: `calc(15em + var(--half) - ${GLASS + TOAST_IN}em - var(--zoom) * ${TOAST.pad + TOAST.close + TOAST.undo + TOAST.view / 2 + 2 * TOAST.gap}em)`,
-    y: `calc(100cqh - ${TOAST_IN}em - var(--zoom) * ${TOAST.high / 2}em)`,
+    y: `calc(100cqh - ${TOAST_IN}em - var(--zoom) * ${TOAST.high / 2 - 0.75}em)`,
   },
 };
 

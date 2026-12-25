@@ -6,14 +6,14 @@ import {
   PlusIcon,
   WarningIcon,
 } from "@phosphor-icons/react/ssr";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 
 import { FaviconLogo } from "../../favicon-logo";
 import { autoApplyFeature, matchingFeature } from "../../feature-data";
 import "./auto-apply.css";
-import { BOX, FIELD, Filled, FLY, JobHead, land, Lent, LIFT, Star, when } from "./auto-apply-fill";
+import { BOX, FIELD, Filled, JobHead, land, Leaving, Lent, Star, when } from "./auto-apply-fill";
 import { Act, LIFTED, Pointer, Scene } from "./scene";
 
 /** When each thing happens, in seconds. The student picks and saves; the rest
@@ -21,8 +21,10 @@ import { Act, LIFTED, Pointer, Scene } from "./scene";
 const T = {
   pick: 1.55,
   save: 2.55,
-  /** The answer leaves the card for the bank, and the window steps aside. */
+  /** The card folds into its row of the bank, and the window steps aside. */
   keep: 2.75,
+  /** The row is in its place. */
+  kept: 3.35,
   /** The answer goes from the bank into each form. */
   lend: [4.65, 7, 9.2],
   /** The second form comes over the first, then the third over both. */
@@ -80,13 +82,13 @@ const BANK = { top: 2.5, tall: 25.4, pad: 1.1, rows: 3.6, answer: 20.1, after: 2
  *  much of one shows over the next. The first, while it is alone, stands that
  *  much higher: in the middle of the box. */
 const WINDOW = { top: 7.1, tall: 20.8, page: 4.1, pad: 1, back: 2.4 };
-/** Where the control the answer goes into stands in each window: its middle,
- *  and how far in its words start. */
-const SLOT = [
-  { y: 14.85, x: FIELD.in },
-  { y: 15.45, x: FIELD.in },
-  { y: 14.7, x: 1.4 },
-];
+/** The middle of the control the answer goes into, in each window. */
+const SLOT = [14.85, 15.45, 14.7];
+/** This answer's row, gold: where it starts, down the bank. */
+const ROW_TOP = `${BANK.rows + 0.1}em + 3 * var(--row)`;
+const ROW_FOOT = BANK.after - 0.3;
+/** The question's size on the card and in the bank, and its foot in each. */
+const ASKS = { card: 1.08, bank: 0.76, low: CARD.top + 6.85, foot: BANK.top + BANK.answer - 0.7 };
 const DECK = "var(--left) + var(--card) + var(--gap)";
 
 /**
@@ -96,9 +98,14 @@ const DECK = "var(--left) + var(--card) + var(--gap)";
  * there into this form and into each later one that asks the same thing,
  * while the forms already filled stand behind.
  *
- * The answer itself carries the story: the one word leaves the card, lands in
- * the bank and goes out again, along the same short way each time. The last
- * frame says it still: one answer kept, three forms that have it.
+ * The answer itself carries the story: the card folds into a gold row of the
+ * bank with its question and its answer on it, and the word goes out from
+ * there, under each window and into its form. The last frame says it still:
+ * one answer kept, three forms that have it.
+ *
+ * The card used to drop out of the box, cleared of its words first, while the
+ * answer flew off it: a bare white card over the bank, and a word on its own
+ * over an empty line (2026-12-25).
  *
  * It was the resume row of the extension's panel, which is not about answers.
  */
@@ -107,21 +114,22 @@ export function AnswerVisual() {
     <Scene>
       <div className="apply-once absolute inset-x-0 h-[30em]">
         <Bank />
-        <Deck />
-        <Asking />
-        <Keep />
-        {JOBS.map(({ company }, i) => (
-          <Going
-            key={company}
-            at={T.lend[i]}
-            from={[`var(--left) + ${u(BANK.pad)}`, BANK.top + BANK.answer, FIELD.font]}
-            to={[
-              `${DECK} + ${u(WINDOW.pad + SLOT[i].x)}`,
-              WINDOW.top + SLOT[i].y - (i ? 0 : WINDOW.back),
-            ]}
-            starts={600}
-          />
+        {T.lend.map((at) => (
+          <Leaving
+            key={at}
+            at={at}
+            x={`var(--left) + ${u(BANK.pad)}`}
+            y={`${BANK.top + BANK.answer}em`}
+            font={FIELD.font}
+            look="font-semibold"
+            under={DECK}
+          >
+            {ANSWER}
+          </Leaving>
         ))}
+        <Deck />
+        <Folding />
+        <Asking />
         <Student />
       </div>
     </Scene>
@@ -140,7 +148,7 @@ function Student() {
           { x: 25, y: 28.5, at: 0.3 },
           {
             x: x(`${OPTION} * 0.72`),
-            y: CARD.top + CARD.options + 1.7,
+            y: CARD.top + CARD.options + 2,
             at: T.pick - 0.8,
             leg: 0.8,
             press: true,
@@ -148,7 +156,7 @@ function Student() {
           },
           {
             x: x(u(3.1)),
-            y: CARD.top + CARD.save + 1.4,
+            y: CARD.top + CARD.save + 1.85,
             at: T.save - 0.5,
             leg: 0.5,
             press: true,
@@ -160,32 +168,19 @@ function Student() {
   );
 }
 
-/** WorkIt's card, over the first form while it waits (`Deck`). Once the
- *  answer is saved its words clear but for the answer, and the bare card drops
- *  out of the box: faded or dropped whole, its words crossed the answer's and
- *  the form's. */
-function Asking() {
-  return (
-    <div
-      className="apply-away absolute z-10 w-(--ask)"
-      style={{
-        left: `calc(${ASK_X})`,
-        top: `${CARD.top}em`,
-        height: `${CARD.tall}em`,
-        ...when(T.keep + 0.1, 0.45),
-      }}
-    >
-      <QuestionCard />
-    </div>
-  );
-}
-
 /** The question as WorkIt for Mac asks it (apply-agent/window/src/cards.tsx,
- *  `Ask`): the job, the question, its options with their keys, Save. */
-function QuestionCard() {
+ *  `Ask`): the job, the question, its options with their keys, Save. It stands
+ *  over the first form while that waits (`Deck`). Once the answer is saved the
+ *  card folds away under these words (`Folding`): it has the question and the
+ *  answer, and the others fade. */
+function Asking() {
   const { company, title, domain } = JOBS[0];
   return (
-    <div className={cn(LIFTED, "inset-0")}>
+    <div
+      className="absolute z-10 w-(--ask)"
+      style={{ left: `calc(${ASK_X})`, top: `${CARD.top}em`, height: `${CARD.tall}em` }}
+    >
+      <Act leave at={T.keep} length={0} className={cn(LIFTED, "inset-0")} />
       <Act leave at={T.keep} length={0.16} className="absolute inset-0">
         <span className="bg-warning-tint text-warning absolute -top-[0.95em] right-[1.2em] flex h-[1.9em] items-center gap-[0.35em] rounded-full px-[0.85em] shadow-[0_0_0_0.14em_white,0_0.5em_0.9em_-0.4em_rgb(138_90_0/0.5)]">
           <WarningIcon weight="fill" className="size-[0.95em]" />
@@ -198,9 +193,19 @@ function QuestionCard() {
             <p className="text-ink-meta text-[0.7em]">{title}</p>
           </div>
         </div>
-        <p className="absolute inset-x-[1.2em] top-[4em] flex h-[2.9em] items-center">
-          <span className="text-[1.08em] leading-[1.3] font-semibold text-balance">{QUESTION}</span>
-        </p>
+        <Act
+          leave
+          at={T.keep}
+          length={0}
+          className="absolute inset-x-[1.2em] top-[4em] flex h-[2.9em] items-center"
+        >
+          <p
+            className="max-w-[20em] leading-[1.35] font-semibold text-balance"
+            style={{ fontSize: `${ASKS.card}em` }}
+          >
+            {QUESTION}
+          </p>
+        </Act>
         <div
           className="absolute inset-x-[1.2em] grid grid-cols-4 gap-[0.5em]"
           style={{ top: `${CARD.options}em`, height: `${CARD.option}em` }}
@@ -259,22 +264,26 @@ function Option({ n, picked, children }: { n: number; picked: boolean; children:
   );
 }
 
-/** The student's Answer Bank (auto-apply/info/answer-bank.tsx). It comes up as
- *  the answer flies to it, with a place in its list still empty. The
- *  question comes with its answer: there before it, the word flew across it. */
+/** The student's Answer Bank (auto-apply/info/answer-bank.tsx). It comes in
+ *  whole from the side, over the windows until the first has moved aside, with
+ *  a gap for the row the question's card is folding into. */
 function Bank() {
-  const comes = T.keep + 0.15;
-  const landed = land(T.keep);
-  const mine = { top: `calc(${BANK.rows + 0.1}em + 3 * var(--row))` };
   return (
-    <Act
-      at={comes}
-      length={0.45}
-      from="translateY(1.6em)"
-      className="apply-glide absolute left-(--left) w-(--card)"
-      style={{ top: `${BANK.top}em`, height: `${BANK.tall}em` }}
+    <div
+      className="apply-over absolute left-(--left) w-(--card)"
+      style={{
+        top: `${BANK.top}em`,
+        height: `${BANK.tall}em`,
+        ...when(T.keep + 0.85, 0),
+      }}
     >
-      <div className="absolute inset-0 overflow-hidden rounded-[1.1em] bg-white shadow-(--pipe-lift)">
+      <Act
+        shown
+        at={T.keep}
+        length={0.5}
+        from="translateX(calc(13 * var(--u) - 50cqw - var(--left) - var(--card)))"
+        className={cn(LIFTED, "inset-0")}
+      >
         <div className="absolute inset-x-[1.1em] top-[1em] flex h-[1.8em] items-center gap-[0.45em]">
           <NotebookIcon className="text-ink-meta size-[1.15em]" />
           <span className="text-[0.92em] font-semibold whitespace-nowrap">Answer Bank</span>
@@ -285,37 +294,41 @@ function Bank() {
         {KEPT.map((kept, i) => (
           <Kept key={kept.question} {...kept} y={`calc(${BANK.rows}em + ${i} * var(--row))`} />
         ))}
-        <Act
-          at={landed - 0.05}
-          length={0.35}
-          className="bg-gold-tint absolute inset-x-[0.45em] rounded-[0.7em]"
-          style={{ ...mine, bottom: `${BANK.tall - BANK.after + 0.3}em` }}
-        />
-        <Act
-          at={landed - 0.05}
-          length={0.35}
-          from="translateY(0.4em)"
-          className="absolute inset-x-[1.1em] flex items-end"
-          style={{ ...mine, bottom: `${BANK.tall - BANK.answer + 0.7}em` }}
-        >
-          <span className="text-[0.76em] leading-[1.35] font-medium text-balance">{QUESTION}</span>
-        </Act>
-        <Act
-          at={landed}
-          length={0}
-          className="absolute left-[1.1em] flex h-[1.4em] items-center"
-          style={{ top: `${BANK.answer - 0.7}em` }}
-        >
-          <span
-            className="apply-word font-semibold"
-            style={{ fontSize: `${FIELD.font}em`, ...when(landed, 0.5) }}
-          >
-            <Lent at={T.lend}>{ANSWER}</Lent>
-          </span>
-        </Act>
         <Kept {...AFTER} y={`${BANK.after}em`} />
-      </div>
-    </Act>
+        <Act at={T.kept} length={0} className="absolute inset-0">
+          <div
+            className="bg-gold-tint absolute inset-x-[0.45em] rounded-[0.7em]"
+            style={{ top: `calc(${ROW_TOP})`, bottom: `${BANK.tall - ROW_FOOT}em` }}
+          />
+          <Question foot={BANK.tall - ASKS.foot + BANK.top} />
+          <div
+            className="absolute left-[1.1em] flex h-[1.4em] items-center"
+            style={{ top: `${BANK.answer - 0.7}em` }}
+          >
+            <span
+              className="apply-word font-semibold"
+              style={{ fontSize: `${FIELD.font}em`, ...when(T.kept, 0.5) }}
+            >
+              <Lent at={T.lend}>{ANSWER}</Lent>
+            </span>
+          </div>
+        </Act>
+      </Act>
+    </div>
+  );
+}
+
+/** The question as its row of the bank has it, `foot` up from the bottom. */
+function Question({ foot }: { foot: number }) {
+  return (
+    <p className="absolute inset-x-[1.1em] flex" style={{ bottom: `${foot}em` }}>
+      <span
+        className="leading-[1.35] font-medium text-balance"
+        style={{ fontSize: `${ASKS.bank}em` }}
+      >
+        {QUESTION}
+      </span>
+    </p>
   );
 }
 
@@ -428,7 +441,7 @@ function Done({ at }: { at: number }) {
 function Form({ i }: { i: number }) {
   const at = T.lend[i];
   /** From the window's own measure to its page's. */
-  const slot = SLOT[i].y - WINDOW.page;
+  const slot = SLOT[i] - WINDOW.page;
   const control = { top: `${slot - FIELD.tall / 2}em` };
   if (i === 0)
     return (
@@ -441,8 +454,8 @@ function Form({ i }: { i: number }) {
           <Filled at={at}>{ANSWER}</Filled>
           <Act
             leave
-            at={land(at) - 0.3}
-            length={0.12}
+            at={at + 0.3}
+            length={0.15}
             className="text-ink-meta absolute inset-0 flex items-center px-[0.55em]"
           >
             <span className="text-[0.78em]">Select…</span>
@@ -515,18 +528,7 @@ function Choice({ at, children }: { at?: number; children: string }) {
         style={{ fontSize: "1em", ...(at !== undefined && when(at, 0.5)) }}
       >
         <span className="relative block" style={{ fontSize: `${FIELD.font}em` }}>
-          {at === undefined ? (
-            children
-          ) : (
-            <>
-              <Act leave at={at - 0.3} length={0.12} className="absolute top-0 left-0">
-                {children}
-              </Act>
-              <Act at={at} length={0}>
-                {children}
-              </Act>
-            </>
-          )}
+          {children}
         </span>
       </span>
     </span>
@@ -610,67 +612,66 @@ function Send({
   );
 }
 
-/** The answer's first way: off the card's option and into the bank. */
-function Keep() {
+/** The question's card on its way into the bank: it draws in to its row there,
+ *  and its question and answer go with it, on it all the way. Not in the
+ *  finished picture, where the row is the bank's own. */
+function Folding() {
   /** The word's own start in its button, whose words are centred: measured. */
   const word = `${ASK_X} + ${u(CARD.pad)} + ${OPTION} / 2 - ${u(0.99)}`;
+  const left = `var(--left) + ${u(BANK.pad)}`;
+  const fold = (vars: Record<string, string | number>) => when(T.keep, T.kept - T.keep, vars);
   return (
-    <Going
-      at={T.keep}
-      from={[word, CARD.top + CARD.options + CARD.option / 2, 0.8]}
-      to={[`var(--left) + ${u(BANK.pad)}`, BANK.top + BANK.answer]}
-      starts={500}
-      lands={600}
-    />
-  );
-}
-
-/** The answer on its way, in no box, as the first picture's details go. */
-function Going({
-  at,
-  from,
-  to,
-  starts,
-  lands = 400,
-}: {
-  at: number;
-  from: [x: string, y: number, font: number];
-  to: [x: string, y: number];
-  /** The word's font weight as it leaves, and as it lands. */
-  starts: number;
-  lands?: number;
-}) {
-  return (
-    <div
-      className="apply-fly absolute z-10"
-      style={
-        {
-          left: `calc(${to[0]})`,
-          top: `${to[1] - FIELD.tall / 2}em`,
-          ...when(at, LIFT + FLY, {
-            "--lift": `${LIFT}s`,
-            "--fly": `${FLY}s`,
-            "--dx": `calc(${from[0]} - (${to[0]}))`,
-            "--dy": `${from[1] - to[1]}em`,
-            "--size": from[2] / FIELD.font,
-            "--weight": starts,
-            "--tone": "var(--color-ink)",
-          }),
-        } as CSSProperties
-      }
-    >
-      <div className="apply-fly-y">
-        <div className="apply-fly-x">
-          <div className="apply-fly-lift flex h-[2em] items-center whitespace-nowrap">
-            <span
-              className="apply-fly-look"
-              style={{ fontSize: `${FIELD.font}em`, fontWeight: lands }}
-            >
-              {ANSWER}
-            </span>
-          </div>
+    <Act leave at={T.kept} length={0} className="absolute inset-0 z-10">
+      <Act at={T.keep} length={0} className="absolute inset-0">
+        <div
+          className="apply-fold bg-gold-tint absolute rounded-[0.7em]"
+          style={{
+            left: `calc(var(--left) + ${u(0.45)})`,
+            top: `calc(${BANK.top}em + ${ROW_TOP})`,
+            width: `calc(var(--card) - ${u(0.9)})`,
+            height: `calc(${ROW_FOOT}em - (${ROW_TOP}))`,
+            ...fold({
+              "--x": `calc(${ASK_X})`,
+              "--y": `${CARD.top}em`,
+              "--w": "var(--ask)",
+              "--h": `${CARD.tall}em`,
+            }),
+          }}
+        />
+        <div
+          className="apply-carry absolute inset-y-0 w-(--card)"
+          style={{
+            left: "var(--left)",
+            transformOrigin: `1.1em ${ASKS.foot}em`,
+            ...fold({
+              "--dx": `calc(${ASK_X} + ${u(CARD.pad)} - (${left}))`,
+              "--dy": `${ASKS.low - ASKS.foot}em`,
+              "--size": ASKS.card / ASKS.bank,
+              "--weight": 600,
+            }),
+          }}
+        >
+          <Question foot={30 - ASKS.foot} />
         </div>
-      </div>
-    </div>
+        <div
+          className="apply-carry absolute flex h-[2em] items-center"
+          style={{
+            left: `calc(${left})`,
+            top: `${BANK.top + BANK.answer - 1}em`,
+            transformOrigin: "0 50%",
+            ...fold({
+              "--dx": `calc(${word} - (${left}))`,
+              "--dy": `${CARD.top + CARD.options + CARD.option / 2 - BANK.top - BANK.answer}em`,
+              "--size": 0.8 / FIELD.font,
+              "--weight": 500,
+            }),
+          }}
+        >
+          <span className="font-semibold" style={{ fontSize: `${FIELD.font}em` }}>
+            {ANSWER}
+          </span>
+        </div>
+      </Act>
+    </Act>
   );
 }

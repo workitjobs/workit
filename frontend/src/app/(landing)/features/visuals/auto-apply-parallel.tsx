@@ -180,7 +180,7 @@ function Student() {
           })),
           {
             x: x(APPLY.x + APPLY.wide * 0.55),
-            y: BAR_Y + 0.15,
+            y: BAR_Y + 0.7,
             at: T.press - 0.6,
             leg: 0.6,
             press: true,

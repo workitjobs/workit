@@ -128,7 +128,7 @@ export function AskedVisual() {
               },
               {
                 x: `calc(15em - ${FORM.wide / 2 - 8.4}em)`,
-                y: PAGE_Y + FORM.button + 1.7,
+                y: PAGE_Y + FORM.button + 2,
                 at: T.submit - 0.65,
                 leg: 0.55,
                 press: true,
@@ -144,7 +144,7 @@ export function AskedVisual() {
               },
               {
                 x: `calc(15em + ${ASKED.wide / 2 - 4.2}em)`,
-                y: PAGE_Y + ASKED.top + ASKED.high - 2.2,
+                y: PAGE_Y + ASKED.top + ASKED.high - 1.4,
                 at: T.yes - 0.6,
                 leg: 0.6,
                 press: true,

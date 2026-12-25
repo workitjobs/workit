@@ -377,8 +377,8 @@ function ListPointer() {
       leg={0.45}
       stops={[
         { x: 1, y: 7, at: BUILD.list + 0.15 },
-        { x: -4, y: 2.4, at: BUILD.press - 0.45, press: true, over: "hand", then: "arrow" },
-        { x: -5.6, y: 22.7, at: BUILD.generate - 0.45, press: true, over: "hand", then: "arrow" },
+        { x: -4, y: 2.9, at: BUILD.press - 0.45, press: true, over: "hand", then: "arrow" },
+        { x: -5.15, y: 23.25, at: BUILD.generate - 0.45, press: true, over: "hand", then: "arrow" },
       ]}
     />
   );

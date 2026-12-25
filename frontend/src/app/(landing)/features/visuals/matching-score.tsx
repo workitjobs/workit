@@ -10,7 +10,7 @@ import { candidate, followedJob } from "../../feature-data";
 import { Keyword } from "./keyword";
 import { MatchRing } from "./matching-ring";
 import "./matching.css";
-import { Line, LineBullet, LineName, LineRow, PageSection, Sheet } from "./resume-page";
+import { Dot, Line, LineBullet, LineName, LineRow, PageSection, Sheet } from "./resume-page";
 import { Act, During, Frame, LIFTED, Scene } from "./scene";
 
 /** One find's turn, in seconds: what the student did lights up on the
@@ -184,7 +184,7 @@ function Did({ find, after }: { find: number; after: number }) {
         className="match-strip left-[-0.35em] rounded-l-[0.4em]"
         style={{ width: "calc(var(--leaves) - 0.95 * var(--l))" }}
       />
-      <span className="relative mr-[0.45em] ml-[0.6em] size-[0.26em] shrink-0 rounded-full bg-slate-400" />
+      <Dot className="relative mr-[0.33em] ml-[0.48em]" />
       <div className="relative mr-[0.4em] grid items-center *:[grid-area:1/1]">
         <span className="block h-[0.34em] rounded-full bg-slate-300" />
         <Act at={at} length={0.3} from="scale(0.85)">
@@ -215,7 +215,7 @@ function Asks({ find }: { find: number }) {
       />
       <span className="relative mr-[0.45em] grid size-[1em] shrink-0 place-items-center *:[grid-area:1/1]">
         <Act leave at={at + MET} length={0.15}>
-          <span className="block size-[0.3em] rounded-full bg-slate-400" />
+          <Dot className="block" />
         </Act>
         <Act at={at + MET + 0.1} length={0.3} from="scale(0.4)">
           <CheckCircleIcon

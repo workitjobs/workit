@@ -201,10 +201,11 @@ function ViewResume() {
           style={{ top: `${PAGE_TOP}em`, left: `${VIEW.side + VIEW.pad}em`, width: "var(--page)" }}
         >
           <div className="tool-page">
-            <Sheet className="inset-0 rounded-[0.15em]" />
-            <div className="absolute inset-x-[1.5em] top-[1.25em]">
-              <Resume />
-            </div>
+            <Sheet className="inset-0 rounded-[0.15em]">
+              <div className="absolute inset-x-[1.5em] top-[1.25em]">
+                <Resume />
+              </div>
+            </Sheet>
           </div>
         </Act>
       </div>

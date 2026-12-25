@@ -9,6 +9,7 @@ import { FaviconLogo } from "../../favicon-logo";
 import { followedJob } from "../../feature-data";
 import { MatchRing } from "./matching-ring";
 import "./matching.css";
+import { Dot } from "./resume-page";
 import { Act, Frame, LIFTED, Scene } from "./scene";
 
 /** When each thing happens, in seconds. A reason has 1.3 s to be read
@@ -57,7 +58,7 @@ const JOBS: Job[] = [
   {
     company: "Spotify",
     domain: "spotify.com",
-    title: "Product Designer, New Grad",
+    title: "New Grad Designer",
     posted: "5 days ago",
     facts: [
       { icon: PinIcon, name: "Location", value: "Boston, MA" },
@@ -135,7 +136,7 @@ function Card({ job }: { job: Job }) {
                     {met ? (
                       <CheckIcon weight="bold" className="text-positive-ink size-[1.1em]" />
                     ) : (
-                      <Dot />
+                      <Dot className={POINT} />
                     )}
                   </Act>
                   <span className={cn(!met && "text-ink-muted")}>{text}</span>
@@ -148,6 +149,8 @@ function Card({ job }: { job: Job }) {
     </Frame>
   );
 }
+/** A line's point, in as much room as the check that may take its place. */
+const POINT = "text-ink-meta m-0 block size-[1.1em] [--r:max(0.21em,2px)]";
 const BARS = ["w-[8.6em]", "w-[6.6em]", "w-[7.6em]"];
 
 /** One of the job's facts. What the student lacks is marked just before the
@@ -190,20 +193,12 @@ function Swap({
   return (
     <div className="grid h-[1.65em] items-center whitespace-nowrap *:[grid-area:1/1]">
       <Act leave at={at} length={0.12} className="flex items-center gap-[0.5em]">
-        {dot && <Dot />}
+        {dot && <Dot className={POINT} />}
         <span className={cn("bg-border-strong h-[0.5em] rounded-full", bar)} />
       </Act>
       <Act at={at} length={0.3} from="translateX(-0.4em)" className="flex items-center gap-[0.5em]">
         {children}
       </Act>
     </div>
-  );
-}
-
-function Dot() {
-  return (
-    <span className="grid size-[1.1em] shrink-0 place-items-center">
-      <span className="bg-ink-meta size-[0.42em] rounded-full" />
-    </span>
   );
 }

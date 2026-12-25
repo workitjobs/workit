@@ -122,15 +122,15 @@ function Student() {
     y: `calc(var(--top) + var(--y2) + (var(--${measure}) + ${more}) * var(--e))`,
   });
   return (
-    <Act leave at={T.approve + 0.45} length={0.25} className="absolute inset-0 z-20">
+    <Act leave at={T.approve + 0.12} length={0.15} className="absolute inset-0 z-20">
       <Pointer
         stops={[
           { ...own(11.5, "asks", 0.4), at: 0.2 },
           { ...own(10.5, "submit", -1.2), at: 0.45, leg: 1.1 },
-          { ...own(5.2, "submit", 1.1), at: T.submit - 0.6, leg: 0.6, press: true, over: "hand" },
+          { ...own(5.2, "submit", 1.8), at: T.submit - 0.6, leg: 0.6, press: true, over: "hand" },
           { ...own("var(--rest)", "submit", 1), at: T.submit + 0.75, leg: 0.6 },
           {
-            ...other(6.8, "approve", 1.4),
+            ...other(6.8, "approve", 1.85),
             at: T.approve - 0.85,
             leg: 0.85,
             press: true,

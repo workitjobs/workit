@@ -24,7 +24,7 @@ import { cn } from "@/lib/cn";
 import { FaviconLogo } from "../../favicon-logo";
 import { candidate, matchingFeature } from "../../feature-data";
 import { Keyword } from "./keyword";
-import { Line, LineBullet, LineName, LineRow, PageSection, Sheet } from "./resume-page";
+import { Dot, Line, LineBullet, LineName, LineRow, PageSection, Sheet } from "./resume-page";
 import { Act, During, Frame, Moves, Pointer, Scene, Typed } from "./scene";
 import { SwitchTabs } from "./switch-tabs";
 
@@ -75,9 +75,9 @@ const tailored = (job: Job, date: string, page: Section[]): Resume => ({
 
 /** The one picture 3 tailors, with the three skills it ends with. */
 const MADE = tailored(stripe, "Oct 1", [
-  ["Projects", [[4.2, 1.9], { word: "User Research", before: 0.8, after: 0.5 }, 7.6]],
-  ["Technical Skills", [[9.2, 0], { word: "AWS", before: 3.6, after: 2.1 }]],
-  ["Experience", [[4.8, 2.1], { word: "Data Analysis", before: 1, after: 0.7 }]],
+  ["Projects", [[4.2, 1.9], { word: "User Research", before: 0.7, after: 0.45 }, 7.6]],
+  ["Technical Skills", [[9.2, 0], { word: "AWS", before: 3.6, after: 2 }]],
+  ["Experience", [[4.8, 2.1], { word: "Data Analysis", before: 0.9, after: 0.65 }]],
 ]);
 
 const SCHOOL: Section = [
@@ -98,19 +98,19 @@ const OTHERS: Resume[] = [
     page: [SCHOOL, ["Experience", [[4.4, 2.1], 8.6]]],
   },
   tailored(databricks, "Sep 27", [
-    ["Experience", [[4.9, 2], { word: "Data Modeling", before: 0.6, after: 0.7 }, 8.2]],
+    ["Experience", [[4.9, 2], { word: "Data Modeling", before: 0.6, after: 0.6 }, 8.2]],
     ["Projects", [[3.8, 1.8], 7.4]],
   ]),
   tailored(duolingo, "Sep 23", [
-    ["Projects", [[4, 1.7], 8.3, { word: "A/B Testing", before: 1.4, after: 1.3 }]],
+    ["Projects", [[4, 1.7], 8.3, { word: "A/B Testing", before: 1.4, after: 1.1 }]],
     SCHOOL,
   ]),
   tailored(spotify, "Sep 14", [
-    ["Technical Skills", [[9.6, 0], { word: "Microservices", before: 0.6, after: 0.9 }]],
+    ["Technical Skills", [[9.6, 0], { word: "Microservices", before: 0.6, after: 0.7 }]],
     ["Experience", [[4.6, 2], 8.4]],
   ]),
   tailored(roblox, "Sep 9", [
-    ["Projects", [[4.4, 1.8], { word: "Game Design", before: 1.4, after: 0.8 }, 7]],
+    ["Projects", [[4.4, 1.8], { word: "Game Design", before: 0.9, after: 0.8 }, 7]],
     SCHOOL,
   ]),
   {
@@ -565,7 +565,7 @@ function PageRow({ row, strong }: { row: Row; strong: boolean }) {
     return <LineRow left={row[0]} right={row[1] || undefined} strong={strong} h={0.74} />;
   return (
     <div className="flex h-[1.5em] items-center gap-[0.35em] pl-[0.6em]">
-      <span className="size-[0.26em] shrink-0 rounded-full bg-slate-400" />
+      <Dot />
       <Line w={row.before} />
       <span className="grid shrink-0 text-[0.95em] leading-[1.35]">
         <Keyword>{row.word}</Keyword>

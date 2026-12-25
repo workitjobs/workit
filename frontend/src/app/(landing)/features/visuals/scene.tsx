@@ -208,7 +208,9 @@ const pressedAt = (stop: Stop, leg: number) =>
 
 /** The student's pointer, moving from stop to stop (in em on the canvas),
  *  leaving for each at its second; where it presses, the hand dips and a ring
- *  spreads. It rests at the last. Each leg is a wrapper that starts one leg
+ *  spreads. It rests at the last. **A stop on a button is low on it, under its
+ *  words**: the hand hangs below its fingertip, so at a button's middle it
+ *  covered them. Each leg is a wrapper that starts one leg
  *  back, so the legs add up with no keyframes of their own. */
 export function Pointer({ stops, leg = 0.5 }: { stops: Stop[]; leg?: number }) {
   const last = stops[stops.length - 1];

@@ -19,7 +19,7 @@ import { cn } from "@/lib/cn";
 
 import { candidate } from "../../feature-data";
 import { RESUME_FACE } from "../../resume-face";
-import { Line, LineBullet, LineName, LineRow, PageSection, Sheet } from "./resume-page";
+import { Dot, Line, LineBullet, LineName, LineRow, PageSection, Sheet } from "./resume-page";
 import { Act, Change, During, Frame, Moves, Pointer, Scene, Typed } from "./scene";
 
 /** An edit of the fit: its card comes first, so the reader knows what to look
@@ -129,7 +129,7 @@ const rows = (n: number) => down(n * ROW);
  */
 export function EditorVisual() {
   const handle = (y: number, into = 0) => onPage(PAGE.x - 0.4 + into, y);
-  const gap = onPage(PAGE.w / 2 + 2.3, SECOND + 0.2);
+  const gap = onPage(PAGE.w / 2 + 2.3, SECOND + 0.75);
   return (
     <Scene>
       <div className="tool-editor absolute inset-0">
@@ -190,7 +190,7 @@ export function EditorVisual() {
             { ...onPage(13.2, SECOND + HEAD + TITLE), at: T.add + 0.3, over: "text" },
             {
               x: "calc(var(--edge) - 4.4em)",
-              y: 26.7,
+              y: 27.25,
               at: T.fit - 0.6,
               press: true,
               over: "hand",
@@ -368,7 +368,7 @@ function Message() {
     <div className="bg-inverse text-on-inverse flex items-center gap-[0.7em] rounded-[0.8em] py-[0.7em] pr-[0.6em] pl-[1em] shadow-[var(--pipe-lift)]">
       <p className="w-[7em]">
         <span className="block text-[0.72em] leading-[1.35]">
-          Your resume runs 3 lines onto page 2.
+          Your resume is <span className="whitespace-nowrap">3 lines too long.</span>
         </span>
       </p>
       <span className="border-on-inverse/50 flex h-[2.1em] items-center rounded-[0.55em] border px-[0.75em]">
@@ -641,7 +641,7 @@ function Experience() {
               <LineBullet w={6.4} h={ROW} />
               {/* The brand's while it is the one to watch. */}
               <During from={T.hoverBullet} to={T.dropBullet + 0.5} className="absolute inset-0">
-                <LineBullet w={6.4} h={ROW} tone="bg-brand" />
+                <LineBullet w={6.4} h={ROW} brand />
               </During>
             </div>
           </Act>
@@ -668,7 +668,7 @@ function WordyLine() {
         className="bg-warning-tint absolute -inset-y-[0.02em] left-[1.05em] rounded-[0.2em]"
         style={{ width: `${start + rest + tail + 0.52}em` }}
       />
-      <span className="relative size-[0.26em] rounded-full bg-slate-400" />
+      <Dot className="relative" />
       <div className="relative flex">
         <Line w={start} />
         <Act shown at={TRIM} length={0.45} from={`translateX(${gone}em)`}>

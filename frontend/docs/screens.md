@@ -4820,8 +4820,8 @@ student who opened a resume from Experiences landed on another view.
   desktop design.
 - **A toast says it first** (`fit-notice.tsx`, KAN-258): when the editor
   opens on a resume over one page, or an edit pushes one over, the app's
-  own toast (`useToast`) says by how much in one line ("Your resume runs 3
-  lines onto page 2.", or "Your resume runs to 3 pages." past two pages,
+  own toast (`useToast`) says by how much in one line ("Your resume is 3
+  lines too long.", or "Your resume is 3 pages long." past two pages,
   `overText`), with Fit to One Page as its action. It goes on Fit, on its
   cross, after the toasts' 8 seconds, once the resume fits, or when the
   editor closes, since the bar's Fit to One Page keeps the same fix. It was

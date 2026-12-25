@@ -15,8 +15,13 @@
  * A lines count reads only near the page's foot: "196 lines" on a resume of
  * three pages said nothing a student could picture, so past two pages it
  * says the pages.
+ *
+ * It says how much is too much, not where it went: "runs 3 lines onto page
+ * 2" had to be read twice (the user, 2026-12-25). The marketing site's
+ * editor picture shows the same words (`Message`, features/visuals/
+ * resume-editor.tsx): change both.
  */
 export function overText(pages: number, linesOver: number): string {
-  if (pages > 2 || linesOver <= 0) return `Your resume runs to ${pages} pages.`;
-  return `Your resume runs ${linesOver} ${linesOver === 1 ? "line" : "lines"} onto page 2.`;
+  if (pages > 2 || linesOver <= 0) return `Your resume is ${pages} pages long.`;
+  return `Your resume is ${linesOver} ${linesOver === 1 ? "line" : "lines"} too long.`;
 }

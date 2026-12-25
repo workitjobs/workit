@@ -72,12 +72,28 @@ export function LineRow({
   );
 }
 
-/** `tone` colours a line the picture is about. */
-export function LineBullet({ w, h = 0.75, tone }: { w: number; h?: number; tone?: string }) {
+/** A bullet's dot. **Painted as a circle, never a box with round corners**: a
+ *  box this small is snapped to whole pixels, each side on its own, so on one
+ *  page some dots came out as ovals and some larger (the user, 2026-12-25).
+ *  The box is wider than the dot, so its soft edge is never cut; on a small
+ *  page it keeps a size that shows. */
+export function Dot({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "-m-[0.12em] size-[0.5em] shrink-0 bg-[radial-gradient(circle,currentColor_calc(var(--r)-0.3px),transparent_calc(var(--r)+0.4px))] text-slate-400 [--r:max(0.14em,1.4px)]",
+        className,
+      )}
+    />
+  );
+}
+
+/** `brand` colours a line the picture is about. */
+export function LineBullet({ w, h = 0.75, brand }: { w: number; h?: number; brand?: boolean }) {
   return (
     <div className="flex items-center gap-[0.45em] pl-[0.6em]" style={{ height: `${h}em` }}>
-      <span className={cn("size-[0.26em] rounded-full bg-slate-400", tone)} />
-      <Line w={w} tone={tone} />
+      <Dot className={brand ? "text-brand" : undefined} />
+      <Line w={w} tone={brand ? "bg-brand" : undefined} />
     </div>
   );
 }

@@ -15,7 +15,7 @@ import { FaviconLogo } from "../../favicon-logo";
 import { candidate, followedJob } from "../../feature-data";
 import { RESUME_FACE } from "../../resume-face";
 import { Keyword } from "./keyword";
-import { Line, LineBullet, LineName, LineRow, PageSection, Sheet } from "./resume-page";
+import { Dot, Line, LineBullet, LineName, LineRow, PageSection, Sheet } from "./resume-page";
 import { Act, Change, During, Frame, Moves, Pointer, Scene } from "./scene";
 
 /** When each thing happens, in seconds, one at a time. */
@@ -514,7 +514,7 @@ function TakesSkill({ i, after }: { i: number; after: number }) {
       className="flex items-center"
       style={{ height: `${TALL}em` }}
     >
-      <span className="mr-[0.45em] ml-[0.6em] size-[0.26em] rounded-full bg-slate-400" />
+      <Dot className="mr-[0.33em] ml-[0.48em]" />
       <div className={LINE} style={tall}>
         <Tint
           i={i}
