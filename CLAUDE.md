@@ -379,6 +379,14 @@ with the failure it prevents.
   page of open jobs), which list **job postings**. A hiring system is never
   a "job board", and WorkIt's own `/jobs` is "the Jobs page". The scraper's
   code keeps its older names (`board`, `provider`); leave them as they are.
+- **Every PR opened with Claude is chosen to be a draft or open (ready for
+  review)** (KAN-1035). Before Claude opens one, it asks the user which,
+  unless the user already said, and recommends one: **draft** while work or
+  local tests remain (no CI job runs, so it costs nothing), **open** when
+  the PR is finished and needs its CI run (`gh pr create --draft`, or
+  without the flag). Claude marks a draft ready (`gh pr ready`) only when
+  the user says so, since that starts a full run. Why:
+  `.github/CLAUDE.md`, "The cost goal".
 - Pre-PR review and bug hunts use the `pr-review` skill
   (`.claude/skills/pr-review/`).
 - **A PR that touches the submit or drive guards gets an adversarial review
