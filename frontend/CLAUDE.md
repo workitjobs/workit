@@ -83,7 +83,11 @@ them). Notes the scripts don't say:
   bare path: Node resolves no extension, and `model.ts`'s bare import of
   `holdings` failed `cuts.test.ts` with "Cannot find module" (2026-11-01).
   A type-only import can use `@/`, since it is erased. There is no
-  component or browser runner. **`node --test` reads its paths as globs**,
+  component or browser runner. CI runs `npm test` on every PR (since
+  2026-12-24; before, nothing did). **The script's pattern is in double
+  quotes**: `cmd` on Windows passes single quotes on as part of the name,
+  so `npm test` there ran 0 tests and passed. Read the count, not only the
+  exit code. **`node --test` reads its paths as globs**,
   so a test under a dynamic route's folder (`[jobId]`, `[resumeId]`) runs
   nothing when named as it is: write the brackets as `[[]jobId[]]` in a
   quoted path (unquoted, the shell globs it back to `[jobId]`), or the run
@@ -1391,7 +1395,10 @@ selling line that says what the product does** and "See how", a
     the column keeps one height whichever row is open: grown with each row,
     it shifted by up to 10px. Each row has the deep dive's icon (`icon` in
     `features/types.ts`, required). Below lg the order is heading, box, rows
-    (one tree, `display: contents`). `product-accordion.tsx`.
+    (one tree, `display: contents`). A closed row's picture is
+    `content-visibility: hidden` once its fade is over, so the browser lays
+    out and paints four pictures and not sixteen (2026-12-24).
+    `product-accordion.tsx`.
   - **Drifting rows** (`.drift-row`: the logo strip)
     draw their items twice and move by half their width, still with
     reduced motion.
@@ -1432,7 +1439,11 @@ selling line that says what the product does** and "See how", a
   scrolls (`floating-header.tsx`); on a page that draws the grid, from lg
   up, the hairline shows at the top too and the grid's rails run through
   the bar with an ink square at each crossing (`.header-line`,
-  `.header-marks` in landing.css, switched on by `.landing:has(.draft)`),
+  `.header-marks` in landing.css, switched on by `data-grid`, which
+  `floating-header.tsx` sets on the home page's address; **never by
+  `.landing:has(...)`**: a `:has()` on the page's root styled the whole
+  page again for each piece of HTML that arrived, and blocked a slow phone
+  for about 1.2 s, 0.4 s without it, 2026-12-24),
   and the home hero's frame hangs from it (`DraftLines first` draws no
   top line of its own); its menu panels are solid white with a hairline edge
   and a deep shadow, 8px under the foot line (`MENU_PANEL`: translucent
@@ -1975,9 +1986,11 @@ selling line that says what the product does** and "See how", a
   the slugs the site shows, `featurePages`, and the page's `notFound()` makes any other a 404; the
   metadata comes from each content file). **Never set `dynamicParams = false`
   on a prerendered dynamic segment here** (KAN-368): an unlisted value then
-  matches no route, Next falls through to the seeker `@modal/[...catchAll]`,
-  which matches every path, and a signed-out visitor lands on `/login`
-  instead of the 404, and `features/feature-page.tsx`
+  matches no route and falls through to a catch-all. **Every address no page
+  has is the 404 through `(landing)/[...catchAll]/page.tsx`** (2026-12-24),
+  signed in or not, between the marketing header and footer: without it the
+  seeker `@modal/[...catchAll]` took them all, and `/features` or a mistyped
+  address sent a signed-out visitor to `/login`; and `features/feature-page.tsx`
   draws every one: hero, the animation shown large, three or four deep
   dives, How it works, the other features, an FAQ and a closing call to
   action. Auto Apply's page alone adds `onDesktop` after the deep dives
@@ -3016,7 +3029,9 @@ selling line that says what the product does** and "See how", a
   dialog over a dialog"). The slot's
   `default.tsx` and `[...catchAll]/page.tsx` both render nothing: without
   the catch-all, a link out of the modal to another seeker page would leave
-  the modal open over it, since a slot keeps what it last matched. The
+  the modal open over it, since a slot keeps what it last matched. (Hiding
+  the modal by address in its place was tried in a small app, 2026-12-24:
+  Settings then opened a second time with the first time's data.) The
   catch-all makes every path a page to the lint's
   `@next/next/no-html-link-for-pages`, so it flags every internal
   `<a href>`: use `<Link>`, or, where a full reload is the point (the

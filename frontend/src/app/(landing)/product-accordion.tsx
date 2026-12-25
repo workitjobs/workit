@@ -271,7 +271,9 @@ export function ProductAccordion({
 /** One picture in the box, faded in while its row is open: a still scene is
  *  scaled to the box; one that fills it plays from its first frame each time
  *  its row opens, again and again while it `loops`, and the first waits for
- *  the box to be seen. */
+ *  the box to be seen. A closed row's picture is not laid out or painted
+ *  (`content-visibility`): twelve of the home page's sixteen are closed. It
+ *  turns off once the fade is over (`transition-discrete`). */
 function Layer({
   shown,
   fills,
@@ -294,8 +296,8 @@ function Layer({
         ref={box}
         data-play={mounted && shown ? (seen ? "on" : "wait") : undefined}
         className={cn(
-          "absolute inset-0 transition-opacity duration-300 ease-out motion-reduce:transition-none",
-          shown ? "opacity-100" : "pointer-events-none opacity-0",
+          "absolute inset-0 transition-[opacity,content-visibility] transition-discrete duration-300 ease-out motion-reduce:transition-none",
+          shown ? "opacity-100" : "pointer-events-none opacity-0 [content-visibility:hidden]",
         )}
       >
         {children}
