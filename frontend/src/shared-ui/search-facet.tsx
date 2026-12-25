@@ -86,7 +86,7 @@ export function SearchFacet({
         sideOffset={4}
         className="w-max max-w-[calc(100vw-2rem)] min-w-(--anchor-width)"
       >
-        <div className="border-border focus-within:ring-brand-ring m-1 flex h-9 items-center gap-2 rounded-md border px-2.5 focus-within:ring-2">
+        <div className="border-border focus-within:ring-brand-ring m-1.5 flex h-9 items-center gap-2 rounded-md border px-2.5 focus-within:ring-2">
           <SearchIcon className="text-ink-meta size-4 shrink-0" />
           <ComboboxPrimitive.Input
             aria-label={searchLabel}
@@ -97,7 +97,7 @@ export function SearchFacet({
         <ComboboxEmpty className="text-ink-meta text-body py-3">{empty}</ComboboxEmpty>
         {/* overscroll-none: the list's own scroll stops at its ends
             instead of moving the page behind it. */}
-        <ComboboxPrimitive.List className="max-h-[min(24rem,calc(var(--available-height)-3.25rem))] scroll-py-1 overflow-y-auto overscroll-none p-1 empty:p-0">
+        <ComboboxPrimitive.List className="max-h-[min(24rem,calc(var(--available-height)-3.25rem))] scroll-py-1.5 overflow-y-auto overscroll-none p-1.5 empty:p-0">
           {(value: string) => (
             <ComboboxPrimitive.Item key={value} value={value} className={checkRowClasses}>
               <span className="truncate">{labelOf ? labelOf(value) : value}</span>

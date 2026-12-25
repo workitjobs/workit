@@ -31,22 +31,33 @@ function hrefFor(notification: NotificationResponse): string {
   return "/jobs";
 }
 
-export function notificationItems(data: NotificationList | null | undefined): {
-  items: NotificationItem[];
-  unreadCount: number;
-} {
-  // No answer, or one that isn't the list (the window's bridge answers a call it can't make with {}).
-  if (!data || !Array.isArray(data.notifications)) return { items: [], unreadCount: 0 };
+/** What the bell loads. `failed` is a read that gave no list: the bell then
+ *  says so, never "You're All Caught Up" (KAN-1161). */
+export type BellRows = { items: NotificationItem[]; unreadCount: number; failed: boolean };
+
+/** A job alert's title without its day. The API writes "Your 4 Best Matches
+ *  Today", which is right in that day's email, but the row stays in the bell
+ *  and read "Today" beside "3 days ago" (KAN-1161). Taken off here, so the
+ *  rows already saved read right too. */
+function titleOf({ type, title }: NotificationResponse): string {
+  return type === "job_alert" ? title.replace(/ Today$/, "") : title;
+}
+
+export function notificationItems(data: NotificationList | null | undefined): BellRows {
+  // No answer, or one that isn't the list (the window's bridge answers a call it can't make with {error}).
+  if (!data || !Array.isArray(data.notifications))
+    return { items: [], unreadCount: 0, failed: true };
   return {
     items: data.notifications.map((n) => ({
       id: n.id,
       kind: n.type,
-      title: n.title,
+      title: titleOf(n),
       body: n.body,
       href: hrefFor(n),
       unread: n.read_at === null,
       createdAt: n.created_at,
     })),
     unreadCount: data.unread_count,
+    failed: false,
   };
 }

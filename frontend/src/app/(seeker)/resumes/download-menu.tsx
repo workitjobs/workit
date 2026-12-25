@@ -1,6 +1,11 @@
 "use client";
 
-import { FileArrowDownIcon } from "@phosphor-icons/react/ssr";
+import {
+  FileArrowDownIcon,
+  FileCodeIcon,
+  FileDocIcon,
+  FilePdfIcon,
+} from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 
 import { ChevronDownIcon } from "@/components/icons";
@@ -89,8 +94,9 @@ const BUSY: Record<Format, string> = {
 
 /**
  * One Download for every file: PDF and Word were two buttons. LaTeX is the
- * PDF's own source, for a student who edits it in Overleaf. While a file
- * is being made, the trigger says which one and takes no second pick.
+ * PDF's own source, for a student who edits it in Overleaf, and wears the
+ * code page, since Phosphor has no TeX glyph. While a file is being made,
+ * the trigger says which one and takes no second pick.
  *
  * It is the page's one filled button, at the end of the title row, and at
  * the end of the phone's row (KAN-799), but on Tailor's review (`secondary`):
@@ -140,9 +146,15 @@ export function DownloadMenu({
         </DropdownMenuTrigger>
       )}
       <DropdownMenuContent>
-        <DropdownMenuItem onClick={() => pick("pdf")}>PDF</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => pick("docx")}>Word</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => pick("tex")}>LaTeX</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => pick("pdf")}>
+          <FilePdfIcon aria-hidden className="text-ink" /> PDF
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => pick("docx")}>
+          <FileDocIcon aria-hidden className="text-ink" /> Word
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => pick("tex")}>
+          <FileCodeIcon aria-hidden className="text-ink" /> LaTeX
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -22,7 +22,6 @@ import {
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
@@ -414,7 +413,6 @@ function ListMenu({ marks, undoAll }: { marks: SuggestionsApi["marks"]; undoAll:
           {marks.shown ? <EyeSlashIcon aria-hidden /> : <EyeIcon aria-hidden />}
           {marks.shown ? "Hide Marks on the Page" : "Show Marks on the Page"}
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={undoAll}>
           <ArrowUUpLeftIcon aria-hidden />
           Undo All Suggestions
@@ -463,13 +461,16 @@ function TypeFilter({
           value={only ?? "all"}
           onValueChange={(next) => onChange(next === "all" ? null : (next as ChangeKind))}
         >
-          <DropdownMenuRadioItem value="all" className="gap-2">
-            <FilterIcon className="text-ink-meta size-4" />
+          <DropdownMenuRadioItem value="all">
+            {/* As wide as a badge, so every name starts at one edge */}
+            <span className="flex size-5 shrink-0 items-center justify-center">
+              <FilterIcon className="text-ink size-4" />
+            </span>
             All Types
             <span className="text-ink-meta ml-auto tabular-nums">{total}</span>
           </DropdownMenuRadioItem>
           {KIND_ORDER.filter((k) => counts.get(k)).map((k) => (
-            <DropdownMenuRadioItem key={k} value={k} className="gap-2">
+            <DropdownMenuRadioItem key={k} value={k}>
               <KindBadge kind={k} small />
               {KINDS[k].label}
               <span className="text-ink-meta ml-auto tabular-nums">{counts.get(k)}</span>
