@@ -74,12 +74,34 @@ def current_pr(prs: list[dict]) -> dict | None:
     opened = [pr for pr in prs if pr["state"] == "open"]
     if len(opened) > 1:
         raise ValueError("Multiple discovery PRs are open; consolidate them before running again")
-    if opened:
-        return opened[0]
+    return opened[0] if opened else None
+
+
+def closed_unmerged(prs: list[dict]) -> dict | None:
+    """The latest discovery PR when a reviewer closed it without merging."""
     latest = max(prs, key=lambda pr: pr["number"], default=None)
-    if latest and not latest.get("merged_at"):
-        raise ValueError("Last discovery PR was closed without merging; reopen it to resume review")
+    if latest and latest["state"] != "open" and not latest.get("merged_at"):
+        return latest
     return None
+
+
+def closing_rejections(root: Path, pr: dict, kept: set[str]) -> dict[str, dict]:
+    """Closing a discovery PR without merging rejects every board it proposed.
+
+    Its ledger never reached main, so without this each of its boards would be
+    proposed again. The rejections ride in the next cycle's ledger, where the
+    reviewer sees them and merging records them; deleting an entry there lets
+    discovery propose that board again. Boards in `kept` (main's catalog and
+    ledger) keep their merged decision.
+    """
+    git(root, "fetch", "origin", f"refs/pull/{pr['number']}/head")
+    listed = git(root, "ls-tree", "--name-only", "FETCH_HEAD", "--", LEDGER)
+    ledger = json.loads(git(root, "show", f"FETCH_HEAD:{LEDGER}")) if listed else {}
+    return {
+        key: {**row, "decision": "rejected", "rejected_by": f"closed PR #{pr['number']}"}
+        for key, row in ledger.items()
+        if key not in kept and isinstance(row, dict)
+    }
 
 
 def next_branch(prs: list[dict]) -> str:
@@ -166,7 +188,8 @@ def publish(
         "Marking only the ledger decision rejected requests removal by the next bot run; "
         "the rejected CSV row must be gone before merging. "
         "Merge the ledger even when rejecting every candidate. "
-        "Closing this PR without merging pauses discovery proposals.\n\n"
+        "Closing this PR without merging rejects every board it proposes; the next run "
+        "opens a new PR that records those rejections and proposes only new boards.\n\n"
         "Daily runs append new candidates here. Review all additions before merging; "
         "GitHub's approval dismissal settings still apply to new commits.\n",
         encoding="utf-8",
@@ -242,10 +265,16 @@ def run(root: Path, repository: str, *, publishing: bool = False) -> int:
             )
             validate_catalog(base, main_ledger)
             now = datetime.now(UTC)
+            ledger = read_json(worktree / LEDGER)
+            closed = None if pr else closed_unmerged(prs)
+            if closed:
+                kept = {board.key for board in base} | set(main_ledger)
+                for key, row in closing_rejections(root, closed, kept).items():
+                    ledger.setdefault(key, row)
             prior = reconcile(
                 base,
                 load_boards(worktree / CATALOG),
-                read_json(worktree / LEDGER),
+                ledger,
                 {"candidates": [], "generated_at": now.isoformat()},
             )
             write_update(worktree, base_content, prior)
