@@ -217,7 +217,7 @@ with the failure it prevents.
   any entry. Read it before changing the bank's sections, a resume's
   section order or import's headings.
 - `docs/cover_letters.md` — KAN-766's cover letters design, step 1 built:
-  the Documents page's Cover Letters tab lists the letters WorkIt wrote
+  the Resumes & Letters page's Cover Letters tab lists the letters WorkIt wrote
   as written answers, and those WorkIt for Mac sent
   (`GET /applicants/{id}/cover-letters`). The rest is
   a draft for review: uploads (a new `cover_letters` table), then the
@@ -389,8 +389,9 @@ with the failure it prevents.
   new click path, or a new way a page can trick the guard, joins
   `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
   holds for the website's web view in WorkIt Auto Apply's window
-  (`apply-agent/src/apply/site_view.py`, D36): the reviewer tries to make a
-  page reach the app's bridge, and a new way joins
+  (`apply-agent/src/apply/site_view.py`, D36) and for the lock on the
+  window's own page (`apply-agent/src/apply/own_page.py`): the reviewer
+  tries to make a page reach the app's bridge, and a new way joins
   `apply-agent/tests/test_site_view_webkit.py`.
 
 ## Agent skills

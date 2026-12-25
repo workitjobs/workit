@@ -27,16 +27,21 @@ is tested in WebKit on a Mac (tests/test_site_view_webkit.py), with hostile page
 """
 
 import json
+import os
 import queue
 import re
+import secrets
+import shutil
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from typing import NamedTuple
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit, urlunsplit
 
 HANDLER = "workitApp"  # the one message handler the website's pages see (window.webkit.messageHandlers.workitApp)
 VERSION = 1  # every message carries {"v": VERSION}; a new shape is a new version, never a changed one
@@ -59,6 +64,15 @@ SIGN_IN_PATHS = ("/login", "/signup")
 # loaded by the app, said "Sec-Fetch-Site: none", and signed the web view in to an attacker's account (2026-12-03,
 # the adversarial review).
 HAND_OVER_PATHS = ("/app-session",)
+# The app loads the hand-over as a POST, the code and the page asked for in its body (hand_over_request), never in an
+# address: with the code in the address's fragment, the page the hand-over replaced read it from the new history entry
+# as it unloaded (pageswap), and an error answer to the load kept it in the back list for the next page to read in
+# navigation.entries() (2026-12-24, the adversarial review's third round, tests/test_site_view_webkit.py).
+HAND_OVER_FIELDS = ("code", "next")
+# A query no page can know, new at each hand-over (fresh_hand_over). A website page that moved its own address to the
+# hand-over's (`history.replaceState`) got the app's load as a move inside itself: no request went out, the page stayed,
+# and the student's code was in its fragment, for it to send anywhere (2026-12-22, the adversarial review).
+LOAD_KEY = "load"
 MOVE_WAIT = 5.0  # how long a rail press's move through the website's hook may take before the address is loaded
 
 # decide's answers.
@@ -70,11 +84,118 @@ OUTSIDE = ("http", "https", "mailto")  # what the default browser may be handed
 IN_FRAMES = ("http", "https", "about", "blob", "data")  # what a frame inside the page may load: it never reaches HANDLER
 DEFAULT_PORTS = {"http": 80, "https": 443}
 OUTSIDE_EVERY = 1.0  # at most one page opened in the default browser a second, so a page can't flood it
+# Downloads: DOWNLOADS_AT_ONCE at once, then one each DOWNLOAD_EVERY, DOWNLOADS_MOST in all for a web view (a
+# sign-out's new one, or the app's next launch, starts again), each DOWNLOAD_LARGEST at most (Allowance,
+# _too_large). A website page's script, with no press, saved a file each time it clicked a link it made, under any
+# name of a kept kind ("WorkIt - Reset Your Password.pdf", then " (1)", " (2)"...), with no end (2026-12-24, the
+# review's fourth round); one each 3 s with no allowance dropped the website's own second download, the resume
+# editor's Word file a second after its PDF, with no word to anyone (the fifth); and a rate with no total, and no
+# size, still filled the disk, 1200 files an hour of any size (the sixth). A press can't tell them apart: the website
+# saves its file after an await on its server, which WebKit no longer counts as the student's press. The website's
+# resumes are well under a megabyte.
+DOWNLOADS_AT_ONCE = 5
+DOWNLOAD_EVERY = 1.0
+DOWNLOADS_MOST = 100
+DOWNLOAD_LARGEST = 10 * 1024 * 1024
+# Each download writes into a hidden folder of its own in Downloads (PARTS), looked at each DOWNLOAD_WATCH seconds,
+# and goes into Downloads under a free name only once it finishes within DOWNLOAD_LARGEST. Written straight into
+# Downloads, a page filled the disk all the same (2026-12-25, the review's seventh round): a download that failed
+# kept its part at any size, one with no length or a gzip one (whose length is the packed one) was checked only at
+# its end, a stream with no end never, and one ran on after a sign-out; and a part could not be told from another
+# file of its name, which a cancel must never delete.
+DOWNLOAD_WATCH = 0.25
+PARTS = ".WorkIt download "
+NAME_BYTES = 200  # a file's name, in UTF-8 bytes: the disk takes 255, and 200 characters of emoji were 800
+
+
+class Allowance:
+    """At most `at_once` takes at once, then one each `every` seconds, and `most` in all: a token bucket, on the
+    caller's clock."""
+
+    def __init__(self, at_once: int, every: float, most: int):
+        self.at_once, self.every, self.most = at_once, every, most
+        self.left, self.at, self.taken = float(at_once), None, 0
+
+    def take(self, now: float) -> bool:
+        if self.at is not None:
+            self.left = min(float(self.at_once), self.left + (now - self.at) / self.every)
+        self.at = now
+        if self.left < 1 or self.taken >= self.most:
+            return False
+        self.left -= 1
+        self.taken += 1
+        return True
+
+
+def _downloads() -> Allowance:
+    return Allowance(DOWNLOADS_AT_ONCE, DOWNLOAD_EVERY, DOWNLOADS_MOST)
+
+
+def _too_large(size: int | None) -> bool:
+    """A download past DOWNLOAD_LARGEST; an unknown size (None, or WebKit's -1) is checked once it is written."""
+    return size is not None and size > DOWNLOAD_LARGEST
+
+
+# The header the app's own hand-over post carries (_post), which the website's /app-session asks for
+# (frontend/src/app/app-session/hand-over.ts, APP_HEADER). No form or move of a page can send a header, and a script's
+# fetch() of another site that adds one is asked first (CORS), which /app-session never answers. A WebKit that sends no
+# fetch metadata (Safari before 16.4, macOS 13.0 to 13.2) left the website only "Origin: null" to go by, which any
+# page makes at will: a form under no-referrer, or in a sandboxed frame (2026-12-24, the review's fourth round).
+APP_HEADER = ("X-WorkIt-App", "web-view")
 
 
 class NotTaken(ValueError):
     """A message HANDLER refused, with the reason (logged, never shown to the page)."""
 
+
+class NotBuilt(RuntimeError):
+    """The web view can't be built here (attach): the window's rail then opens the website in the browser."""
+
+
+
+# The web view runs no service worker (2026-12-24): one on the website's origin answered the app's hand-over load on the
+# Mac itself, before any request left, so its page read the student's code from the address, committed as the app's own
+# load, and its post of another code went through (the adversarial review's second round, 2026-12-22;
+# tests/test_site_view_webkit.py's worker run, where the worker answers when this is off). Dropping the registrations
+# before the load did not help: WebKit keeps a worker that controls the open page. The website registers none, so its
+# pages lose nothing. WebKit's switch is private (WKPreferences' features). A WebKit without it gets no web view
+# (NotBuilt): with a warning only, every hand-over there was open to a worker again (2026-12-24, the review's third
+# round).
+SERVICE_WORKERS = "ServiceWorkersEnabled"
+SERVICE_WORKERS_OFF = True  # tests/site_view_host.py's --keep-workers sets False: the control run
+
+
+def _no_service_workers(prefs) -> bool:
+    """Turn WebKit's service workers off in `prefs`; whether it could."""
+    for listed, setter in (("_features", "_setEnabled:forFeature:"),
+                           ("_experimentalFeatures", "_setEnabled:forExperimentalFeature:")):
+        try:
+            found = [f for f in getattr(type(prefs), listed)() if str(f.key()) == SERVICE_WORKERS]
+            if found and prefs.respondsToSelector_(setter):
+                getattr(prefs, setter.replace(":", "_"))(False, found[0])
+                return True
+        except Exception:  # a WebKit without the list: the next, else none
+            continue
+    return False
+
+
+def hand_over_request(url: str) -> tuple[str, bytes]:
+    """WorkIt.web_view_link's address (`/app-session#code=…&next=…`) as the app's POST of it: the address to load, at a
+    fresh LOAD_KEY and with no fragment, and the form body that carries the code and the page (HAND_OVER_FIELDS)."""
+    parts = urlsplit(url)
+    given = parse_qs(parts.fragment)
+    body = urlencode([(name, given[name][0]) for name in HAND_OVER_FIELDS if name in given]).encode()
+    return fresh_hand_over(urlunsplit(parts._replace(fragment=""))), body
+
+
+def fresh_hand_over(url: str) -> str:
+    """The hand-over's address with a new random `LOAD_KEY` in its query, so that the app's load of it is always a load
+    of a new page: never a move inside a page that set its own address to the hand-over's, which kept the page and gave
+    it the code (LOAD_KEY). The website's hand-over page reads only the fragment, and takes the query off its address
+    with the fragment."""
+    parts = urlsplit(url)
+    query = "&".join(q for q in (parts.query, f"{LOAD_KEY}={secrets.token_urlsafe(16)}") if q)
+    return urlunsplit(parts._replace(query=query))
 
 @dataclass(frozen=True)
 class Site:
@@ -118,18 +239,22 @@ def decide(url: str, site: Site, main_frame: bool, catch: tuple[str, ...] = SIGN
            hand_over: bool = False) -> str:
     """What the web view does with a navigation to `url`: ALLOW, BROWSER, SIGNED_OUT or REFUSE. A frame inside the page
     may load the web's own schemes (IN_FRAMES): it can't reach HANDLER, which takes the main frame only. The page itself
-    is only ever the website's own origin."""
+    is only ever the website's own origin. The website's hand-over goes only as the app's own load, in no frame: a
+    frame's post there, a sandboxed one's with "Origin: null", reached the website, where only its fetch metadata
+    refused it, and a Mac whose WebKit sends none (macOS 13.0 to 13.2) would have signed the web view in to the
+    account its code named (2026-12-24, the adversarial review's fourth round)."""
     try:
         parts = urlsplit(url)
     except ValueError:
         return REFUSE
     scheme = parts.scheme.lower()
+    path = "/" + unquote(parts.path).lstrip("/")
+    if site.owns(url) and not (hand_over and main_frame) and any(path == p or path.startswith(p + "/")
+                                                                 for p in HAND_OVER_PATHS):
+        return REFUSE
     if not main_frame:
         return ALLOW if scheme in IN_FRAMES else REFUSE
     if site.owns(url):
-        path = "/" + unquote(parts.path).lstrip("/")
-        if not hand_over and any(path == p or path.startswith(p + "/") for p in HAND_OVER_PATHS):
-            return REFUSE
         return SIGNED_OUT if any(path == p or path.startswith(p + "/") for p in catch) else ALLOW
     if scheme in OUTSIDE and (scheme == "mailto" or parts.hostname):
         return BROWSER
@@ -219,6 +344,18 @@ def _no_constant(name: str):
     raise ValueError(name)
 
 
+# The kinds of file the web view keeps: the website's resumes (PDF, Word's .docx, LaTeX) and text; never .doc, which
+# can hold macros and which the website never makes (the review's fifth round). A website page's script saved
+# a blob named "Open Me.command" with no press, which a double-click in Downloads ran (2026-12-24, the review's third
+# round). Each file it keeps is marked as downloaded (_mark_downloaded), so macOS asks before it opens anything odd.
+KEEPS = (".pdf", ".docx", ".tex", ".txt", ".md")
+
+
+def may_keep(name: str | Path) -> bool:
+    """A download named `name` (file_name's) is a kind of file the web view keeps (KEEPS)."""
+    return Path(name).suffix.lower() in KEEPS
+
+
 def may_save(url: str, site: Site) -> bool:
     """A file the web view may save into Downloads: one from the website's own origin, or a blob the website made.
     Never a data: file, nor another site's: a frame of another site inside the page could fill Downloads."""
@@ -226,16 +363,78 @@ def may_save(url: str, site: Site) -> bool:
 
 
 def file_name(suggested: str | None, folder: Path) -> Path:
-    """Where a download goes: its suggested name, made safe (no folder, no hidden file), never over a file there."""
+    """Where a download goes: its suggested name, made safe (no folder, no hidden file, at most NAME_BYTES bytes),
+    never over a file there. A name cut at 200 characters was past the disk's 255 bytes in emoji, and the look for a
+    file there raised inside WebKit's call (the review's seventh round)."""
     # ":" goes first: Windows reads "a:" as a drive, and Path.name dropped it there, so each OS named it apart
     name = Path(str(suggested or "").replace(":", "_")).name.strip().lstrip(".")
-    name = re.sub(r"[\x00-\x1f\x7f/:]", "_", name)[:200] or "download"
+    name = re.sub(r"[\x00-\x1f\x7f/:]", "_", name) or "download"
     stem, dot, ext = name.rpartition(".")
     stem, ext = (stem, dot + ext) if stem else (name, "")
-    target, n = folder / name, 1
+    ext = _cut(ext, 16)
+    stem = _cut(stem, NAME_BYTES - len(ext.encode("utf-8"))) or "download"
+    target, n = folder / f"{stem}{ext}", 1
     while target.exists():
         target, n = folder / f"{stem} ({n}){ext}", n + 1
     return target
+
+
+def _cut(text: str, most: int) -> str:
+    """`text` cut to at most `most` bytes of UTF-8, never inside a letter."""
+    return text.encode("utf-8")[:most].decode("utf-8", "ignore")
+
+
+class _Saving(NamedTuple):
+    """A download under way."""
+
+    part: Path  # the file WebKit writes, alone in a folder of its own (PARTS)
+    name: str  # the name the website gave it, for its place in Downloads
+    source: str  # the file's address, and the page's, for its mark (_mark_downloaded)
+    page: str
+
+
+def _size(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
+def _clear(folder: Path) -> None:
+    """Delete a download's own folder (PARTS) and what it holds; never another folder."""
+    if folder.name.startswith(PARTS):
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _clear_parts(downloads: Path) -> None:
+    """The folders downloads left when the app stopped before they finished."""
+    try:
+        for folder in downloads.glob(PARTS + "*"):
+            if folder.is_dir() and not folder.is_symlink():
+                _clear(folder)
+    except OSError:
+        pass
+
+
+def _place(part: Path, name: str, folder: Path) -> Path:
+    """Put a finished download's file into `folder` under file_name's free name, by a link, which fails on a name that
+    is there where a move would replace it. Named one at a time, at the finish, no two get one name, whatever their
+    case: named as they began, two of one name at once got the same file and WebKit failed the second (CI and the
+    review's seventh round, 2026-12-25)."""
+    for _ in range(1000):
+        target = file_name(name, folder)
+        try:
+            os.link(part, target)
+            return target
+        except FileExistsError:
+            continue  # a file of that name came in between
+    raise OSError(f"no free name in {folder} for {name}")
+
+
+def _after(delay: float, call: Callable[[], object]) -> None:
+    from PyObjCTools import AppHelper
+
+    AppHelper.callLater(delay, call)
 
 
 class SiteView:
@@ -258,8 +457,15 @@ class SiteView:
         self.catch = catch
         self.web = self.frame = self.app = self._delegate = self.panel = None
         self._outside_at = 0.0
-        self._hand_over: str | None = None  # the hand-over address the app itself is loading (load_hand_over)
+        self._downloads = _downloads()
+        # The hand-over address the app itself is posting (load_hand_over), let through once. No page's move there
+        # goes, a post included: the website's hand-over page once posted the code itself, and the gate that let its
+        # post through opened for an error answer too (2026-12-24, the adversarial review's third round).
+        self._hand_over: str | None = None
         self._shown: str | None = None  # the address the newest show asked for
+        self._saving: dict = {}  # each download under way (WKDownload): its _Saving
+        self._watching = False  # _watch is due
+        self._cleared = False  # the folders a stopped app's downloads left are gone (_clear_parts)
         self._calls: queue.Queue = queue.Queue()
         threading.Thread(target=self._call_back, daemon=True, name="site-view").start()
 
@@ -313,13 +519,17 @@ class SiteView:
                 _load(self.web, url)
                 return
             before = urlsplit(self.url()).path
+            asked = self.web  # a sign-out since (forget) closed it: its late answer loads nothing into the new one
 
             def moved() -> None:  # on the main thread, MOVE_WAIT after a yes
-                if self._shown == url and before != urlsplit(url).path and urlsplit(self.url()).path == before:
+                if self.web is asked and self._shown == url and before != urlsplit(url).path \
+                        and urlsplit(self.url()).path == before:
                     self._say("refused", f"the hook said yes and moved nothing: loading {url}")
                     _load(self.web, url)
 
             def answered(value, error) -> None:  # the page's yes or no, on the main thread
+                if self.web is not asked or self._shown != url:
+                    return
                 if error is not None or value is not True:
                     _load(self.web, url)
                     return
@@ -331,12 +541,119 @@ class SiteView:
         _main(go)
 
     def load_hand_over(self, url: str) -> None:
-        """Load the website's hand-over (`HAND_OVER_PATHS`, WorkIt.web_view_link's address): the one load of it that
-        decide lets through, used once. A page's own move or new window to it is refused."""
+        """Post the website's hand-over (`HAND_OVER_PATHS`, WorkIt.web_view_link's address): the one load of it that
+        decide lets through, used once, at an address no page knows (fresh_hand_over), with the code in its body
+        (hand_over_request). A page's own move, post or new window to it is refused."""
         if not self.site.owns(url) or not any(urlsplit(url).path == p for p in HAND_OVER_PATHS):
             raise ValueError(f"not the website's hand-over: {url!r}")
+        url, body = hand_over_request(url)
         self._hand_over = url
-        _main(lambda: _load(self.web, url))
+
+        def go() -> None:
+            # Shown, as show() shows its page: the window's sign-in, first run and Removed screens hide the web view,
+            # and the next rail press hands over, so the page loaded under a lit row and the page area stayed blank
+            # (2026-12-24, the user's report).
+            self.web.setHidden_(False)
+            _post(self.web, url, body)
+
+        _main(go)
+
+    def forget(self) -> None:
+        """Drop the website's page and every other thing the web view keeps (cookies, storage, caches, its history):
+        the window's student signed out, or another one signed in. The web view is closed and a new one, with a data
+        store of its own, takes its place, hidden till the next show. Emptying the old one's data store left its page
+        running: it planted a cookie and storage after the removal, which the next student's page loaded with, and Back
+        brought the last student's page back from WebKit's cache (2026-12-24, the review's third round). Before that,
+        a page still in the web view drew the last student's data through its router (2026-12-03)."""
+
+        def go() -> None:
+            self._hand_over = None
+            self._shown = None
+            for item in list(self._saving):  # they ran on after the web view closed (the review's seventh round)
+                self._drop(item, "signed out")
+            self._downloads = _downloads()  # the next student's own
+            if self.web is not None:
+                _replace_web(self)
+
+        _main(go)
+
+    # Downloads, on the main thread: WebKit's download delegate and the watch.
+    def _start_download(self, item, response, name: str | None) -> Path | None:
+        """The file WebKit writes `item` into, or None to refuse it: a kind the web view keeps (KEEPS), not past
+        DOWNLOAD_LARGEST by the size it gives, within the allowance; alone in a folder of its own (PARTS)."""
+        named = file_name(name, self.downloads)
+        if not may_keep(named):  # KEEPS: nil cancels the download, and nothing is written
+            self._say("refused download", named.name)
+            return None
+        size = response.expectedContentLength() if response is not None else None
+        if _too_large(size):
+            self._say("refused download", f"too large ({size} bytes): {named.name}")
+            return None
+        if not self._downloads.take(time.monotonic()):
+            self._say("refused download", f"too many: {named.name}")
+            return None
+        if not self._cleared:
+            self._cleared = True
+            _clear_parts(self.downloads)
+        folder = Path(tempfile.mkdtemp(prefix=PARTS, dir=self.downloads))
+        try:
+            source = response.URL().absoluteString() if response is not None and response.URL() else None
+            saving = _Saving(folder / named.name, str(name or ""), str(source or ""), self.url())
+            if not self._watching:
+                _after(DOWNLOAD_WATCH, self._watch)
+                self._watching = True
+        except Exception:
+            _clear(folder)
+            raise
+        self._saving[item] = saving
+        self._say("download", named.name)
+        return saving.part
+
+    def _watch(self) -> None:
+        """Cancel each download past DOWNLOAD_LARGEST as it writes, and look again in DOWNLOAD_WATCH seconds while one
+        is under way."""
+        for item, saving in list(self._saving.items()):
+            if _too_large(_size(saving.part)):
+                self._drop(item, "too large while written")
+        if self._saving:
+            _after(DOWNLOAD_WATCH, self._watch)
+        else:
+            self._watching = False
+
+    def _drop(self, item, why: str) -> None:
+        """Cancel `item` and delete what it wrote: the app resumes no download."""
+        saving = self._saving.pop(item, None)
+        if saving is None:
+            return
+        self._say("refused download", f"{why}: {saving.part.name}")
+        try:
+            item.cancel_(lambda _data: _clear(saving.part.parent))
+        except Exception:
+            _broke("a download's cancel")
+        _clear(saving.part.parent)  # at once as well: the cancel's answer can come late, or never
+
+    def _finish(self, item) -> None:
+        """A download is written: into Downloads under a free name, marked as downloaded, if it is within
+        DOWNLOAD_LARGEST (a size unknown as it began, its last part past the watch's last look)."""
+        saving = self._saving.pop(item, None)
+        if saving is None:
+            return
+        try:
+            if not saving.part.exists():
+                self._say("download failed", f"nothing written: {saving.part.name}")
+            elif _too_large(_size(saving.part)):
+                self._say("refused download", f"too large once written: {saving.part.name}")
+            else:
+                _mark_downloaded(saving.part, saving.source, saving.page)  # marked before Downloads shows it
+                self._say("downloaded", _place(saving.part, saving.name, self.downloads).name)
+        finally:
+            _clear(saving.part.parent)
+
+    def _failed(self, item, why: str) -> None:
+        saving = self._saving.pop(item, None)
+        if saving is not None:
+            _clear(saving.part.parent)  # a part never stays: the app resumes no download
+        self._say("download failed", why)
 
     def prefetch(self, path: str) -> None:
         """Have the website's page fetch `path` ahead of a press (the pointer rests on its rail row). Nothing loads or
@@ -380,27 +697,58 @@ class SiteView:
 
 
 def attach(window, view: SiteView, path: str = "/", left: float | Callable[[float], float] = 88, top: float = 52,
-           system: str = sys.platform) -> SiteView:
+           system: str = sys.platform, hand_over: str | None = None) -> SiteView:
     """Put `view`'s web view in pywebview `window`'s page area (`left` past the rail, `top` under the bar) and load the
-    website's `path`. `left` may be a rule, the rail's width for the window's: it is read again on every resize, as
-    the rail turns to a 224px panel from 1280px (KAN-1133). Call it once the window's own page has loaded (pywebview
-    sets its content view on that first load), on any thread. The Mac's only today: Windows' would be a second
-    WebView2 with its own handler (F4)."""
+    website's `path`, or `hand_over` in its place: the address that signs the web view in and then opens the page
+    (WorkIt.web_view_link, load_hand_over). `left` may be a rule, the rail's width for the window's: it is read again
+    on every resize, as the rail turns to a 224px panel from 1280px (KAN-1133). Call it once the window's own page has
+    loaded (pywebview sets its content view on that first load), on any thread. The Mac's only today: Windows' would be
+    a second WebView2 with its own handler (F4)."""
     if system != "darwin":
         raise NotImplementedError("the website's web view is built for the Mac only (WKWebView); Windows is F4")
     if not _path(path):  # as `show`: "@host/" after the origin would name another site
         raise ValueError(f"not a path: {path!r}")
     done = threading.Event()
+    failed: list[Exception] = []
+    # A build the main thread runs after attach stopped waiting builds nothing. It built the web view, showed it and
+    # posted the student's code once the main thread was free, and the bridge, told NotBuilt, had let go of it: no
+    # hide, cover or sign-out reached it again, and the next student found the last one's website on top
+    # (2026-12-24, the adversarial review's fourth round).
+    turn = threading.Lock()
+    started, gave_up = [], []
 
     def build():
+        with turn:
+            if gave_up:
+                return
+            started.append(True)
         try:
             _build(window, view, left, top)
-            _load(view.web, view.site.url(path))
+            if hand_over:
+                view.load_hand_over(hand_over)
+            else:
+                _load(view.web, view.site.url(path))
+        except Exception as error:  # raised on the calling thread below: on the main thread it would end the app
+            failed.append(error)
+            # A web view built before the error is closed here: the bridge lets go of a view whose attach failed, so
+            # nothing would ever hide it or forget its session (2026-12-24, the review's sixth round).
+            if view.web is not None:
+                try:
+                    _close_web(view.web, view._delegate)
+                finally:
+                    view.web = None
         finally:
             done.set()
 
     _main(build)
-    done.wait(10)
+    if not done.wait(10):
+        with turn:
+            if not started:
+                gave_up.append(True)
+                raise NotBuilt("the web view wasn't built in time")
+        done.wait()  # under way on the main thread: it ends there, and the bridge keeps what it built
+    if failed or view.web is None:
+        raise failed[0] if failed else NotBuilt("the web view wasn't built in time")
     return view
 
 
@@ -414,10 +762,30 @@ def _main(call: Callable[[], object]) -> None:
         AppHelper.callAfter(call)
 
 
-def _load(web, url: str) -> None:
+def _load(web, url: str):
+    """Load `url` as the app's own load; its WKNavigation (None when WebKit starts none)."""
     import Foundation
 
-    web.loadRequest_(Foundation.NSURLRequest.requestWithURL_(Foundation.NSURL.URLWithString_(url)))
+    return web.loadRequest_(Foundation.NSURLRequest.requestWithURL_(Foundation.NSURL.URLWithString_(url)))
+
+
+def _post(web, url: str, body: bytes):
+    """Post the form `body` to `url` as the app's own load: a load no page started (`Sec-Fetch-Site: none`), with
+    APP_HEADER, which no page's form or move can send."""
+    import Foundation
+
+    request = Foundation.NSMutableURLRequest.requestWithURL_(Foundation.NSURL.URLWithString_(url))
+    request.setHTTPMethod_("POST")
+    request.setValue_forHTTPHeaderField_("application/x-www-form-urlencoded", "Content-Type")
+    request.setValue_forHTTPHeaderField_(APP_HEADER[1], APP_HEADER[0])
+    request.setHTTPBody_(Foundation.NSData.dataWithBytes_length_(body, len(body)))
+    return web.loadRequest_(request)
+
+
+def _distant_past():
+    import Foundation
+
+    return Foundation.NSDate.distantPast()
 
 
 # The app's Back and Forward run the page's own history.go in WebKit's client world, through its private evaluate with
@@ -468,12 +836,12 @@ def page_area(width: float, height: float, left: float | Callable[[float], float
 
 def _build(window, view: SiteView, left: float | Callable[[float], float], top: float) -> None:
     import AppKit
-    import WebKit
     from webview.platforms.cocoa import BrowserView
 
+    config = _configuration(view)  # first: a WebKit that can't run the web view safely leaves the window as it was
     native = window.native
     app = BrowserView.instances[window.uid].webview
-    Frame, Web, Delegate = _classes()
+    Frame, _Web, Delegate = _classes()
 
     frame = Frame.alloc().initWithFrame_(native.contentView().frame())
     frame.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
@@ -482,6 +850,21 @@ def _build(window, view: SiteView, left: float | Callable[[float], float], top: 
     app.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
     frame.addSubview_(app)
     app.setValue_forKey_(False, "drawsBackground")  # where the app's page is clear, the website shows under a cover
+
+    delegate = Delegate.alloc().init()
+    delegate.view = view
+    view.frame, view.app, view._delegate = frame, app, delegate
+    frame.site_left, frame.site_top = left, top  # kept right of the rail on each resize
+    bounds = frame.bounds()
+    rect = AppKit.NSMakeRect(*page_area(bounds.size.width, bounds.size.height, left, top))
+    view.web = _make_web(view, config, rect)
+    native.makeFirstResponder_(app)
+
+
+def _configuration(view: SiteView):
+    """A new web view's configuration, with a data store of its own that keeps nothing on disk. NotBuilt when this
+    WebKit has no switch for service workers (SERVICE_WORKERS_OFF)."""
+    import WebKit
 
     config = WebKit.WKWebViewConfiguration.alloc().init()
     config.setWebsiteDataStore_(WebKit.WKWebsiteDataStore.nonPersistentDataStore())
@@ -492,12 +875,19 @@ def _build(window, view: SiteView, left: float | Callable[[float], float], top: 
         prefs.setValue_forKey_(False, "backspaceKeyNavigationEnabled")
     except KeyError:
         pass
-    delegate = Delegate.alloc().init()
-    delegate.view = view
-    config.userContentController().addScriptMessageHandler_name_(delegate, HANDLER)
+    if SERVICE_WORKERS_OFF and not _no_service_workers(prefs):
+        raise NotBuilt("this WebKit has no switch for service workers: no web view, so the website opens in the browser")
+    return config
 
-    bounds = frame.bounds()
-    rect = AppKit.NSMakeRect(*page_area(bounds.size.width, bounds.size.height, left, top))
+
+def _make_web(view: SiteView, config, rect):
+    """A web view in `view`'s frame at `rect`, over the app's page, wired to `view`'s delegate (HANDLER, the policies,
+    the address it follows). The frame sets its place on each resize (WorkItSiteFrame.site)."""
+    import AppKit
+
+    _Frame, Web, _Delegate = _classes()
+    delegate = view._delegate
+    config.userContentController().addScriptMessageHandler_name_(delegate, HANDLER)
     web = Web.alloc().initWithFrame_configuration_(rect, config)
     # Not sizable: the frame's resizeSubviewsWithOldSize_ sets its place on each resize. Sizable, AppKit first gave it
     # a frame between the two (the old left edge, the new width), so the website laid out twice as the rail changed.
@@ -506,11 +896,45 @@ def _build(window, view: SiteView, left: float | Callable[[float], float], top: 
     web.setUIDelegate_(delegate)
     web.setAllowsBackForwardNavigationGestures_(True)
     web.addObserver_forKeyPath_options_context_(delegate, "URL", AppKit.NSKeyValueObservingOptionNew, None)
-    frame.addSubview_positioned_relativeTo_(web, AppKit.NSWindowAbove, app)
-    frame.site, frame.site_left, frame.site_top = web, left, top  # kept right of the rail on each resize
-    native.makeFirstResponder_(app)
-    view.web, view.frame, view.app, view._delegate = web, frame, app, delegate
-    web.app_view = app
+    view.frame.addSubview_positioned_relativeTo_(web, AppKit.NSWindowAbove, view.app)
+    view.frame.site = web  # the new one after a sign-out's _replace_web, so a resize never moves a closed one
+    web.app_view = view.app
+    return web
+
+
+def _replace_web(view: SiteView) -> None:
+    """Close `view`'s web view, its page and its data store with it, and put a new one, hidden, in its place."""
+    old = view.web
+    window = old.window()
+    held = window.firstResponder() if window is not None else None
+    if held is not None and hasattr(held, "isDescendantOf_") and held.isDescendantOf_(old) and view.app is not None:
+        window.makeFirstResponder_(view.app)
+    _close_web(old, view._delegate)  # first, whatever comes next: the last student's page never runs on
+    # The switch was there for the first web view, in this same process, so _configuration refuses nothing here.
+    view.web = _make_web(view, _configuration(view), old.frame())
+    view.web.setHidden_(True)
+
+
+def _close_web(web, delegate) -> None:
+    """Stop `web` for good: no page runs in it, nothing it does reaches the app, and its data store goes with it."""
+    from WebKit import WKWebsiteDataStore
+
+    try:
+        web.removeObserver_forKeyPath_(delegate, "URL")
+    except Exception:  # never added: nothing to remove
+        pass
+    web.configuration().userContentController().removeScriptMessageHandlerForName_(HANDLER)
+    web.setNavigationDelegate_(None)
+    web.setUIDelegate_(None)
+    web.stopLoading()
+    web.setHidden_(True)
+    web.configuration().websiteDataStore().removeDataOfTypes_modifiedSince_completionHandler_(
+        WKWebsiteDataStore.allWebsiteDataTypes(), _distant_past(), lambda: None)
+    if web.respondsToSelector_("_close"):  # WebKit's own close: the page's process lets go of it at once
+        web._close()
+    else:
+        web.loadHTMLString_baseURL_("", None)
+    web.removeFromSuperview()
 
 
 _CLASSES: tuple | None = None
@@ -619,7 +1043,8 @@ def _classes() -> tuple:
                 # it switched the window to the Queue (2026-12-03, the adversarial review).
                 self.view._say("refused", f"a move by a frame of another site, with no press: {url}")
                 return REFUSE, url
-            hand_over = self.view._hand_over is not None and url == self.view._hand_over
+            hand_over = (main and self.view._hand_over is not None and url == self.view._hand_over
+                         and str(action.request().HTTPMethod() or "").upper() == "POST")
             if hand_over:
                 self.view._hand_over = None  # once
             verdict = decide(url, self.view.site, main, self.view.catch, hand_over)
@@ -639,12 +1064,24 @@ def _classes() -> tuple:
             return source is not None and self.view.site.is_origin(*_origin(source)) and may_save(url, self.view.site)
 
         def webView_decidePolicyForNavigationResponse_decisionHandler_(self, web, response, handler):
-            """A backstop: a page from another origin never shows as the page. WebKit asks the action policy again on
-            each redirect, so no test reaches it; tests/test_site_view_webkit.py's redirect is caught there first."""
+            """A page from another origin never shows as the page: a backstop, since WebKit asks the action policy
+            again on each redirect and tests/test_site_view_webkit.py's redirect is caught there first. Nor does the
+            hand-over's own answer, which that file's error answers reach."""
             try:
                 url = str(response.response().URL().absoluteString() or "")
                 if response.isForMainFrame() and not self.view.site.owns(url):
                     self.view._say("refused", f"a page from {url}")
+                    policy = cancel
+                elif _hand_over_path(url) and self.view.site.owns(url):
+                    # The hand-over answers with a redirect, to its page or to /login; a page of its own is a failure
+                    # (an error, a cookie bomb's "too large"). Never shown, so it is never an entry in the back list,
+                    # where the next page read the address (2026-12-24, the adversarial review's third round). In a
+                    # frame it is no hand-over of the app's at all (decide refuses its move): shown nowhere either.
+                    if response.isForMainFrame():
+                        self.view._say("refused", f"the hand-over answered {_status(response.response())}: signed out")
+                        self.view._later(self.view.on_signed_out, url)
+                    else:
+                        self.view._say("refused", "a frame's answer from the hand-over")
                     policy = cancel
                 elif not response.canShowMIMEType() or _attachment(response.response()):
                     policy = download if may_save(url, self.view.site) else cancel
@@ -677,18 +1114,28 @@ def _classes() -> tuple:
             parts = urlsplit(url)
             self.view._later(self.view.on_page, parts.path + (f"?{parts.query}" if parts.query else ""))
 
-        # WKDownloadDelegate: into the Downloads folder, under a name no file there has.
+        # WKDownloadDelegate: each download in a folder of its own, then into Downloads under a free name (SiteView's
+        # downloads). Nothing raises into WebKit: a name the disk refused raised there (the review's seventh round).
         def download_decideDestinationUsingResponse_suggestedFilename_completionHandler_(self, item, response,
                                                                                          name, handler):
-            target = file_name(name, self.view.downloads)
-            self.view._say("download", target.name)
-            handler(Foundation.NSURL.fileURLWithPath_(str(target)))
+            try:
+                part = self.view._start_download(item, response, name)
+            except Exception:
+                _broke("a download")
+                part = None
+            handler(Foundation.NSURL.fileURLWithPath_(str(part)) if part is not None else None)
 
         def downloadDidFinish_(self, item):
-            self.view._say("downloaded", "done")
+            try:
+                self.view._finish(item)
+            except Exception:
+                _broke("a finished download")
 
         def download_didFailWithError_resumeData_(self, item, error, data):
-            self.view._say("download failed", str(error.localizedDescription()))
+            try:
+                self.view._failed(item, str(error.localizedDescription()))
+            except Exception:
+                _broke("a failed download")
 
         # WKUIDelegate: no new windows; a page of the website's own stays here, another site's goes to the browser.
         def webView_createWebViewWithConfiguration_forNavigationAction_windowFeatures_(self, web, config, action,
@@ -764,6 +1211,32 @@ def _json(body) -> str | None:
         return None
     data, _ = Foundation.NSJSONSerialization.dataWithJSONObject_options_error_(body, 0, None)
     return bytes(data).decode("utf-8") if data is not None else None
+
+
+def _mark_downloaded(path: Path, source: str = "", page: str = "") -> None:
+    """Mark `path` as a file from the web (macOS's quarantine), as a browser marks its downloads: Gatekeeper checks it
+    before it opens, with `source` (the file's address) and `page` (the page that asked for it) in the mark when each is
+    a web address. A file the app can't mark is still kept."""
+    import Foundation
+
+    url = Foundation.NSURL.fileURLWithPath_(str(path))
+    marks = {"LSQuarantineAgentName": "WorkIt", "LSQuarantineType": "LSQuarantineTypeWebDownload"}
+    for key, address in (("LSQuarantineDataURL", source), ("LSQuarantineOriginURL", page)):
+        if address.lower().startswith(("http://", "https://")):
+            marks[key] = Foundation.NSURL.URLWithString_(address)
+    ok, _error = url.setResourceValue_forKey_error_(marks, Foundation.NSURLQuarantinePropertiesKey, None)
+    if not ok:
+        print(f"site view: {path.name} isn't marked as downloaded", flush=True)
+
+
+def _hand_over_path(url: str) -> bool:
+    path = "/" + unquote(urlsplit(url).path).lstrip("/")
+    return any(path == p or path.startswith(p + "/") for p in HAND_OVER_PATHS)
+
+
+def _status(response) -> str:
+    code = response.statusCode() if hasattr(response, "statusCode") else None
+    return str(code) if code is not None else "a page"
 
 
 def _attachment(response) -> bool:

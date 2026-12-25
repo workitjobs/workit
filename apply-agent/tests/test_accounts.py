@@ -109,7 +109,7 @@ def test_with_no_general_password_no_account_is_made_and_the_handoff_says_where_
     accounts = Accounts(keychain, FakeMailbox(), FakeClock(NOW), EMAIL, "CACI")
 
     with pytest.raises(Handoff, match="no general job-site password to make it with. Set one in Auto Apply, under "
-                                      "Application Info"):
+                                      "Job-Site Accounts"):  # Job-Site Sign-Up's place since 2026-12-22
         accounts.new_password(SITE)
 
     assert keychain.password(SITE) is None and keychain.password(CHOSEN) is None  # Apply never chooses for Lisul

@@ -187,7 +187,7 @@ const GROUPS: { title: string; note: string; entries: Entry[] }[] = [
       {
         Icon: FileTextIcon,
         glyph: "FileText",
-        meaning: "Documents and resumes",
+        meaning: "Resumes & Letters, and one resume",
         where: "Sidebar, resume rows, Profile's Resumes tile",
       },
       { Icon: UserCircleIcon, glyph: "UserCircle", meaning: "Profile", where: "Sidebar" },
@@ -304,13 +304,13 @@ const GROUPS: { title: string; note: string; entries: Entry[] }[] = [
         Icon: FilterIcon,
         glyph: "Filter (custom lines)",
         meaning: "All Filters",
-        where: "Jobs, Tracker, Documents",
+        where: "Jobs, Tracker, Resumes & Letters",
       },
       {
         Icon: SlidersHorizontalIcon,
         glyph: "SlidersHorizontal",
         meaning: "Table settings",
-        where: "Tracker, Documents",
+        where: "Tracker, Resumes & Letters",
       },
       {
         Icon: CaretDownIcon,
@@ -519,13 +519,13 @@ const GROUPS: { title: string; note: string; entries: Entry[] }[] = [
     ],
   },
   {
-    title: "Documents",
-    note: "Documents' two tabs, each drawn in its empty state: a resume, and a signed letter for a cover letter, never Email's envelope.",
+    title: "Resumes & Letters",
+    note: "Resumes & Letters' two tabs, each drawn in its empty state: a resume, and a signed letter for a cover letter, never Email's envelope.",
     entries: [
       {
         Icon: FileTextIcon,
         glyph: "FileText",
-        meaning: "Documents and resumes",
+        meaning: "Resumes & Letters, and one resume",
         where: "Resumes' empty state",
       },
       {

@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -186,6 +187,40 @@ def test_a_download_never_leaves_the_downloads_folder_or_replaces_a_file(tmp_pat
     assert file_name("a:b\x00.pdf", tmp_path) == tmp_path / "a_b_.pdf"
 
 
+def test_a_download_s_name_fits_the_disk_in_any_letters(tmp_path):
+    """Fault: the name cut at 200 characters: 130 emoji are 520 bytes, past the disk's 255, and the look for a file of
+    that name raised inside WebKit's call (the review's seventh round)."""
+    long = file_name("\U0001f600" * 130 + ".pdf", tmp_path)
+    assert len(long.name.encode("utf-8")) <= site_view.NAME_BYTES and long.name.endswith(".pdf")
+    assert not long.exists()  # the disk takes the name: no OSError
+    long.write_bytes(b"%PDF")
+    again = file_name("\U0001f600" * 130 + ".pdf", tmp_path)
+    assert again != long and len(again.name.encode("utf-8")) <= site_view.NAME_BYTES + len(" (1)")
+
+
+def test_a_finished_download_goes_into_downloads_under_a_free_name_and_never_over_a_file(tmp_path):
+    """Fault: a finished download moved over a file of its name, or two of one name given the same file. Each part is
+    alone in a folder of its own (PARTS), and only such a folder is ever deleted."""
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    (downloads / "Resume.pdf").write_bytes(b"the student's own")
+    kept = []
+    for text in (b"first", b"second"):
+        folder = downloads / f"{site_view.PARTS}{text.decode()}"
+        folder.mkdir()
+        (folder / "Resume.pdf").write_bytes(text)
+        kept.append(site_view._place(folder / "Resume.pdf", "Resume.pdf", downloads))
+        site_view._clear(folder)
+    assert [p.name for p in kept] == ["Resume (1).pdf", "Resume (2).pdf"]
+    assert [p.read_bytes() for p in kept] == [b"first", b"second"]
+    assert (downloads / "Resume.pdf").read_bytes() == b"the student's own"
+    assert sorted(p.name for p in downloads.iterdir()) == ["Resume (1).pdf", "Resume (2).pdf", "Resume.pdf"]
+    other = tmp_path / "Not a part"
+    other.mkdir()
+    site_view._clear(other)
+    assert other.exists()
+
+
 def test_the_try_out_never_runs_against_the_live_website(tmp_path):
     """Fault: the try-out pointed at workitjobs.ai, where its sign-in would type the test account's password."""
     tool = Path(__file__).parents[1] / "tools" / "site_view_try.py"
@@ -216,10 +251,149 @@ def test_the_app_and_the_website_name_the_hook_alike():
     assert f'export const APP_HOOK = "{site_view.HOOK}";' in source
 
 
+def test_the_website_asks_for_the_header_the_app_sends():
+    """Fault: the hand-over's header renamed on one side only: the website refuses every hand-over, and no student's
+    web view is ever signed in."""
+    source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "app" / "app-session"
+              / "hand-over.ts").read_text(encoding="utf-8")
+    name, value = site_view.APP_HEADER
+    assert f'export const APP_HEADER = {{ name: "{name}", value: "{value}" }} as const;' in source
+
+
 def test_the_hand_over_loads_only_as_the_apps_own_load():
     """Fault: a page's move or new window to /app-session allowed: the app loaded it, it said "Sec-Fetch-Site: none",
     and the hand-over signed the web view in to the account an attacker's code named (the adversarial review)."""
     for url in ("http://localhost:3000/app-session#code=x&next=/profile", "http://localhost:3000/app-session/x"):
         assert decide(url, SITE, True) == REFUSE
         assert decide(url, SITE, True, hand_over=True) == ALLOW
+        # A frame's post there is no load of the app's, gate or no gate (the review's fourth round): on a WebKit that
+        # sends no fetch metadata it reached the website with "Origin: null" and signed the web view in.
+        assert decide(url, SITE, False) == REFUSE
+        assert decide(url, SITE, False, hand_over=True) == REFUSE
     assert decide("http://localhost:3000/app-sessions", SITE, True) == ALLOW  # only that page and below it
+    assert decide("http://localhost:3000/app-sessions", SITE, False) == ALLOW
+
+
+def test_a_hand_over_after_the_web_view_was_hidden_shows_the_page(monkeypatch):
+    """Fault: a rail press after the window's own sign-in, first run or Removed screen (each hides the web view)
+    loaded the hand-over in the hidden web view: the page area stayed blank under a lit row (2026-12-24, the user's
+    report)."""
+    from types import SimpleNamespace
+
+    from apply import site_view
+
+    steps: list = []
+    monkeypatch.setattr(site_view, "_main", lambda go: go())
+    monkeypatch.setattr(site_view, "_post", lambda web, url, body: steps.append(("post", url, body)) or "a navigation")
+    view = site_view.SiteView(site_view.Site.of("http://localhost:3000"))
+    view.web = SimpleNamespace(setHidden_=lambda hidden: steps.append(("hidden", hidden)), window=lambda: None)
+    view.hide()
+    view.load_hand_over("http://localhost:3000/app-session#code=c&next=/jobs")
+    assert [step[0] for step in steps] == ["hidden", "hidden", "post"] and steps[1] == ("hidden", False)
+
+
+def test_the_hand_over_posts_its_code_and_puts_it_in_no_address():
+    """Fault: the code in the address the web view loads (its fragment): the page the hand-over replaced read it as it
+    unloaded (pageswap), and an error answer kept it in the history for the next page (2026-12-24, the adversarial
+    review's third round). It goes in the form body, with the page, and the address has only a fresh LOAD_KEY."""
+    url, body = site_view.hand_over_request("http://localhost:3000/app-session#code=" + "C" * 43 + "&next=/jobs?q=a%26b")
+    parts = urlsplit(url)
+    assert parts.path == "/app-session" and not parts.fragment and "C" * 43 not in url
+    assert parse_qs(parts.query).keys() == {site_view.LOAD_KEY}
+    assert parse_qs(body.decode()) == {"code": ["C" * 43], "next": ["/jobs?q=a&b"]}
+    assert site_view.hand_over_request("http://localhost:3000/app-session")[1] == b""  # no code: an empty form
+
+
+class _Feature:
+    def __init__(self, key: str):
+        self._key = key
+
+    def key(self) -> str:
+        return self._key
+
+
+def _prefs(listed: str | None, setter: str | None):
+    """WebKit's preferences as one macOS has them: its feature list (`listed`) and the setter it answers to."""
+    turned: list = []
+    features = [_Feature("SharedWorkerEnabled"), _Feature("ServiceWorkersEnabled")]
+
+    class Prefs:
+        def respondsToSelector_(self, selector: str) -> bool:
+            return selector == setter
+
+        def _setEnabled_forFeature_(self, on, feature):
+            turned.append((on, feature.key()))
+
+        _setEnabled_forExperimentalFeature_ = _setEnabled_forFeature_
+
+    if listed:
+        setattr(Prefs, listed, classmethod(lambda cls: features))
+    return Prefs(), turned
+
+
+def test_the_web_view_turns_service_workers_off_through_either_list():
+    """Fault: a website service worker ran in the web view and answered the hand-over load on the Mac (2026-12-22,
+    the adversarial review; tests/test_site_view_webkit.py's worker run). Newer WebKit lists the switch in
+    _features, older in _experimentalFeatures; only Service Workers is turned, and only off."""
+    from apply import site_view
+
+    for listed, setter in (("_features", "_setEnabled:forFeature:"),
+                           ("_experimentalFeatures", "_setEnabled:forExperimentalFeature:")):
+        prefs, turned = _prefs(listed, setter)
+        assert site_view._no_service_workers(prefs) and turned == [(False, "ServiceWorkersEnabled")], listed
+
+
+def test_a_webkit_with_no_switch_is_told_apart():
+    """Fault: a WebKit without the private switch taken for one with it (2026-12-24, the review's third round): its
+    workers stay on, and a worker could answer the hand-over."""
+    from apply import site_view
+
+    prefs, turned = _prefs(None, None)
+    assert not site_view._no_service_workers(prefs) and turned == []
+    prefs, turned = _prefs("_features", None)  # listed, but no setter to call
+    assert not site_view._no_service_workers(prefs) and turned == []
+
+
+def test_downloads_take_a_few_at_once_then_one_a_second_and_a_hundred_in_all():
+    """Fault: one download each 3 s with no allowance dropped the website's own second download, the resume editor's
+    Word file a second after its PDF, with no word to anyone (the review's fifth round), and three at once still lost
+    the sixth of two resumes' PDF, Word and LaTeX (the sixth); or no limit, or a rate with no total, so a website page's
+    script saved a file at each click of its own with no end (the fourth and sixth rounds)."""
+    from apply import site_view
+
+    downloads = site_view._downloads()
+    # Resumes in each kind, one each 1.5 s for half a minute: a menu pick and the server's render, as fast as the
+    # website's own Download goes.
+    assert all(downloads.take(100.0 + i * 1.5) for i in range(20))
+    downloads = site_view._downloads()
+    assert sum(downloads.take(100.0) for _ in range(10)) == site_view.DOWNLOADS_AT_ONCE  # a flood stops here
+    assert downloads.take(100.0 + site_view.DOWNLOAD_EVERY) and not downloads.take(100.0 + site_view.DOWNLOAD_EVERY)
+    kept = sum(downloads.take(200.0 + i * 0.1) for i in range(36_000))  # an hour of a click each 0.1 s
+    assert kept == site_view.DOWNLOADS_MOST - site_view.DOWNLOADS_AT_ONCE - 1, kept  # DOWNLOADS_MOST in all, then none
+
+
+def test_a_download_keeps_only_the_websites_kinds_of_file():
+    """Fault: any name kept: a website page's script saved "Open Me.command" with no press, which a double-click ran
+    (2026-12-24, the review's third round). The website's resumes and text stay."""
+    from apply import site_view
+
+    for name in ("Resume.pdf", "Resume.DOCX", "resume.tex", "notes.txt", "brief.md"):
+        assert site_view.may_keep(name), name
+    for name in ("Open Me.command", "x.app", "x.pkg", "x.dmg", "x.sh", "x.html", "x.pdf.command", "x.zip", "download",
+                 "old.doc"):  # .doc can hold macros, and the website never makes one (the review's fifth round)
+        assert not site_view.may_keep(name), name
+
+
+def test_each_hand_over_load_has_an_address_no_page_knows():
+    """Fault: the hand-over loaded at WorkIt's address as it is, which a website page can take as its own address
+    first (`history.replaceState`): the load was then a move inside that page, which read the code (2026-12-22)."""
+    from urllib.parse import parse_qs, urlsplit
+
+    from apply import site_view
+
+    given = "http://localhost:3000/app-session#code=c&next=/home"
+    one, two = site_view.fresh_hand_over(given), site_view.fresh_hand_over(given)
+    assert one != two and urlsplit(one).fragment == "code=c&next=/home" and urlsplit(one).path == "/app-session"
+    assert len(parse_qs(urlsplit(one).query)[site_view.LOAD_KEY][0]) >= 20
+    kept = site_view.fresh_hand_over("http://localhost:3000/app-session?by=app#code=c")
+    assert parse_qs(urlsplit(kept).query)["by"] == ["app"]

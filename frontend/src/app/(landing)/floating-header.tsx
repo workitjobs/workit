@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 
 import { SessionProbe } from "./session-swap";
@@ -50,8 +51,10 @@ function subscribe(onChange: () => void) {
  * back on the first scroll up (the user's ask, KAN-923, 2026-11-20). It
  * stays while a menu is open or focus is inside it (`.site-header` in
  * landing.css), so a keyboard visitor never tabs into a hidden bar. Server
- * render and first paint are unscrolled. It also mounts the header's
- * SessionProbe (KAN-581).
+ * render and first paint are unscrolled. `data-grid` marks the home page,
+ * the one page that draws the drafting grid, so the bar draws the grid's top
+ * row (`.header-line`, `.header-marks`): another page that draws the grid
+ * joins the test here. It also mounts the header's SessionProbe (KAN-581).
  */
 export function FloatingHeader({ children }: { children: ReactNode }) {
   const now = useSyncExternalStore(
@@ -59,10 +62,12 @@ export function FloatingHeader({ children }: { children: ReactNode }) {
     () => place,
     () => "top" as Place,
   );
+  const drawsGrid = usePathname() === "/";
   return (
     <header
       data-scrolled={now !== "top" || undefined}
       data-hidden={now === "hidden" || undefined}
+      data-grid={drawsGrid || undefined}
       className="site-header group sticky top-0 z-40"
     >
       <SessionProbe />

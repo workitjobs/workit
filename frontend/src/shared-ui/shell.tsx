@@ -141,7 +141,7 @@ export function AccountChip({
 /**
  * The rail's sections, in the order the work goes (the reasons for each are
  * in (seeker)/seeker-sidebar.tsx): Home, Jobs, Auto Apply, Application Tracker,
- * Experiences, Documents, then Inbox and Calendar while they are live, and
+ * Experiences, Resumes & Letters, then Inbox and Calendar while they are live, and
  * Profile. One list, so the website's rail and the window's never differ.
  */
 export function seekerRail({
@@ -159,7 +159,12 @@ export function seekerRail({
         { href: "/auto-apply", label: "Auto Apply", Icon: LightningRoundedIcon },
         { href: "/applications", label: "Application Tracker", Icon: ListChecksIcon },
         { href: "/experiences", label: "Experiences", Icon: FolderUserIcon },
-        { href: "/resumes", also: ["/cover-letters"], label: "Documents", Icon: FileTextIcon },
+        {
+          href: "/resumes",
+          also: ["/cover-letters"],
+          label: "Resumes & Letters",
+          Icon: FileTextIcon,
+        },
         ...(inbox ? [{ href: "/inbox", label: "Inbox", Icon: TrayIcon }] : []),
         ...(calendar ? [{ href: "/calendar", label: "Calendar", Icon: CalendarDotsIcon }] : []),
       ],

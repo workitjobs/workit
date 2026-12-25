@@ -614,8 +614,9 @@ Apply Now. An Applied button here once marked jobs on a misclick, with no undo
 moved in place as the application page's are. **They sit under the header
 card, on the page's ground, on a rule of their own** (`TabLinks ruled`,
 `JobPanel`'s `tabs`, 2026-12-15), 24px under the card and 16px over the
-first card they switch, as Documents' tabs head its lists: a tab row heads
-the content it changes, and the header card stays the same on both tabs.
+first card they switch: a tab row heads the content it changes, and the
+header card stays the same on both tabs. The rule parts the header from
+that content; Documents' tabs, at a page's top, have none (2026-12-25).
 They were in the bar beside Back until KAN-1029, where they read as one
 row with it, then on the panel's rule under the header, then for a day
 inside the header card at its foot, where they read as the card's own
@@ -1904,7 +1905,8 @@ page with one action.
   Desktop App, Documents' tabs, over the section's pages. Application Info
   moved into Settings (Application Info, below) and Desktop App's page went
   for `/download` (KAN-1126, below), so a row of one tab said nothing and
-  `AutoApplyTabs` draws none until a second page comes back. **Written
+  `AutoApplyTabs` draws none until a second page comes back, and then with
+  no rule under them, as Documents'. **Written
   Answers is not a tab**: it was the third, with a count of the questions
   waiting, for a few hours, and the user took it out, since the queue is
   where each job is managed and a row's status and the questions notice
@@ -2992,22 +2994,29 @@ KAN-821), which the autofiller attaches to a form's
 transcript upload. Remove drops the file from the card and shows a toast
 with Undo; the file is deleted only once the toast closes (KAN-562).
 
-## Experiences and Documents
+## Experiences and Resumes & Letters
 
 Two sidebar rows since KAN-766: **Experiences** (`/experiences`, the
-experience bank) and **Documents**, one page with two tabs, **Resumes**
+experience bank) and **Resumes & Letters**, one page with two tabs, **Resumes**
 (`/resumes`, the row's link) and **Cover Letters** (`/cover-letters`).
 Experiences comes first, as the source every resume, match and written
-answer reads; Documents holds what is made from it. Both pages draw one
-header (`resumes/header.tsx`): on Documents a row of tabs (`ui/tabs.tsx`,
-`TabLinks`, ruled), Resumes then Cover Letters, over the view's search on
+answer reads; Resumes & Letters holds what is made from it. **It was
+Documents until 2026-12-25** (the user's call), and notes from before then
+still call it that: a transcript is a document too, and it is uploaded in
+Settings (Files & Sign-Up), so the name sent students to the wrong place.
+Never "CLs", a recruiter's short form. "Resumes & Cover Letters" is cut
+short on the 88px rail, whose tiles hold two lines. Both pages draw one
+header (`resumes/header.tsx`): on Resumes & Letters a row of tabs (`ui/tabs.tsx`,
+`TabLinks`), Resumes then Cover Letters, over the view's search on
 the left and its actions on the right; on Experiences the search and its
 primary action, Fill With Scout, while it is offered (off since KAN-732,
 `FILL_WITH_SCOUT_LIVE`). On a phone the search takes its own line. The
-title is in the top bar: "Documents" on both tabs (and in the resume
+row of tabs has no hairline under it (2026-12-25, the user's call): a rule
+between the tabs and the search cut the page's top in two. The
+title is in the top bar: "Resumes & Letters" on both tabs (and in the resume
 editor under `/resumes`), "Experiences" on the bank. The tabs are plain
 links between routes, since each reads its own data on the server; the
-Documents row is lit on both tabs (`also` in `app-sidebar.tsx`).
+Resumes & Letters row is lit on both tabs (`also` in `shared-ui/shell.tsx`).
 **History:** they were two pages and two rows, Experience Bank and My
 Resumes, each with a button pointing at the other, until KAN-249 made them
 one row, Resumes & Experiences, with a switcher between two views. KAN-766
@@ -4051,7 +4060,7 @@ resumes the bank makes and the uploads, under the shared header. **One
 list holds every resume** (KAN-362, `built-resumes.tsx`), laid out as the
 Applications Tracker is, with the toolbar every page table has
 (`frontend/docs/design.md`, 2026-11-11): the search (names and postings)
-with **Generate Resume** and the List / Grid switch at its right, then the
+with **Generate Resume** at its right, then the
 filter row: the **Type** filter (Uploaded, Generated,
 Tailored, each with its glyph, `RESUME_TYPE_ICON`; the Applications
 list's dropdown, `FieldFacet`) and the **Sort** dropdown (no Company,
@@ -4059,7 +4068,7 @@ list's dropdown, `FieldFacet`) and the **Sort** dropdown (no Company,
 company, word by word, and an old `?company=` link starts the search with
 it), then at the right Clear (while anything is searched or
 picked), **All Filters** (the shared panel: Type chips,
-`resumes/resume-filters.tsx`) and, in the List, **Table
+`resumes/resume-filters.tsx`) and **Table
 Settings** with Group By: Type or None. None is the default, since the
 user found the old type headings ugly beside the grid (2026-11-10); a
 student who groups gets the shared quiet heading row
@@ -4168,7 +4177,16 @@ actions take the date's place (2026-11-10), then in a column of their
 own; the user found them covering the row's fields and ⋮ redundant beside
 them. The grid has no select boxes.
 The date and the actions sit in fixed columns, so every card's date lines
-up. **The Grid view** (KAN-766, after Google Drive's and Simplify's): a List /
+up.
+
+**The Grid view is archived** (2026-12-25, the user's call,
+`GRID_VIEW_LIVE` in `resumes/view.ts`): the Resumes tab is the table alone,
+with no switch, and a `grid` cookie opens the table. Cover Letters beside
+it is a table only, so the switch came and went between the two tabs. The
+grid's code stays, as the Jobs page's Card View does. The paragraph below
+describes it as it draws when it is shown.
+
+**The Grid view** (KAN-766, after Google Drive's and Simplify's): a List /
 Grid switch at the right end of the search's row, where the Jobs and
 Applications pages put their view switch (`SegmentedToggle` with icons:
 two looks of the same resumes, so a switcher, not tabs), kept in a cookie as the Jobs

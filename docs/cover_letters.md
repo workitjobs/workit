@@ -1,4 +1,6 @@
-# Cover letters in Documents (KAN-766)
+# Cover letters in Resumes & Letters (KAN-766)
+
+The page was named Documents until 2026-12-25.
 
 Status: **step 1 built, 2026-11-11, and redrawn on 2026-12-25; steps 2 to 4
 a draft for review.** The Cover Letters tab lists the letters WorkIt wrote
@@ -6,7 +8,7 @@ a draft for review.** The Cover Letters tab lists the letters WorkIt wrote
 each opens on its own page, whose Download saves it as a PDF (question 4). The team decides the open
 questions at the end before step 2 starts. **Steps 2 and 3 have a proposed
 screen on mock data** (2026-12-25): `/cover-letters/mock` under `npm run
-dev` (`frontend/docs/screens.md`, "Experiences and Documents"). It assumes
+dev` (`frontend/docs/screens.md`, "Experiences and Resumes & Letters"). It assumes
 a letter may have no job (question 3) and five uploads (question 5), and
 names the types Tailored and Uploaded, with Upload Cover Letter as its one
 button: generating a letter there is step 4. It also lets a student

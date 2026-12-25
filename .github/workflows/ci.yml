@@ -19,6 +19,7 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
 
   # Whether FILL_ENGINE_TOKEN (read access to the private fill-engine submodule) is set. Without it the

@@ -4,15 +4,7 @@ import { apiFetch } from "@/lib/auth";
 import { SESSION_COOKIE } from "@/lib/supabase/cookies";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-import {
-  CODE,
-  PAGE,
-  REFERRER_POLICY,
-  inAppNext,
-  loadNoPageStarted,
-  pagePolicy,
-  postedByThePage,
-} from "./hand-over";
+import { CODE, inAppNext, postedByTheApp } from "./hand-over";
 
 /**
  * /app-session: WorkIt Auto Apply's web view gets a website session of its
@@ -22,45 +14,35 @@ import {
  * since Supabase rotates refresh tokens and two holders sign each other out.
  *
  * 1. The app, signed in, asks the API for a one-time code
- *    (POST /apply-app/web-view-code) and loads
- *    `/app-session#code=<code>&next=<page>` in its web view.
- * 2. GET serves a page whose script moves the fragment into a form and posts
- *    it here: the code never reaches a server in a URL, so no request log
- *    holds it.
- * 3. POST trades the code on the server (POST /apply-app/web-view-session)
+ *    (POST /apply-app/web-view-code), and its web view's own load posts it
+ *    here, with the page asked for, in a form body (`code`, `next`): no
+ *    address, request log or web view history holds the code, and no page
+ *    of the website sees it (postedByTheApp).
+ * 2. POST trades the code on the server (POST /apply-app/web-view-session)
  *    for a new Supabase session, kept by the API as the web view's, which
  *    can't download the Fill engine (D28). It signs out any session this
  *    browser held, writes the new one into the sb-* cookies, and sends the
  *    web view to the page asked for.
  *
  * A hand-over that fails goes to /login?error=app_session, which the app
- * catches as it catches any move to /login. Nothing here logs the code.
+ * catches as it catches any move to /login; an answer that is no redirect
+ * (a refusal, an error) the app never shows. Nothing here logs the code.
+ * GET serves nothing: no page loads this address.
  */
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
-export async function GET(request: NextRequest) {
-  if (!loadNoPageStarted(request.headers)) {
-    return new NextResponse("Open this page from WorkIt for Mac.", {
-      status: 403,
-      headers: { ...NO_STORE, "Content-Type": "text/plain; charset=utf-8" },
-    });
-  }
-  return new NextResponse(PAGE, {
-    headers: {
-      ...NO_STORE,
-      "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": await pagePolicy(),
-      "Referrer-Policy": REFERRER_POLICY,
-      "X-Frame-Options": "DENY",
-    },
+export function GET() {
+  return new NextResponse("Open WorkIt from WorkIt for Mac.", {
+    status: 405,
+    headers: { ...NO_STORE, Allow: "POST", "Content-Type": "text/plain; charset=utf-8" },
   });
 }
 
 export async function POST(request: NextRequest) {
   const origin = request.nextUrl.origin;
-  if (!postedByThePage(request.headers, origin)) {
+  if (!postedByTheApp(request.headers)) {
     return new NextResponse(null, { status: 403, headers: NO_STORE });
   }
   const form = await request.formData().catch(() => null);

@@ -419,9 +419,10 @@ open choices (Settled choices, near the end).
 - **A page's header row has a fixed order.** The student then finds the
   same control in the same place on every page. The title is in the top bar.
   Under it: the search on its own row where the page has one, then the
-  filters at the left, and the view switcher (a segmented control) and the
+  filters at the left, and the view switcher (a segmented control, where
+  the page has more than one view) and the
   page's actions at the right. Narrow, the row wraps, filters first. The
-  Applications Tracker and the Resumes page are the model.
+  Applications Tracker is the model.
 - **One name and one glyph per view** (`components/views.tsx`, 2026-11-11,
   the user's rule): List View (rows, one item a line), Card View (wide
   cards, one a row), Grid View (small cards, several a row) and Split View
@@ -429,7 +430,9 @@ open choices (Settled choices, near the end).
   options there, whatever its page calls its items; the same layout never
   gets a second name or glyph (the Tracker's "Table View" and the Jobs
   page's "Cards View" went). A layout none of them is joins that file
-  first.
+  first. Only the Tracker has a switch today (List and Card): the Jobs
+  page's Card View (`CARD_VIEW_LIVE`) and Documents' Grid View
+  (`GRID_VIEW_LIVE`, 2026-12-25) are archived.
 - **Check each screen at 375, 768, 1024 and 1440px, with no sideways
   scroll.** Students use phones, tablets and laptops, and WCAG 2.2 SC 1.4.10
   asks for no two-way scroll down to 320px. Only a wide table scrolls
@@ -758,7 +761,7 @@ page, and from 102rem of page stop at 80rem beside a 21rem right column
 (KAN-1132, `jobs/feed-columns.tsx`): wider than about 1280px a card only
 spreads its parts apart, and the column fills the room a cap alone would
 leave bare. Every other seeker page is a workspace of tables, grids or
-columns (Home, Tracker, Auto Apply, Documents, Experiences, Profile,
+columns (Home, Tracker, Auto Apply, Resumes & Letters, Experiences, Profile,
 Tailor) and takes `max-w-dashboard`. **A job's page is one white panel**
 (`JobPanel`, after Jobright's): the header beside the match tile, then
 Key Requirements and About the Role as sections of the same panel, ruled
@@ -804,7 +807,7 @@ card (a Setup ring on the rail: upload a resume, add a photo) until
 bank prompt (`(seeker)/jobs/bank-prompt.tsx`). Only messages backed by real data belong in
 the bar — deadlines go first once the tracker has a backend, and not before.
 The seeker panel holds only the search (Home, Jobs, Auto Apply,
-Application Tracker, Experiences, Documents (KAN-766), Inbox, Calendar, Profile:
+Application Tracker, Experiences, Resumes & Letters (KAN-766), Inbox, Calendar, Profile:
 the tools for applying, then what comes back, KAN-426; the Inbox is
 archived for now, KAN-428), with no caption over it. Settings and Sign Out (and Help, hidden
 until its page has guides), once its General group, live in the bar's account menu and nowhere else. The
@@ -1604,7 +1607,10 @@ Company, an application's Overview and Job Details, and
 Documents' Resumes and Cover Letters, each a link kept in the URL. **They
 are drawn as the small switcher** (the user's call, 2026-12-21,
 `shared-ui/tabs.tsx`): the 36px track and a white thumb that slides to the
-open tab, over a hairline where the row heads a page or a pane. Until then
+open tab, over a hairline where the row stands between a header and the
+pane it switches (a job's page, an application's, the resume editor's side
+panel), and with none at a page's top (Documents; the user's call,
+2026-12-25). Until then
 they were text with a brand underline, never the switcher's pill, so the
 two never looked alike; the user found that row plain, with no motion, and
 picked the switch's slide over five animated underlines. They keep a

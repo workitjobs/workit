@@ -167,12 +167,18 @@ html:has(.landing) {
 
 /* The header as the drafting grid's top row (header.tsx, 2026-11-21). A
  * hairline along the bar's foot, across the window: shown once the page
- * scrolls, on every page. On a page that draws the grid (one with a
- * `.draft` frame: the home page), from lg up, it shows at the top too, and
+ * scrolls, on every page. On a page that draws the grid (the home page,
+ * `data-grid` from floating-header.tsx), from lg up, it shows at the top too, and
  * the grid's side rails run through the bar with an ink square where each
  * meets the foot, so the hero's frame (`DraftLines first`, which draws no
  * top line of its own) hangs from the header. A page with no grid gets
- * none of the marks: there they would be rails that lead nowhere. */
+ * none of the marks: there they would be rails that lead nowhere.
+ *
+ * NEVER ASK `.landing:has(...)` FOR IT: `.landing` is the root of the page,
+ * so each piece of HTML that arrived made the browser style everything
+ * already there again. With `.landing:has(.draft)` a slow phone was blocked
+ * for about 1.2 s while the home page loaded, and 0.4 s without it
+ * (2026-12-24). */
 .header-line {
   position: absolute;
   inset: auto 0 0;
@@ -190,10 +196,10 @@ html:has(.landing) {
   }
 }
 @media (min-width: 64rem) {
-  .landing:has(.draft) .header-line {
+  .site-header[data-grid] .header-line {
     opacity: 1;
   }
-  .landing:has(.draft) .header-marks {
+  .site-header[data-grid] .header-marks {
     display: block;
     position: absolute;
     inset: 0 0.5rem;
@@ -2682,32 +2688,23 @@ html[data-tab-flight="flying"] .tour-tabs {
       --s2: 1.1;
     }
   }
-  /* The Documents page's grid of resumes (resume-shelf.tsx): two cards to a
-     row, or four in a wide box, as the app has. `--in` is the grid's width,
-     `--w` a card's, `--step` and `--row` the way from one to the next (a
-     card's foot is 7.35em with the gap); `--file` and `--file-x` place the
-     downloaded page in the room the search leaves. */
+  /* The Documents page's table of resumes (resume-shelf.tsx). `--in` is the
+     table's width and `--cols` its columns: Name, Target Job and the menu,
+     with Date Modified where there is room for it (`.tool-wide`). `--file` is
+     the downloaded page's width, in the room the search leaves. */
   .tool-shelf {
-    --four: 0;
     --half: min(50cqw - 1.1em, 15.6em);
     --in: calc(2 * var(--half) - 3.1em);
-    --w: calc((var(--in) - 0.9em) / 2);
-    --step: calc(var(--w) + 0.9em);
-    --row: calc(var(--w) * 0.75 + 8em);
-    --search: calc(var(--in) - 11.2em);
-    --lift: -4em;
-    --file: calc(var(--w) - 0.6em);
-    --file-x: calc(var(--step) + 0.3em);
+    --search: calc(var(--in) - 8.2em);
+    --cols: minmax(0, 1fr) 11.2em 1.2em;
+    --file: 14em;
   }
   @container (min-aspect-ratio: 5 / 4) {
     .tool-shelf {
-      --four: 1;
       --half: min(50cqw - 1.1em, 21.5em);
-      --w: calc((var(--in) - 2.7em) / 4);
-      --search: 13em;
-      --lift: calc(var(--w) / 2 - 7.8em);
-      --file: 13.6em;
-      --file-x: calc(var(--step) + (3 * var(--w) + 1.8em - var(--file)) / 2);
+      --search: 15em;
+      --cols: minmax(0, 1fr) 13.2em 5.6em 1.2em;
+      --file: 15em;
     }
   }
   /* A keyword the student picked (resume-tailor.tsx): the one solid colour
@@ -3181,7 +3178,7 @@ html[data-tab-flight="flying"] .tour-tabs {
   .pipe-arrive[data-arrived="false"] .pipe li {
     clip-path: inset(0 100% 100% 0);
   }
-  .landing:has(.draft) .site-header > div {
+  .site-header[data-grid] > div {
     animation: load-drop 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards;
   }
 }
