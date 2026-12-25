@@ -238,6 +238,15 @@ docstring first.
   or saying why not. A trade the API refuses or fails is said in plain
   words ("WorkIt couldn't finish connecting"), with the host and status in
   the log, and needs a new sign-in: the code is spent at its first trade.
+  On Windows the installed app takes the link with no helper (KAN-859):
+  its installer's key (`windows_setup.installed`) has Windows start a new
+  copy of the program with the link, which writes it to the same inbox
+  (`sign_in_link.deliver`) and quits with no window; `ready` is true only
+  when that key starts this very program (`windows_setup.claimed`), so a
+  test build that Velopack never installed asks for the pasted code.
+  Windows writes the link as `signed-in/?code=`, which reads the same.
+  The window doesn't come in front there yet: `bring_forward` is the
+  Mac's only.
   `docs/workit.md` has the PKCE flow. The page waits for each bridge method wrapped, never
   `window.pywebview.api` itself: a promise settled with an object that
   answers `then` waits on it forever, and the page test's stand-in answers
@@ -482,6 +491,11 @@ docstring first.
   button is red, and one press only opens a confirmation that lists what
   goes (the Worker windows and their sign-ins, the job-site passwords, the
   WorkIt sign-in, any open form) with Remove Everything and Cancel.
+- Uninstall the App is under it, only in a Windows app that Setup
+  installed (`settings_state`'s `uninstall`): the same red confirmation, with the
+  tick box "Also delete my saved job-site passwords", off at each ask.
+  Ticked, it is Remove All My Data first; then Velopack's uninstall
+  (`Bridge.uninstall`, `../docs/windows_desktop.md` P10 step 4).
   It sends the writes still waiting for WorkIt first, while the student is
   signed in, since their queue goes with the folder. A submit WorkIt still
   can't take is named in the result (`first_run.UNSENT`), to mark applied

@@ -90,7 +90,7 @@ from apply.tracker import FileTracker, Row
 TITLE = "WorkIt"  # WorkIt Auto Apply until 2026-12-21 (KAN-1126); its identifiers kept their old names
 # The student page, built from window/ by Vite (`npm run build`) into one file: CI checks it matches its source.
 STUDENT_PAGE = Path(__file__).with_name("student_page") / "index.html"
-# WorkIt's logo, the built app's icon (scripts/build_app.py's ICON): a checkout's window shows it in the Dock too.
+# WorkIt's logo, the built app's icon (scripts/build_mac.py's ICON): a checkout's window shows it in the Dock too.
 ICON = Path(__file__).parents[2] / "assets" / "app-icon.png"
 # How long Bridge.frames waits for a new frame before it answers none, so the page asks again.
 FRAMES_WAIT = 1.0
@@ -834,7 +834,8 @@ class Bridge:
                  "waits": sorted({*tick_settings.WAITS, chosen["auto_submit_wait"]}),
                  "categories": [{"name": name, "label": label, "example": example}
                                 for name, label, example in tick_settings.CATEGORIES],
-                 "facts": tick_settings.FACTS, "never": tick_settings.NEVER, "off": tick_settings.OFF}
+                 "facts": tick_settings.FACTS, "never": tick_settings.NEVER, "off": tick_settings.OFF,
+                 "uninstall": _can_uninstall()}
         from apply import student
 
         if not build.STUDENT and os.environ.get(student.MAX_PLAN):
@@ -1084,21 +1085,47 @@ class Bridge:
         """Remove All My Data (D25), then close the app: what it showed is gone."""
         if self._running.is_set():
             return {"error": "A run is going: close its forms first."}
-
-        def forget() -> None:
-            try:
-                self._client.sign_out()
-            except workit.WorkItError:
-                pass  # its refresh token couldn't be removed: the secrets file goes with the data folder all the same
-
-        said = self._remove(forget)
-        if not said.startswith("Removed") or self._window is None:
-            return {"said": said}
-        if first_run.UNSENT in said:  # a submit that never reached WorkIt: named till the student has read it and quits
-            self._load(REMOVED.replace("{said}", html.escape(said)))
-        else:
+        said = self._remove(self._forget)
+        if said.startswith("Removed") and self._window is not None and not self._show_unsent(said):
             threading.Timer(2.0, self._window.destroy).start()
         return {"said": said}
+
+    def _show_unsent(self, said: str) -> bool:
+        """After a removal that names submits WorkIt never got: only that, till the student has read it and quits
+        (REMOVED). In Settings, one click on another tab lost them, with the data folder that held them gone."""
+        if first_run.UNSENT not in said or self._window is None:
+            return False
+        self._load(REMOVED.replace("{said}", html.escape(said)))
+        return True
+
+    def _forget(self) -> None:
+        try:
+            self._client.sign_out()
+        except workit.WorkItError:
+            pass  # its refresh token couldn't be removed: the secrets file goes with the data folder all the same
+
+    def uninstall(self, passwords: bool = False) -> dict:
+        """Settings' Uninstall, in the Windows app Velopack installed (P10 step 4): with the tick box (`passwords`),
+        Remove All My Data first, which also deletes the secrets file and its key; then Velopack's uninstall, whose
+        hook deletes the rest of the data folder but for those two and the waiting writes, and the window closes.
+        A removal that names submits WorkIt never got stops before the uninstall, and shows only them (REMOVED), so
+        the student can read them. The uninstall itself starts once the window and its Workers have closed
+        (windows_setup.on_quit). Without the tick box the waiting writes stay in the data folder for a reinstall."""
+        if not _can_uninstall():
+            return {"error": "Only the Windows app installed by its Setup uninstalls from Settings."}
+        if self._running.is_set():
+            return {"error": "A run is going: close its forms first."}
+        if passwords:
+            said = self._remove(self._forget)
+            if not said.startswith("Removed") or first_run.UNSENT in said:
+                self._show_unsent(said)
+                return {"said": said}
+        from apply import windows_setup
+
+        windows_setup.request_uninstall()
+        if self._window is not None:
+            threading.Timer(1.0, self._window.destroy).start()
+        return {"said": "Uninstalling. The app closes now; your WorkIt account stays."}
 
     # Report a problem (D26): Settings' form, and an Application's card with its id.
 
@@ -1247,7 +1274,7 @@ def badge(count: int) -> None:
 def look_like_the_app(icon: Path = ICON) -> bool:
     """A Developer checkout's window as WorkIt Auto Apply in the Dock and the menu bar: its process is Python, so
     macOS showed Python's name and a blank page for its icon. The built app's bundle names it and gives its icon
-    (scripts/build_app.py), and has no `icon` file beside its code, so this changes nothing there. On a Mac only, and
+    (scripts/build_mac.py), and has no `icon` file beside its code, so this changes nothing there. On a Mac only, and
     before webview.start, so the menu bar reads the name as it starts. True when the icon was set."""
     if sys.platform != "darwin" or build.STUDENT or not icon.is_file():
         return False
@@ -1398,6 +1425,15 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
         webview.start()  # no http_server: the page is a string, so pywebview opens no port either
     finally:
         PID_NOTE.unlink(missing_ok=True)
+
+
+def _can_uninstall() -> bool:
+    """Settings' Uninstall: only in the Windows app its Setup installed, which has Velopack's Update.exe."""
+    if not build.WINDOWS_APP:
+        return False
+    from apply import windows_setup
+
+    return windows_setup.can_uninstall()
 
 
 def site_view_for(window, system: str = sys.platform):

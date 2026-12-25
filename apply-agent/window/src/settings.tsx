@@ -49,9 +49,9 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
       {state && !(state instanceof Error) && (
         <>
           <Section title="Applying">
-            <Row label="Workers at once" id="workers" note="Each one is a full Chrome, about 0.5 to 1 GB of memory. Automatic fits this Mac's memory.">
+            <Row label="Workers at once" id="workers" note="Each one is a full Chrome, about 0.5 to 1 GB of memory. Automatic fits this computer's memory.">
               <Select id="workers" value={state.workers} onChange={(e) => change({ workers: Number(e.target.value) }, () => app.set_workers?.(Number(e.target.value)))}>
-                <option value={0}>Automatic ({state.automatic} for this Mac)</option>
+                <option value={0}>Automatic ({state.automatic} for this computer)</option>
                 {[1, 2, 3, 4].map((n) => (
                   <option key={n}>{n}</option>
                 ))}
@@ -82,7 +82,7 @@ export function Settings({ app, settings: { state, change }, fail }: { app: App;
           )}
           {canReport(app) && <Problem app={app} />}
           <TermsAndPrivacy app={app} fail={fail} />
-          <Account app={app} />
+          <Account app={app} uninstall={!!state.uninstall} />
         </>
       )}
     </>
@@ -312,7 +312,7 @@ export function TermsAndPrivacy({ app, fail }: { app: App; fail: (message: strin
     <Section title="Terms and Privacy">
       {legal && (
         <>
-          <Opens label="Privacy Notice" note="What the app keeps on your Mac, and what it sends.">
+          <Opens label="Privacy Notice" note="What the app keeps on your computer, and what it sends.">
             {/* app_window.PRIVACY_NOTICE, the app's own words, as sign-in shows them. */}
             <div
               dangerouslySetInnerHTML={{ __html: legal.privacy }}
@@ -345,63 +345,137 @@ function Opens({ label, note, children }: { label: string; note: string; childre
   );
 }
 
-// Sign Out, and Remove All My Data (D25): one press only asks, saying what goes. Its line stays, since it can name
-// submits that never reached WorkIt (first_run.UNSENT).
-function Account({ app }: { app: App }) {
-  const [asking, setAsking] = useState(false);
+// A red action's confirmation, under its row: what goes, anything more it asks (`children`), the action, and Cancel,
+// which has the focus, so Enter never confirms by accident. Both of Account's removals close the app when done.
+function Confirm({ id, title, items, label, busyLabel, busy, onConfirm, onCancel, children }: {
+  id: string;
+  title: string;
+  items: string[];
+  label: string;
+  busyLabel: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div role="alertdialog" aria-labelledby={id} className="mt-3 rounded-card bg-danger-tint p-4">
+      <p id={id} className="font-semibold">
+        {title}
+      </p>
+      <ul className="mt-1.5 grid list-disc gap-0.5 pl-5 text-ink-muted">
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+      {children}
+      <p className="mt-1.5">You can't undo this. The app closes when it's done.</p>
+      <div className="mt-3 flex gap-2">
+        <Button tone="danger" size="sm" disabled={busy} onClick={onConfirm}>
+          {busy ? busyLabel : label}
+        </Button>
+        <Button autoFocus size="sm" disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// saying what goes. Its line stays, since it can name submits that never reached WorkIt (first_run.UNSENT).
+// Sign Out, Remove All My Data (D25), and in the Windows app Uninstall (windows_desktop.md P10): one press only asks,
+
+function Account({ app, uninstall }: { app: App; uninstall: boolean }) {
+  const [asking, setAsking] = useState<"remove" | "uninstall" | null>(null);
+  const [passwords, setPasswords] = useState(false);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState("");
-  const act = async (call: () => Promise<{ said?: string }> | undefined) => {
+  const act = async (call: () => Promise<{ said?: string; error?: string }> | undefined) => {
     setBusy(true);
     setLine("");
     await call()?.then(
-      (got) => setLine(got.said ?? ""),
+      (got) => setLine(got.said ?? got.error ?? ""),
       (e: Error) => setLine(e.message),
     );
     setBusy(false);
-    setAsking(false);
+    setAsking(null);
   };
   return (
     <Section title="Account and data">
-      <Row label="Sign Out" note="Signs the app out of your WorkIt account on this Mac.">
+      <Row label="Sign Out" note="Signs the app out of your WorkIt account on this computer.">
         <Button size="sm" disabled={busy} onClick={() => act(() => app.sign_out?.())}>
           Sign Out
         </Button>
       </Row>
       <Row
         label="Remove All My Data"
-        note="Deletes what the app keeps on this Mac. Your WorkIt account, and what it holds, stays."
+        note="Deletes what the app keeps on this computer. Your WorkIt account, and what it holds, stays."
         under={
-          asking && (
-            <div role="alertdialog" aria-labelledby="remove-title" className="mt-3 rounded-card bg-danger-tint p-4">
-              <p id="remove-title" className="font-semibold">
-                Remove all of the app's data from this Mac? This deletes:
-              </p>
-              <ul className="mt-1.5 grid list-disc gap-0.5 pl-5 text-ink-muted">
-                <li>The Chrome windows it fills forms in, with every job site you signed in to there</li>
-                <li>The job-site accounts' passwords it made for you, and their key in your Keychain</li>
-                <li>Its WorkIt sign-in: you sign in again the next time you open it</li>
-                <li>Any form still open, with what was filled in it</li>
-              </ul>
-              <p className="mt-1.5">You can't undo this. The app closes when it's done.</p>
-              <div className="mt-3 flex gap-2">
-                <Button tone="danger" size="sm" disabled={busy} onClick={() => act(() => app.remove_data?.())}>
-                  {busy ? "Removing…" : "Remove Everything"}
-                </Button>
-                <Button autoFocus size="sm" disabled={busy} onClick={() => setAsking(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
+          asking === "remove" && (
+            <Confirm
+              id="remove-title"
+              title="Remove all of the app's data from this computer? This deletes:"
+              items={[
+                "The Chrome windows it fills forms in, with every job site you signed in to there",
+                "The job-site accounts' passwords it made for you, and their key in your Keychain",
+                "Its WorkIt sign-in: you sign in again the next time you open it",
+                "Any form still open, with what was filled in it",
+              ]}
+              label="Remove Everything"
+              busyLabel="Removing…"
+              busy={busy}
+              onConfirm={() => act(() => app.remove_data?.())}
+              onCancel={() => setAsking(null)}
+            />
           )
         }
       >
-        {!asking && (
-          <Button tone="danger" size="sm" disabled={busy} onClick={() => (setAsking(true), setLine(""))}>
+        {asking !== "remove" && (
+          <Button tone="danger" size="sm" disabled={busy} onClick={() => (setAsking("remove"), setLine(""))}>
             Remove
           </Button>
         )}
       </Row>
+      {uninstall && (
+        <Row
+          label="Uninstall the App"
+          note="Removes the app from this computer. Your WorkIt account, and what it holds, stays."
+          under={
+            asking === "uninstall" && (
+              <Confirm
+                id="uninstall-title"
+                title="Uninstall the app from this computer? This deletes:"
+                items={[
+                  "The Chrome windows it fills forms in, with every job site you signed in to there",
+                  "Any form still open, with what was filled in it",
+                  ...(passwords ? ["The job-site accounts' passwords it made for you, and its WorkIt sign-in"] : []),
+                ]}
+                label="Uninstall"
+                busyLabel="Uninstalling…"
+                busy={busy}
+                onConfirm={() => act(() => app.uninstall?.(passwords))}
+                onCancel={() => setAsking(null)}
+              >
+                <label className="mt-3 flex items-start gap-2">
+                  <input type="checkbox" checked={passwords} disabled={busy} onChange={(e) => setPasswords(e.target.checked)} className="mt-0.5 size-4.5 accent-brand" />
+                  <span>
+                    Also delete my saved job-site passwords
+                    <span className="block text-ink-meta">
+                      Unticked, they stay on this computer, locked, so if you install the app again it still signs in to the accounts it made. WorkIt never holds them.
+                    </span>
+                  </span>
+                </label>
+              </Confirm>
+            )
+          }
+        >
+          {asking !== "uninstall" && (
+            <Button tone="danger" size="sm" disabled={busy} onClick={() => (setAsking("uninstall"), setPasswords(false), setLine(""))}>
+              Uninstall
+            </Button>
+          )}
+        </Row>
+      )}
       {line && (
         <p role="status" className="px-4 py-3 text-ink-meta select-text">
           {line}

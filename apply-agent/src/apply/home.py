@@ -8,7 +8,7 @@ Repairs, Worker profiles). Every data path derives from it, read once at import.
 CODE is Apply's folder in the checkout (apply-agent/): only generic inputs live there (the
 answering guides, the default policies, the profile template, and SAMPLE, the
 Test Person data a Developer checkout's first terminal command starts from; never `apply app`'s window). In the compiled app it is the folder that
-holds the program, where the build (scripts/build_app.py) puts the same inputs.
+holds the program, where the build (scripts/build_mac.py) puts the same inputs.
 
 APP_FOLDER is WorkIt Auto Apply's data folder (D25), in each OS's standard place
 as platformdirs gives it: ~/Library/Application Support/WorkIt Auto Apply on

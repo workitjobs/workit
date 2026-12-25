@@ -375,7 +375,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         assert page.is_visible("nav >> text=Tracker") and not page.get_by_role("button", name="Back").count()
         page.wait_for_selector("#workers", timeout=5000)
         assert page.input_value("#workers") == "3"
-        assert page.locator("#workers option").all_inner_texts() == ["Automatic (2 for this Mac)", "1", "2", "3", "4"]
+        assert page.locator("#workers option").all_inner_texts() == ["Automatic (2 for this computer)", "1", "2", "3", "4"]
         page.select_option("#workers", "4")
         assert page.input_value("#workers") == "4"
         # A switch that couldn't be kept goes back to the one that is, and says so.
