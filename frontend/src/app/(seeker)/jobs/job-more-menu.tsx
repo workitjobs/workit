@@ -109,7 +109,7 @@ export function JobMoreMenu({
             </IconButton>
           }
         />
-        <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuContent align="end" className="w-52">
           {askable && (
             <DropdownMenuItem onClick={() => setAsking(true)}>
               <Applied className="text-ink size-4" />I Already Applied

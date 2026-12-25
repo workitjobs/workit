@@ -8,9 +8,9 @@ import { CheckRowBox, checkRowClasses } from "@/components/ui/check-row";
 import {
   Select,
   SelectContent as VendoredSelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
+  SelectGroup as VendoredSelectGroup,
+  SelectItem as VendoredSelectItem,
+  SelectLabel as VendoredSelectLabel,
   SelectScrollDownButton,
   SelectScrollUpButton,
   SelectSeparator,
@@ -21,7 +21,8 @@ import {
 /**
  * The canonical Select: shadcn's, with the one positioning default this app
  * disagrees with, plus a checkbox row it has no part for (SelectCheckboxItem,
- * below). Everything else is re-exported untouched, so screens import the whole
+ * below) and a menu's room (KAN-1161: the corner, padding and 32px rows of
+ * shared-ui/dropdown-menu.tsx). Everything else is re-exported untouched, so screens import the whole
  * primitive from here and the vendored file stays regenerable.
  *
  * Base UI ships `alignItemWithTrigger` defaulting to true, which is macOS's
@@ -56,11 +57,31 @@ import {
 function SelectContent({
   alignItemWithTrigger = false,
   align = "start",
+  className,
   ...props
 }: React.ComponentProps<typeof VendoredSelectContent>) {
   return (
-    <VendoredSelectContent alignItemWithTrigger={alignItemWithTrigger} align={align} {...props} />
+    <VendoredSelectContent
+      alignItemWithTrigger={alignItemWithTrigger}
+      align={align}
+      // The room is the popup's own: no select here draws a SelectGroup,
+      // which holds it in shadcn's, so a row's highlight met the edges
+      className={cn("scroll-py-1.5 rounded-xl p-1.5", className)}
+      {...props}
+    />
   );
+}
+
+function SelectGroup({ className, ...props }: React.ComponentProps<typeof VendoredSelectGroup>) {
+  return <VendoredSelectGroup className={cn("scroll-my-1.5 p-0", className)} {...props} />;
+}
+
+function SelectItem({ className, ...props }: React.ComponentProps<typeof VendoredSelectItem>) {
+  return <VendoredSelectItem className={cn("gap-2 py-1.5 pl-2.5", className)} {...props} />;
+}
+
+function SelectLabel({ className, ...props }: React.ComponentProps<typeof VendoredSelectLabel>) {
+  return <VendoredSelectLabel className={cn("px-2.5 py-1.5", className)} {...props} />;
 }
 
 /**

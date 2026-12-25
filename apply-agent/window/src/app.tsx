@@ -411,7 +411,7 @@ function UsageMeter({ usage, run }: { usage: Usage | null; run?: Run }) {
         {/* The share used as a number and when it resets in grey at the top right, as Claude's own usage reads (the
             user's call, 2026-12-03, reversing 2026-12-02's words-only "less than half left", which said too little). */}
         <div className="flex items-baseline justify-between gap-4 border-b border-border-subtle px-3 py-2.5">
-          <PopoverTitle className="text-subtitle text-ink">Usage</PopoverTitle>
+          <PopoverTitle className="text-subtitle font-semibold text-ink">Usage</PopoverTitle>
           <span className="text-note text-ink-meta">{resetWords(usage)}</span>
         </div>
         <div className="px-3 py-2.5">
