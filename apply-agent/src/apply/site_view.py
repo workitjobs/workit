@@ -34,7 +34,7 @@ import sys
 import threading
 import time
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit, urlunsplit
@@ -349,15 +349,17 @@ def may_save(url: str, site: Site) -> bool:
     return site.owns(url) or (url.lower().startswith("blob:") and site.owns(url[5:]))
 
 
-def file_name(suggested: str | None, folder: Path) -> Path:
-    """Where a download goes: its suggested name, made safe (no folder, no hidden file), never over a file there."""
+def file_name(suggested: str | None, folder: Path, taken: Collection[Path] = ()) -> Path:
+    """Where a download goes: its suggested name, made safe (no folder, no hidden file), never over a file there nor
+    one in `taken`, the downloads still under way: two that began before the first wrote its file got the same name,
+    and WebKit failed the second, the student's two quick Downloads of one resume keeping one (CI, 2026-12-25)."""
     # ":" goes first: Windows reads "a:" as a drive, and Path.name dropped it there, so each OS named it apart
     name = Path(str(suggested or "").replace(":", "_")).name.strip().lstrip(".")
     name = re.sub(r"[\x00-\x1f\x7f/:]", "_", name)[:200] or "download"
     stem, dot, ext = name.rpartition(".")
     stem, ext = (stem, dot + ext) if stem else (name, "")
     target, n = folder / name, 1
-    while target.exists():
+    while target.exists() or target in taken:
         target, n = folder / f"{stem} ({n}){ext}", n + 1
     return target
 
@@ -960,7 +962,7 @@ def _classes() -> tuple:
         # WKDownloadDelegate: into the Downloads folder, under a name no file there has.
         def download_decideDestinationUsingResponse_suggestedFilename_completionHandler_(self, item, response,
                                                                                          name, handler):
-            target = file_name(name, self.view.downloads)
+            target = file_name(name, self.view.downloads, {saving[0] for saving in self.view._saving.values()})
             if not may_keep(target):  # KEEPS: nil cancels the download, and nothing is written
                 self.view._say("refused download", target.name)
                 handler(None)

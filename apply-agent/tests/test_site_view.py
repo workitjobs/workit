@@ -178,11 +178,13 @@ def test_only_the_websites_own_files_are_saved(url, saved):
 
 def test_a_download_never_leaves_the_downloads_folder_or_replaces_a_file(tmp_path):
     """Fault: the page's suggested name used as it came, which can name another folder, a hidden file or a file that
-    is already there."""
+    is already there, or one a download still under way will write."""
     assert file_name("../../.zshrc", tmp_path) == tmp_path / "zshrc"
     assert file_name("Resume.pdf", tmp_path) == tmp_path / "Resume.pdf"
     (tmp_path / "Resume.pdf").write_text("kept", encoding="utf-8")
     assert file_name("Resume.pdf", tmp_path) == tmp_path / "Resume (1).pdf"
+    under_way = {tmp_path / "Resume (1).pdf"}  # a download that began and has written nothing yet
+    assert file_name("Resume.pdf", tmp_path, under_way) == tmp_path / "Resume (2).pdf"
     assert file_name("", tmp_path) == tmp_path / "download"
     assert file_name("a:b\x00.pdf", tmp_path) == tmp_path / "a_b_.pdf"
 

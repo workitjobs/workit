@@ -807,7 +807,10 @@ shows it in a window with a stand-in rail and bar.
   sheet (only for the website's own page), a download the website's page
   asks for (Download PDF's blob link with a name, a response marked as an
   attachment) goes into the Downloads folder under a name no file there
-  has (`file_name`), and only the website's own files and blobs are saved
+  has and no download still under way will write (`file_name`: two of one
+  name that began before the first wrote its file got the same one, and
+  WebKit failed the second; CI, 2026-12-25), and only the website's own
+  files and blobs are saved
   (`may_save`, for an asked download too: never a data: file, which saved
   "Open Me.command", or another site's, which a frame of another site
   could use to fill the folder), Cmd+R reloads it and Cmd+[ and Cmd+] go back and

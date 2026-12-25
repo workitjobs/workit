@@ -1051,7 +1051,7 @@ def _probe_run(folder: Path, site: ProbeSite, path: str) -> dict:
                         "--out", str(out), "--downloads", str(downloads), "--seconds", "30"], timeout=90, check=True)
         seen = json.loads(out.read_text(encoding="utf-8"))
         assert not seen["timed_out"], site.reports
-        return {"reports": site.reports, "posts": site.posts, "cookies": site.cookies,
+        return {"reports": site.reports, "posts": site.posts, "cookies": site.cookies, "events": seen["events"],
                 "downloads": sorted(p.name for p in downloads.iterdir())}
     finally:
         site.server.shutdown()
@@ -1204,8 +1204,8 @@ def test_a_page_saves_no_file_that_runs_nor_a_flood(tmp_path):
     end, or one of any size. Only site_view.KEEPS' kinds are kept, DOWNLOADS_AT_ONCE at once, then one each
     DOWNLOAD_EVERY, none past DOWNLOAD_LARGEST."""
     run = _probe_run(tmp_path, ProbeSite({"/command": (200, COMMAND)}), "/command")
-    kept = run["downloads"]
-    assert site_view.DOWNLOADS_AT_ONCE <= len(kept) < 12, kept  # the website's few go; a flood stops
+    kept, said = run["downloads"], [e for e in run["events"] if "download" in e[0]]  # the view's own word on each
+    assert site_view.DOWNLOADS_AT_ONCE <= len(kept) < 12, (kept, said)  # the website's few go; a flood stops
     assert all(name.startswith("WorkIt - Reset Your Password") and name.endswith(".pdf") for name in kept), kept
 
 
@@ -1226,6 +1226,22 @@ def test_a_download_of_unknown_size_past_the_largest_is_deleted_once_written(tmp
         view._saving[item] = (path, "http://127.0.0.1:3000/file", "http://127.0.0.1:3000/resumes")
         finish(SimpleNamespace(view=view), item)
     assert not large.exists() and small.exists()
+
+
+def test_two_downloads_of_one_name_under_way_at_once_each_get_their_own_file(tmp_path):
+    """Fault: the name chosen only by the files already there: a second download of one name that began before the
+    first wrote its file got the same one, and WebKit failed it (CI, 2026-12-25). WebKit's own delegate methods, with
+    no window."""
+    from types import SimpleNamespace
+
+    _, _, delegate_class = site_view._classes()
+    decide = delegate_class.download_decideDestinationUsingResponse_suggestedFilename_completionHandler_.callable
+    view = site_view.SiteView(site_view.Site.of("http://127.0.0.1:3000"), downloads=tmp_path)
+    response = SimpleNamespace(expectedContentLength=lambda: 9, URL=lambda: None)
+    given = []
+    for item in ("first", "second"):  # neither has written a byte
+        decide(SimpleNamespace(view=view), item, response, "Resume.pdf", given.append)
+    assert [Path(str(url.path())).name for url in given] == ["Resume.pdf", "Resume (1).pdf"]
 
 
 def test_a_sign_out_gives_the_next_student_their_own_downloads():
