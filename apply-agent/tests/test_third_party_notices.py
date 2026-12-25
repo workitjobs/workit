@@ -26,7 +26,7 @@ def test_a_package_keeps_its_license_and_notice_and_apply_is_left_out():
 
 def test_a_hand_entry_goes_once_its_package_is_listed(tmp_path):
     (tmp_path / "Sparkle-LICENSE.txt").write_text("Sparkle's text")
-    parts, missing = notices.by_hand({"pywebview"}, tmp_path)
+    parts, missing = notices.by_hand({"pywebview"}, tmp_path, "darwin")
     names = [p.name for p in parts]
     assert "pywebview" not in names and "Sparkle" in names
     assert next(p for p in parts if p.name == "Sparkle").text == "Sparkle's text"
@@ -50,3 +50,29 @@ def test_every_license_the_student_page_ships_is_in_the_notices():
     shipped = json.loads((SCRIPT.parents[1] / "window" / "licenses.json").read_text(encoding="utf-8"))
     in_notices = {hand.file for hand in notices.BY_HAND}
     assert {file for file in shipped.values() if file not in in_notices} == set()
+
+
+def test_a_package_with_no_license_file_takes_its_fill_and_strict_names_one_with_none(tmp_path):
+    """Fault: velopack or proxy_tools (no license file in what they ship) goes into the app with no license text, or
+    with the license their metadata names wrongly; or a part with no text at all passes --strict, as the Windows
+    notices did with Python's own license, which Windows keeps beside python.exe."""
+    (tmp_path / "proxy_tools-LICENSE.txt").write_text("The BSD License (BSD)", encoding="utf-8")
+    rows = [{"Name": "proxy_tools", "Version": "0.1.0", "License": "MIT", "URL": "UNKNOWN"},
+            {"Name": "orphan", "Version": "1", "License": "MIT", "URL": "UNKNOWN"}]
+    orphan, proxy = notices.packages(rows, tmp_path)
+    assert (proxy.text, proxy.license) == ("The BSD License (BSD)", notices.FILLS["proxy_tools"][1])
+    assert [line.split(":")[0] for line in notices.without_text([proxy, orphan])] == ["orphan"]
+
+
+def test_sparkle_is_in_the_macs_notices_only():
+    """Fault: the Windows app's notices list Sparkle, the Mac's updater, which it doesn't hold; or the Mac's lose it."""
+    def names(system):
+        return {p.name for p in notices.by_hand(set(), notices.LICENSES, system)[0]}
+
+    assert "Sparkle" in names("darwin") and "Sparkle" not in names("win32")
+
+
+def test_every_fill_names_a_license_file_that_is_there():
+    """Fault: FILLS names a file legal/licenses/ lacks, so the package still has no text and every release build
+    fails at --strict, as the Mac's did on three pyobjc packages (2026-12-25)."""
+    assert [file for file, _ in notices.FILLS.values() if not (notices.LICENSES / file).is_file()] == []

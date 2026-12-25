@@ -2,7 +2,7 @@
 ../docs/desktop_application_auto_apply.md).
 
     APPLE_NOTARY_KEY=<.p8 text> APPLE_NOTARY_KEY_ID=<id> [APPLE_NOTARY_ISSUER_ID=<id>] python3 scripts/notarize_app.py
-                         (from apply-agent/, after python3 scripts/build_app.py --release with the Developer ID)
+                         (from apply-agent/, after python3 scripts/build_mac.py --release with the Developer ID)
 
 ../.github/workflows/publish-app.yml runs it on a GitHub Mac with an App Store Connect API key from the
 auto-apply-desktop environment, before scripts/publish_app.py: stapling changes the DMG, and Sparkle's signature
@@ -20,7 +20,7 @@ import tempfile
 import time
 from pathlib import Path
 
-import build_app as build  # the app's paths, kept in one place
+import build_mac as build  # the app's paths, kept in one place
 
 # notarytool's failures that trying again can't fix, by words in its message (on stderr, as Apple wrote them on
 # 2026-11-27), and the fix. Any other failure (a dropped connection) is tried again.
@@ -52,7 +52,7 @@ def main() -> None:
         sys.exit("APPLE_NOTARY_KEY or APPLE_NOTARY_KEY_ID is empty: publish-app.yml reads them from the "
                  "auto-apply-desktop environment (docs/secrets.md, workit-prod/auto-apply-desktop).")
     if not build.DMG.is_file():
-        sys.exit(f"Build a release first: python3 scripts/build_app.py --release (there is no {build.DMG}).")
+        sys.exit(f"Build a release first: python3 scripts/build_mac.py --release (there is no {build.DMG}).")
     signer = subprocess.run(["/usr/bin/codesign", "--display", "--verbose=2", build.DMG], capture_output=True,
                             text=True, encoding="utf-8", check=False).stderr
     if "Authority=Developer ID Application:" not in signer:

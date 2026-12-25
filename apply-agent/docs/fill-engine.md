@@ -106,7 +106,7 @@ company's-own-site order applies only when none is recorded (Lisul,
 2026-11-02).
 
 **The tick rule decides every box that agrees, consents, acknowledges,
-certifies or signs** (`src/tick.ts`, KAN-1037, engine 0.4.0), never a
+certifies or signs** (`src/tick.ts`, KAN-1037, engine 0.4.1), never a
 model, the Answer bank or `answered_questions`. The engine's README holds
 the rule in full; in short:
 
@@ -118,7 +118,14 @@ the rule in full; in short:
   agreement.
 - **Ticked when required and the profile backs it**: a box that only
   states a fact of Lisul's (`work_authorization`, `sponsorship`, `age_18`,
-  `non_compete`, the `workplace`). It is in `Plan.attested` with its fact,
+  `non_compete`, the `workplace`). **One rule reads the box whole**
+  (engine 0.4.1, fill-engine#210): it is ticked when every category it
+  names holds, and a fact holds when the box is required, the profile
+  backs it, and one of the fact's real-form wordings appears anywhere in
+  the box. A wording does not count after "not", "never", "under",
+  "cannot" and the like in its sentence, or before "or younger". A claim
+  no category names is not read: "and that I am a US citizen" beside a
+  truth certification is ticked on the truth. It is in `Plan.attested` with its fact,
   and Apply lists it on Check before Submit as "Attested from sources:
   <fact> (<label>)" (`_Planned.attested_lines`, `fill_engine.attested_line`).
   **The line holds nothing** (KAN-1037, D3): a live run sends the form,
@@ -151,7 +158,11 @@ the rule in full; in short:
   allows one, and the engine holds no defaults: `policies.default.yaml`
   allows all but marketing and checks. A box naming only categories that
   are off is left unticked, and an opt-in asked Yes or No is answered No.
-  A box naming both, or no category the engine knows, is Lisul's.
+  A box naming both, or no category the engine knows, is Lisul's. Of two
+  or three options, the one ticked must be the only one that agrees and
+  say yes and nothing more, or name only categories that hold: "Yes, and
+  I accept the offer terms" leaves the box to Lisul. A heading that only
+  says "Applicant Certification" is a box, and Lisul's.
 - **Lisul's box** is in `Plan.attestations` with its exact wording when
   required, else blank. Apply keeps it out of every answer
   (`_Planned.answers`), Claude fill and the essays, and
@@ -163,7 +174,8 @@ the rule in full; in short:
   "Will you join Visa's talent network?" read as a visa question to the
   Filler and as a box to the plan.
 - A typed signature, its date and a voluntary self-ID signature follow
-  `signatures`, and a Yes/No about a background, drug or reference check
+  `signatures`, as does a name typed to confirm or acknowledge ("Type your
+  full legal name to confirm"), and a Yes/No about a background, drug or reference check
   follows `checks`.
 
 It replaced the Safety level (careful, balanced, full_auto, `apply.safety`,
@@ -177,14 +189,16 @@ app at 0.1.0 keeps the engine before it (`2813a10`), and never runs 0.4.0
 with no `tick`, which would tick no permission box. Never lower it: apps
 at 0.2.0 would stay on the last build published for them. The Chrome
 extension sends the same eight defaults from Store version 1.0.12
-(`autofiller_extension/src/background/engine.js`, `POLICIES`). **Known gaps of
-engine 0.4.0** (`tests/test_attestation_hostile.py`, strict `xfail`):
-a fact's box with a second claim joined to it ("I am authorized to work
-in the US with an active security clearance") and an option that says
-more than yes ("Yes, and I accept the offer terms") are ticked, a
-certification that names no category ("Applicant Certification") goes to
-a model to draft, and a "Type your full legal name to confirm" box gets
-the name. Each is the engine's to fix.
+(`autofiller_extension/src/background/engine.js`, `POLICIES`). Engine
+0.4.1 (fill-engine#210, from 2026-12-23) closed most of the gaps that
+KAN-1037's adversarial review found in 0.4.0, each now a plain case in
+`tests/test_attestation_hostile.py`: the option that said more than yes
+("Yes, and I accept the offer terms"), "Applicant Certification" sent to
+a model to draft, and the name typed into "Type your full legal name to
+confirm" whatever `signatures` said. **Still open** (strict `xfail`
+there): a second claim joined to a fact's own sentence ("I am authorized
+to work in the US with an active security clearance", "I am at least 18
+years old (and a US citizen)") is ticked with the fact. It is the engine's to fix.
 
 A box that states a fact ("I have a valid driver's license") still follows
 the profile. A trap is never ticked, whatever the tick settings: a box
