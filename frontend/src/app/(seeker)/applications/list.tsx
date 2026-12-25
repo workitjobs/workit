@@ -60,6 +60,7 @@ import {
 } from "@/components/fill-page";
 import { PlacesValue } from "@/components/places-value";
 import { cn } from "@/lib/cn";
+import { useKeepFocus } from "@/lib/keep-focus";
 
 import { STAGE_COLOR, STAGE_ICON, STAGE_LABEL, STAGE_ORDER, type StageKey } from "../stage-colors";
 import { StageMenu } from "./[jobId]/tracker-controls";
@@ -394,6 +395,7 @@ function useMoreToRight() {
 
 export function ApplicationsList({ applications }: { applications: Application[] }) {
   const { ref: edgeRef, more: moreToRight } = useMoreToRight();
+  useKeepFocus(edgeRef);
   // The table scrolls inside its card, down to the page's foot, so the
   // search and the filters above stay in view (components/fill-page.ts).
   const fill = useFillPage();
@@ -529,7 +531,14 @@ export function ApplicationsList({ applications }: { applications: Application[]
   };
 
   return (
-    <Card ref={edgeRef} padding="none" className="relative mt-4 overflow-hidden">
+    <Card
+      ref={edgeRef}
+      as="section"
+      padding="none"
+      tabIndex={-1}
+      aria-label="Applications"
+      className="relative mt-4 overflow-hidden outline-none"
+    >
       <span
         aria-hidden="true"
         className={cn(

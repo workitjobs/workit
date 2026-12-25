@@ -19,6 +19,7 @@ import {
   useBrowserTabs,
   useClosedTabs,
 } from "@/lib/autofill-extension";
+import { useKeepFocus } from "@/lib/keep-focus";
 
 import { dequeueJob, queueJob, skipJob } from "./actions";
 import { REMOVE_FROM_QUEUE } from "./auto-apply-button";
@@ -108,6 +109,8 @@ export function UpNext({ items, saved }: { items: ActivityItem[]; saved: SavedJo
   const [pending, start] = useTransition();
   // One action at a time: `pending` lands a render late, and a fast double press sent two requests.
   const busy = useRef(false);
+  const region = useRef<HTMLElement>(null);
+  useKeepFocus(region);
 
   const rows: QueueRow[] = items.map((item) => {
     const tab = tabs.get(item.id) ?? null;
@@ -217,7 +220,7 @@ export function UpNext({ items, saved }: { items: ActivityItem[]; saved: SavedJo
     // No heading (2026-11-11): the Tracker and Documents open on their
     // toolbar, and "Up Next" over a page that holds only the queue said
     // nothing. The name stays for a screen reader.
-    <section aria-label="Up Next">
+    <section ref={region} tabIndex={-1} aria-label="Up Next" className="outline-none">
       <QueueToolbar
         rows={rows}
         filters={filters}

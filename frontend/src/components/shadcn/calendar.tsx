@@ -160,6 +160,9 @@ function CalendarDayButton({
 
   return (
     <Button
+      // Without it the arrow keys move the ring but not the focus, and Enter
+      // picks the day they started from.
+      ref={ref}
       variant="ghost"
       size="icon"
       data-day={day.date.toLocaleDateString(locale?.code)}
