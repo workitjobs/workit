@@ -432,7 +432,7 @@ export function Sent({ over }: { over?: { from: number; to: number } }) {
         <div className="flex items-center gap-[0.6em]" style={{ height: `${SENT.slot}em` }}>
           <ChatTextIcon className="text-ink-meta size-[1.1em] shrink-0" />
           <span className="text-ink-meta text-[0.7em] leading-[1.4]">
-            WorkIt for Mac keeps the answers of each application it fills here once you submit it.
+            The WorkIt app keeps the answers of each application it fills here once you submit it.
           </span>
         </div>
       </div>

@@ -2287,7 +2287,7 @@ Documents) as well as Auto Apply (`apply-agent/docs/apply-window.md`,
 Mac, with Auto Apply built in. **The app is named WorkIt** (KAN-1126,
 the same day; D19, revised): its bundle, window and menu bar say WorkIt,
 and the website's pages about it (the sign-in page, Application Info,
-Settings, Privacy, Terms) say WorkIt for Mac. It was WorkIt Auto Apply;
+Settings, Privacy, Terms) say the WorkIt app, for Mac and Windows (KAN-1154). It was WorkIt Auto Apply;
 its identifiers keep that name (the root `GLOSSARY.md`, WorkIt for Mac). "Your whole search, in one window" claims only what the sidebar
 shows; whether each of those pages works in a student's build is W14's
 (D36), not shipped yet.
@@ -2303,8 +2303,8 @@ Under it stands the app's real window on Auto Apply's Queue, in a
 that says "Windows coming soon", with no link** (`DownloadButton` with a
 null `href`), so nothing offers a file that does not exist, the layout does not
 move at a launch, and the one violet button is the one a student can
-press. Windows has none yet (KAN-859): give its button the Setup's address
-once it is published, and what it needs in the line under it. Then one
+press. Both systems have a build since 2026-12-25 (`WINDOWS_DOWNLOAD_URL`),
+and the line under the buttons names what each needs (Windows 11). Then one
 section as Claude sets them: a hairline above, the heading and its line on
 the left and the table on the right from lg. **Pick your version went**
 (2026-12-24): a card for each way to fill the queue, which without
@@ -2730,7 +2730,7 @@ before that a page reached from My Profile.
 time, the shared side menu (`components/side-nav.tsx`), a glyph and a
 label per part at body size. The parts are Work Authorization,
 Self-Identification, Application Answers, Answer Bank (W11, its own
-section below, with Answers From WorkIt for Mac under it) and Files &
+section below, with Answers From the WorkIt App under it) and Files &
 Sign-Up, each at `/settings/<part>` (`settings/[part]/page.tsx`). A
 click in the menu switches the part in place, with no read, and one
 history entry stands for the modal. **The old addresses forward**:
@@ -2917,7 +2917,7 @@ goes into the other.
   an answer about one company) says the rule's reason under the box and
   keeps the text.
 - **An open box with a change counts as unsaved** (`useUnsavedChanges` and
-  `data-unsaved`), here and in Answers From WorkIt for Mac and the style
+  `data-unsaved`), here and in Answers From the WorkIt App and the style
   card, so leaving Application Info asks first, as the forms do.
 
 **Written Answers (2026-11-27)** (`written-answers-link.tsx`) is the
@@ -2927,7 +2927,7 @@ a question waits). Its glyph is the extension's puzzle piece, as the
 page's line is. It says "Read or remove": the page's saved answers have
 Remove with Undo and no edit.
 
-**Answers From WorkIt for Mac (W11, 2026-11-27)** (`app-answers.tsx`,
+**Answers From the WorkIt App (W11, 2026-11-27)** (`app-answers.tsx`,
 `lib/app-answers-actions.ts`, `lib/app-answers.ts`) is the second card of
 the Answer Bank part: what WorkIt Auto Apply's Needs You kept in the
 student's Fill engine profile on WorkIt (`fill_profile`), which the

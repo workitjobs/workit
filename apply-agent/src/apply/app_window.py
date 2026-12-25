@@ -400,7 +400,7 @@ class Bridge:
     def take_link(self) -> dict:
         """The sign-in page's link, if the helper was handed it, traded as a pasted code is: {email} or {error};
         {} while there is none (the page asks again each second). The window then comes in front of the browser the
-        student pressed Open WorkIt for Mac in, signed in or saying why not."""
+        student pressed Open the WorkIt App in, signed in or saying why not."""
         if self._verifier is None:
             return {}
         link = self._link.take()

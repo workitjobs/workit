@@ -70,11 +70,10 @@ export const AI_FEATURES: readonly AiFeature[] = [
   {
     key: "mac",
     name: featureName("mac"),
-    line: "Fills forms in WorkIt for Mac",
-    help: "WorkIt for Mac, the desktop app, asks WorkIt's server to write and check answers. No student can download it yet, so these calls are the team's tests.",
+    line: "Fills forms in the WorkIt app",
+    help: "The WorkIt app, the desktop app for Mac and Windows, asks WorkIt's server to write and check answers.",
     Icon: LightningRoundedIcon,
     color: "var(--color-chart-5)",
-    note: "Not Public Yet",
   },
 ];
 
@@ -110,9 +109,9 @@ export const AI_HELP = {
   // One tip for the table, none per column (the user's call, 2026-12-09):
   // a column's own name says what it holds, and a tip on each read as noise.
   features:
-    "Every AI feature a student can use, and the Mac app, in the period you picked. Paid Cost is what the tokens would cost at each model's paid price; WorkIt pays nothing today. Limit a Student is the most one student can use a day.",
+    "Every AI feature a student can use, and the desktop app, in the period you picked. Paid Cost is what the tokens would cost at each model's paid price; WorkIt pays nothing today. Limit a Student is the most one student can use a day.",
   models:
     "Each model WorkIt called in the period, the features that called it, and its limits now. Groq sends its limits with every answer, so they are as of the model's last call. Gemini sends none: its daily limit comes from the MODEL_LIMITS setting, counted from today's calls. Refused Today counts the calls a provider turned away for a limit; WorkIt then asks the next model.",
   accounts:
-    "The 100 accounts that used the most AI in the period, by tokens. Only the account id shows, never a name. Developer marks a team account: the Mac App AI cap never stops it.",
+    "The 100 accounts that used the most AI in the period, by tokens. Only the account id shows, never a name. Developer marks a team account: the Desktop App AI cap never stops it.",
 } as const;

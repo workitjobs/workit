@@ -287,22 +287,23 @@ export default function PrivacyPage() {
         </li>
       </ul>
 
-      <h2>WorkIt for Mac</h2>
+      <h2>The WorkIt App</h2>
       <p>
-        WorkIt for Mac, our desktop app (named WorkIt Auto Apply until December 2026), fills job
-        applications with your WorkIt information, in Chrome windows of its own. You sign in to it
-        with your WorkIt account.
+        The WorkIt app, our desktop app for Mac and Windows (named WorkIt Auto Apply until December
+        2026), fills job applications with your WorkIt information, in Chrome windows of its own.
+        You sign in to it with your WorkIt account.
       </p>
       <ul>
         <li>
-          <strong>What stays on your Mac.</strong> The profiles of its Chrome windows with their
-          sign-ins to job sites. Your WorkIt sign-in, and the job-site accounts it makes for you
-          with their passwords, are kept in one encrypted file on your Mac, whose key is in the
-          macOS Keychain; WorkIt never receives your job-site passwords. While a form is open, the
-          app also keeps its record (the answers and a screenshot), its step-by-step log and the
-          files it gives the form; they are deleted once WorkIt has what you sent, or once you let
-          the form go. If WorkIt can&apos;t be reached when you submit, the app keeps that
-          application&apos;s questions and answers until it sends them.
+          <strong>What stays on your computer.</strong> The profiles of its Chrome windows with
+          their sign-ins to job sites. Your WorkIt sign-in, and the job-site accounts it makes for
+          you with their passwords, are kept in one encrypted file on your computer, whose key is in
+          the macOS Keychain or in Windows Credential Manager; WorkIt never receives your job-site
+          passwords. While a form is open, the app also keeps its record (the answers and a
+          screenshot), its step-by-step log and the files it gives the form; they are deleted once
+          WorkIt has what you sent, or once you let the form go. If WorkIt can&apos;t be reached
+          when you submit, the app keeps that application&apos;s questions and answers until it
+          sends them.
         </li>
         <li>
           <strong>What the app sends to WorkIt.</strong> What each of its AI calls needs, with your
@@ -343,7 +344,7 @@ export default function PrivacyPage() {
           the one that fits; when two buttons could go on to a form&apos;s next page, it sends their
           names, and AI says which one. It replaces private details, such as your name, contact
           details and street address, with placeholders, and puts the real values back into the
-          answer on your Mac. Before a prompt goes on, WorkIt&apos;s server also hides contact
+          answer on your computer. Before a prompt goes on, WorkIt&apos;s server also hides contact
           details it finds in it. The app cannot find other people&apos;s names inside your stories,
           so leave out anything private about other people.
         </li>
@@ -370,9 +371,9 @@ export default function PrivacyPage() {
         <li>
           <strong>The Worker extension.</strong> WorkIt Auto Apply Worker, the app&apos;s Chrome
           extension, works only in the app&apos;s own Chrome windows, never in your own Chrome
-          profiles. It sends what it reads from a page only to the app on your Mac, never to WorkIt
-          or to anyone else. WorkIt&apos;s use of what it reads follows the Chrome Web Store User
-          Data Policy, including its Limited Use requirements.
+          profiles. It sends what it reads from a page only to the app on your computer, never to
+          WorkIt or to anyone else. WorkIt&apos;s use of what it reads follows the Chrome Web Store
+          User Data Policy, including its Limited Use requirements.
         </li>
         <li>
           <strong>Google Chrome and updates.</strong> The app&apos;s windows are Google Chrome, and
@@ -382,8 +383,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Stopping it.</strong> &ldquo;Remove all my data&rdquo; in the app&apos;s settings
-          deletes everything the app keeps on your Mac, its Keychain item included. What the app
-          sent to WorkIt is part of your WorkIt account, which you can delete as below.
+          deletes everything the app keeps on your computer, its key in the Keychain or Credential
+          Manager included. On Windows, uninstalling the app keeps your saved job-site passwords
+          unless you choose to delete them. What the app sent to WorkIt is part of your WorkIt
+          account, which you can delete as below.
         </li>
       </ul>
 
@@ -491,7 +494,7 @@ export default function PrivacyPage() {
         run on Supabase in Amazon Web Services&apos; us-east-1 region (Northern Virginia). Our API
         runs on Cloudflare in eastern North America, and requests to WorkIt pass through
         Cloudflare&apos;s worldwide network on the way. The AI model providers above may process the
-        text we send them in other countries. WorkIt for Mac keeps its own data on your Mac.
+        text we send them in other countries. The WorkIt app keeps its own data on your computer.
       </p>
 
       <h2>Changes to This Policy</h2>

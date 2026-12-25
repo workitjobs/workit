@@ -175,7 +175,7 @@ docstring first.
   "Finish in your browser" on a button while "Create Account" still
   showed, read as steps that went nowhere. Connecting agrees to the terms
   (Terms and Privacy, below): no first-run screen asks for them. The browser's page uses the
-  same word (`/app-sign-in`: "Connect WorkIt for Mac", the account it
+  same word (`/app-sign-in`: "Connect the WorkIt App", the account it
   connects, a Connect button and one safety line), so a change of
   words changes both. Three states, each saying one thing:
   - **First:** "Connect your WorkIt account", what the app uses from
@@ -1264,7 +1264,7 @@ for a student, not from `dashboard_page.py`.
   - **Your Needs You Answers** is the part's second card, with Edit and
     Remove (`Bridge.changeAnswered`, `POST /answers/answered/{save,delete}`;
     Remove sends `remove_answered`, so the next form asks again), the same
-    rows as the website's Answers From WorkIt for Mac. Shown only once it
+    rows as the website's Answers From the WorkIt App. Shown only once it
     holds something, as there.
   - **The profile WorkIt gave is read only** (`src/facts.ts`): `CARDS` says
     which card, group and label each fact has, as the website names them. A
