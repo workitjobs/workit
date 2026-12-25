@@ -3,14 +3,16 @@
 Apply fills job applications in its own Chrome windows. WorkIt's models
 write the answers and essays, or Claude does for a developer who asks for
 it. A rehearsal fills the form and stops. **A rehearsal never submits.**
-Apply runs on macOS only. Before you change code here, read `CLAUDE.md`.
+Apply runs on macOS. The Linux port (KAN-860) is being built: "On Linux",
+below, sets a developer up. Before you change code here, read `CLAUDE.md`.
 How to test the app, and what only a Developer checkout has:
 `../docs/developer_apply_agent_testing_framework.md`.
 
 ## You need
 
-- A Mac with Google Chrome in `/Applications`.
-- [uv](https://docs.astral.sh/uv/) (`brew install uv`).
+- A Mac with Google Chrome in `/Applications`, or Linux with what "On Linux"
+  lists.
+- [uv](https://docs.astral.sh/uv/) (`brew install uv` on a Mac).
 - For engine work and the tests only: read access to the private
   `workitjobs/fill-engine` repo (the Fill engine is a git submodule). git
   must sign in to GitHub without a prompt: run `gh auth login` and then
@@ -28,6 +30,45 @@ How to test the app, and what only a Developer checkout has:
 - Claude Code, logged in with your own Claude plan (`claude auth login`),
   only for Claude: `uv run apply app --max-plan`, `ask_model: claude`,
   and a rehearsal's Claude fill, Rescue and company briefs.
+
+## On Linux
+
+x86_64 only: Ubuntu 22.04 and 24.04, Fedora, Arch Linux and NixOS. Do this
+before "Set up". `uv run apply doctor` then checks it: its lines "Chrome",
+"Window libraries" and "Secret Service".
+
+1. Install a compiler, the headers PyGObject builds with, and what the window
+   loads (GTK 3, WebKitGTK 4.1). Without them, `uv sync` or the window fails.
+
+   ```sh
+   # Ubuntu
+   sudo apt install build-essential pkg-config python3-dev libcairo2-dev libgirepository1.0-dev gir1.2-gtk-3.0 gir1.2-webkit2-4.1 glib-networking
+   # Fedora
+   sudo dnf install gcc pkgconf-pkg-config cairo-gobject-devel gobject-introspection-devel libffi-devel gtk3 webkit2gtk4.1 glib-networking
+   # Arch Linux
+   sudo pacman -S --needed base-devel cairo gobject-introspection gtk3 webkit2gtk-4.1 glib-networking
+   ```
+
+2. Install uv (its installer needs `curl`, which a new Ubuntu lacks) and Google
+   Chrome (<https://www.google.com/chrome/>, or the
+   AUR's `google-chrome` on Arch Linux).
+3. Have a Secret Service, which keeps the key to Apply's sign-ins. GNOME and
+   KDE Plasma bring one. On Hyprland and Sway, install one, then log in again:
+
+   ```sh
+   sudo apt install gnome-keyring          # Ubuntu
+   sudo dnf install gnome-keyring          # Fedora
+   sudo pacman -S --needed gnome-keyring   # Arch Linux
+   ```
+
+   "Secret Service" warns while its keyring is locked or not made yet. That is
+   no fault: its first use, which can be doctor's own WorkIt check, opens a
+   prompt for its password.
+
+**On NixOS**, `nix develop` in `apply-agent/` replaces steps 1 and 2: it opens
+a shell with Python, uv, Node and Chrome. Run every `uv` command in it. For
+step 3 without GNOME or KDE Plasma, set
+`services.gnome.gnome-keyring.enable = true;` in your NixOS configuration.
 
 ## Set up: three commands
 

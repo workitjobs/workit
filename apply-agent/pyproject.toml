@@ -11,6 +11,8 @@ dependencies = [
     "playwright>=1.55",
     "portalocker>=4.4.2",
     "psutil>=7.2.2",
+    # From 3.52 on it builds only on girepository-2.0, which Ubuntu 22.04 lacks (docs/linux_desktop.md, L12).
+    "pygobject>=3.50,<3.52 ; sys_platform == 'linux'",
     "pypdf>=7.4.2",
     "pyperclip>=1.11.0",
     "pywebview>=6.2.1",

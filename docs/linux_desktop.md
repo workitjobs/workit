@@ -1,8 +1,8 @@
 # WorkIt Auto Apply on Linux
 
-**Status (KAN-1090):** a draft. Nothing in it is built. It takes the Linux
-port (KAN-860) one problem at a time, in the shape of
-`windows_desktop.md`, shorter. Paths without a folder are under
+**Status:** being built, one ticket at a time: an entry below says so once it
+is built. It takes the Linux port (KAN-860) one problem at a time, in the
+shape of `windows_desktop.md`, shorter. Paths without a folder are under
 `apply-agent/src/apply/`.
 
 ## 1. Decisions
@@ -168,11 +168,54 @@ Each one: what breaks, the fix, the test, the ticket.
 
 - **The website's web view** (`site_view.py`): WKWebView only today.
   WebKitGTK, after W14 (KAN-1103), with the adversarial review.
-- **Developer setup:** each distro's packages and a NixOS dev shell
-  (KAN-1091).
+- **Developer setup (KAN-1091), built:** each distro's packages
+  (`linux_setup.py`, the README's "On Linux"), a NixOS dev shell
+  (`apply-agent/flake.nix`), and doctor's "Window libraries" and "Secret
+  Service" checks, which open no window and no prompt. PyGObject is a
+  Linux-only dependency, held under 3.52: later ones need girepository-2.0
+  (GLib 2.80), which Ubuntu 22.04 lacks and 24.04 has. 3.50.2 builds on
+  girepository-1.0, which all five distros package, and it built and loaded
+  WebKitGTK in the dev shell (GLib 2.90). So the app's build links
+  `libgirepository-1.0.so.1`, which its packages must depend on. On Ubuntu
+  24.04 uv takes the system's Python 3.12, so the list has `python3-dev`:
+  without it `uv sync` stopped at pycairo on a clean guest (2026-12-22).
+  Not yet checked in a guest: Fedora and Arch, and the new doctor checks
+  on NixOS.
 
 ## 3. Open questions
 
 - Does WebKitGTK draw on Wayland with every GPU, or does a blank window
   need `WEBKIT_DISABLE_DMABUF_RENDERER=1`?
 - Does Chrome's file chooser on KDE take Ctrl+L as GNOME's does (L7)?
+
+## 4. Test results
+
+### NixOS + Sway: developer setup (KAN-1091), 2026-12-22
+
+A clean NixOS 26.11 guest (Sway 1.12, Wayland, kernel 6.18, Nix 2.35)
+on a KVM host, from a fresh clone.
+
+- **Code from the checkout:** `workitjobs/workit` at `c89273d1c`, cloned
+  from GitHub.
+- **Code from a local transfer** (the branch was not pushed), each
+  checked by SHA-256 in the guest:
+  - the branch's work not yet committed, as `git diff --binary HEAD`,
+    applied with `git apply --index` (a flake ignores untracked files):
+    `apply-agent/flake.nix` and `flake.lock`, and PyGObject in
+    `pyproject.toml` and `uv.lock`;
+  - the Fill engine submodule at its pin `2813a10`, as a git bundle,
+    since `workitjobs/fill-engine` is private.
+- **Commands,** from `apply-agent/`: `nix develop`, then `uv sync`, a
+  pywebview window, Chrome started with a throwaway profile, a Secret
+  Service store, read and delete through `keyring`, `uv run apply
+  doctor` and `uv run apply app`.
+
+| Check | Result |
+|---|---|
+| `nix develop` | Pass |
+| `uv sync` | Pass, once the shell had `ninja`. The first run failed: meson-python builds pycairo and PyGObject from source and needs it. |
+| Window | Pass: PyGObject 3.58.2 (since pinned to 3.50.2, L12), GTK 3.24, WebKitGTK 2.54.3, native Wayland. |
+| `uv run apply app` | Pass: the sign-in screen, tiled by Sway. At half the screen, its right column is cut off. |
+| Chrome | Pass: Chrome 159 from nixpkgs, native Wayland (`xdg_shell`). |
+| Secret Service | Pass, after a prompt. Sway unlocks no keyring at login, so the first use (Chrome's own, here) opens gnome-keyring's prompt to create one, and a probe with a time limit fails until it is answered (L2). |
+| `apply doctor` | Chrome and the Fill engine pass. Its failures are accounts and data, and the `claude` CLI, which the dev shell does not supply. Doctor then checked neither the window's libraries nor the Secret Service; it does now (L12). |
