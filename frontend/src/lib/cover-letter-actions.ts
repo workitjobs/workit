@@ -1,6 +1,7 @@
 "use server";
 
 import { apiGet } from "@/lib/api";
+import { applicantCall, encodeId, type Result } from "@/lib/applicant-call";
 import { extractErrorMessage } from "@/lib/auth";
 import { getApplicantSession } from "@/lib/session";
 
@@ -43,4 +44,18 @@ export async function listCoverLetters(): Promise<{
   } catch {
     return { letters: null, error: "Could not reach the server." };
   }
+}
+
+/** One letter as a PDF in base64, made for this download and kept nowhere,
+ *  with the characters its font could not draw. */
+export type CoverLetterFile = { pdf: string; file_name: string; missing_characters: string[] };
+
+/** Download on a letter's page. `name` is the letter's own, beside its job. */
+export async function downloadCoverLetter(
+  jobId: string,
+  name: string,
+): Promise<Result<CoverLetterFile>> {
+  return applicantCall<CoverLetterFile>(
+    `/cover-letters/${encodeId(jobId)}/pdf?${new URLSearchParams({ name })}`,
+  );
 }

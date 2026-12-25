@@ -11,10 +11,14 @@ there themselves, and that check exists to stop their Claude parroting
 the samples.
 """
 
+import base64
+import uuid
+
 import pytest
 from sqlalchemy import text
 
 from app.auto_apply import pipeline, written
+from app.services.resume_render import Rendered
 from tests.test_connector import (  # noqa: F401  (fixtures)
     _api,
     _signed_in_as,
@@ -276,6 +280,32 @@ async def test_a_letter_workit_auto_apply_sent_is_listed(running, applicant, dat
     sent = letters[0]
     assert sent["company"] == "Globex" and sent["label"] == "Cover Letter" and sent["stage"] == "applied"
     assert sent["text"] == LETTER and sent["own"] is False and sent["answered_at"]
+
+
+async def test_a_letter_downloads_as_a_pdf_named_for_its_company(running, applicant, database, monkeypatch):  # noqa: F811
+    me, (job,) = await _student_queues(database, applicant, 1)
+    await _company(database, job, "Globex")
+    await _submitted(me, database, job, {"question": "Cover Letter", "answer": LETTER, "ai": True})
+    made = []
+
+    def render(text_, identity):
+        made.append((text_, identity.name))
+        return Rendered(b"%PDF", 1, ("\U0001f680",))
+
+    monkeypatch.setattr("app.routers.pasted_answers.render_letter", render)
+    async with _api() as webapp:
+        res = await webapp.get(f"{me}/cover-letters/{job}/pdf", params={"name": "sent-0"})
+        gone = await webapp.get(f"{me}/cover-letters/{job}/pdf", params={"name": "sent-9"})
+        _signed_in_as(uuid.uuid4())
+        stranger = await webapp.get(f"{me}/cover-letters/{job}/pdf", params={"name": "sent-0"})
+
+    assert res.status_code == 200, res.text
+    assert res.json() == {
+        "pdf": base64.b64encode(b"%PDF").decode(), "file_name": "Globex Cover Letter.pdf",
+        "missing_characters": ["\U0001f680"],
+    }
+    assert [t for t, _ in made] == [LETTER] and made[0][1]
+    assert gone.status_code == 404 and stranger.status_code == 403
 
 
 async def test_a_sent_file_name_or_a_yes_is_no_letter(running, applicant, database):  # noqa: F811

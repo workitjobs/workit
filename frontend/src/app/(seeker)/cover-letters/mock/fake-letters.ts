@@ -1,5 +1,7 @@
 import type { ApplicationStage } from "@/lib/cover-letter-actions";
 
+import type { LetterType } from "../letter-row";
+
 /**
  * The mock Cover Letters tab's letters (./page.tsx): the made-up student of
  * the mock Experiences page (../../experiences/mock/fake-bank.ts) and what
@@ -13,12 +15,6 @@ import type { ApplicationStage } from "@/lib/cover-letter-actions";
  * `CoverLetter` (@/lib/cover-letter-actions) has no uploads and one job per
  * letter (docs/cover_letters.md, steps 2 and 3).
  */
-
-/** Written for one job, or the student's own file: the Resumes tab's words.
- *  A letter the student pasted for a job is Tailored too: how its text came
- *  in is nothing to sort by, and WorkIt can't always tell (a letter WorkIt
- *  for Mac sent keeps only whether AI wrote it). */
-export type LetterType = "tailored" | "uploaded";
 
 /** An application a letter belongs to. */
 export type LetterApplication = {

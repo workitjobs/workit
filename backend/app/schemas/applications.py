@@ -436,6 +436,15 @@ class CoverLetter(BaseModel):
     stage: application_stage
 
 
+class CoverLetterFile(BaseModel):
+    """A cover letter as a PDF, made for this download and kept nowhere.
+    `missing_characters`: each character its font could not draw, once."""
+
+    pdf: str  # base64
+    file_name: str
+    missing_characters: list[str]
+
+
 class PastedAnswer(BaseModel):
     """An answer the student pasted for one question, by its `name`."""
 

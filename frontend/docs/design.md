@@ -1168,8 +1168,8 @@ that did not happen: amber reads as Interviewing, green as an offer. The
 resume types wore three tints until 2026-11-10, which read as statuses
 and made the grid loud; the user asked for them back on 2026-12-03, and
 the grid card's review settled it. On a resume, the honest coloured status
-is its job's stage, as Cover Letters shows a letter's; the Resumes tab
-does not read it yet. **On a card, the part that can shrink is the least
+is its job's stage, which neither Documents tab shows (Cover Letters did
+until 2026-12-25). **On a card, the part that can shrink is the least
 useful one**: Documents' grid card put its type, its company and its day
 on one line, the company shrank first, and at 500px it was gone; each now
 has its own line.
@@ -1576,7 +1576,7 @@ runs once it is gone without its action, so Undo is the write never sent.
 Application Info's Transcript, Settings' Remove Photo and Written
 Answers' Remove hold theirs (KAN-818); a held write is sent at once when
 the page unmounts, or before a new upload that it would remove. **Copy
-says so in a toast** ("Link copied.", "Cover letter copied.") wherever it
+says so in a toast** ("Link copied.") wherever it
 is, never in a tooltip or a status line beside the button (KAN-818).
 The toasts stand over every other layer (`z-60`, over the dialogs' and
 menus' `z-50`), so one raised from a dialog is not dimmed by its backdrop.
