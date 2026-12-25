@@ -1198,7 +1198,7 @@ function CardActions({
               </IconButton>
             }
           />
-          <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuContent align="end" className="w-52">
             {more.map((item) => (
               <DropdownMenuItem
                 key={item.label}

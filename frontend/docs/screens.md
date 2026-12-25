@@ -4752,7 +4752,8 @@ student who opened a resume from Experiences landed on another view.
   column beside it, so the review's panel starts level with the bar.
   It was a plain h1 at heading size until KAN-411, and `text-subtitle`
   from then until KAN-825; a failed load still
-  shows it over the error. At its right (KAN-799) **Download** (PDF, Word or LaTeX, `../download-menu.tsx`), the
+  shows it over the error. At its right (KAN-799) **Download** (PDF, Word or LaTeX, each with its
+  file's icon, `../download-menu.tsx`), the
   page's one filled button, and nothing after it (2026-11-19). The editor
   is the document and Resumes the drive, as Google Docs and Drive are: the
   title renames in place, **the star** after the name makes the resume the
@@ -5944,8 +5945,9 @@ not it scrolls.
   switch, disabled and marked Coming Soon: nothing stores or sends
   notifications yet, and the notification work (KAN-298) wires each switch
   to what it saves. Disabled, not live, because a switch that saves nothing
-  is what My Profile's Autofill switch was removed for. Keep the list in
-  step with the bell's line in `(seeker)/layout.tsx`.
+  is what My Profile's Autofill switch was removed for. The bell's empty
+  line names only what WorkIt sends, new job matches: it promised employer
+  replies until KAN-1161. Add them there when they ship.
 - **Integrations** (`/settings/integrations`, KAN-413,
   `../../docs/email_tracker.md`): the apps a student connects, after
   Claude's connectors list. One row per app (Claude, Gmail, Google

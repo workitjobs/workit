@@ -34,7 +34,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/shadcn/dropdown-menu";
 import { ClickableRow } from "@/components/clickable-row";
@@ -888,7 +887,7 @@ export function RowMoreMenu({
         />
         <DropdownMenuContent
           align="end"
-          className="w-48"
+          className="w-52"
           finalFocus={() => {
             const back = !keepFocus.current;
             keepFocus.current = false;
@@ -930,7 +929,6 @@ export function RowMoreMenu({
               Take the Tour
             </DropdownMenuItem>
           )}
-          {onDelete && always && <DropdownMenuSeparator />}
           {onDelete && (
             <DropdownMenuItem
               variant="destructive"

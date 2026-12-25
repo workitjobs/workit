@@ -170,7 +170,8 @@ body {
 
   /* On a touch screen those rows are 44px tall (KAN-557): a finger needs
    * 44px, and rows that touch each other cannot share a wider hit area, so
-   * the row itself grows. With a mouse they keep shadcn's 28 to 32px. */
+   * the row itself grows. With a mouse every row is 32px
+   * (dropdown-menu.tsx, KAN-1161). */
   @media (pointer: coarse) {
     :is(
       [data-slot="dropdown-menu-item"],
