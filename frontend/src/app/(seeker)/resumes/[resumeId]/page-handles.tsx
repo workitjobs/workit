@@ -507,7 +507,8 @@ function BlockMenu({
       >
         {groups.map((items, i) => (
           <DropdownMenuGroup key={items[0].group}>
-            {i > 0 && <DropdownMenuSeparator />}
+            {/* None over the red Remove: its colour marks it (docs/design.md, "Menus") */}
+            {i > 0 && items[0].group !== "remove" && <DropdownMenuSeparator />}
             {items.map((action) => (
               <DropdownMenuItem
                 key={action.key}

@@ -223,7 +223,7 @@ export function SectionDialog({
                       </IconButton>
                     }
                   />
-                  <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuContent align="end" className="w-52">
                     {rename && (
                       <DropdownMenuItem
                         onClick={() => {

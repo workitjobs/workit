@@ -132,7 +132,7 @@ function CheckRow({
 
 /** A panel's small heading. */
 function PanelHeading({ children }: { children: ReactNode }) {
-  return <p className="text-note text-ink-meta px-2 pt-1 pb-1.5">{children}</p>;
+  return <p className="text-note text-ink-meta px-2.5 pt-1 pb-1.5">{children}</p>;
 }
 
 /** Location once its options have arrived: a popover of two panels,
@@ -205,7 +205,7 @@ function LocationFacet({
       <PopoverContent
         align="start"
         aria-label="Location"
-        className="w-auto max-w-[calc(100vw-2rem)] flex-col gap-0 p-1 sm:flex-row"
+        className="w-auto max-w-[calc(100vw-2rem)] flex-col gap-0 p-1.5 sm:flex-row"
       >
         <div role="group" aria-label="Countries" className="flex min-w-40 flex-col">
           <PanelHeading>Country</PanelHeading>
