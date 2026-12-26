@@ -154,14 +154,15 @@ permission removes every other, and without `contents` its checkout works
 only while the repo is public.
 
 **Without `FILL_ENGINE_TOKEN`, the engine's tests are skipped, never green.**
-`extension-nightly.yml`, `apply-nightly.yml` and `live-canary.yml` each first call
+`extension-nightly.yml` and `apply-nightly.yml` each first call
 `workflows/engine-token.yml` (a reusable workflow, job `engine`), which
 answers whether the secret is set and, when it isn't, writes "SKIPPED: ..."
 to its job summary and a warning. `ci.yml` does the same in a step of its
 `setup` job. A job that needs the engine depends on it
 (`needs.engine.outputs.set == 'true'`, in `ci.yml`
 `needs.setup.outputs.engine == 'true'`), so it shows as skipped instead of a
-run of tests that did nothing. Those jobs share their setup after the
+run of tests that did nothing. `live-canary.yml` checks the secret in its
+one job's first step, which fails the run without it (KAN-1168). Those jobs share their setup after the
 checkout (Node, `autofiller_extension/test`'s `npm ci`, Playwright's
 Chromium) in the composite action `actions/extension-setup`; the checkout
 stays in each job, since a local action can't check out its own repo.
@@ -897,8 +898,9 @@ them with those saved forms.
   - **Eightfold, Waymo:** no saved field list (Question set) to compare.
   - **SmartRecruiters:** a bot check (and its robots.txt); so is any other
     system that adds one.
-- **Secret:** `FILL_ENGINE_TOKEN`, as in CI: without it the canary job is
-  skipped and the `engine` job's summary says SKIPPED. The schedule runs only on `main`, and stops after 60 days
+- **Secret:** `FILL_ENGINE_TOKEN`: without it the job's first step fails the
+  run and says so. It fails, where CI skips, because the check is a step of
+  the one job (KAN-1168): a job whose other steps all skipped would show green. The schedule runs only on `main`, and stops after 60 days
   without a commit there (`gh workflow enable live-canary.yml`).
 - **Run it locally:** `cd autofiller_extension/test && npm ci && node
   canary/run.mjs` writes `canary-out/report.md` and `canary-out/issues/`.
