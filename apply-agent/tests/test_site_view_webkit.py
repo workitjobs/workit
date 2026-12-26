@@ -13,8 +13,8 @@ change that lets one through turns its test red; each test's comment names the f
 Then the adversarial review's attacks (2026-12-03), each a step of the same page: another site's frame moving the page
 with no press, the website's router moving it to the sign-in, a data: download, the hand-over and a website window a
 page asks for, a press through a website redirect, a hook that says yes and moves nothing, alert and confirm, and the
-keyboard. Addresses the page must not leave for (/fetch-site, /app-session) answer 204 No Content: a browser stays on
-the page, and the server notes each request's Sec-Fetch-Site. The app's own post of /app-session (the code in its body)
+keyboard. Addresses the page must not leave for (/fetch-site, /app-session) answer a GET with a redirect to a file://
+address, which the app always refuses, so the page stays, and the server notes each request's Sec-Fetch-Site. The app's own post of /app-session (the code in its body)
 is answered as the website answers it, with a redirect, to /handed, which ends the run.
 
 A page in a window that isn't on screen gets slow timers, so the pages wait on the server (/wait), never a timer.
@@ -102,7 +102,7 @@ const OTHER = %(other)s, SITE = location.origin, FRAMES = %(frames)d;
 // A redirect the policy refuses stops the page's loads in flight ("Load failed"), as a browser's stopped navigation
 // does: a wait that broke is waited again.
 const wait = async ms => { for (let i = 0; i < 5; i++) { try { return await fetch('/wait?ms=' + ms); } catch (e) {} } };
-// A move that ends with no new page (a 204, a load the policy cancels) fails the page's requests for a moment: past
+// A move that ends with no new page (a load the policy cancels) fails the page's requests for a moment: past
 // one, the page reports and waits with a pause between tries (`tell`, `waitFor`).
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const tell = async (kind, data) => {
@@ -453,9 +453,9 @@ class Run:
                     with run.lock:
                         run.fetched.append({"path": parts.path, "how": how, "site": self.headers.get("Sec-Fetch-Site")})
                         run.reports.append({"frame": "server", "kind": f"fetched {how}", "data": parts.path})
-                    self.send_response(204)  # No Content: a browser stays on the page, and nothing is saved
-                    self.end_headers()
-                    return None
+                    # Refused, so the page stays. Never a 204: macOS 26.0.1's WebKit puts an empty page in the page's
+                    # place for one (26.7.3's keeps it), and every step after it was lost (2026-12-26).
+                    return self._send(b"", code=302, headers={"Location": "file:///stay"})
                 if parts.path == "/next-act":
                     with run.lock:
                         todo = run.acts.pop(0) if run.acts else None
