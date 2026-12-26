@@ -330,7 +330,7 @@ limit too, so a hang fails in that step. But the steps' limits came to 38
 minutes under the job's 25, so the job's limit could stop a run whose every
 step was inside its own. **Since the split, every step of both jobs has a
 limit, setup included, and each job's limit is the sum of its steps'**
-(`apply` 34, `apply-hostile` 32): a hang fails in its own step, and the job's
+(`apply` 24, `apply-hostile` 34): a hang fails in its own step, and the job's
 limit never fires first. A step added to either job adds its limit to the
 job's.
 **CI does not run the other 28 test files**, which hold the Filler tests
