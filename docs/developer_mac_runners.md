@@ -178,10 +178,14 @@ whole $12.
   that. Any connection restarts the 14 days, so going online once every two
   weeks is enough. After a removal, the start command says so, and the owner
   runs setup again with a new token.
-- **The owner leaves or changes Macs:** `mac-runner.sh remove` deletes the runner
+- **The owner leaves:** `mac-runner.sh remove` deletes the runner
   and the PR label. An admin prints its token with `mac-runner.sh remove-token`.
   If the label stayed, that person's tests would wait for a Mac that no longer
   exists.
+- **The owner changes Macs:** run `remove` on the old Mac before `setup` on the
+  new one. If the new one is already set up, never run `remove` on the old one: both
+  have the same name, so it would delete the new Mac's label and maybe its runner.
+  Stop the old one and delete its `~/.workit-mac-runner` folder instead.
 - **WorkIt for Mac is open:** the start command refuses to go online. If you open
   the app after that, a Developer checkout's app fails Apply's jobs at once
   (`apply-agent/tests/conftest.py`), but the installed app does not: the tests run
