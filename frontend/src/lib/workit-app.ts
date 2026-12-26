@@ -2,7 +2,7 @@
  * THE WEBSITE INSIDE WORKIT AUTO APPLY (D36, W14 of
  * docs/desktop_application_auto_apply.md): how a page knows it is in the
  * app's window, and the messages it sends to the app. Pure, so
- * `node --test` runs it (./workit-app.test.ts); the React side is
+ * `node --test` runs it (workit-app.test.ts); the React side is
  * components/workit-app.tsx, and the server's read is ./workit-app-server.ts.
  *
  * THE APP'S WEB VIEW ADDS A TOKEN TO ITS USER AGENT: `WorkItAutoApply/<the

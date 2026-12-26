@@ -288,7 +288,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   it, 5 minutes, no company account, 10 an hour, a refusal is a 503);
   `apply-agent/tests/test_workit_login.py` and every file that signs in
   through `fake_workit.py`, whose `/app-sign-in` binds its code to the
-  challenge and whose trade checks the verifier; `frontend/src/lib/
+  challenge and whose trade checks the verifier; `frontend/tests/lib/
   sign-in-next.test.ts` (no open redirect).
 - **Live, once the migration is applied and the API deployed:**
   1. `uv run apply login` in `apply-agent/`. The browser opens
@@ -550,7 +550,7 @@ Mac would show it.
   only the app's own session gets a code or the engine, and only for its
   own account; a web view session can't start an app sign-in; a 503
   keeps nothing), `backend/tests/test_app_sign_in.py` (the trade keeps
-  the app's session), and `frontend/src/app/app-session/hand-over.test.ts`
+  the app's session), and `frontend/tests/app/app-session/hand-over.test.ts`
   (where `next` may go, the fetch-metadata and Origin checks).
 - **In WebKit, on a Mac:** `apply-agent/tests/test_site_view_webkit.py`
   posts the hand-over as the app does and pins the headers WebKit sends,
