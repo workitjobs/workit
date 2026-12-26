@@ -14,6 +14,7 @@ to the student's browser, here a stand-in that notes it.
 
 import argparse
 import json
+import os
 import sys
 import threading
 import time
@@ -103,11 +104,11 @@ def main() -> int:
         while not ended.is_set() and not hit() and time.monotonic() < until:
             time.sleep(0.05)
         seen["timed_out"] = not (ended.is_set() or hit())
-        # A bridge call still under way (pause, loaded_again) answers its page first: closed under it, its thread
-        # waited on the window for good, and the process never ended.
-        time.sleep(1.5)
+        time.sleep(1.5)  # a late load still reaches the trap, and a late link the list
         args.out.write_text(json.dumps(seen), encoding="utf-8")
-        window.destroy()
+        # Never window.destroy(): closed under a bridge call still under way (pause, loaded_again), the call's thread
+        # waited on the window for good and the process never ended, on GitHub's slower Mac (2026-12-26).
+        os._exit(0)
 
     def started() -> None:
         threading.Thread(target=watch, daemon=True).start()
