@@ -305,6 +305,12 @@ with the failure it prevents.
   clearing it. Holds the computer's setup and the cutover order. Read it
   before changing the scrape workflow, the embedding provider or how a
   bank is embedded.
+- `docs/developer_mac_runners.md` — KAN-1150, built, no Mac registered yet:
+  the PR tests that need a Mac run on the developers' own Macs as self-hosted
+  runners: the pusher's own, or any shared one, unless a PR label
+  (`mac-<username>`) names another, and never on GitHub's paid Macs unless a
+  person asks. Holds a Mac's setup. Read it before changing
+  `mac-tests.yml` or where the Mac jobs run.
 - `docs/auto_apply_in_jobs.md` — a plan, superseded the same day
   (2026-11-09) by a 1024px Cards column and a queue count on the sidebar's
   Auto Apply row, which stays; kept for its reasons. A right column came
