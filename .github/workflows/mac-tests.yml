@@ -157,17 +157,6 @@ jobs:
           git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
           echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
       - uses: ./.github/actions/extension-setup
-      # The extension loads the engine's committed dist/; it must be what the
-      # pinned src/ builds to.
-      - name: The pinned engine's dist/ is built from its src/
-        working-directory: autofiller_extension/fill-engine
-        run: |
-          npm ci
-          npm run build
-          git diff --exit-code --stat dist/ || {
-            echo "::error::The pinned fill-engine commit's dist/ is stale."
-            exit 1
-          }
       - name: Smoke specs
         timeout-minutes: 6
         run: npx playwright test --grep-invert @nightly --workers=2 $(grep -v '^#' ci-smoke.txt)

@@ -94,8 +94,9 @@ stays in each job, since a local action can't check out its own repo.
 
 The `extension` job (`mac-tests.yml`, KAN-464) runs the smoke specs listed in
 `autofiller_extension/test/ci-smoke.txt` headless (both projects) on the
-engine the submodule pins, and first fails if that engine commit's committed `dist/` differs from
-what its `src/` builds. It runs only on a PR touching `autofiller_extension/`
+engine the submodule pins. `ci.yml`'s `extension-store-build`, on Linux, fails if a PR
+moves the pin to an engine commit whose committed `dist/` differs from what its
+`src/` builds: that check must never wait for a Mac. The `extension` job runs only on a PR touching `autofiller_extension/`
 (the engine pointer included) or `mac-tests.yml`: the `place` job
 (`dorny/paths-filter`) decides, and a skipped job counts as passed. The whole
 suite is about 40 minutes on the runner's one worker, so PRs get the smoke
@@ -984,7 +985,7 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   esbuild tests, which CI skips (no store install there), so run them on
   your Mac. `NOTICE` names the same people as `BANNER`; a test checks it.
 - **It signs only a reviewed engine.** The pin step makes it the commit
-  `main` records, and on the pointer's PR `ci.yml`'s `extension` job
+  `main` records, and on the pointer's PR `ci.yml`'s `extension-store-build` job
   checked that this commit's `dist/` is what its `src/` builds.
 - **The script refuses a key whose public half Apply doesn't hold**
   (`PUBLIC_KEY` in `apply-agent/src/apply/engine_download.py`). Signed by

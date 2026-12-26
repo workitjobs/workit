@@ -68,6 +68,24 @@ jobs:
         working-directory: autofiller_extension/test
       - run: npx playwright test extension-id.spec.ts --project=page
         working-directory: autofiller_extension/test
+      # The extension and Apply load the engine's committed dist/; it must be what the pinned src/ builds to. Only when
+      # the PR moves the pin. Here and not beside the specs on a developer's Mac, which can be offline for a day while
+      # the PR merges, and publish-engine.yml signs what merged (KAN-1150).
+      - name: The pinned engine's dist/ is built from its src/
+        if: needs.engine.outputs.set == 'true'
+        working-directory: .
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- autofiller_extension/fill-engine; then
+            echo "This PR does not move the engine."
+            exit 0
+          fi
+          cd autofiller_extension/fill-engine
+          npm ci
+          npm run build
+          git diff --exit-code --stat dist/ || {
+            echo "::error::The pinned fill-engine commit's dist/ is stale."
+            exit 1
+          }
       # esbuild, which minifies what the package ships (KAN-744).
       - run: npm ci
         if: needs.engine.outputs.set == 'true'
