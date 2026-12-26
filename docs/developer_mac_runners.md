@@ -67,7 +67,9 @@ order:
 | Anyone | `run-on-github-mac` | GitHub's Mac, about $1.15 for all three jobs |
 
 - **A PR has at most one of these labels.** GitHub cannot enforce that, so when
-  someone adds one, the Linux job removes the older one.
+  someone adds one, the Linux job removes the older one. On a draft nothing removes
+  it: if two are left when you mark it ready, the job fails and asks you to remove
+  one.
 - **A label stays, and counts on every push,** until a person changes it. The
   exception is `run-on-github-mac`: the Linux job removes it once its run has
   started, so the next push does not spend another $1.15.
