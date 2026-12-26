@@ -1618,7 +1618,8 @@ title comes from the posting's own read.
       `GET /applicants/{id}/cover-letters`, by its job. The API decides which
       question asks for a letter; the page never guesses from its words.
       WorkIt keeps a letter as text, so its page is drawn here and opens
-      read-only with Copy. One that WorkIt for Mac sent says "Sent with your
+      read-only with Copy and the letter page's own Download
+      (`useLetterDownload`, `cover-letters/letter-title.tsx`). One that WorkIt for Mac sent says "Sent with your
       application"; one only saved for the form says "Written for this
       application", since the student may have changed it. **A letter the
       student attached as their own file is kept by its name alone**, so it

@@ -1,6 +1,6 @@
 "use client";
 
-import { CopySimpleIcon, EyeIcon } from "@phosphor-icons/react/ssr";
+import { CopySimpleIcon, EyeIcon, FileArrowDownIcon } from "@phosphor-icons/react/ssr";
 import { useRef, useState } from "react";
 
 import {
@@ -18,6 +18,7 @@ import { useToast } from "@/components/ui/toast";
 import type { CoverLetter } from "@/lib/cover-letter-actions";
 import { cn } from "@/lib/cn";
 
+import { useLetterDownload } from "../../cover-letters/letter-title";
 import { SentDocument } from "./sent-document";
 
 /**
@@ -25,14 +26,16 @@ import { SentDocument } from "./sent-document";
  * user's call, 2026-12-25). It was one more answer among the form's
  * questions, two hundred words long.
  *
- * WorkIt keeps a letter as its words, so the page is drawn here: 8.5 by 11
- * with 1in margins and 11pt words, all in the page's own width (`cqw`), so
- * the small one is the large one, smaller.
+ * WorkIt keeps a letter as its words, so the page is drawn here as the
+ * letter's own page draws it (../../cover-letters/letter-paper.tsx): 8.5 by
+ * 11 with 1in margins and 11pt words, all in the page's own width (`cqw`),
+ * so the small one is the large one, smaller. Download is that page's too.
  */
 export function SentLetter({ letter }: { letter: CoverLetter }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const view = useRef<HTMLButtonElement>(null);
+  const { download, busy, notes } = useLetterDownload({ jobId: letter.job_id, name: letter.name });
 
   async function copy() {
     try {
@@ -87,7 +90,8 @@ export function SentLetter({ letter }: { letter: CoverLetter }) {
               The cover letter for this application.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody>
+          <DialogBody className="flex flex-col gap-3">
+            {notes}
             <div className="bg-well rounded-card p-3 sm:p-6">
               <div className="border-border-subtle mx-auto max-w-[46rem] border shadow-sm">
                 <Page text={letter.text} readable />
@@ -98,6 +102,10 @@ export function SentLetter({ letter }: { letter: CoverLetter }) {
             <Button variant="secondary" onClick={() => void copy()}>
               <CopySimpleIcon aria-hidden />
               Copy
+            </Button>
+            <Button onClick={() => void download()} disabled={busy}>
+              <FileArrowDownIcon aria-hidden />
+              {busy ? "Making PDF…" : "Download"}
             </Button>
           </DialogFooter>
         </DialogContent>
