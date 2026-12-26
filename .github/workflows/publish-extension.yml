@@ -56,9 +56,13 @@ on:
       - "autofiller_extension/store/**"
   workflow_dispatch:
 
+# One publish at a time, and nothing cancels a running one. A PR's check gets a group of its own: GitHub keeps one
+# waiting run per group and cancels the one already waiting, so in a shared group a PR push could cancel
+# a waiting publish (cancel-in-progress: false protects only the active run). A newer push to the PR
+# cancels its older check.
 concurrency:
-  group: publish-extension
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('publish-extension-pr-{0}', github.event.pull_request.number) || 'publish-extension' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { CompanyLogo } from "@/components/company-logo";
 import { TailorIcon } from "@/components/icons";
+import type { JobPosting } from "@/components/job-detail/data";
 import { JobDetailHeader } from "@/components/job-detail/job-detail-header";
 import { AskScoutButton } from "@/components/scout/scout-buttons";
 import { Skeleton } from "@/components/shadcn/skeleton";
@@ -21,24 +22,24 @@ import { getApplied, getJobListing, getJobMatch, isApplicant, type JobListing } 
 import { MatchRail } from "../match-rail";
 import { NotInterestedButton } from "../not-interested-button";
 import { SaveJobButton } from "../save-job-button";
-import { factText, toPosting } from "../to-posting";
+import { factText } from "../to-posting";
 import { ApplySplitButton } from "../apply-split-button";
 import { JobMoreMenu } from "../job-more-menu";
 import { ApplyButton } from "../apply-button";
-import { JobDescription } from "./description";
-import { getCompany, type JobCompany } from "./company-tab";
+import { companyFromPosting, JobDescription } from "./description";
+import { CompanyTab, getCompany, type JobCompany } from "./company-tab";
 import { getRequirements, KeyRequirementsCard, type Requirement } from "./key-requirements";
 import { JobCard } from "./job-card";
 import { AppliedNote } from "./page-actions";
 import { SentNote } from "./sent-note";
 import { TailorLabel } from "./tailor-label";
-import { jobLogo } from "@/lib/job-logo";
+import { jobLogo, type LogoSrc } from "@/lib/job-logo";
 
 /**
  * One live role as its job page draws it: the actions, the header and the
  * body (the sent and applied notes, the Key Requirements card, About the
  * Role). /jobs/[jobId] and the application's own page (/applications/[jobId],
- * its Job Details tab, KAN-256) both draw the role from here, so the two
+ * KAN-256) both draw the role from here, so the two
  * look the same and cannot drift apart. ./page.tsx says what each part does.
  */
 export type JobView = Awaited<ReturnType<typeof loadJobView>>;
@@ -67,14 +68,8 @@ export const JOB_PAGE_WIDTH =
  *  missing (the page is then not found). */
 export type KnownApplication = { stage: ApplicationStage | null; appliedAt: string | null } | null;
 
-/** No requirements to read: About the Role alone draws no card. */
-const NO_REQUIREMENTS: Promise<Requirement[]> = Promise.resolve([]);
-
 /** No built resumes read: the split view's open job (`fromList`). */
 const NO_RESUMES: Promise<{ data: null }> = Promise.resolve({ data: null });
-
-/** No Company tab: the application's page draws none. */
-const NO_COMPANY: Promise<JobCompany | null> = Promise.resolve(null);
 
 /** A job's match for the viewer, as its card's rail draws it; null for none. */
 export type JobMatch = { score: number; highlights: Highlight[] } | null;
@@ -91,12 +86,11 @@ export type FromList = { match: JobMatch };
  * (getRequirements, which never rejects). A read a component makes for
  * itself begins only once the page has rendered it, after all of these.
  *
- * The application's own page (/applications/[jobId]) passes two options.
- * `descriptionOnly`: it draws About the Role alone, so the requirements are
- * not read. `application`: its tracker row, read beside this one, already
- * says the stage and when it was applied, so those two reads are skipped
- * and the row's answers taken instead. It is a promise, not the row, so the
- * tracker read and these run together rather than one after the other.
+ * The application's own page (/applications/[jobId]) passes `application`:
+ * its tracker row, read beside this one, already says the stage and when it
+ * was applied, so those two reads are skipped and the row's answers taken
+ * instead. It is a promise, not the row, so the tracker read and these run
+ * together rather than one after the other.
  *
  * The split view's open job passes `fromList` (KAN-916), what its list row
  * already holds, and three reads go: the score is the row's (no
@@ -109,11 +103,9 @@ export type FromList = { match: JobMatch };
 export async function loadJobView(
   jobId: string,
   {
-    descriptionOnly = false,
     application,
     fromList,
   }: {
-    descriptionOnly?: boolean;
     application?: Promise<KnownApplication>;
     fromList?: FromList;
   } = {},
@@ -129,8 +121,8 @@ export async function loadJobView(
           ? isApplicant().then((applicant) => (applicant ? { appliedAt: null } : null))
           : getApplied(jobId),
       application ? application.then((known) => known?.stage ?? null) : getApplicationStage(jobId),
-      descriptionOnly ? NO_REQUIREMENTS : getRequirements(jobId),
-      descriptionOnly ? NO_COMPANY : getCompany(jobId),
+      getRequirements(jobId),
+      getCompany(jobId),
       fromList ? fromList.match : getJobMatch(jobId),
     ]);
   // The sent resumes linked to this posting, newest first, so the first is
@@ -295,15 +287,23 @@ export function JobCardActions({
  *  view's pane shows it too (2026-11-10): it was hidden there, since the
  *  list card beside it has a score, but that small tile has no reasons and
  *  the open job read as unscored.
- *  `titleAs` is h2 beside the list on /jobs, where the bar's "Jobs" is the h1. */
+ *  `titleAs` is h2 beside the list on /jobs, where the bar's "Jobs" is the h1.
+ *  It takes the posting (`toPosting`), not the row, since an application's
+ *  page can have the tracker's facts alone. */
 export function JobViewHeader({
-  job,
+  posting,
+  logo,
+  timing,
   actions,
   buttons,
   titleAs,
   match = null,
 }: {
-  job: JobListing;
+  posting: JobPosting;
+  /** The employer's own logo, as on the card (`jobLogo`). */
+  logo: LogoSrc;
+  /** In place of the day it was posted: a closed posting's closing day. */
+  timing?: ReactNode;
   actions?: ReactNode;
   /** The job's buttons (JobViewActions), inside the card. */
   buttons?: ReactNode;
@@ -312,7 +312,8 @@ export function JobViewHeader({
 }) {
   return (
     <JobDetailHeader
-      posting={toPosting(job)}
+      posting={posting}
+      timing={timing}
       titleAs={titleAs}
       inPanel
       buttons={buttons}
@@ -332,8 +333,8 @@ export function JobViewHeader({
       // initials when it has none.
       tile={
         <CompanyLogo
-          name={job.company}
-          src={jobLogo(job)}
+          name={posting.companyName}
+          src={logo}
           className="text-label rounded-control size-10"
         />
       }
@@ -420,8 +421,8 @@ export function JobPanel({
   children,
   className,
 }: {
-  /** None on the application page's Job Details tab, whose header is
-   *  its own panel above the pane. */
+  /** None on the application's page, whose status card comes between the
+   *  two on a phone (applications/[jobId]/views.tsx). */
   header?: ReactNode;
   /** The job's Overview and Company (./job-tabs), under the header's card,
    *  over the cards they switch. */
@@ -446,26 +447,28 @@ export function JobPanel({
 
 /** Under the header, a card each: what was sent and when it was applied
  *  to, the Key Requirements, and About the Role's sections (./description).
- *  `descriptionOnly` keeps About the Role alone: the application page's
- *  Job Details tab (KAN-256), where the notes and the checklist are the
- *  application's business, not the posting's, and pushed the description
- *  down. */
+ *  `tracked` leaves the two notes out: the application's page (KAN-256),
+ *  where what was sent has its own tab and when is on the timeline. */
 export function JobViewBody({
   view,
   job,
-  descriptionOnly = false,
+  tracked = false,
+  requirements = view.requirements,
   closed = false,
 }: {
   view: JobView;
   job: JobListing;
-  descriptionOnly?: boolean;
+  tracked?: boolean;
+  /** A closed posting's, from the student's application: the Jobs page has
+   *  none to read them from. */
+  requirements?: Requirement[];
   /** The posting has closed: its text shows with no link to its page. */
   closed?: boolean;
 }) {
-  const { sent, applied, requirements } = view;
+  const { sent, applied } = view;
   const lastSent = sent[0];
   const places = placesOf(job.location_label ?? job.location);
-  const notes = !descriptionOnly && (lastSent || applied?.appliedAt);
+  const notes = !tracked && (lastSent || applied?.appliedAt);
 
   return (
     <>
@@ -475,12 +478,10 @@ export function JobViewBody({
           {applied?.appliedAt && <AppliedNote at={applied.appliedAt} />}
         </JobCard>
       )}
-      {!descriptionOnly && (
-        <KeyRequirementsCard
-          requirements={requirements}
-          minYearsExperience={job.min_years_experience}
-        />
-      )}
+      <KeyRequirementsCard
+        requirements={requirements}
+        minYearsExperience={job.min_years_experience}
+      />
 
       {/* Its title is for screen readers: the tab names it, and
           the description's own 20px section headings (description.tsx)
@@ -502,9 +503,6 @@ export function JobViewBody({
                 </p>
               )
             }
-            // The job's own page has a Company tab; the application's
-            // Job Details tab has none, so it keeps the section.
-            companyElsewhere={!descriptionOnly}
           />
         ) : (
           <JobCard>
@@ -516,5 +514,27 @@ export function JobViewBody({
         )}
       </section>
     </>
+  );
+}
+
+/** The Company tab's card: the employer's brief, and what the posting says
+ *  about it. */
+export function JobViewCompany({
+  name,
+  company,
+  description,
+}: {
+  name: string;
+  company: JobCompany | null;
+  description: string | null | undefined;
+}) {
+  return (
+    <JobCard as="div">
+      <CompanyTab
+        name={name}
+        company={company}
+        about={description ? companyFromPosting(description, name) : null}
+      />
+    </JobCard>
   );
 }

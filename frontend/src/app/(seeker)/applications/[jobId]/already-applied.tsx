@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 
 import { ApplyDialog } from "../../jobs/apply-button";
 
-/** I Already Applied, beside a saved job's apply buttons (KAN-1162): "Did
+/** I Already Applied, in a saved job's status card (KAN-1162): "Did
  *  You Apply?" for a student who applied somewhere else. It was only in the
  *  job's ⋯, and on this page it is the likeliest next step after applying
  *  itself. */
@@ -16,7 +16,7 @@ export function AlreadyApplied({ jobId, title }: { jobId: string; title: string 
   const [asking, setAsking] = useState(false);
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={() => setAsking(true)}>
+      <Button variant="secondary" size="sm" onClick={() => setAsking(true)}>
         I Already Applied
       </Button>
       <ApplyDialog

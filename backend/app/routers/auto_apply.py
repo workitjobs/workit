@@ -33,8 +33,9 @@ GET  /applicants/{id}/applications/next?skip=<job id>&skip=...&only=<job id>...
      so a form whose tab was closed opens again.
 GET  /applicants/{id}/applications/{job_id}
      The application for one job posting, as the list has it, with the
-     posting's description (`job.description`), which the list leaves out.
-     A closed posting keeps its description here (KAN-1163), for the
+     posting's description (`job.description`) and what it asks for
+     (`requirements`, as GET /jobs/{id}/requirements reads them), which the
+     list leaves out. A closed posting keeps both here (KAN-1163), for the
      students who track it alone. 404 when the applicant has none.
 DELETE /applicants/{id}/applications/{job_id}
      Takes a queued job posting out of the queue (the Auto Apply button's
@@ -163,6 +164,7 @@ from app.schemas.applications import (
     AnswerBankChange,
     AnswerBankChanged,
     Application,
+    ApplicationDetail,
     ApplicationStage,
     BatchQueued,
     BatchRequest,
@@ -179,6 +181,7 @@ from app.schemas.applications import (
 from app.schemas.auth import AuthenticatedAccount
 from app.schemas.jobs import ScoredJob
 from app.schemas.sent_resume import SentResumeDownload, SentResumeResponse
+from app.services import requirements
 from app.services.resume_render import TectonicUnavailable
 
 router = APIRouter(prefix="/applicants/{applicant_id}", tags=["auto-apply"])
@@ -262,16 +265,19 @@ async def next_application(
 
 # After /applications/next: a job id is a UUID, so "next" would match this
 # path first and fail its validation with a 422.
-@router.get("/applications/{job_id}", response_model=Application)
+@router.get("/applications/{job_id}", response_model=ApplicationDetail)
 async def get_application(
     applicant_id: uuid.UUID,
     job_id: uuid.UUID,
     account: AuthenticatedAccount = Depends(get_current_account),
     db: AsyncSession = Depends(get_session),
-) -> Application:
+) -> ApplicationDetail:
     """The applicant's application for one job posting."""
     assert_applicant_owns(account, applicant_id)
-    return await pipeline.get_application(db, applicant_id, job_id)
+    application = await pipeline.get_application(db, applicant_id, job_id)
+    return ApplicationDetail(
+        **dict(application), requirements=requirements.extract(application.job.description)
+    )
 
 
 @router.delete("/applications/{job_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -139,15 +139,8 @@ function Dot() {
 }
 
 /** Why a job fits, a tick for each reason in its favour and a dot for each
- *  worth weighing: the rail's list, and an application page's Your Match
- *  (../applications/[jobId]/posting-sections.tsx). */
-export function MatchReasons({
-  highlights,
-  className,
-}: {
-  highlights: Highlight[];
-  className?: string;
-}) {
+ *  worth weighing. */
+function MatchReasons({ highlights, className }: { highlights: Highlight[]; className?: string }) {
   return (
     <ul className={cn("flex flex-col gap-1.5", className)}>
       {highlights.map((highlight) => (

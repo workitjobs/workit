@@ -13,20 +13,16 @@ const save = (file: CoverLetterFile) =>
   saveFile({ data: file.pdf, contentType: "application/pdf", fileName: file.file_name });
 
 /**
- * A letter's title row, as an upload's (../resumes/uploaded/[id]/viewer.tsx):
- * its name, then Download, the page's one filled button, whose word folds
- * away under @md. The API makes the PDF, which takes a few seconds, so the
- * button says so and takes no second click. One with characters its font
- * can't draw waits for Download Anyway, as a resume's does.
+ * One letter's Download, for its page and for an application's viewer
+ * (../applications/[jobId]/sent-letter.tsx). The API makes the PDF, which
+ * takes a few seconds, so `busy` is for the button to say so and take no
+ * second click. One with characters its font can't draw waits for Download
+ * Anyway, as a resume's does: `notes` holds that and any failure.
  */
-export function LetterTitle({
-  name,
-  letter,
-}: {
-  name: string;
+export function useLetterDownload(
   /** What the API knows it by; null when the letter did not load. */
-  letter: { jobId: string; name: string } | null;
-}) {
+  letter: { jobId: string; name: string } | null,
+) {
   const [busy, setBusy] = useState(false);
   const [held, setHeld] = useState<CoverLetterFile | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,6 +39,36 @@ export function LetterTitle({
     save(data);
   }
 
+  const notes = (
+    <DownloadNotes
+      download={{
+        held,
+        error,
+        keep: () => {
+          if (held) save(held);
+          setHeld(null);
+        },
+        cancel: () => setHeld(null),
+      }}
+      fix="The rest of the letter prints as it is."
+    />
+  );
+  return { download, busy, notes };
+}
+
+/**
+ * A letter's title row, as an upload's (../resumes/uploaded/[id]/viewer.tsx):
+ * its name, then Download, the page's one filled button, whose word folds
+ * away under @md.
+ */
+export function LetterTitle({
+  name,
+  letter,
+}: {
+  name: string;
+  letter: { jobId: string; name: string } | null;
+}) {
+  const { download, busy, notes } = useLetterDownload(letter);
   return (
     <>
       <div className="flex items-center gap-3">
@@ -60,18 +86,7 @@ export function LetterTitle({
           </Button>
         )}
       </div>
-      <DownloadNotes
-        download={{
-          held,
-          error,
-          keep: () => {
-            if (held) save(held);
-            setHeld(null);
-          },
-          cancel: () => setHeld(null),
-        }}
-        fix="The rest of the letter prints as it is."
-      />
+      {notes}
     </>
   );
 }
