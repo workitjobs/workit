@@ -344,7 +344,7 @@ shares with the website, KAN-944: a change there changes the built page),
 `.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
 submodule and no Python, so it has its own filter, and an Apply change that
 leaves the page alone skips it. A change to the page alone starts no Mac
-job (`apply_mac`, above). The build is deterministic on a
+job (the `place` job's `apply` output, above). The build is deterministic on a
 Mac. A Linux build that differs from a Mac's would show here first.
 
 **Lint runs last in `apply-fast`, `backend` and `scraper`, and after a
