@@ -257,7 +257,10 @@ and twice GitHub cancelled them after 15 minutes with no step run. So:
   the tile's tests, on any PR that touches `apply-agent/`, the engine
   pointer, the backend's `truth.py`, `ci.yml` or the
   Apply setup actions (the `apply` output: `apply_agent` or
-  `apply_shared`). The fast tests are a fixed list of the files that need no
+  `apply_shared`), or one of the website's, extension's or scraper's files
+  that a fast test reads. Those are named one by one in `apply_agent`
+  (KAN-1168), never in `apply_shared`, which starts the Mac jobs too; a fast
+  test that reads a new file outside `apply-agent/` adds it there. The fast tests are a fixed list of the files that need no
   browser, no network and no `claude` CLI. In a Linux container with 4
   CPUs (2026-11-17) they took 34 s and the tile's 57 s, against 69 s and
   60 s on the Mac runner; the one difference was

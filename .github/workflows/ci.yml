@@ -177,8 +177,18 @@ jobs:
               - .github/scripts/check-deploy-secrets.mjs
               - .nvmrc
               - .github/workflows/ci.yml
+            # The files below apply-agent/** are read by apply-fast's tests only, so they are here and not in
+            # apply_shared, which starts the Mac jobs too
             apply_agent:
               - apply-agent/**
+              # test_site_view.py: the app's hook and header, named alike on the website
+              - frontend/src/lib/workit-app.ts
+              - frontend/src/app/app-session/hand-over.ts
+              # test_native_host.py: the extension's ID; test_workit_login.py: its Supabase project and hosts
+              - autofiller_extension/manifest.json
+              - autofiller_extension/src/shared/config.js
+              # test_company_site.py: the companies' checked websites
+              - scraper/checked_websites.csv
             # What every Apply job reads outside apply-agent/
             apply_shared:
               - autofiller_extension/fill-engine
