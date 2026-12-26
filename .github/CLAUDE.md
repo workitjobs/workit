@@ -72,7 +72,13 @@ Claude asks which one to open (root `CLAUDE.md`, Conventions).
   the first run's event. Mark the PR ready or push instead.
 
 `scout/` has no job of its own: the backend installs it, so the backend job
-lints and tests it too. The `api-worker` job type-checks the API's Cloudflare
+lints and tests it too. **`scraper/` has none either** (KAN-1168): its tests,
+lint and format check are steps of the backend job, since a job of 18 seconds
+was billed a full minute on every PR. They run only when the `setup` job's
+`scraper` filter matches, and each path in that filter must be in the
+`backend` filter too, or the backend job never starts for it. They run
+through `uvx`, outside the backend's venv, so they still prove that the
+package needs nothing installed. The `api-worker` job type-checks the API's Cloudflare
 Worker (`backend/cloudflare/`, `npm run check`), which nothing else builds
 before the deploy on `main`, and checks that `deploy.yml` sends every
 `FORWARDED` name (Deploy to Cloudflare).
@@ -402,7 +408,7 @@ leaves the page alone skips it. A change to the page alone starts no Mac
 job (`apply_mac`, above). The build is deterministic on a
 Mac. A Linux build that differs from a Mac's would show here first.
 
-**Lint runs last in `apply-fast`, `backend` and `scraper`, and after a
+**Lint runs last in `apply-fast` and `backend`, and after a
 failed test step too** (`if: ${{ !cancelled() && steps.<setup>.outcome ==
 'success' }}`; 2026-11-28). Lint ran first, and a failed step skips every
 step after it, so one ruff finding (#785's, RUF059) hid `apply-fast`'s

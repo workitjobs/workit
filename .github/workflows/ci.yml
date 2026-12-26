@@ -101,6 +101,7 @@ jobs:
       apply_window: ${{ steps.filter.outputs.apply_window }}
       hostile_pages: ${{ steps.filter.outputs.hostile_pages }}
       backend: ${{ steps.filter.outputs.backend }}
+      scraper: ${{ steps.filter.outputs.scraper }}
     steps:
       # As engine-token.yml, in a step: whether FILL_ENGINE_TOKEN (read access to the private fill-engine submodule)
       # is set. Without it the jobs and steps that need the engine are skipped, and this job's summary says SKIPPED.
@@ -131,6 +132,11 @@ jobs:
               - scraper/**
               # The Rules table the API serves (KAN-756) is the engine's
               - autofiller_extension/fill-engine
+              - .github/workflows/ci.yml
+            # The scraper's own tests, steps of the backend job: each path here is in `backend` above too, or that
+            # job never starts for them
+            scraper:
+              - scraper/**
               - .github/workflows/ci.yml
             extension:
               - autofiller_extension/**
@@ -632,28 +638,22 @@ jobs:
       # Scout's package (../scout) is installed here, so it is linted and tested here.
       - run: uv run pytest ../scout/tests
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+      # The scraper's own tests (../scraper), here because a job of its own took 18 seconds and GitHub bills a full
+      # minute (KAN-1168). Only when its files change: this job runs far more often than they do. The package is
+      # stdlib-only, so pytest and ruff run as one-off tools, outside the backend's venv and even if its sync failed.
+      - name: Scraper tests
+        if: ${{ !cancelled() && needs.setup.outputs.scraper == 'true' }}
+        working-directory: scraper
+        run: uvx --python 3.12 pytest -v
       # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
       # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
       - run: uv run ruff check . ../scout
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
-
-  scraper:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    defaults:
-      run:
+      - name: Scraper lint
+        if: ${{ !cancelled() && needs.setup.outputs.scraper == 'true' }}
         working-directory: scraper
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - uses: astral-sh/setup-uv@v7
-      # Stdlib-only package: nothing to install, so ruff and pytest run as one-off tools.
-      - run: uvx pytest -v
-      # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
-      # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
-      - run: uvx ruff check .
-        if: ${{ !cancelled() }}
-      - run: uvx ruff format --check .
-        if: ${{ !cancelled() }}
+        run: uvx --python 3.12 ruff check .
+      - name: Scraper format
+        if: ${{ !cancelled() && needs.setup.outputs.scraper == 'true' }}
+        working-directory: scraper
+        run: uvx --python 3.12 ruff format --check .
