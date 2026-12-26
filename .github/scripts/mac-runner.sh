@@ -64,8 +64,9 @@ remove)
   user=$(gh api user -q .login) || die "Sign in first: gh auth login"
   read -rsp "Removal token (an admin runs: mac-runner.sh remove-token): " token; echo
   [[ -n "$token" ]] || die "No token."
+  # The label first: without it, pushes go to any shared Mac, so a remove that stops here harms no one and runs again.
+  gone=$(gh label delete "mac-$user" -R "$repo" --yes 2>&1) || [[ "$gone" == *"HTTP 404"* ]] || die "$gone"
   (cd "$dir" && ./config.sh remove --token "$token")
-  gh label delete "mac-$user" -R "$repo" --yes
   rm -rf "$dir"
   echo "This Mac is removed."
   ;;
