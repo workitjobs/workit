@@ -461,7 +461,7 @@ Run `npm run format` before pushing. Markdown docs are in
 
 ## Deploy to Cloudflare (`workflows/deploy.yml`, KAN-169)
 
-Every push to `main` deploys both halves to Cloudflare Workers Paid
+A push to `main` that changes either half deploys both to Cloudflare Workers Paid
 (`../docs/adr/0004-host-on-cloudflare.md`): the API job builds
 `backend/Dockerfile` into a Container behind the Worker in
 `backend/cloudflare/` (`api.workitjobs.ai`), and the web job builds the app
@@ -472,6 +472,17 @@ concurrency group (`deploy-cloudflare`), whatever its ref: a group per ref let
 a branch run and a push to `main` deploy at once, so the app could end up on
 one's code and the API on the other's.
 
+- **A push that changes neither half deploys nothing** (the workflow's
+  `paths`, KAN-1168): 134 of 299 pushes from 2026-11-16 to 2026-12-26 changed
+  neither. A new file outside those paths that the image (`backend/Dockerfile`'s
+  `COPY` lines) or the website's build reads joins the list, or a change to it
+  waits for the next deploy. **Never deploy only the half that changed** by
+  comparing with the push before: GitHub cancels the older waiting run, and a
+  change to the other half in it would never deploy.
+- **Run it by hand** (`gh workflow run deploy.yml --ref main`) after a changed
+  secret, which changes no file; after a failed deploy, since the next push
+  may start none; and after a push of more than 300 files with no deploy,
+  since GitHub matches `paths` against the first 300 only.
 - **The API job checks out the fill-engine submodule** with
   `FILL_ENGINE_TOKEN`, pinned to the commit `main` records, because the image
   copies the engine's Rules table from it (`backend/Dockerfile`, KAN-756). A
