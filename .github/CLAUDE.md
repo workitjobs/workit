@@ -432,7 +432,8 @@ failed test step too** (`if: ${{ !cancelled() && steps.<setup>.outcome ==
 step after it, so one ruff finding (#785's, RUF059) hid `apply-fast`'s
 tests on every PR from #785 to #789: #786, #788 and #789 merged with test
 failures no run showed. A new test step in these jobs takes the same `if:`,
-so one failed step never hides the next.
+so one failed step never hides the next. The backend job's scraper steps
+leave out the setup's outcome, since they do not need `uv sync`.
 
 **Only `frontend` and `api-worker` are required to merge into `main`**
 ("Main is protected", below). A PR whose other checks are red still merges,
