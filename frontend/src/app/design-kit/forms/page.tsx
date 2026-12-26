@@ -72,7 +72,7 @@ export default function FormsPage() {
         </Row>
         <Row
           name="<TabLinks>"
-          role="Moves between different content on one subject: in a bar (a job's Overview and Company), and ruled under a page's top (Documents)"
+          role="Moves between different content on one subject: in a bar (a job's Overview and Company), at a page's top (Resumes & Letters), and ruled under a header"
         >
           {/* It reads `?tab=`, which a static page must wait for under a
               Suspense boundary or the build fails; ShallowRouting moves the

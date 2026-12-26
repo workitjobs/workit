@@ -363,7 +363,9 @@ class FailsWhileWriting(FillsMore):
 
 def test_essays_an_earlier_attempt_kept_stay_kept_when_the_fill_fails_before_workit_wrote_the_rest(monkeypatch):
     """Fault: the essays an earlier attempt kept wait beside the fill for what WorkIt writes, so a fill that fails
-    before WorkIt has written it loses them, and the next attempt writes them again on the student's usage."""
+    before WorkIt has written it loses them, and the next attempt writes them again on the student's usage. Its
+    writing thread (stuck.beside) ends before the test does: left running, it read the data folder as the next test
+    deleted it, which Windows refuses for an open file (WinError 32, CI's apply-fast on Windows, 2026-12-24)."""
     kept, never = [], threading.Event()
     monkeypatch.setattr(worker.unsent, "take", lambda posting, questions, today: [
         essays.Essay(q, MICROMOUSE) for q in questions if q.label.startswith(PROJECT)])
@@ -375,8 +377,12 @@ def test_essays_an_earlier_attempt_kept_stay_kept_when_the_fill_fails_before_wor
                             WritesWhen(never), rehearse=True)
     finally:
         never.set()  # the essay WorkIt writes comes only now, to no one
+        for thread in threading.enumerate():
+            if thread.name == "beside":
+                thread.join(10)
 
     assert kept == [[MICROMOUSE]]
+    assert not [t for t in threading.enumerate() if t.name == "beside" and t.is_alive()]
 
 
 class TwoSteps(ResearchForm):

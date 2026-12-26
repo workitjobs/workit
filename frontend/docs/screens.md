@@ -614,8 +614,9 @@ Apply Now. An Applied button here once marked jobs on a misclick, with no undo
 moved in place. **They sit under the header
 card, on the page's ground, on a rule of their own** (`TabLinks ruled`,
 `JobPanel`'s `tabs`, 2026-12-15), 24px under the card and 16px over the
-first card they switch, as Documents' tabs head its lists: a tab row heads
-the content it changes, and the header card stays the same on both tabs.
+first card they switch: a tab row heads the content it changes, and the
+header card stays the same on both tabs. The rule parts the header from
+that content; Documents' tabs, at a page's top, have none (2026-12-25).
 They were in the bar beside Back until KAN-1029, where they read as one
 row with it, then on the panel's rule under the header, then for a day
 inside the header card at its foot, where they read as the card's own
@@ -1967,7 +1968,8 @@ page with one action.
   Desktop App, Documents' tabs, over the section's pages. Application Info
   moved into Settings (Application Info, below) and Desktop App's page went
   for `/download` (KAN-1126, below), so a row of one tab said nothing and
-  `AutoApplyTabs` draws none until a second page comes back. **Written
+  `AutoApplyTabs` draws none until a second page comes back, and then with
+  no rule under them, as Documents'. **Written
   Answers is not a tab**: it was the third, with a count of the questions
   waiting, for a few hours, and the user took it out, since the queue is
   where each job is managed and a row's status and the questions notice
@@ -3055,22 +3057,29 @@ KAN-821), which the autofiller attaches to a form's
 transcript upload. Remove drops the file from the card and shows a toast
 with Undo; the file is deleted only once the toast closes (KAN-562).
 
-## Experiences and Documents
+## Experiences and Resumes & Letters
 
 Two sidebar rows since KAN-766: **Experiences** (`/experiences`, the
-experience bank) and **Documents**, one page with two tabs, **Resumes**
+experience bank) and **Resumes & Letters**, one page with two tabs, **Resumes**
 (`/resumes`, the row's link) and **Cover Letters** (`/cover-letters`).
 Experiences comes first, as the source every resume, match and written
-answer reads; Documents holds what is made from it. Both pages draw one
-header (`resumes/header.tsx`): on Documents a row of tabs (`ui/tabs.tsx`,
-`TabLinks`, ruled), Resumes then Cover Letters, over the view's search on
+answer reads; Resumes & Letters holds what is made from it. **It was
+Documents until 2026-12-25** (the user's call), and notes from before then
+still call it that: a transcript is a document too, and it is uploaded in
+Settings (Files & Sign-Up), so the name sent students to the wrong place.
+Never "CLs", a recruiter's short form. "Resumes & Cover Letters" is cut
+short on the 88px rail, whose tiles hold two lines. Both pages draw one
+header (`resumes/header.tsx`): on Resumes & Letters a row of tabs (`ui/tabs.tsx`,
+`TabLinks`), Resumes then Cover Letters, over the view's search on
 the left and its actions on the right; on Experiences the search and its
 primary action, Fill With Scout, while it is offered (off since KAN-732,
 `FILL_WITH_SCOUT_LIVE`). On a phone the search takes its own line. The
-title is in the top bar: "Documents" on both tabs (and in the resume
+row of tabs has no hairline under it (2026-12-25, the user's call): a rule
+between the tabs and the search cut the page's top in two. The
+title is in the top bar: "Resumes & Letters" on both tabs (and in the resume
 editor under `/resumes`), "Experiences" on the bank. The tabs are plain
 links between routes, since each reads its own data on the server; the
-Documents row is lit on both tabs (`also` in `app-sidebar.tsx`).
+Resumes & Letters row is lit on both tabs (`also` in `shared-ui/shell.tsx`).
 **History:** they were two pages and two rows, Experience Bank and My
 Resumes, each with a button pointing at the other, until KAN-249 made them
 one row, Resumes & Experiences, with a switcher between two views. KAN-766
@@ -3079,14 +3088,27 @@ switcher (for two looks of the same content) sat where a tab should, and
 cover letters needed a home beside the resumes. **Cover Letters**
 (`cover-letters/cover-letters.tsx`, step 1 of `docs/cover_letters.md`)
 lists every cover letter WorkIt wrote as a written answer or WorkIt for
-Mac sent, in the Resumes table's card, headings and column widths: Job (logo, role over
-company), Status (the stage badge), Date Written and Copy, under a search
-over the job and the text. A row opens the letter read-only in a dialog
-with Copy and Open Application. Both Copies say "Cover letter copied." in
-a toast, as a job's Share does (KAN-818); the row's said it in its
-tooltip and the dialog's in a line by its buttons. With none it says "No Cover Letters
-Yet". Uploads, the letter each application sent and writing one in
-WorkIt wait on the design's review. **That design is drawn at
+Mac sent. **Since 2026-12-25 it is the Resumes tab's table** (`ResumeList`)
+with Name ("<company> Cover Letter"), Target Job, Type and Date Modified,
+under a search over the name and the job and a sort kept in the address
+(`?sort=`). A row opens **the letter's own page** (`/cover-letters/<job_id>?letter=<name>`,
+`[jobId]/page.tsx`): Back, the name, and the letter on the editor's desk
+with its zoom. The query names the question because a form can ask for two
+letters; an address whose question is gone shows the job's newest letter,
+since a saved letter becomes the sent one, under another key, once the
+student submits. **Download** (`letter-title.tsx`) is the page's one filled
+button and saves a PDF the API makes: the letter under the student's name and
+contact line, as the letters both Auto Apply apps send are headed. The page
+shows the words alone, so the heading is only in the file. The button says
+"Making PDF…" and takes no second click; characters the font lacks wait for
+Download Anyway, as a resume's do. **It holds only what works today**: Upload,
+Rename and Delete wait for the API, and with them the select boxes and
+the ⋮ column (`ResumeList`'s `actions={false}`), which would hold nothing;
+the Type filter and Group By wait for a second type. Until then it had
+columns of its own (Job, Status, Date Written, Copy), a search over the
+letter's text and a dialog with Copy and Open Application; the user took
+all of those out in the design's review. With none it says "No Cover Letters
+Yet". **The whole design is drawn at
 `/cover-letters/mock`** (a 404 in any build but `next dev`, and no sign-in
 needed: its page is in `app/(mock)/`, whose layout draws the seeker's frame
 and reads no session; its parts are in `(seeker)/cover-letters/mock/`;
@@ -3108,8 +3130,7 @@ Delete says so when an application not sent yet would lose its letter. The first
 user found no reason for two tables on one page to differ. **The search
 reads the name and the target job, as Resumes' does** (2026-12-25, the
 user's call), never the letter's text or the applications an upload went
-with: neither shows in a row, so a row stayed with no visible reason. (The
-tab built today still searches the text.) The type and the order are the
+with: neither shows in a row, so a row stayed with no visible reason. The type and the order are the
 address's (`?type=`, `?sort=`), so Back and a reload keep them, and the
 search's words are the page's own, as on Resumes. **A click opens
 the letter's own page** (`/cover-letters/mock/[letterId]`, 2026-12-25, the
@@ -3127,8 +3148,9 @@ letter opened in a panel beside the list before that, which hid two of the
 table's columns, and in a dialog under 1024px. The two pages share one set
 of letters (`letters-store.tsx`), so a rename on one shows on the other
 until a reload. The resume pages' own parts draw it: `TitleName`
-(`resume-title.tsx`), the desk (`slim-bar.ts`) and `Zoom`.
-When the real tab takes this design, delete both.
+(`resume-title.tsx`), the desk (`slim-bar.ts`) and `Zoom`. The real tab and
+the mock draw one row and one paper (`letter-row.tsx`, `letter-paper.tsx`).
+When the real tab has the rest of this design, delete the mock.
 
 ## Experiences (`/experiences`)
 
@@ -3196,6 +3218,11 @@ every section to reach a resume, and the page read as two pages in one.
 **The page was `/bank` until KAN-440**; `next.config.ts` redirects it, query
 included, so old links and `?import=1` land. The API's route stays `/bank`.
 
+**The page's own icon is a folder with a person** (Phosphor `FolderUser`,
+KAN-1164), the student's own file: in the sidebar, WorkIt for Mac's rail and
+the editor's Add Experiences. It was `Stack`, which reads as layers in a
+design tool.
+
 **Each experience group wears one icon** (`section-icons.tsx`, KAN-440) in
 the side menu and the section nav, on its card and in the resume editor's
 panel. **It is grey** (the design review of 2026-12-03, the settled rule
@@ -3231,12 +3258,26 @@ Scout's intake and onboarding's resume preview (`SECTIONS` in
 "Experience 14" in the section nav read as a count for the whole page. Its
 entries are still a "Job" ("Add Job", "Edit Job"), and a printed resume,
 like the editor's Sections outline of it, keeps the heading "Experience"
-(`SECTION_LABELS` in `resumes/[resumeId]/model.ts`). Its mark is a path
-(Phosphor `Path`), not the desk it had for a day, which read as a table.
+(`SECTION_LABELS` in `resumes/[resumeId]/model.ts`). Its mark is
+buildings (Phosphor `Buildings`, KAN-1164), the places worked at: the desk it
+had for a day read as a table, and the path after it as a squiggle at 18px.
+**Projects' mark is a cube** (Phosphor `Cube`, KAN-1164), a thing made, for
+any major: the rocket before it said launch, among marks that are plain
+objects, and crowded at 18px.
 
 **Sections the student names** (KAN-498, `../../docs/custom_sections.md`)
-follow Skills (KAN-814), each with the one mark every custom section wears
-(`SECTION_ICONS.custom`) and a link in the side menu and the section nav.
+follow Skills (KAN-814), each with a link in the side menu and the section
+nav. **A custom section's icon comes from its name** (`customMark` in
+`sections.ts`, KAN-1164): a paragraph mark for a Summary, a heart for
+Volunteering, the translate glyph for Languages, a palette for Interests and
+an open book for Publications, the names Add a Section offers and close ones
+("Volunteer Experience", "Hobbies"). Any other name wears three shapes
+(`SECTION_ICONS.custom`), never a guess, so names match whole ("Programming
+Languages" is not spoken languages), but for a Summary, which is any name
+that prints first on a resume (`readsAsSummary`, shared with the editor's
+`printedOrder`). The student picks no icon: it never prints, and a pick would
+need a column. All wore one bulleted list before, the editor's own Sections
+button.
 **Add a Section** is the last row of Add Experience's menu, in the held
 toolbar, so it is in reach from anywhere on the page: a section of the
 student's own is rare, and a button of its own would outweigh every
@@ -3284,16 +3325,17 @@ folds** (the user's call, 2026-12-21): it had Show More and Show Less, the
 first bullet cut to two lines, and a student had to press once per row to
 read their own bank. A card still lists its first three rows, then Show
 All. To see every section filled, open `/experiences/mock` under `npm run
-dev`: the page on a fake bank, where nothing opens or saves. **The dot says when**: a filled green
-dot runs to Present, a brand ring is a degree still to come (Expected,
-"on"), and a grey ring is the past; an empty section's card draws one
-dashed dot by its line. **A Present row says so in words** (2026-12-21):
-its dates end in a green Present badge, "Sep 2026 –" then the badge, since
-only the dot's colour told it apart. The badge and the dot are both
-`positive`, the user's picks over the brand's purple, so the row's state
-is one colour. A pale halo round the dot that rippled out as the page
-opened was tried the same day and taken out (the user's call): the badge
-does the job, and the dot stays plain. **No icon or logo on an entry**
+dev`: the page on a fake bank, where nothing opens or saves. **The dot carries no state**
+(KAN-1164, the user's pick, 2026-12-25): every entry, dated or not, draws
+one 8px grey dot (`ink-faint`), and an empty section's card draws none. It
+had three looks for four days: a grey ring for the past, a brand ring for
+Expected and a filled green dot for Present. Empty, outlined, then filled
+read as steps not started, active and done, so a finished job looked
+unfinished; an application's timeline fills what is done and rings what is
+ahead, the reverse; and an entry with no dates wore the past's ring. **The
+words say when**: the dates, "Expected", and the green Present badge
+(`positive`, the user's pick over the brand's purple) that ends a current
+row's dates, "Sep 2026 –" then the badge. **No icon or logo on an entry**
 (the user's catch, 2026-12-21): a small grey tile of the section's glyph
 stood beside the organization, in the place of a company's logo. WorkIt
 holds no logos for a bank's employers and schools, so every row of a
@@ -4081,7 +4123,7 @@ resumes the bank makes and the uploads, under the shared header. **One
 list holds every resume** (KAN-362, `built-resumes.tsx`), laid out as the
 Applications Tracker is, with the toolbar every page table has
 (`frontend/docs/design.md`, 2026-11-11): the search (names and postings)
-with **Generate Resume** and the List / Grid switch at its right, then the
+with **Generate Resume** at its right, then the
 filter row: the **Type** filter (Uploaded, Generated,
 Tailored, each with its glyph, `RESUME_TYPE_ICON`; the Applications
 list's dropdown, `FieldFacet`) and the **Sort** dropdown (no Company,
@@ -4089,7 +4131,7 @@ list's dropdown, `FieldFacet`) and the **Sort** dropdown (no Company,
 company, word by word, and an old `?company=` link starts the search with
 it), then at the right Clear (while anything is searched or
 picked), **All Filters** (the shared panel: Type chips,
-`resumes/resume-filters.tsx`) and, in the List, **Table
+`resumes/resume-filters.tsx`) and **Table
 Settings** with Group By: Type or None. None is the default, since the
 user found the old type headings ugly beside the grid (2026-11-10); a
 student who groups gets the shared quiet heading row
@@ -4198,7 +4240,16 @@ actions take the date's place (2026-11-10), then in a column of their
 own; the user found them covering the row's fields and ⋮ redundant beside
 them. The grid has no select boxes.
 The date and the actions sit in fixed columns, so every card's date lines
-up. **The Grid view** (KAN-766, after Google Drive's and Simplify's): a List /
+up.
+
+**The Grid view is archived** (2026-12-25, the user's call,
+`GRID_VIEW_LIVE` in `resumes/view.ts`): the Resumes tab is the table alone,
+with no switch, and a `grid` cookie opens the table. Cover Letters beside
+it is a table only, so the switch came and went between the two tabs. The
+grid's code stays, as the Jobs page's Card View does. The paragraph below
+describes it as it draws when it is shown.
+
+**The Grid view** (KAN-766, after Google Drive's and Simplify's): a List /
 Grid switch at the right end of the search's row, where the Jobs and
 Applications pages put their view switch (`SegmentedToggle` with icons:
 two looks of the same resumes, so a switcher, not tabs), kept in a cookie as the Jobs

@@ -339,6 +339,7 @@ uv run python -m app.scripts.make_reading_set  make the made-up scoring set agai
 uv run python -m app.scripts.make_hard_reading_set  make the hard made-up set, data/reading_set_hard, KAN-1007 (needs a Chrome; commit its output; score it with --set data/reading_set_hard)
 uv run python -m app.scripts.ship_check ...   the connector's blind read, KAN-386 (by hand, never CI; data outside the repo)
 uv run python -m app.scripts.clean_bank_entries  one-off: split "| C++, Go" off older bank titles, drop read skills the catalog lacks; --typed also drops Tailor-added degrees/"AI tools" (dry run unless --apply; local DB only)
+uv run python -m app.scripts.fix_project_tools  one-off, KAN-1131: projects read before KAN-732 get their stack bullet as tools, "Name | phrase" titles split, the missing tools as skills (dry run unless --apply; --applicant <id>; writes the database DATABASE_URL names, the shared one on a developer's computer: the user runs it, never Claude; app/utils/CLAUDE.md, "A project keeps its tools")
 uv run python -m app.scripts.fill_report <id>   a fill report's fix brief + form fixture into fill-reports/ (--latest; reads DATABASE_URL, writes nothing)
 uv run python -m app.scripts.trace_rules_leak <table.json>  the account a leaked Rules table was served to and its fetch history, KAN-756/KAN-772 (reads DATABASE_URL, writes nothing)
 uv run python -m app.scripts.rules_anomalies [--days 7]  accounts whose Rules table fetches look like scraping, as a table, KAN-772 (reads DATABASE_URL, writes nothing)
@@ -880,6 +881,9 @@ Find files with a directory listing; these are the rules for where code goes.
   also holds the name of the student's own file, or a "Yes". An
   application that sent a letter lists that one, not an answer saved for the
   job before. Read-only. Tests: `tests/test_pasted_answers.py`.
+  **`GET .../cover-letters/{job_id}/pdf?name=` makes one a PDF** for its
+  page's Download and keeps nothing (`services/resume_render/letter.py`).
+  `name` is in the query because a form's question key can hold a slash.
 - **Problem reports from the extension's panel** (KAN-403, fix reports
   KAN-369; `routers/fill_reports.py` over `queries/fill_reports.py`, table
   `fill_reports`, migrations `c4e1a9f2d803`, `e5b8d2a7c914`): `POST

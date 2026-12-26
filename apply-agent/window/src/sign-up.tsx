@@ -1,5 +1,6 @@
-// Application Info's Job-Site Sign-Up (2026-12-09, the user's calls): what Auto Apply makes each new job-site account
-// with. The email for new accounts is the profile's until the student picks another (AccountsTab.choose_email). The
+// Job-Site Sign-Up (2026-12-09, the user's calls): what Auto Apply makes each new job-site account with. It heads the
+// Job-Site Accounts tab (job-site-accounts.tsx) since 2026-12-22, the user's call: it was a part of the window's own
+// Application Info, and the Mac app's web view now shows the website's Application Info, which has no such part. The email for new accounts is the profile's until the student picks another (AccountsTab.choose_email). The
 // general job-site password (accounts.Accounts.new_password) starts unset and is mandatory: Auto Apply never makes up a
 // password, so Start runs nothing until it is set (accounts_tab.AccountsTab.unready). Each shows in a box with a Change
 // beside it; the password's box shows dots until the student presses them or the eye (app_window.Bridge.general_password),
@@ -12,8 +13,9 @@ import { useState, type ReactNode } from "react";
 import { IconButton } from "../../../frontend/src/shared-ui/icon-button.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../frontend/src/shared-ui/tooltip.tsx";
 import { Card } from "./answer-card.tsx";
+import type { BankView } from "./bank.ts";
 import type { App, JobSiteAccounts } from "./bridge.ts";
-import { DOTS, FieldsForm } from "./job-site-accounts.tsx";
+import { DOTS, FieldsForm } from "./fields-form.tsx";
 import { Button, GLYPH, cx } from "./ui.tsx";
 
 // Every new account gets the same password, where a random one went to each before (round 13 of KAN-1005's review):
@@ -21,10 +23,13 @@ import { Button, GLYPH, cx } from "./ui.tsx";
 export const NOT_REUSED = "Use one you use nowhere else, not your email's: each new job-site account gets a copy.";
 
 export const ABOUT_GENERAL =
-  "The default password Auto Apply uses to create each new account on a job site. Change one account's own password in Auto Apply, under Job-Site Accounts.";
+  "The default password Auto Apply uses to create each new account on a job site. Change one account's own password in its row below.";
 
 // The box a value in use shows in: a field's size and border, read only.
 const BOX = "flex h-9 w-full max-w-sm min-w-0 items-center rounded-control border border-border-surface bg-panel pl-3";
+
+// The profile's email, from WorkIt's answers (GET /answers): undefined while they can't be read.
+export const profileEmail = (got: BankView | null) => got?.profile?.find((s) => s.section === "identity")?.facts.find(([key]) => key === "email")?.[1] || undefined;
 
 // `profileEmail`: the profile's email, from WorkIt's answers (undefined while they can't be read).
 export function SignUp({ app, view, profileEmail, saved }: { app: App; view: JobSiteAccounts; profileEmail?: string; saved: () => void }) {

@@ -4,10 +4,10 @@ import {
   ArrowLeftIcon,
   CaretLeftIcon,
   CaretRightIcon,
+  FolderUserIcon,
   MagnifyingGlassMinusIcon,
   MagnifyingGlassPlusIcon,
   ScissorsIcon,
-  StackIcon,
   XIcon,
 } from "@phosphor-icons/react/ssr";
 import Link from "@/components/intent-link";
@@ -293,7 +293,7 @@ export function PhoneEditor({
           {!suggestions && (
             <FoldButton
               label="Add Experiences"
-              icon={<StackIcon aria-hidden />}
+              icon={<FolderUserIcon aria-hidden />}
               fold={PHONE_FOLD.experiencesWord}
               disabled={!rendered}
               render={

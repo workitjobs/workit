@@ -103,6 +103,7 @@ USER_AGENT = "WorkIt-Apply/1"
 APP_LINK = "workit-auto-apply://"
 # The website's route that signs the web view in (`frontend/src/app/app-session/`, D36).
 WEB_VIEW_PAGE = "/app-session"
+WEB_VIEW_CODE = re.compile(r"[A-Za-z0-9_-]{43}")  # the API's one-time code, as the website's /app-session takes it
 # This process's access token for each WorkIt (its Supabase URL) and when it expires, shared by every client in
 # the process, so a run refreshes once an hour, not once for each of its clients. Never on disk.
 _ACCESS: dict[str, tuple[str, float]] = {}
@@ -450,7 +451,7 @@ class WorkIt:
         self._account = None
         return self.me()
 
-    def web_view_link(self, page: str = "/home") -> str:
+    def web_view_link(self, page: str = "/home", web: str | None = None) -> str:
         """The address that signs the window's web view in to the website and opens `page`, a path there (D36).
         Its one-time code comes from `POST /apply-app/web-view-code`, asked with Apply's own session over the
         pinned connection, and goes in the address's fragment, which the web view never sends to a server. The
@@ -458,24 +459,34 @@ class WorkIt:
         Supabase's rotating refresh token would sign out, and never one that downloads the Fill engine (D28).
         The code works once, for 60 seconds, so ask for a new address each time and load it at once with the web
         view's own load: a link or a script on a page gets a refusal from /app-session. A login from before WorkIt
-        kept Apply's sessions is refused with a 401, which `call` raises as LoginExpired: sign in again."""
-        code = self.call("POST", "/apply-app/web-view-code")["code"]
-        return f"{self.site.web}{WEB_VIEW_PAGE}#{urlencode({'code': code, 'next': page})}"
+        kept Apply's sessions is refused with a 401, which `call` raises as LoginExpired: sign in again. `web` is the
+        website's origin when the web view shows another than this WorkIt's (a Developer checkout's local website)."""
+        answer = self.call("POST", "/apply-app/web-view-code")
+        code = answer.get("code") if isinstance(answer, dict) else None
+        if not isinstance(code, str) or not WEB_VIEW_CODE.fullmatch(code):
+            raise WorkItError("POST /apply-app/web-view-code: no code in the answer")
+        return f"{web or self.site.web}{WEB_VIEW_PAGE}#{urlencode({'code': code, 'next': page})}"
 
     def sign_out(self) -> None:
         """End this login: its session at Supabase Auth (this one only, scope=local), then the keychain's item and
-        this process's access token. WorkIt not answering still forgets it here."""
-        if token := self._fresh():
+        this process's access token. WorkIt not answering still forgets it here. It holds the login's lock throughout,
+        as a refresh does: a refresh under way (the window's Usage read, near the hour) saved the rotated login back
+        after the forget, and after Remove All My Data made the data folder again for it (2026-12-25, the review's
+        seventh round). It waits for that refresh, then ends the session the refresh gave."""
+        with self._locked():
+            if token := self._fresh():
+                try:
+                    _send("POST", self.site.auth + "/auth/v1/logout?scope=local", None, token,
+                          apikey=self.site.anon_key)
+                except Unreachable:
+                    pass  # forgotten here all the same; the session ends with its refresh token unused
             try:
-                _send("POST", self.site.auth + "/auth/v1/logout?scope=local", None, token, apikey=self.site.anon_key)
-            except Unreachable:
-                pass  # forgotten here all the same; the session ends with its refresh token unused
-        try:
-            self.keychain.forget(self.site.auth)
-        except RuntimeError as error:
-            raise WorkItError(str(error)) from None
-        _ACCESS.pop(self.site.auth, None)
-        self._account = None
+                self.keychain.forget(self.site.auth)
+            except RuntimeError as error:
+                raise WorkItError(str(error)) from None
+            finally:  # a keychain that refused (locked, or the student pressed Deny) left this process signed in
+                _ACCESS.pop(self.site.auth, None)
+                self._account = None
 
     def _bearer(self, refresh: bool) -> str:
         if not refresh and (fresh := self._fresh()):

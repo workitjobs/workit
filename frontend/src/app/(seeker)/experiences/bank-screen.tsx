@@ -22,7 +22,7 @@ import { cn } from "@/lib/cn";
 import { IconButton } from "@/components/ui/icon-button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { useToast } from "@/components/ui/toast";
-import { TimelineDot, TimelineRail } from "@/components/ui/timeline-rail";
+import { TimelineRail } from "@/components/ui/timeline-rail";
 import {
   createEntry,
   deleteEntry,
@@ -58,6 +58,7 @@ import {
 import { Intake, type IntakeFocus } from "./intake";
 import {
   coursesOf,
+  customMark,
   draftOf,
   emptyDraft,
   emptyLine,
@@ -319,7 +320,7 @@ export function BankScreen({
       id: `custom-${s.id}`,
       label: customLabel(s),
       count: customCount(s),
-      mark: "custom" as const,
+      mark: customMark(s.name),
     })),
   ];
 
@@ -620,7 +621,7 @@ export function BankScreen({
               card={card}
               heading={
                 <>
-                  <SectionGlyph id="custom" />
+                  <SectionGlyph id={customMark(section.name)} />
                   {name}
                 </>
               }
@@ -662,7 +663,7 @@ export function BankScreen({
                 />
               ) : (
                 <SectionHeading id={`bank-${card}`} className={CARD_HEADING}>
-                  <SectionGlyph id="custom" />
+                  <SectionGlyph id={customMark(section.name)} />
                   {name}
                 </SectionHeading>
               )}
@@ -875,7 +876,11 @@ export function BankScreen({
 
       {open?.kind === "section" && openCard && (
         <SectionDialog
-          mark={<SectionMark id={openCard.custom ? "custom" : (open.card as Section)} />}
+          mark={
+            <SectionMark
+              id={openCard.custom ? customMark(openCard.custom.name) : (open.card as Section)}
+            />
+          }
           title={openCard.name}
           name={openCard.name}
           noun={openCard.noun}
@@ -1000,15 +1005,8 @@ function EntriesCard({
       </div>
 
       {rows.length === 0 ? (
-        tiles ? (
-          <p className={cn(CARD_BODY, "text-body text-ink-meta mt-2")}>{empty}</p>
-        ) : (
-          // The timeline's first dot, dashed: nothing on it yet
-          <p className={cn(CARD_BODY, "text-body text-ink-meta relative mt-2")}>
-            <TimelineDot className="border-border-control bg-panel absolute top-[3px] left-0.5 size-3.5 border-2 border-dashed" />
-            {empty}
-          </p>
-        )
+        // No dot: a dot marks an entry, and there is none (KAN-1164)
+        <p className={cn(CARD_BODY, "text-body text-ink-meta mt-2")}>{empty}</p>
       ) : tiles ? (
         <ul role="list" className="mt-3 grid gap-2 @2xl/main:grid-cols-2">
           {shown.map(({ entry }) => {

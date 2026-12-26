@@ -305,6 +305,12 @@ export default function PrivacyPage() {
           application&apos;s questions and answers until it sends them.
         </li>
         <li>
+          <strong>WorkIt&apos;s own pages in the app.</strong> On a Mac, the app shows WorkIt&apos;s
+          website (Jobs, the Application Tracker, Application Info, Experiences and Documents) in
+          its window, signed in as you. Those pages send WorkIt what they send in a browser. The app
+          keeps their sign-in in memory only, while it runs.
+        </li>
+        <li>
           <strong>What the app sends to WorkIt.</strong> What each of its AI calls needs, with your
           private details hidden (next item); your applications&apos; stages; the answers you
           approve or edit, and the short answers its AI drafts for your Answer bank, marked for your

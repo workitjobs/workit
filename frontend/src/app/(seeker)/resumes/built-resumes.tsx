@@ -56,7 +56,7 @@ import type { Source } from "../jobs/resume-picker";
 import { NewResumeDialog } from "./new-resume-dialog";
 import { ResumeList } from "./resume-list";
 import { ShortLabel, UploadedRow, useResumeUpload } from "./upload-resume";
-import type { ResumesLayout } from "./view";
+import { GRID_VIEW_LIVE, type ResumesLayout } from "./view";
 
 /** The Type filter's options, each with its type's glyph. */
 const TYPES: FacetOption[] = RESUME_TYPES.map((type) => ({
@@ -128,6 +128,9 @@ type Lists = Awaited<ReturnType<typeof readLists>>;
  * holds them all; each says what it is in its own line ("Uploaded …",
  * "Made from your experiences", "<posting> at <company>").
  *
+ * The grid is archived (`GRID_VIEW_LIVE`, ./view.ts), so the page is the
+ * list alone, with no switch; what follows on the grid holds if it returns.
+ *
  * The list and the grid hold the same rows in the same order, the starred
  * resume first, with no groups by default (2026-11-10). The list was
  * grouped by type from KAN-404 (Uploaded, Generated, Tailored, each under a
@@ -142,7 +145,7 @@ type Lists = Awaited<ReturnType<typeof readLists>>;
  * and filter-bar.tsx), with the toolbar every page table has
  * (frontend/docs/design.md), so the pages read as one app: a search over
  * the names and the postings, with Upload Resume (./upload-resume.tsx),
- * Generate Resume and the layout at its right; then the Type filter
+ * Generate Resume at its right; then the Type filter
  * (`FieldFacet`, the Tracker's dropdown) and Sort, with Clear, All Filters
  * and, in the list, Table Settings at the right; then the list, or an
  * `EmptyState` in its place. No Company filter (2026-12-03, the user's
@@ -482,8 +485,8 @@ export function BuiltResumes({
             className={RESUMES_SEARCH}
           />
         }
-        // Generate Resume, then the layout at the right end of the search's
-        // row, as the Jobs and Applications pages place their view switch.
+        // Generate Resume at the right end of the search's row, then the
+        // layout switch while the Grid View is shown (./view.ts).
         // Generate opens the ways to start a resume (./new-resume-dialog.tsx),
         // Upload among them: Upload Resume was a button of its own beside it
         // until 2026-11-11.
@@ -505,12 +508,14 @@ export function BuiltResumes({
                 "Checking…"
               )}
             </Button>
-            <SegmentedToggle
-              label="Layout"
-              value={shownLayout}
-              onValueChange={(next) => pickLayout(next as ResumesLayout)}
-              options={[viewOption("list", "list"), viewOption("grid", "grid")]}
-            />
+            {GRID_VIEW_LIVE && (
+              <SegmentedToggle
+                label="Layout"
+                value={shownLayout}
+                onValueChange={(next) => pickLayout(next as ResumesLayout)}
+                options={[viewOption("list", "list"), viewOption("grid", "grid")]}
+              />
+            )}
           </>
         }
       />

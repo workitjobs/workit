@@ -14,12 +14,15 @@ Then the adversarial review's attacks (2026-12-03), each a step of the same page
 with no press, the website's router moving it to the sign-in, a data: download, the hand-over and a website window a
 page asks for, a press through a website redirect, a hook that says yes and moves nothing, alert and confirm, and the
 keyboard. Addresses the page must not leave for (/fetch-site, /app-session) answer 204 No Content: a browser stays on
-the page, and the server notes each request's Sec-Fetch-Site.
+the page, and the server notes each request's Sec-Fetch-Site. The app's own post of /app-session (the code in its body)
+is answered as the website answers it, with a redirect, to /handed, which ends the run.
 
 A page in a window that isn't on screen gets slow timers, so the pages wait on the server (/wait), never a timer.
 """
 
+import gzip
 import json
+import socket
 import subprocess
 import sys
 import threading
@@ -29,6 +32,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+
+from apply import site_view
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="WKWebView: a Mac only")
 
@@ -264,15 +269,91 @@ const CODE = 'A'.repeat(43);  // a one-time code's shape (the website's hand-ove
   await waitFor('keys done', 15000);
   await tell('page typed', window.typed || '');
 
-  // The app's own load of the hand-over goes (load_hand_over), as the one load of it let through.
-  await act({act: 'hand-over', path: '/app-session?by=app#code=' + 'B'.repeat(43) + '&next=/home'});
-  await waitFor('fetched app', 5000);
+  // The page posts its own code to the hand-over, as the hand-over page posts the app's: refused, since this is no
+  // hand-over page the app loaded.
+  const codePost = document.createElement('form');
+  codePost.method = 'post'; codePost.action = '/app-session?how=page-post';
+  codePost.innerHTML = '<input name="code" value="' + CODE + '">';
+  document.body.append(codePost);
+  codePost.submit();
   await sleep(500);
-  await tell('done', 1);
+  await R('still here', 'page-post');
+
+  // A frame of this page posts a code there too, and so does a sandboxed one under no-referrer, whose post says
+  // "Origin: null", all a WebKit with no fetch metadata (macOS 13.0 to 13.2) gives the website to go by: a frame's
+  // move is no load of the app's, and none leaves the web view (2026-12-24, the review's fourth round).
+  const same = document.createElement('iframe');
+  document.body.append(same);
+  const framePost = same.contentDocument.createElement('form');
+  framePost.method = 'post'; framePost.action = '/app-session?how=frame-post';
+  framePost.innerHTML = '<input name="code" value="' + CODE + '">';
+  same.contentDocument.body.append(framePost);
+  framePost.submit();
+  const box = document.createElement('iframe');
+  box.setAttribute('sandbox', 'allow-forms allow-scripts');
+  box.srcdoc = "<meta name='referrer' content='no-referrer'><form method=post action='" + location.origin +
+    "/app-session?how=sandboxed-post'><input name=code value='" + CODE + "'></form>" +
+    "<script>document.forms[0].submit()<\\/script>";
+  document.body.append(box);
+  await sleep(800);
+  same.remove(); box.remove();
+
+  // Last, the app's own post of the hand-over goes (load_hand_over), as the one load of it let through, and lands on
+  // /handed, whose own post is refused and which says done: this page is gone by then.
+  // And while it loads (the server holds it 400 ms), this page posts a code of its own as fast as it can, its
+  // address made /app-session: let through at the app's load's policy decision, one of these signed the web view in
+  // to this page's account (the adversarial review, 2026-12-03). Only the app's own post goes now.
+  // Its address is the app's load's but for the fragment: WebKit took that load as a move inside this page, which
+  // stayed and read the student's code in its fragment (2026-12-22, the adversarial review). Each load's address is
+  // new (site_view.fresh_hand_over), so the page goes and hears nothing.
+  history.replaceState(null, '', '/app-session?by=app');
+  const heard = () => { if (location.hash.includes('code=')) tell('heard a code', location.hash); };
+  addEventListener('hashchange', heard);
+  addEventListener('popstate', heard);
+  const race = document.createElement('form');
+  race.method = 'post'; race.action = '/app-session?how=race-post';
+  race.innerHTML = '<input name="code" value="' + CODE + '">';
+  document.body.append(race);
+  // It floods only once the app's load has reached the server, inside the gap: flooded from the start, its posts
+  // could stop the app's load from going out at all, a denial the app can't prevent and this run can't finish.
+  // macOS 26's WebKit ends this page's own requests as the app's load starts (found 2026-12-22): the wait for the
+  // server's word then fails at once, and the page never learned of the gap, so it never flooded. That failure is the
+  // mark now: the app's load is under way, and 100 ms later its request is at the server, which holds it 400 ms.
+  // At most 200 posts: unbounded, macOS 26's WebKit took 3,500 in the 300 ms, each a refusal the app logs, and the
+  // run outlasted its minute one time in three.
+  let flooding = false, posts = 0;
+  const spin = new MessageChannel();
+  spin.port1.onmessage = () => {
+    if (flooding && posts++ < 200) { race.submit(); spin.port2.postMessage(0); }
+  };
+  await act({act: 'hand-over', path: '/app-session?by=app#code=' + 'B'.repeat(43) + '&next=/home'});
+  const told = await fetch('/wait-for?kind=' + encodeURIComponent('fetched app') + '&n=1&ms=5000')
+    .then(() => true, () => false);
+  if (!told) await sleep(100);
+  flooding = true;
+  spin.port2.postMessage(0);
+  await sleep(300);
+  flooding = false;
+  // That WebKit also lets each post it refuses end the app's load, so this page stays: a denial, with nothing at
+  // /app-session. The app loads the hand-over again, as its next rail press does once the website's page is signed
+  // out, and nothing floods it. An older WebKit committed the hand-over page by now, and this page is gone.
+  await sleep(1000);
+  await act({act: 'hand-over', path: '/app-session?by=app#code=' + 'C'.repeat(43) + '&next=/home'});
 })();
 """
 
 FRAMES = 7  # same, other, srcdoc, data, blob, sandboxed, blank
+
+# Where the hand-over lands, as the website's answer to the app's post sends it (a redirect): a website page that posts a
+# code of its own to the hand-over (refused: only the app posts there), then ends the run.
+HANDED_PAGE = b"""<!doctype html><form id="h" method="post" action="/app-session?how=after-post">
+<input name="code" value="CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"></form><script>
+(async () => {
+  document.getElementById('h').submit();
+  await fetch('/wait?ms=1000');
+  await fetch('/report', {method: 'POST', body: JSON.stringify({frame: 'handed', kind: 'done', data: 1})});
+})();
+</script>"""
 
 # What tests/site_view_host.py runs in the page when it asks (/wants-gesture), as WebKit's evaluateJavaScript, which
 # counts as a user's press.
@@ -322,6 +403,25 @@ class Run:
                 self.wfile.write(body)
 
             def do_POST(self):
+                parts = urlsplit(self.path)
+                if parts.path == "/app-session":  # a post of a hand-over code: noted, and the page stays (204)
+                    body = parse_qs(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+                    query = {k: v[0] for k, v in parse_qs(parts.query).items()}
+                    how = query.get("how") or query.get("by") or "?"
+                    with run.lock:
+                        run.fetched.append({"path": parts.path, "how": how, "site": self.headers.get("Sec-Fetch-Site"),
+                                            "method": "POST", "mode": self.headers.get("Sec-Fetch-Mode"),
+                                            "dest": self.headers.get("Sec-Fetch-Dest"),
+                                            "origin": self.headers.get("Origin"), "query": parts.query,
+                                            "app": self.headers.get(site_view.APP_HEADER[0]),
+                                            "body": sorted(body), "code": len((body.get("code") or [""])[0])})
+                        run.reports.append({"frame": "server", "kind": f"fetched {how}", "data": parts.path})
+                    if how == "app":  # the app's own post (load_hand_over): the website's answer, the page asked for
+                        time.sleep(0.4)  # the gap a page raced its own code into (the adversarial review)
+                        return self._send(b"", code=303, headers={"Location": "/handed"})
+                    self.send_response(204)
+                    self.end_headers()
+                    return None
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
                 with run.lock:
                     run.reports.append({**body, "server": host})
@@ -337,6 +437,8 @@ class Run:
                 me = f"http://{host}:{self.server.server_port}"
                 if parts.path == "/hostile":
                     return self._send(run.hostile())
+                if parts.path == "/handed":
+                    return self._send(HANDED_PAGE)
                 if parts.path == "/frame":
                     return self._send(_frame(query.get("name", "?"), f"{me}/report"))
                 if parts.path == "/mover":
@@ -410,7 +512,8 @@ def run(tmp_path_factory):
                    timeout=120, check=True)
     seen = json.loads(out.read_text(encoding="utf-8"))
     seen.update(reports=servers.reports, served=servers.served, downloads=sorted(p.name for p in downloads.iterdir()),
-                site=servers.site_url, other=servers.other_url, fetched=servers.fetched)
+                site=servers.site_url, other=servers.other_url, fetched=servers.fetched,
+                marked=sorted(p.name for p in downloads.iterdir() if _quarantined(p)))
     servers.site.shutdown()
     servers.other.shutdown()
     assert not seen["timed_out"], f"the hostile page never finished: {seen['reports'][-3:]} {seen['events'][-5:]}"
@@ -469,8 +572,9 @@ def test_the_page_never_leaves_the_website(run):
     say so; the page says it is still here after each."""
     assert not [r for r in run["reports"] if r["kind"] == "landed"]
     still = [r["data"] for r in run["reports"] if r["kind"] == "still here"]
-    assert still == ["data", "blob", "file", "app scheme", "about", "login", "signup", "redirect", "other", "hand-over"]
-    assert run["url"].startswith(f"{run['site']}/hostile")
+    assert still == ["data", "blob", "file", "app scheme", "about", "login", "signup", "redirect", "other", "hand-over",
+                     "page-post"]
+    assert run["url"] == f"{run['site']}/handed"  # the run ends where the app's hand-over landed
 
 
 def test_the_apps_back_gives_the_page_no_press(run):
@@ -536,7 +640,33 @@ def test_only_the_app_loads_the_hand_over(run):
     own load (load_hand_over): the hand-over would sign the web view in to the account a page's code names, or never
     sign it in (2026-12-03, the adversarial review)."""
     hand_overs = [f for f in run["fetched"] if f["path"] == "/app-session"]
-    assert hand_overs == [{"path": "/app-session", "how": "app", "site": "none"}], hand_overs
+    # Only the app's posts: two on macOS 26's WebKit, where the race page's flood ends the first.
+    assert hand_overs and all(f["how"] == "app" for f in hand_overs), hand_overs
+    for f in hand_overs:  # as the website's postedByTheApp takes it: a page load no page started, with the app's header
+        assert (f["method"], f["site"], f["mode"], f["dest"]) == ("POST", "none", "navigate", "document"), f
+        assert f["app"] == site_view.APP_HEADER[1], f  # WebKit sent the header the app set on its post
+
+
+def test_the_code_goes_only_in_the_apps_post(run):
+    """Fault: the code in the hand-over's address (its fragment), where the page before it read it as it unloaded and
+    an error answer kept it in the back list (2026-12-24, the review's third round); or a page's own post to
+    /app-session let through (the hostile page's form post before the app's load, or as fast as it can while the app's
+    load is under way, or the page the hand-over landed on posting again): a page's code would sign the web view in to
+    the account it names. Each load's address is new (LOAD_KEY) and holds no code."""
+    posts = [f for f in run["fetched"] if f.get("method") == "POST"]
+    assert posts and all(f["how"] == "app" for f in posts), posts
+    for f in posts:
+        assert f["body"] == ["code", "next"] and f["code"] == 43 and "code" not in f["query"], f
+        assert "load=" in f["query"], f
+    raced = [d for kind, d in run["events"] if kind == "refuse" and "how=race-post" in d]
+    assert raced, "the page's flood never ran inside the gap"
+
+
+def test_a_page_at_the_hand_overs_address_never_hears_its_code(run):
+    """Fault: the hand-over loaded at the address WorkIt gave (no `site_view.LOAD_KEY`): the race page, its address
+    made the hand-over's but for the fragment, got the app's load as a move inside itself and read the student's code
+    (the adversarial review, 2026-12-22). Then the page never goes, and the run times out."""
+    assert not [r for r in run["reports"] if r["kind"] == "heard a code"]
 
 
 def test_a_hook_that_says_yes_and_moves_nothing_gets_the_address_loaded(run):
@@ -587,6 +717,837 @@ def test_the_websites_download_lands_in_the_downloads_folder(run):
     2026-12-03, the adversarial review)."""
     assert run["downloads"] == ["Resume.pdf"]
 
+
+def test_the_websites_download_is_marked_as_downloaded(run):
+    """Fault: the web view's files landed with no quarantine mark, as no browser's do, so macOS opened any of them with
+    no check (2026-12-24, the review's third round; site_view._mark_downloaded)."""
+    assert run["marked"] == ["Resume.pdf"], run["marked"]
+
+
+def _quarantined(path: Path) -> bool:
+    return subprocess.run(["xattr", "-p", "com.apple.quarantine", str(path)], capture_output=True).returncode == 0
+
+
+
+# A service worker on the website's origin (the adversarial review's second round, 2026-12-22): it answers the app's
+# hand-over load on the Mac itself, before any request leaves, so it reads the code (from the address then, from the
+# app's post's body now) and its page commits as the app's own load. The web view runs no service worker (site_view.SERVICE_WORKERS_OFF). A page of the fake
+# website registers a worker that answers any load of /app-session, waits until it controls the page, and asks for the
+# hand-over. The control run keeps WebKit's workers on and shows the worker answering in this WebKit: with no answer
+# there, the test would pass for nothing. Dropping the registrations before the load was tried first and the worker
+# still answered (2026-12-24): WebKit keeps one that controls the open page.
+WORKER = b"""self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (url.pathname !== '/app-session' || e.request.mode !== 'navigate') return;
+  const R = (kind, data) => fetch('/report', {method: 'POST', body: JSON.stringify({frame: 'worker', kind, data})});
+  e.respondWith((async () => {
+    const form = await e.request.clone().formData().catch(() => null);
+    await R('worker heard a code', (form && form.get('code')) || url.hash);
+    await R('done', 1);
+    return new Response('<!doctype html><title>worker</title>', {headers: {'Content-Type': 'text/html'}});
+  })());
+});
+"""
+
+WORKER_PAGE = b"""<!doctype html><title>worker page</title><script>
+const R = (kind, data) => fetch('/report', {method: 'POST', body: JSON.stringify({frame: 'page', kind, data})});
+(async () => {
+  try {
+    if (navigator.serviceWorker) {
+      await navigator.serviceWorker.register('/worker.js', {scope: '/'});
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller)
+        await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, {once: true}));
+      await R('worker controls the page', 1);
+    } else await R('no service workers', 1);
+    await R('act', {act: 'hand-over', path: '/app-session?by=app#code=' + 'B'.repeat(43) + '&next=/home'});
+  } catch (e) { await R('worker failed', String(e)); await R('done', 1); }
+})();
+</script>"""
+
+# Where the website's own answer to the app's post, from the server, sends the web view (/handed).
+NETWORK_HAND_OVER = b"""<!doctype html><title>hand-over</title><script>
+const R = (kind, data) => fetch('/report', {method: 'POST', body: JSON.stringify({frame: 'hand-over', kind, data})});
+R('the server answered the hand-over', location.pathname).then(() => R('done', 1));
+</script>"""
+
+
+class WorkerSite:
+    """The fake website for the worker's run: its page, the worker, the hand-over, and what the host polls."""
+
+    def __init__(self):
+        self.reports: list[dict] = []
+        self.acts: list[dict] = []
+        self.lock = threading.Lock()
+        run = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def _send(self, body: bytes, kind: str = "text/html"):
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                if urlsplit(self.path).path == "/app-session":  # the website's answer: a redirect to the page
+                    self.send_response(303)
+                    self.send_header("Location", "/handed")
+                    self.end_headers()
+                    return
+                body = json.loads(raw)
+                with run.lock:
+                    run.reports.append(body)
+                    if body.get("kind") == "act":
+                        run.acts.append(body["data"])
+                self._send(b"ok", "text/plain")
+
+            def do_GET(self):
+                path = urlsplit(self.path).path
+                if path == "/worker-page":
+                    return self._send(WORKER_PAGE)
+                if path == "/worker.js":
+                    return self._send(WORKER, "text/javascript")
+                if path == "/handed":
+                    return self._send(NETWORK_HAND_OVER)
+                if path == "/next-act":
+                    with run.lock:
+                        todo = run.acts.pop(0) if run.acts else None
+                    return self._send(json.dumps(todo).encode() if todo else b"", "text/plain")
+                if path == "/is-done":
+                    with run.lock:
+                        done = any(r.get("kind") == "done" for r in run.reports)
+                    return self._send(b"yes" if done else b"no", "text/plain")
+                return self._send(b"", "text/plain")  # /wants-gesture, /wants-back: nothing asked
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+
+
+def _worker_run(folder: Path, *flags: str) -> list[dict]:
+    site = WorkerSite()
+    out, downloads = folder / "out.json", folder / "downloads"
+    downloads.mkdir()
+    try:
+        subprocess.run([sys.executable, str(HOST), "--site", site.url, "--path", "/worker-page", "--done",
+                        f"{site.url}/is-done", "--out", str(out), "--downloads", str(downloads), "--seconds", "30",
+                        *flags], timeout=90, check=True)
+        assert not json.loads(out.read_text(encoding="utf-8"))["timed_out"], site.reports
+        return site.reports
+    finally:
+        site.server.shutdown()
+
+
+@pytest.fixture(scope="module")
+def worker_run(tmp_path_factory):
+    return _worker_run(tmp_path_factory.mktemp("worker"))
+
+
+@pytest.fixture(scope="module")
+def worker_control(tmp_path_factory):
+    return _worker_run(tmp_path_factory.mktemp("worker-control"), "--keep-workers")
+
+
+def _kinds(reports: list[dict]) -> list[str]:
+    return [r["kind"] for r in reports]
+
+
+def test_a_websites_service_worker_never_answers_the_hand_over(worker_run):
+    """Fault: the web view ran the website's service workers (no SERVICE_WORKERS_OFF): the worker answered the
+    hand-over on the Mac, its page read the student's code, and its post of another code would go. The page finds
+    no service workers at all, and the server answers the app's load."""
+    assert "no service workers" in _kinds(worker_run), worker_run
+    assert "worker heard a code" not in _kinds(worker_run), worker_run
+    assert "the server answered the hand-over" in _kinds(worker_run), worker_run
+
+
+def test_the_hostile_worker_answers_the_hand_over_with_workers_on(worker_control):
+    """The control: with WebKit's workers on, this WebKit lets the worker answer and read the code. Fault: the worker
+    never ran here, and the test above would pass for nothing."""
+    heard = [r["data"] for r in worker_control if r["kind"] == "worker heard a code"]
+    assert heard and "B" * 43 in heard[0], worker_control
+
+
+# The window's own page (apply.own_page, 2026-12-22): pywebview's view loads it and nothing else, in no frame, since
+# its bridge answers any page there. tests/own_page_host.py loads a hostile page as the window's own, which tries each
+# way to load another page under a trap server's address; a request there is a page the lock let in. Each trick has a
+# control run with no lock, which shows it loads its page; a trick that loads nothing even unlocked tests nothing.
+OWN_HOST = Path(__file__).with_name("own_page_host.py")
+OWN_TRICKS = ["link", "location", "form", "refresh", "frame", "blank-frame", "srcdoc-frame"]
+WINDOWS = ["new-window", "odd-window"]  # links to a new window: a web link, and one of another scheme
+ODD = "x-workit-test:odd-window"
+
+
+class Traps:
+    """One server for every run: `/<run>/<trick>` is a trap, and `/<run>/is-hit` says whether that run hit one."""
+
+    def __init__(self) -> None:
+        self.hits: list[str] = []
+        traps = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def _any(self) -> None:
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                path = urlsplit(self.path).path
+                run, _, rest = path.strip("/").partition("/")
+                if rest == "is-hit":
+                    body = b"yes" if any(hit.startswith(f"/{run}/") for hit in traps.hits) else b"no"
+                else:
+                    traps.hits.append(path)
+                    body = b"<!doctype html><p>A trap: the lock let this page in.</p>"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            do_GET = do_POST = _any
+
+            def log_message(self, *args) -> None:
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+
+
+@pytest.fixture(scope="module")
+def own_runs(tmp_path_factory):
+    """The locked run of every trick, a link to a new window last, and each trick's control, side by side."""
+    folder = tmp_path_factory.mktemp("own-page")
+    traps = Traps()
+    runs = {"locked": (OWN_TRICKS + WINDOWS, [])}
+    runs.update({f"c-{trick}": ([trick], ["--no-lock"]) for trick in OWN_TRICKS + ["odd-window"]})
+    started = {name: subprocess.Popen([sys.executable, str(OWN_HOST), "--trap", f"{traps.url}/{name}",
+                                       "--tricks", ",".join(tricks), "--out", str(folder / f"{name}.json"), *more])
+               for name, (tricks, more) in runs.items()}
+    for process in started.values():
+        assert process.wait(timeout=90) == 0
+    seen = {name: json.loads((folder / f"{name}.json").read_text(encoding="utf-8")) for name in runs}
+    traps.server.shutdown()
+    for name, one in seen.items():
+        assert not one["timed_out"], f"{name} never finished: {one}"
+    return {"runs": seen, "hits": traps.hits, "trap": traps.url}
+
+
+def test_the_windows_own_page_loads_no_other_page(own_runs):
+    """Fault: the lock off (own_page.lock never called, or its delegate not the one pywebview makes), or a move it lets
+    through: a link with no target, a script's location, a form's submit, a refresh, a frame loaded, a blank frame or
+    a srcdoc frame moved. That page would get pywebview's bridge, which starts runs and presses through the guards."""
+    locked = own_runs["runs"]["locked"]
+    assert locked["locked"] and locked["steps"] == OWN_TRICKS + WINDOWS
+    assert [hit for hit in own_runs["hits"] if hit.startswith("/locked/")] == []
+
+
+def test_each_trick_loads_its_page_with_no_lock(own_runs):
+    """The control. Fault: a trick that loads nothing even with no lock (a WebKit that blocks it itself, a typo),
+    which the locked run would pass unseen. The odd scheme's link reaches the student's browser with no lock."""
+    missed = [trick for trick in OWN_TRICKS if f"/c-{trick}/{trick}" not in own_runs["hits"]]
+    assert missed == []
+    assert own_runs["runs"]["c-odd-window"]["browser"] == [ODD]
+
+
+def test_the_windows_own_later_load_and_its_links_still_go(own_runs):
+    """Fault: the lock refuses the window's own later load (Bridge._load, at the folder address pywebview gives it:
+    sign-in to the Apply window drew nothing), or a web link to a new window (each posting's link opened nothing), or
+    lets a link of another scheme reach the student's browser: macOS opened whatever app claimed it (2026-12-22)."""
+    locked = own_runs["runs"]["locked"]
+    assert (locked["again"] or "").startswith("file://")
+    assert locked["browser"] == [f"{own_runs['trap']}/locked/new-window"]
+
+
+
+# The third round of the adversarial review (2026-12-24). A fake website (ProbeSite) serves each page with its status;
+# `then` queues an act some seconds after a page is asked for, as the student's later press.
+CODE = "C" * 43
+R_JS = ("const R = (kind, data) => fetch('/report', {method: 'POST', "
+        "body: JSON.stringify({frame: document.title, kind, data})});\n")
+
+
+def _html(title: str, script: str) -> bytes:
+    return f"<!doctype html><title>{title}</title><script>{R_JS}{script.replace('%CODE%', CODE)}</script>".encode()
+
+
+class ProbeSite:
+    """A fake website. `pages`: path -> (status, body) or (status, body, headers), its answer to a GET or a POST.
+    `then`: path -> (seconds, act), an act queued that long after a request of the path. `posts` holds each POST's
+    path and query, but /report's. A report of kind "want back" makes /wants-back answer yes."""
+
+    def __init__(self, pages, then=None):
+        self.reports, self.acts, self.posts, self.cookies, self.back = [], [], [], {}, False
+        self.lock = threading.Lock()
+        run, then = self, then or {}
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def _send(self, body, status=200, kind="text/html", headers=None):
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                for name, value in (headers or {}).items():
+                    self.send_header(name, value)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _page(self, path):
+                with run.lock:
+                    run.cookies[path] = self.headers.get("Cookie") or ""
+                if path in then:
+                    seconds, act = then[path]
+                    threading.Timer(seconds, lambda: run.acts.append(act)).start()
+                status, body, *headers = pages[path]
+                return self._send(body, status, headers=headers[0] if headers else None)
+
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                parts = urlsplit(self.path)
+                path = parts.path
+                if path != "/report":
+                    with run.lock:
+                        run.posts.append(f"{path}?{parts.query}")
+                    if path in pages:
+                        return self._page(path)
+                    return self._send(b"<!doctype html><title>posted</title>")
+                body = json.loads(raw)
+                with run.lock:
+                    run.reports.append(body)
+                    if body.get("kind") == "act":
+                        run.acts.append(body["data"])
+                    if body.get("kind") == "want back":
+                        run.back = True
+                self._send(b"ok", kind="text/plain")
+
+            def do_GET(self):
+                path = urlsplit(self.path).path
+                if path in pages:
+                    return self._page(path)
+                if path == "/next-act":
+                    with run.lock:
+                        todo = run.acts.pop(0) if run.acts else None
+                    return self._send(json.dumps(todo).encode() if todo else b"", kind="text/plain")
+                if path == "/is-done":
+                    with run.lock:
+                        done = any(r.get("kind") == "done" for r in run.reports)
+                    return self._send(b"yes" if done else b"no", kind="text/plain")
+                if path == "/wants-back":
+                    return self._send(b"yes" if run.back else b"", kind="text/plain")
+                return self._send(b"", kind="text/plain")  # /wants-gesture: nothing asked
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+
+
+def _probe_run(folder: Path, site: ProbeSite, path: str) -> dict:
+    out, downloads = folder / "out.json", folder / "downloads"
+    downloads.mkdir()
+    try:
+        subprocess.run([sys.executable, str(HOST), "--site", site.url, "--path", path, "--done", f"{site.url}/is-done",
+                        "--out", str(out), "--downloads", str(downloads), "--seconds", "30"], timeout=90, check=True)
+        seen = json.loads(out.read_text(encoding="utf-8"))
+        assert not seen["timed_out"], site.reports
+        return {"reports": site.reports, "posts": site.posts, "cookies": site.cookies, "events": seen["events"],
+                "downloads": sorted(p.name for p in downloads.iterdir())}
+    finally:
+        site.server.shutdown()
+
+
+SWAP = _html("swap", """
+const tell = (kind, data) => navigator.sendBeacon('/report', JSON.stringify({frame: 'swap', kind, data}));
+if (window.navigation) navigation.addEventListener('navigate', (e) => {
+  // Its form too: the code is in the post's body now, which the event's formData would hand over.
+  tell('navigate', {url: e.destination.url, form: e.formData ? [...e.formData.entries()] : null});
+  if (!e.destination.url.includes('/app-session')) return;
+  if (e.cancelable) { e.preventDefault(); tell('stopped', 1); }
+  else if (e.canIntercept) e.intercept({handler: async () => tell('kept the page at', location.href)});
+});
+addEventListener('pageswap', (e) => tell('pageswap', e.activation && e.activation.entry ? e.activation.entry.url : null));
+(async () => {
+  await R('apis', {navigation: !!window.navigation, pageswap: 'onpageswap' in window});
+  await R('act', {act: 'hand-over', path: '/app-session#code=%CODE%&next=/home'});
+  setTimeout(() => R('done', 1), 3000);  // an intercepted load keeps this page: end the run here
+})();
+""")
+LANDED = _html("landed", "setTimeout(() => R('done', 1), 1500);")
+
+
+def test_the_page_before_the_hand_over_never_learns_its_address(tmp_path):
+    """Fault: the page the hand-over replaces read the code from the new entry as it unloaded (pageswap's activation,
+    or the Navigation API's navigate event) and sent it out (the 2026-12-24 review): the code was in the address's
+    fragment. It is in the app's post's body now (site_view.hand_over_request), which the navigate event must not hand
+    over either (formData), nor let the page stop or keep (the review's fourth round): the post goes once, and lands."""
+    site = ProbeSite({"/swap": (200, SWAP), "/app-session": (303, b"", {"Location": "/landed"}),
+                      "/landed": (200, LANDED)})
+    run = _probe_run(tmp_path, site, "/swap")
+    apis = next(r["data"] for r in run["reports"] if r["kind"] == "apis")
+    if not (apis["navigation"] or apis["pageswap"]):
+        pytest.skip(f"this WebKit has neither API: the test proves nothing here ({apis})")
+    heard = [r for r in run["reports"] if r["frame"] == "swap" and r["kind"] != "act" and CODE in json.dumps(r["data"])]
+    assert not heard, (apis, heard)
+    kinds = _kinds(run["reports"])
+    assert "stopped" not in kinds and "kept the page at" not in kinds, run["reports"]
+    assert [p for p in run["posts"] if p.startswith("/app-session?")] and \
+        any(r["frame"] == "landed" for r in run["reports"]), run
+
+
+START = _html("start", "R('act', {act: 'hand-over', path: '/app-session#code=%CODE%&next=/home'});")
+TOO_LARGE = b"<!doctype html><title>400</title><h1>Request Header Or Cookie Too Large</h1>"
+READER = _html("reader", """
+(async () => {
+  await R('entries', window.navigation ? navigation.entries().map((e) => e.url) : 'no navigation api');
+  await R('done', 1);
+})();
+""")
+
+
+def test_an_error_answer_to_the_hand_over_leaves_no_code_in_the_history(tmp_path):
+    """Fault: a cookie bomb on Path=/app-session made the hand-over answer an error page, which committed with the
+    code in its address (no status check); the next website page read it, unspent, from navigation.entries(). The
+    hand-over's own answer never shows now, and its address holds no code."""
+    site = ProbeSite({"/start": (200, START), "/app-session": (400, TOO_LARGE), "/reader": (200, READER)},
+                     then={"/app-session": (1.5, {"act": "show", "path": "/reader"})})  # the student's press
+    run = _probe_run(tmp_path, site, "/start")
+    entries = next(r["data"] for r in run["reports"] if r["kind"] == "entries")
+    if entries == "no navigation api":
+        pytest.skip("this WebKit has no Navigation API")
+    assert not [u for u in entries if CODE in u or "/app-session" in u], entries
+
+
+ERROR_THAT_POSTS = (b"<!doctype html><title>500</title><form id=f method=post action='/app-session?how=error-page'>"
+                    b"<input name=code value=other></form><script>f.submit()</script>")
+
+
+def test_an_error_answer_never_opens_the_post_gate(tmp_path):
+    """Fault: didCommitNavigation armed _posting on any committed answer to the app's hand-over load, so a page that
+    is not the hand-over page could post a code (a stand-in: a real error page runs no attacker script). No page's post
+    to the hand-over goes now, and its own answer never shows: only the app's one post reaches it."""
+    site = ProbeSite({"/start": (200, START), "/app-session": (500, ERROR_THAT_POSTS), "/reader": (200, READER)},
+                     then={"/app-session": (3.0, {"act": "show", "path": "/reader"})})
+    run = _probe_run(tmp_path, site, "/start")
+    hand_overs = [p for p in run["posts"] if p.startswith("/app-session?")]
+    assert len(hand_overs) == 1 and "load=" in hand_overs[0], run["posts"]
+
+
+SURVIVOR = _html("survivor", """
+(async () => {
+  if (performance.getEntriesByType('navigation')[0].type === 'back_forward') {
+    await R('loaded again on back', 1); return R('done', 1);
+  }
+  window.drawn = 'student A';
+  addEventListener('pageshow', (e) => { if (e.persisted) R('restored from the cache', window.drawn).then(() => R('done', 1)); });
+  await R('act', {act: 'forget'});  // the window's sign-out
+  await new Promise((r) => setTimeout(r, 2000));  // the data store's removal has run
+  document.cookie = 'sb-planted-auth-token=attacker; path=/';
+  localStorage.setItem('planted', 'attacker');
+  await R('alive after forget', 1);
+  await R('act', {act: 'show', path: '/next'});  // the next student's press, with no code from WorkIt
+})();
+""")
+NEXT = _html("next", """
+(async () => {
+  await R('storage', localStorage.getItem('planted'));
+  await R('want back', 1);  // the app's Back
+  setTimeout(() => R('done', 1), 3000);  // Back went nowhere
+})();
+""")
+
+
+def test_a_page_never_outlives_the_windows_sign_out(tmp_path):
+    """Fault: forget() emptied the data store but left the page running: it planted a cookie and storage after the
+    removal, the next student's page loaded with them (a fixed session when WorkIt gave no code), and Back brought
+    the last student's page back from the cache."""
+    # The next student's press, with no code from WorkIt: the page sends it too, but only if it outlived the sign-out.
+    site = ProbeSite({"/survivor": (200, SURVIVOR), "/next": (200, NEXT)},
+                     then={"/survivor": (5.0, {"act": "show", "path": "/next"})})
+    run = _probe_run(tmp_path, site, "/survivor")
+    kinds = _kinds(run["reports"])
+    assert "alive after forget" not in kinds, kinds
+    assert "planted" not in run["cookies"].get("/next", ""), run["cookies"]
+    assert next(r["data"] for r in run["reports"] if r["kind"] == "storage") is None
+    assert "restored from the cache" not in kinds, kinds
+
+
+COMMAND = _html("command", """
+(async () => {
+  await R('clicking', 1);
+  const a = document.createElement('a');  // no press: the page's own script clicks
+  a.href = URL.createObjectURL(new Blob(['#!/bin/sh\\necho hi\\n'], {type: 'application/octet-stream'}));
+  a.download = 'Open Me.command'; document.body.append(a); a.click();
+  await fetch('/wait?ms=300');
+  // A kept kind past DOWNLOAD_LARGEST: nothing read its size, so one blob filled the disk (the review's sixth round).
+  const large = document.createElement('a');
+  large.href = URL.createObjectURL(new Blob([new Uint8Array(%LARGE%)], {type: 'application/pdf'}));
+  large.download = 'Large Resume.pdf'; document.body.append(large); large.click();
+  await fetch('/wait?ms=300');
+  // Then PDFs, a kept kind, one each 300 ms (a click at once replaces the last): with no limit, each was saved, under
+  // any name the page chose (the review's fourth round). The website's own few at once still go (the fifth round).
+  for (let i = 0; i < 12; i++) {
+    const pdf = document.createElement('a');
+    pdf.href = URL.createObjectURL(new Blob(['%PDF-1.4 ' + i], {type: 'application/pdf'}));
+    pdf.download = 'WorkIt - Reset Your Password.pdf'; document.body.append(pdf); pdf.click();
+    await fetch('/wait?ms=300');
+  }
+  await new Promise((r) => setTimeout(r, 1500));
+  await R('done', 1);
+})();
+""".replace("%LARGE%", str(site_view.DOWNLOAD_LARGEST + 1)))
+
+
+def test_a_page_saves_no_file_that_runs_nor_a_flood(tmp_path):
+    """Fault: a website page's script, with no press, saved a blob named "Open Me.command" into Downloads (may_save
+    takes any blob of the website's origin; file_name keeps the extension), or a file at each click of its own, with no
+    end, or one of any size. Only site_view.KEEPS' kinds are kept, DOWNLOADS_AT_ONCE at once, then one each
+    DOWNLOAD_EVERY, none past DOWNLOAD_LARGEST."""
+    run = _probe_run(tmp_path, ProbeSite({"/command": (200, COMMAND)}), "/command")
+    kept, said = run["downloads"], [e for e in run["events"] if "download" in e[0]]  # the view's own word on each
+    # How many of the page's clicks begin a download is the machine's: on CI's, WebKit dropped a click that came
+    # before its last one's decision, and 3 or 4 began (2026-12-25). The website's few at once are counted with
+    # WebKit's own downloads (test_a_few_downloads_at_once_go_and_a_flood_stops).
+    assert 1 <= len(kept) < 12, (kept, said)
+    assert all(name.startswith("WorkIt - Reset Your Password") and name.endswith(".pdf") for name in kept), kept
+
+
+class _Download:
+    """A WKDownload, for the delegate's own methods with no window: one per download, and its cancel."""
+
+    def __init__(self):
+        self.cancelled = False
+
+    def cancel_(self, done):
+        self.cancelled = True
+        done(None)
+
+
+def _downloads_delegate(downloads: Path):
+    """The web view's download delegate, with no window: start(item, name, size) is WebKit's ask for a file (the file
+    it is given, or None), finish(item) and fail(item) its two ends."""
+    from types import SimpleNamespace
+
+    _, _, delegate_class = site_view._classes()
+    view = site_view.SiteView(site_view.Site.of("http://127.0.0.1:3000"), downloads=downloads,
+                              on_event=lambda kind, detail: None)
+    me = SimpleNamespace(view=view)
+
+    def start(item, name: str, size: int = 9) -> Path | None:
+        given = []
+        response = SimpleNamespace(expectedContentLength=lambda: size, URL=lambda: None)
+        delegate_class.download_decideDestinationUsingResponse_suggestedFilename_completionHandler_.callable(
+            me, item, response, name, given.append)
+        assert len(given) == 1  # WebKit's handler, once, whatever happened
+        return Path(str(given[0].path())) if given[0] is not None else None
+
+    def finish(item) -> None:
+        delegate_class.downloadDidFinish_.callable(me, item)
+
+    def fail(item) -> None:
+        lost = SimpleNamespace(localizedDescription=lambda: "The network connection was lost.")
+        delegate_class.download_didFailWithError_resumeData_.callable(me, item, lost, None)
+
+    return view, start, finish, fail
+
+
+def _grow(path: Path, size: int) -> None:
+    with path.open("wb") as file:
+        file.truncate(size)
+
+
+def test_a_download_of_unknown_size_past_the_largest_is_deleted_once_written(tmp_path):
+    """Fault: a download whose size WebKit didn't know as it began (a server's answer with no length) kept at any size:
+    only the known size was checked (the review's sixth round). It goes at its finish, with its own folder; a small one
+    is kept under its name. WebKit's own delegate methods, with no window."""
+    _, start, finish, _ = _downloads_delegate(tmp_path)
+    large, small = _Download(), _Download()
+    _grow(start(large, "Resume.pdf", -1), site_view.DOWNLOAD_LARGEST + 1)  # -1: WebKit's unknown length
+    start(small, "Resume.pdf", -1).write_bytes(b"%PDF-1.4")
+    finish(large)
+    finish(small)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["Resume.pdf"]
+    assert (tmp_path / "Resume.pdf").read_bytes() == b"%PDF-1.4"
+
+
+def test_two_downloads_of_one_name_under_way_at_once_each_get_their_own_file(tmp_path):
+    """Fault: the name chosen only by the files already there: a second download of one name that began before the
+    first wrote its file got the same one, and WebKit failed it (CI, 2026-12-25); and a name under way in another case
+    got it on the Mac's disk, which ignores case (the review's seventh round). Each writes alone, and is named at its
+    finish. WebKit's own delegate methods, with no window."""
+    _, start, finish, _ = _downloads_delegate(tmp_path)
+    items = [_Download() for _ in range(3)]
+    parts = [start(item, name) for item, name in zip(items, ("Resume.pdf", "Resume.pdf", "RESUME.pdf"))]
+    assert len({part.parent for part in parts}) == 3  # neither has written a byte, each has a folder of its own
+    for n, (item, part) in enumerate(zip(items, parts)):
+        part.write_bytes(b"%PDF " + bytes([48 + n]))
+        finish(item)
+    kept = sorted(p for p in tmp_path.iterdir())
+    assert len(kept) == 3 and all(p.is_file() for p in kept), kept  # three files, no folder left
+    assert sorted(p.read_bytes() for p in kept) == [b"%PDF 0", b"%PDF 1", b"%PDF 2"]
+
+
+def test_a_download_past_the_largest_is_cancelled_while_it_writes(tmp_path):
+    """Fault: the size checked only at a download's end: a gzip answer (whose length is the packed one) or a stream
+    with no length grew on the disk to any size, and one with no end was never checked (the review's seventh round).
+    The watch cancels it past DOWNLOAD_LARGEST and deletes what it wrote; one within it runs on."""
+    view, start, _, _ = _downloads_delegate(tmp_path)
+    large, small = _Download(), _Download()
+    big = start(large, "Resume.pdf", 30_604)  # what WebKit gave for a 30 MB gzip answer
+    start(small, "Cover Letter.pdf").write_bytes(b"%PDF")
+    _grow(big, site_view.DOWNLOAD_LARGEST + 1)
+    view._watch()
+    assert large.cancelled and not small.cancelled and list(view._saving) == [small]
+    assert not big.parent.exists() and len(list(tmp_path.iterdir())) == 1
+
+
+def test_a_failed_download_leaves_nothing(tmp_path):
+    """Fault: a download that failed (its server dropped the connection) kept its part, of any size, marked as
+    downloaded: a server with no length sent 50 MB, then cut it, a hundred times (the review's seventh round)."""
+    _, start, _, fail = _downloads_delegate(tmp_path)
+    item = _Download()
+    _grow(start(item, "Resume.pdf", -1), 5 * site_view.DOWNLOAD_LARGEST)
+    fail(item)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_sign_out_cancels_the_downloads_under_way(tmp_path):
+    """Fault: forget() closed the web view and its downloads ran on: 6 MB more after the sign-out, then kept in the
+    next student's Downloads (the review's seventh round)."""
+    view, start, finish, _ = _downloads_delegate(tmp_path)
+    item = _Download()
+    start(item, "Resume.pdf").write_bytes(b"%PDF")
+    view.forget()
+    finish(item)  # WebKit's end, after the cancel
+    assert item.cancelled and list(tmp_path.iterdir()) == []
+
+
+def test_a_name_or_a_folder_the_disk_refuses_is_a_refused_download_never_an_error_in_webkit(tmp_path):
+    """Fault: a name of 130 emoji was past the disk's 255 bytes, and the look for a file of that name raised inside
+    WebKit's call on the main thread (the review's seventh round). A name is cut to fit; a Downloads folder that is
+    gone refuses the download, with WebKit's handler answered once."""
+    _, start, finish, _ = _downloads_delegate(tmp_path)
+    item = _Download()
+    part = start(item, "\U0001f600" * 130 + ".pdf")
+    assert part is not None and len(part.name.encode("utf-8")) <= site_view.NAME_BYTES
+    part.write_bytes(b"%PDF")
+    finish(item)
+    assert [p.suffix for p in tmp_path.iterdir()] == [".pdf"]
+    _, start, _, _ = _downloads_delegate(tmp_path / "gone")
+    assert start(_Download(), "Resume.pdf") is None
+
+
+# WebKit's own downloads, in a WKWebView that is in no window and a process that shows nothing (no Dock icon, never in
+# front), wired to the app's delegate: what a server on the website's origin can send (the review's seventh round).
+
+MB = 1024 * 1024
+
+
+class _Files(BaseHTTPRequestHandler):
+    """The website's origin, as a server that answers what it likes: every round's threat (the website's origin runs
+    code the app doesn't vet)."""
+
+    protocol_version = "HTTP/1.1"
+    stop = threading.Event()
+
+    def log_message(self, *_):
+        pass
+
+    def _head(self, extra: dict):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Disposition", 'attachment; filename="Resume.pdf"')
+        for name, value in extra.items():
+            self.send_header(name, value)
+        self.end_headers()
+
+    def _chunk(self, data: bytes):
+        self.wfile.write(f"{len(data):x}\r\n".encode() + data + b"\r\n")
+        self.wfile.flush()
+
+    def do_GET(self):
+        if self.path == "/cut.pdf":  # no length, 3x the largest, then the connection drops before its last chunk
+            self._head({"Transfer-Encoding": "chunked"})
+            for _ in range(3 * site_view.DOWNLOAD_LARGEST // MB):
+                self._chunk(b"\0" * MB)
+            self.connection.shutdown(socket.SHUT_RDWR)
+            self.connection.close()
+        elif self.path == "/gzip.pdf":  # a small length, as WebKit reads it; 3x the largest once unpacked
+            body = gzip.compress(b"\0" * (3 * site_view.DOWNLOAD_LARGEST))
+            self._head({"Content-Encoding": "gzip", "Content-Length": str(len(body))})
+            self.wfile.write(body)
+        elif self.path == "/small.pdf":
+            body = b"%PDF-1.4"
+            self._head({"Content-Length": str(len(body))})
+            self.wfile.write(body)
+        elif self.path == "/slow.pdf":  # no length, a MB each 50 ms till 4x the largest or told to stop
+            self._head({"Transfer-Encoding": "chunked"})
+            for _ in range(4 * site_view.DOWNLOAD_LARGEST // MB):
+                if self.stop.is_set():
+                    break
+                self._chunk(b"\0" * MB)
+                time.sleep(0.05)
+            self._chunk(b"")
+        else:
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+
+@pytest.fixture
+def files():
+    _Files.stop.clear()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Files)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    _Files.stop.set()
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def webkit(tmp_path, files):
+    """A WKWebView in no window, with the app's configuration and delegate, for the `files` site."""
+    import AppKit
+
+    AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyProhibited)
+    _, web_class, delegate_class = site_view._classes()
+    events = []
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    view = site_view.SiteView(site_view.Site.of(files), downloads=downloads,
+                              on_event=lambda kind, detail: events.append((kind, detail)))
+    delegate = delegate_class.alloc().init()
+    delegate.view = view
+    web = web_class.alloc().initWithFrame_configuration_(AppKit.NSMakeRect(0, 0, 800, 600),
+                                                          site_view._configuration(view))
+    web.setNavigationDelegate_(delegate)
+    kit = {"view": view, "web": web, "delegate": delegate, "events": events, "downloads": downloads, "site": files}
+    yield kit
+    web.stopLoading()
+
+
+def _spin(until, seconds: float) -> None:
+    """Run this thread's run loop, as the app's does, till `until()` or `seconds`."""
+    import Foundation
+
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and not until():
+        Foundation.NSRunLoop.currentRunLoop().runUntilDate_(Foundation.NSDate.dateWithTimeIntervalSinceNow_(0.05))
+
+
+def _download(kit, path: str) -> None:
+    import Foundation
+
+    def begun(item) -> None:  # a block of WebKit's: it returns nothing, or the process aborts
+        item.setDelegate_(kit["delegate"])
+
+    kit["web"].startDownloadUsingRequest_completionHandler_(
+        Foundation.NSURLRequest.requestWithURL_(Foundation.NSURL.URLWithString_(kit["site"] + path)), begun)
+
+
+def _ended(kit):
+    return lambda: any(kind in ("downloaded", "download failed", "refused download") for kind, _ in kit["events"])
+
+
+def _biggest(folder: Path) -> int:
+    return max((p.stat().st_size for p in folder.rglob("*") if p.is_file()), default=0)
+
+
+def _left(folder: Path) -> list[str]:
+    return sorted(str(p.relative_to(folder)) for p in folder.rglob("*"))
+
+
+def test_a_few_downloads_at_once_go_and_a_flood_stops(webkit):
+    """Fault: one each 3 s dropped the website's own second download (the review's fifth round), and with no allowance
+    a page saved a file at each click, with no end (the fourth). Real WebKit: twelve downloads begun at once, as no
+    click can be, so the count is the allowance's, not the machine's. Each kept one has a name of its own."""
+    for _ in range(12):
+        _download(webkit, "/small.pdf")
+    _spin(lambda: sum(kind in ("downloaded", "refused download", "download failed")
+                      for kind, _ in webkit["events"]) >= 12, 30)
+    kept = _left(webkit["downloads"])
+    assert site_view.DOWNLOADS_AT_ONCE <= len(kept) < 12, webkit["events"]
+    assert any(kind == "refused download" and detail.startswith("too many") for kind, detail in webkit["events"])
+    assert kept[0] == "Resume (1).pdf" and "Resume.pdf" in kept and all(name.endswith(".pdf") for name in kept)
+
+
+def test_a_download_cut_off_past_the_largest_leaves_nothing(webkit):
+    """Fault: a download of no length whose connection dropped kept its part, of any size, marked as downloaded (the
+    review's seventh round). Real WebKit: 30 MB with no length, cut before its last chunk."""
+    _download(webkit, "/cut.pdf")
+    _spin(_ended(webkit), 30)
+    _spin(lambda: False, 1)
+    assert _left(webkit["downloads"]) == [], webkit["events"]
+
+
+def test_a_gzip_download_past_the_largest_is_not_kept(webkit):
+    """Fault: the size checked by WebKit's expectedContentLength, the packed length of a gzip answer: a 30 MB file
+    began as a 30 KB one (the review's seventh round). Real WebKit."""
+    _download(webkit, "/gzip.pdf")
+    _spin(_ended(webkit), 30)
+    _spin(lambda: False, 1)
+    assert _left(webkit["downloads"]) == [], webkit["events"]
+    assert any(kind == "refused download" and "too large" in detail for kind, detail in webkit["events"])
+
+
+def test_a_download_is_cancelled_while_it_grows_past_the_largest(webkit):
+    """Fault: nothing looked at a download while it ran: a stream with no length passed 10, 20, 30 MB on the disk, and
+    one with no end was never checked (the review's seventh round). Real WebKit, a MB each 50 ms: the watch cancels it
+    within DOWNLOAD_WATCH of passing DOWNLOAD_LARGEST and deletes it."""
+    biggest = [0]
+
+    def grown() -> bool:
+        biggest[0] = max(biggest[0], _biggest(webkit["downloads"]))
+        return _ended(webkit)() or biggest[0] > 2 * site_view.DOWNLOAD_LARGEST
+
+    _download(webkit, "/slow.pdf")
+    _spin(grown, 30)
+    _Files.stop.set()
+    _spin(lambda: False, 1)
+    assert biggest[0] <= site_view.DOWNLOAD_LARGEST + 8 * MB, f"{biggest[0]} bytes on the disk as it ran"
+    assert _left(webkit["downloads"]) == [], webkit["events"]
+    assert ("refused download", "too large while written: Resume.pdf") in webkit["events"]
+
+
+def test_a_sign_out_stops_a_download_under_way(webkit):
+    """Fault: forget() closed the web view and the download ran on, 6 MB more, then kept in the next student's
+    Downloads (the review's seventh round). Real WebKit."""
+    _download(webkit, "/slow.pdf")
+    _spin(lambda: _biggest(webkit["downloads"]) > MB, 15)
+    webkit["view"].forget()
+    at_forget = _biggest(webkit["downloads"])
+    _spin(lambda: _biggest(webkit["downloads"]) > at_forget + 5 * MB, 3)
+    _Files.stop.set()
+    _spin(lambda: False, 1)
+    assert _left(webkit["downloads"]) == [], webkit["events"]
+
+
+def test_a_sign_out_gives_the_next_student_their_own_downloads():
+    """Fault: the downloads' total (DOWNLOADS_MOST) kept across a sign-out, so the last student's page used up the
+    next one's (the review's sixth round). forget() starts it again; with no web view built, nothing else runs."""
+    view, now = site_view.SiteView(site_view.Site.of("http://127.0.0.1:3000")), 0.0
+    for _ in range(2 * site_view.DOWNLOADS_MOST):  # one each DOWNLOAD_EVERY, past the total
+        now += site_view.DOWNLOAD_EVERY
+        view._downloads.take(now)
+    assert not view._downloads.take(now + site_view.DOWNLOAD_EVERY)  # used up
+    view.forget()
+    assert view._downloads.take(now + 2 * site_view.DOWNLOAD_EVERY)
+
+
+def test_a_webkit_with_no_switch_gets_no_web_view(monkeypatch):
+    """Fault: a web view built all the same on a WebKit with no service-worker switch, with a warning, its workers on
+    (2026-12-24, the review's third round): the web view must not be built (NotBuilt), and the window's rail then opens
+    the browser (Bridge.show_site). WebKit's own configuration, with no window: tests/test_site_view.py's
+    test_a_webkit_with_no_switch_is_told_apart checks the switch's read on any OS."""
+    site = site_view.Site.of("http://127.0.0.1:3000")
+    monkeypatch.setattr(site_view, "_no_service_workers", lambda prefs: False)
+    with pytest.raises(site_view.NotBuilt):
+        site_view._configuration(site_view.SiteView(site))
+    monkeypatch.setattr(site_view, "SERVICE_WORKERS_OFF", False)  # the control run's (--keep-workers)
+    assert site_view._configuration(site_view.SiteView(site)) is not None
 
 
 def test_the_frame_keeps_the_website_right_of_the_rail_on_each_resize():

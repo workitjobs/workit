@@ -83,7 +83,11 @@ them). Notes the scripts don't say:
   bare path: Node resolves no extension, and `model.ts`'s bare import of
   `holdings` failed `cuts.test.ts` with "Cannot find module" (2026-11-01).
   A type-only import can use `@/`, since it is erased. There is no
-  component or browser runner. **`node --test` reads its paths as globs**,
+  component or browser runner. CI runs `npm test` on every PR (since
+  2026-12-24; before, nothing did). **The script's pattern is in double
+  quotes**: `cmd` on Windows passes single quotes on as part of the name,
+  so `npm test` there ran 0 tests and passed. Read the count, not only the
+  exit code. **`node --test` reads its paths as globs**,
   so a test under a dynamic route's folder (`[jobId]`, `[resumeId]`) runs
   nothing when named as it is: write the brackets as `[[]jobId[]]` in a
   quoted path (unquoted, the shell globs it back to `[jobId]`), or the run
@@ -1288,12 +1292,14 @@ selling line that says what the product does** and "See how", a
     mix of skills and never languages alone, never a soft skill (the app's
     keyword reader leaves them out), and only a line that takes a skill is
     tinted. The app makes every change at once and also lists each skill
-    under Skills. **The fourth is the Documents page in Grid View**
-    (`resume-shelf.tsx`), which a student picks, since the page opens in the
-    list: the resume the third one tailored arrives, its job lands on it, a
-    search finds it and Download PDF takes it. Two or four columns, by one
-    switch (`--four` in `.tool-shelf`, landing.css) that every card's place
-    and move is worked out from. **What a resume says is
+    under Skills. **The fourth is the Documents page's table**
+    (`resume-shelf.tsx`): the resume the third one tailored arrives under
+    the primary one, its job beside it, a search finds it and Download PDF
+    takes it, the file coming out into the room the search left. Name,
+    Target Job and ⋮, with Date Modified in a wide box (`.tool-shelf`,
+    landing.css); Type is left out for room. It drew the Grid View until
+    the app archived that (2026-12-25): **a picture shows a view the app
+    still has**. **What a resume says is
     grey pills in every picture, on a letter page, placed as
     the app places it** (the user; `Line` and its rows in
     `resume-page.tsx`). **A keyword is the exception**: one solid tag, the
@@ -1391,7 +1397,10 @@ selling line that says what the product does** and "See how", a
     the column keeps one height whichever row is open: grown with each row,
     it shifted by up to 10px. Each row has the deep dive's icon (`icon` in
     `features/types.ts`, required). Below lg the order is heading, box, rows
-    (one tree, `display: contents`). `product-accordion.tsx`.
+    (one tree, `display: contents`). A closed row's picture is
+    `content-visibility: hidden` once its fade is over, so the browser lays
+    out and paints four pictures and not sixteen (2026-12-24).
+    `product-accordion.tsx`.
   - **Drifting rows** (`.drift-row`: the logo strip)
     draw their items twice and move by half their width, still with
     reduced motion.
@@ -1432,7 +1441,11 @@ selling line that says what the product does** and "See how", a
   scrolls (`floating-header.tsx`); on a page that draws the grid, from lg
   up, the hairline shows at the top too and the grid's rails run through
   the bar with an ink square at each crossing (`.header-line`,
-  `.header-marks` in landing.css, switched on by `.landing:has(.draft)`),
+  `.header-marks` in landing.css, switched on by `data-grid`, which
+  `floating-header.tsx` sets on the home page's address; **never by
+  `.landing:has(...)`**: a `:has()` on the page's root styled the whole
+  page again for each piece of HTML that arrived, and blocked a slow phone
+  for about 1.2 s, 0.4 s without it, 2026-12-24),
   and the home hero's frame hangs from it (`DraftLines first` draws no
   top line of its own); its menu panels are solid white with a hairline edge
   and a deep shadow, 8px under the foot line (`MENU_PANEL`: translucent
@@ -1975,9 +1988,11 @@ selling line that says what the product does** and "See how", a
   the slugs the site shows, `featurePages`, and the page's `notFound()` makes any other a 404; the
   metadata comes from each content file). **Never set `dynamicParams = false`
   on a prerendered dynamic segment here** (KAN-368): an unlisted value then
-  matches no route, Next falls through to the seeker `@modal/[...catchAll]`,
-  which matches every path, and a signed-out visitor lands on `/login`
-  instead of the 404, and `features/feature-page.tsx`
+  matches no route and falls through to a catch-all. **Every address no page
+  has is the 404 through `(landing)/[...catchAll]/page.tsx`** (2026-12-24),
+  signed in or not, between the marketing header and footer: without it the
+  seeker `@modal/[...catchAll]` took them all, and `/features` or a mistyped
+  address sent a signed-out visitor to `/login`; and `features/feature-page.tsx`
   draws every one: hero, the animation shown large, three or four deep
   dives, How it works, the other features, an FAQ and a closing call to
   action. Auto Apply's page alone adds `onDesktop` after the deep dives
@@ -2852,11 +2867,11 @@ selling line that says what the product does** and "See how", a
   about 1500px a Card View job card falls under the 1190px where its facts
   keep one row (241px tall, 295px with two). It never opens over the page. WorkIt Auto
   Apply's window draws the same panel, its Mode and Usage tiles as rows. **Each section has one name in the panel**
-  (Application Tracker, Experiences, Documents), short enough for a tile: a
+  (Application Tracker, Experiences, Resumes & Letters), short enough for a tile: a
   `short` for the tile beside a longer name in the sheet ("Applications
   Tracker") read as two sets of names for one app (2026-11-05). A name may
   take two lines on its tile, no more (`RAIL_BUTTON` wraps one where shadcn
-  cut it): "Application Tracker" takes two (KAN-1113), and the bar's title
+  cut it): "Application Tracker" (KAN-1113) and "Resumes & Letters" take two, and the bar's title
   is cut short with an ellipsis on a 375px phone. **The
   rail lists the places a student works in** (2026-11-23): a page read one
   time (a download, a promotion) is a link inside the section it belongs
@@ -2866,7 +2881,8 @@ selling line that says what the product does** and "See how", a
   everywhere a student reads them**: the bar's title, page titles, Back
   links, breadcrumbs and any line that sends them there ("in Personal
   Details", "on Experiences"). Never "Applications Tracker", "Resumes & Experiences" or
-  "My Profile" again. Documents' tabs, Resumes and Cover Letters
+  "My Profile" again, nor "Documents" for Resumes & Letters (its name until
+  2026-12-25; older notes here keep it). Its tabs, Resumes and Cover Letters
   (KAN-766), name its two pages and their Back links ("Back to
   Resumes"). On hover
   and press only the fills move; the icon stays still (KAN-426), since a
@@ -2946,7 +2962,11 @@ selling line that says what the product does** and "See how", a
   the API authorizes as everywhere. In the mode: the Chrome
   extension's parts go (the ask for the extension, the Written Answers and
   Workday Sign-Up cards, through `OutsideApp`); `/auto-apply` reads nothing, since
-  the app draws its own queue over it; and an Auto Apply button, Top
+  the app draws its own queue over it; Auto Apply's tabs gain Job-Site
+  Accounts (`/auto-apply/accounts`, 2026-12-22), the one tab beside the
+  Queue there, a stand-in the app covers with its own tab, where it keeps
+  each job site's password on the Mac and the general job-site password a
+  run needs (not found outside the app); and an Auto Apply button, Top
   Matches' Add to Queue and a removal or an Undo change the queue through
   the API as ever, then tell the app (`queue-changed`) where they would ask
   the extension to open tabs. **The messages only tell the app what
@@ -3012,7 +3032,9 @@ selling line that says what the product does** and "See how", a
   dialog over a dialog"). The slot's
   `default.tsx` and `[...catchAll]/page.tsx` both render nothing: without
   the catch-all, a link out of the modal to another seeker page would leave
-  the modal open over it, since a slot keeps what it last matched. The
+  the modal open over it, since a slot keeps what it last matched. (Hiding
+  the modal by address in its place was tried in a small app, 2026-12-24:
+  Settings then opened a second time with the first time's data.) The
   catch-all makes every path a page to the lint's
   `@next/next/no-html-link-for-pages`, so it flags every internal
   `<a href>`: use `<Link>`, or, where a full reload is the point (the
@@ -4900,6 +4922,12 @@ issues the session; the Python API verifies the token and authorizes.
 auth or adding an API call.** The login, signup and OAuth flows on this side
 are in `docs/auth.md`.
 
+- **Every sign-out here is local scope** (`signOut({ scope: "local" })`):
+  it ends this browser's session at Supabase and no other. Sign Out's
+  default global scope ended every session of the account, so a Sign Out
+  in WorkIt for Mac's web view signed the app itself out (2026-12-24, the
+  adversarial review). `/app-session` takes only the app's own POST of its
+  code and serves no page (`docs/auth.md`, "WorkIt Auto Apply's web view").
 - **The token travels server-side.** The browser holds only Supabase's `sb-*`
   cookies; server code reads the access token and forwards it to `apiFetch()`
   as a Bearer header, so the API never sees cookies and needs no CORS. Use
@@ -5189,7 +5217,10 @@ are in `docs/auth.md`.
   Tailor's Pick a Resume keeps), and once the table scrolled with the page
   a switch of layout also switched how the page scrolled. The loading
   frame draws the layout the cookie names ((list)/loading.tsx), or the
-  page jumped from a table to the grid as it loaded. **It is laid
+  page jumped from a table to the grid as it loaded. **The grid is
+  archived** (`GRID_VIEW_LIVE` in `resumes/view.ts`, false; the user's
+  call, 2026-12-25): the table is the only layout and there is no switch,
+  as with the Jobs page's Card View. Its code and cookie stay. **It is laid
   out as the Applications Tracker is**, so keep the two alike: the search
   on its own row, then the Sort dropdown first (Date Modified, the
   default, and the rest in `?sort=`, KAN-366; first in the row since
@@ -5380,8 +5411,12 @@ are in `docs/auth.md`.
   the whole page; a printed resume and the editor's Sections outline of it
   keep "Experience" (`SECTION_LABELS` in `resumes/[resumeId]/model.ts`,
   mirroring the API's `fields.py`), and its entries stay a "Job". Its mark
-  is Phosphor `Path` in `section-icons.tsx` and `intake-steps.tsx`, which
-  change together.
+  is Phosphor `Buildings` and Projects' is `Cube` (KAN-1164) in
+  `section-icons.tsx` and `intake-steps.tsx`, which change together, with
+  WorkIt for Mac's own copy of the marks it draws (`HEADS`,
+  `../apply-agent/window/src/profile.tsx`). A custom section's mark comes
+  from its name (`customMark` in `sections.ts`, `docs/screens.md`): a name
+  added to `SUGGESTED_SECTIONS` needs one there too.
 - **The Experiences view has one toolbar, held, and a side menu** (the
   design review of 2026-12-03, `(seeker)/experiences/bank-screen.tsx`). The
   toolbar is every page table's (`../docs/design.md`): the search with Add
@@ -5474,10 +5509,13 @@ are in `docs/auth.md`.
   needs the guard too. A new state a row can show joins `fake-bank.ts`. It
   sits under `/experiences`, not `/dev`, so the sidebar lights Experiences,
   and `experiences/loading.tsx` is the right skeleton for it.
-  **Colour on a card is an entry's state and nothing else** (the user's
-  picks, 2026-12-21): a green dot and a green Present badge (`positive`) on
-  an entry that runs to Present, a brand ring on an Expected one, a grey
-  ring on the past. The marks,
+  **An entry's dot is one small grey dot, whatever its dates** (KAN-1164,
+  the user's pick, 2026-12-25): it marks where the entry starts and carries
+  no state, and the words say when (the dates, "Expected", the green Present
+  badge). A grey ring for the past, a brand ring for Expected and a filled
+  green dot for Present read as steps of a progress bar, so a finished job
+  looked unfinished. **Colour on a card is a badge's**: green Present
+  (`positive`) and the amber badge for a missing fact. The marks, dots,
   chevrons and bullet dots are grey and the skill chips are Profile's pill
   (`Badge` `tag` `pill`): purple on all of them read as a page of links,
   and the settled rule (`../docs/design.md`) gives Experiences no

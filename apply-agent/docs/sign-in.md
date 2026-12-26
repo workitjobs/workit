@@ -416,9 +416,12 @@ general job-site password.
   Lisul types one password and presses Save (`POST /accounts/password
   {password}`, `AccountsTab.choose`). It is saved in the secrets file
   under the name `keychain.CHOSEN` ("all job sites"), a name that no site
-  has. In WorkIt Auto Apply it is in Auto Apply, under Application Info,
-  Job-Site Sign-Up (`window/src/sign-up.tsx`), not in Settings, under the
-  email for new accounts: the two are what each new account is made with.
+  has. In WorkIt Auto Apply it is in Auto Apply, under Job-Site Accounts,
+  in Job-Site Sign-Up at the top of the tab (`window/src/sign-up.tsx`), not
+  in Settings, under the email for new accounts: the two are what each new
+  account is made with. It was under Application Info from 2026-12-09 to
+  2026-12-22, when the Mac app's web view began to show the website's
+  Application Info, which has no such card (the user's call).
   - It must keep `accounts.RULE`: 12 to 16 characters, with an upper-case
     letter, a lower-case letter, a digit and one of `! @ # $ % *`, and
     nothing else. The rule is meant to suit almost every job site: some
@@ -565,9 +568,9 @@ never a broken call.
   never a made-up address per site).
   - **Your email for new accounts** (`AccountsTab.choose_email`,
     `keychain.NEW_EMAIL` in the Employer accounts section): Apply makes
-    each new account with it. In WorkIt Auto Apply it is in Application
-    Info's Job-Site Sign-Up, above the general job-site password
-    (2026-12-09, moved from Settings). With none, it uses the profile's email.
+    each new account with it. In WorkIt Auto Apply it is in Job-Site
+    Sign-Up, at the top of Job-Site Accounts, above the general job-site
+    password (2026-12-09, moved from Settings; there since 2026-12-22). With none, it uses the profile's email.
     `Accounts.login` reads it once for each Application, so the account
     it makes and the row that lists it name the same email. Use profile
     email takes it away. A Developer checkout's Gmail reads only its own

@@ -217,7 +217,7 @@ with the failure it prevents.
   any entry. Read it before changing the bank's sections, a resume's
   section order or import's headings.
 - `docs/cover_letters.md` — KAN-766's cover letters design, step 1 built:
-  the Documents page's Cover Letters tab lists the letters WorkIt wrote
+  the Resumes & Letters page's Cover Letters tab lists the letters WorkIt wrote
   as written answers, and those WorkIt for Mac sent
   (`GET /applicants/{id}/cover-letters`). The rest is
   a draft for review: uploads (a new `cover_letters` table), then the
@@ -379,6 +379,14 @@ with the failure it prevents.
   page of open jobs), which list **job postings**. A hiring system is never
   a "job board", and WorkIt's own `/jobs` is "the Jobs page". The scraper's
   code keeps its older names (`board`, `provider`); leave them as they are.
+- **Every PR opened with Claude is chosen to be a draft or open (ready for
+  review)** (KAN-1035). Before Claude opens one, it asks the user which,
+  unless the user already said, and recommends one: **draft** while work or
+  local tests remain (no CI job runs, so it costs nothing), **open** when
+  the PR is finished and needs its CI run (`gh pr create --draft`, or
+  without the flag). Claude marks a draft ready (`gh pr ready`) only when
+  the user says so, since that starts a full run. Why:
+  `.github/CLAUDE.md`, "The cost goal".
 - Pre-PR review and bug hunts use the `pr-review` skill
   (`.claude/skills/pr-review/`).
 - **A PR that touches the submit or drive guards gets an adversarial review
@@ -389,8 +397,9 @@ with the failure it prevents.
   new click path, or a new way a page can trick the guard, joins
   `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
   holds for the website's web view in WorkIt Auto Apply's window
-  (`apply-agent/src/apply/site_view.py`, D36): the reviewer tries to make a
-  page reach the app's bridge, and a new way joins
+  (`apply-agent/src/apply/site_view.py`, D36) and for the lock on the
+  window's own page (`apply-agent/src/apply/own_page.py`): the reviewer
+  tries to make a page reach the app's bridge, and a new way joins
   `apply-agent/tests/test_site_view_webkit.py`.
 
 ## Agent skills

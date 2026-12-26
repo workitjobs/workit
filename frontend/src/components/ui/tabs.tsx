@@ -35,7 +35,9 @@ export type TabLink = { value: string; label: string; href: string };
  * application page then used the switcher for both and it read as a
  * setting of one view. The user found the underline row plain, with no
  * motion, and picked the switch's slide over five animated underlines.
- * `ruled` keeps the hairline under a row that heads a page or a pane.
+ * `ruled` keeps the hairline under a row that heads a pane, between a job's
+ * header and its content. Documents' and Auto Apply's rows, at a page's
+ * top, have none (the user's call, 2026-12-25).
  *
  * `shallow` moves the query in place (components/shallow-routing.tsx), for
  * panes the page already drew, as `SegmentedLinks` does; without it the
@@ -55,8 +57,8 @@ export function TabLinks({
   options: TabLink[];
   value: string;
   shallow?: boolean;
-  /** A rule under the row, the open tab's underline on it: for a row of
-   *  tabs heading a page (Documents), not tabs inside a bar. */
+  /** A rule under the row: for tabs between a header and the content they
+   *  switch (a job's page), not tabs at a page's top or inside a bar. */
   ruled?: boolean;
   className?: string;
 }) {
