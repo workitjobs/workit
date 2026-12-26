@@ -915,7 +915,7 @@ shows it in a window with a stand-in rail and bar.
   own (`tests/own_page_host.py`): each trick, with its control run with
   no lock, which shows it loads its page.
 - Tests: `tests/test_site_view.py` (no window, CI's fast list) and
-  `tests/test_site_view_webkit.py` (a Mac, in `apply-hostile`): hostile
+  `tests/test_site_view_webkit.py` (GitHub's Mac, in `web-view`): hostile
   pages that try every way to the bridge, in every kind of frame, and each
   test names the fault it alone catches (a fault run, 2026-12-02, put each
   one in). **A change to `site_view.py`, `own_page.py` or to what reaches

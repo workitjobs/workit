@@ -120,6 +120,7 @@ jobs:
       apply: ${{ steps.filter.outputs.apply_shared == 'true' || steps.filter.outputs.apply_agent == 'true' }}
       apply_window: ${{ steps.filter.outputs.apply_window }}
       backend: ${{ steps.filter.outputs.backend }}
+      web_view: ${{ steps.filter.outputs.web_view }}
     steps:
       # A PR's files come from the API; any other event diffs the checkout.
       - uses: actions/checkout@v7
@@ -136,6 +137,16 @@ jobs:
               # The Rules table the API serves (KAN-756) is the engine's
               - autofiller_extension/fill-engine
               - .github/workflows/ci.yml
+            # The website's web view in WebKit's window and what it is built on: the web-view job costs Mac minutes, so
+            # only these start it. app_window.py is left out: the tests read two layout numbers of it, and it changes often
+            web_view:
+              - apply-agent/src/apply/site_view.py
+              - apply-agent/src/apply/own_page.py
+              - apply-agent/tests/test_site_view_webkit.py
+              - apply-agent/tests/site_view_host.py
+              - apply-agent/tests/own_page_host.py
+              # pywebview's and pyobjc's versions
+              - apply-agent/uv.lock
             apply_agent:
               - apply-agent/**
             # What every Apply job reads outside apply-agent/
@@ -348,6 +359,31 @@ jobs:
         timeout-minutes: 2
       # No apply-browsers here: the fast tests' and the tile's files have browser cases that skip without one, and
       # with the browsers installed first they ran in parallel and hung the fast tests (2026-11-15).
+
+  # The website's web view in WebKit (D36) against hostile pages, in pywebview windows. On GitHub's Mac, never a
+  # developer's (KAN-1150, 2026-12-26): its windows take the focus of whoever works there, and macOS suspends its page
+  # when they can't. Paid once the repo is private, about $0.20 a run, so it has a narrow filter (web_view).
+  web-view:
+    needs: [changes, engine]
+    if: needs.changes.outputs.web_view == 'true' && needs.engine.outputs.set == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 13
+    defaults:
+      run:
+        working-directory: apply-agent
+    steps:
+      - uses: actions/checkout@v7
+        timeout-minutes: 3
+        with:
+          submodules: true
+          fetch-depth: 0
+          token: ${{ secrets.FILL_ENGINE_TOKEN }}
+      - uses: ./.github/actions/apply-setup
+        timeout-minutes: 5
+      # 100 to 115 s; at 3 minutes a slow run was stopped (2026-12-25, 2026-12-26).
+      - name: Website view hostile pages
+        timeout-minutes: 5
+        run: uv run pytest -q -rs tests/test_site_view_webkit.py
 
   # The student page (apply-agent/window/, KAN-867): its view model's tests, then its build, which must match the file
   # committed into the package (apply/student_page/index.html), so the page a Student build ships can't drift from its

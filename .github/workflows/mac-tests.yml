@@ -225,7 +225,7 @@ jobs:
     needs: place
     if: needs.place.outputs.engine == 'true' && needs.place.outputs.apply == 'true'
     runs-on: ${{ fromJSON(needs.place.outputs.runs_on) }}
-    timeout-minutes: 34
+    timeout-minutes: 29
     defaults:
       run:
         working-directory: apply-agent
@@ -250,12 +250,6 @@ jobs:
       - name: Submit guard hostile pages
         timeout-minutes: 12
         run: uv run pytest -q -n 3 --dist loadgroup --durations=15 -m "not nightly" tests/test_submit_guard_hostile.py
-      # The website's web view in WebKit (D36): hostile pages in a pywebview window of its own, 85 to 115 s. At 3
-      # minutes a slow run was stopped (2026-12-25, 2026-12-26).
-      - name: Website view hostile pages
-        if: ${{ !cancelled() }}
-        timeout-minutes: 5
-        run: uv run pytest -q tests/test_site_view_webkit.py
       # Every page's control, on a PR that changes what the control reads (the hostile_pages filter); the others
       # run three on PRs and the rest nightly. Runs even after a red step above, so neither hides the other.
       - name: Every hostile page's control

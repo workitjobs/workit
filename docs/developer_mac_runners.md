@@ -31,7 +31,7 @@ marking a draft ready. A draft starts none.
   `run-on-github-mac` comes off by itself once used.
 - **Adding or removing one starts all three jobs again,** in the new place. Other
   labels change nothing.
-- **Only `run-on-github-mac` spends money.** With no Mac online, the tests wait.
+- **Of these, only `run-on-github-mac` spends money.** With no Mac online, the tests wait.
   GitHub's Macs can be full too: on 2026-12-26 two jobs were dropped after 15
   minutes with no Mac free.
 - When a label, a reopen or "ready for review" starts the run, the PR's author
@@ -90,4 +90,6 @@ about 45 minutes. CI's Linux and Windows jobs do not wait: they run on GitHub.
   release instead.
 - Check one PR from a developer with no Mac.
 
-`publish-app.yml` stays on GitHub's Mac: it holds the Apple signing keys.
+**Always on GitHub's Mac:** `publish-app.yml`, which holds the Apple signing keys,
+and CI's `web-view` job, whose windows would take your focus. It runs only on a PR
+that changes the website's web view, about $0.20 a run.

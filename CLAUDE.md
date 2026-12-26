@@ -419,8 +419,8 @@ with the failure it prevents.
   holds for the website's web view in WorkIt Auto Apply's window
   (`apply-agent/src/apply/site_view.py`, D36) and for the lock on the
   window's own page (`apply-agent/src/apply/own_page.py`): the reviewer
-  tries to make a page reach the app's bridge, and a new way joins
-  `apply-agent/tests/test_site_view_webkit.py`.
+  tries to make a page reach the app's bridge, a new way joins
+  `apply-agent/tests/test_site_view_webkit.py`, and CI's `web-view` job has passed.
 
 ## Agent skills
 

@@ -1,7 +1,7 @@
 """The website's web view in WebKit, against hostile pages (D36, W14; apply/site_view.py; the gate of
 docs/desktop_application_auto_apply.md's W14): no page in it reaches the app's bridge, and workitApp takes only the
 website's own page's typed messages. A Mac only (WKWebView, a pywebview window in tests/site_view_host.py); in CI's
-apply-hostile job. tests/test_site_view.py checks the same rules with no window.
+web-view job. tests/test_site_view.py checks the same rules with no window.
 
 Two servers on this machine are two origins: SITE plays the website (127.0.0.1) and OTHER another site (localhost, on
 another port). SITE's /hostile page tries every way to the bridge: pywebview's names in every kind of frame (the page,
