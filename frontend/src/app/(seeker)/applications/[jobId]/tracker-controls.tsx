@@ -133,6 +133,9 @@ export function StageMenu({
               )
             : undefined
         }
+        // The pill is as wide as its own stage: a list held to "Applied"
+        // cut "Interviewing" short.
+        listClassName={compact ? "w-max max-w-none" : undefined}
         onValueChange={(next) => {
           if (!next || next === stage || pending) return;
           if (asksFirst(stage)) setAsking(next as PickableStage);

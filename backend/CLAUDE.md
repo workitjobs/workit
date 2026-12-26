@@ -1571,8 +1571,8 @@ Find files with a directory listing; these are the rules for where code goes.
   closed after they tracked it (`postings.reachable`, KAN-544). So the
   panel's resume switch on an added job works. **A closed posting's
   description stays readable to the students who track it** (KAN-1163):
-  `GET /applicants/{id}/applications/{job_id}` returns it, and the list
-  leaves it out. The application page said it was gone while
+  `GET /applicants/{id}/applications/{job_id}` returns it, with what it
+  asks for (`requirements`, KAN-1162), and the list leaves both out. The application page said it was gone while
   `job_postings` still held it, for 77 of 79 closed postings on
   2026-12-25.
 - **Identity fields load through `app/services/identity.py`**

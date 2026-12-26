@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getResumeFileUrl, listResumes, type ResumeItem } from "@/lib/resume-actions";
+import { openSentResume } from "@/lib/sent-resume-actions";
 
 /**
  * Reads of the applicant's uploads, for Server Components. Not in
@@ -61,7 +62,23 @@ export async function readUploadedPdf(
   return { pdf: data, error };
 }
 
-// The file behind a link getResumeFileUrl just answered, base64. Not
+// A sent resume's PDF, base64: the copy that went out, not the resume as it
+// is today, for its picture on the application's page (/api/resume-preview).
+// The API answers a snapshot as the PDF itself and a stored file as a link.
+// A Word file comes back as `pdf: null` with no error, as an upload's does.
+export async function readSentPdf(
+  sentId: string,
+): Promise<{ pdf: string | null; error: string | null }> {
+  const { data: file, error } = await openSentResume(sentId);
+  if (!file) return { pdf: null, error: error ?? "Could not open the resume." };
+  if (file.data) return { pdf: file.data, error: null };
+  if (!file.url) return { pdf: null, error: "Could not open the resume." };
+  if (!new URL(file.url).pathname.toLowerCase().endsWith(".pdf")) return { pdf: null, error: null };
+  const read = await readPdf(file.url);
+  return { pdf: read.data, error: read.error };
+}
+
+// The file behind a link the API just answered, base64. Not
 // exported: a helper that fetched any URL it was handed must never become an
 // endpoint a page script can call.
 async function readPdf(url: string): Promise<{ data: string | null; error: string | null }> {

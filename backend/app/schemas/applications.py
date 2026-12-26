@@ -14,6 +14,7 @@ from pydantic import (
 
 from app.models.dto import application_stage
 from app.schemas.jobs import Highlight, JobListing
+from app.schemas.requirements import JobRequirement
 from app.schemas.sent_resume import SentResumeResponse
 
 
@@ -133,6 +134,15 @@ class Application(BaseModel):
     # Up to 3 reasons behind `match`, as the Jobs page card lists them; empty
     # whenever `match` is null.
     highlights: list[Highlight] = []
+
+
+class ApplicationDetail(Application):
+    """GET .../applications/{job_id}: one application, with what its posting
+    asks for, read from the description as GET /jobs/{id}/requirements reads
+    an open one's (services/requirements.py). Empty when there is no
+    description, or it states nothing the rules know."""
+
+    requirements: list[JobRequirement] = []
 
 
 class BatchRequest(BaseModel):

@@ -5,16 +5,15 @@ import { jobLogo } from "@/lib/job-logo";
 
 import { SEEKER_GUTTER } from "../../gutter";
 import { ListingsError } from "../listing-card";
+import { toPosting } from "../to-posting";
 import { JobActionBar } from "./action-bar";
-import { CompanyTab } from "./company-tab";
-import { companyFromPosting } from "./description";
-import { JobCard } from "./job-card";
 import { JobTabPanes, JobTabs } from "./job-tabs";
 import {
   JOB_PAGE_WIDTH,
   JobBarSummary,
   JobViewActions,
   JobViewBody,
+  JobViewCompany,
   JobCardActions,
   JobPanel,
   JobViewHeader,
@@ -78,7 +77,8 @@ export async function JobPage({
         <JobPanel
           header={
             <JobViewHeader
-              job={job}
+              posting={toPosting(job)}
+              logo={jobLogo(job)}
               actions={<JobCardActions view={view} job={job} notInterested />}
               buttons={<JobViewActions view={view} job={job} />}
               titleAs={listed ? "h2" : "h1"}
@@ -90,13 +90,11 @@ export async function JobPage({
           <JobTabPanes
             overview={<JobViewBody view={view} job={job} />}
             company={
-              <JobCard as="div">
-                <CompanyTab
-                  name={job.company}
-                  company={view.company}
-                  about={job.description ? companyFromPosting(job.description, job.company) : null}
-                />
-              </JobCard>
+              <JobViewCompany
+                name={job.company}
+                company={view.company}
+                description={job.description}
+              />
             }
           />
         </JobPanel>

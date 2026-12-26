@@ -107,8 +107,8 @@ export function sentWith(app: Application, sent: SentResume[]): SentResume[] {
  * ended at Applied. When the last dated step that names a stage names
  * another one, the current stage leads `past` with no day.
  *
- * Apply By and the closing date are not steps: the headline and Job
- * Posting show them.
+ * Apply By and the closing date are not steps: the headline and the
+ * job's header show them.
  */
 export function stepsOf(app: Application, sent: SentResume[], now: Date) {
   const applied = app.appliedOn ? sortKey(app.appliedOn) : null;

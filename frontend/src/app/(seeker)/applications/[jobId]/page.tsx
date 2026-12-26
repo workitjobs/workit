@@ -5,6 +5,7 @@ import { cache } from "react";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { apiGet } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { listCoverLetters } from "@/lib/cover-letter-actions";
 import { getApplicantSession } from "@/lib/session";
 
 import { hasApplied } from "../../applied";
@@ -17,18 +18,18 @@ import {
   JobBarSummary,
   JobViewActions,
   JobCardActions,
+  JobViewCompany,
   loadJobView,
   type KnownApplication,
 } from "../../jobs/[jobId]/job-view";
-import { getJobListing } from "../../jobs/listings";
+import { getJobListing, type JobListing } from "../../jobs/listings";
 import { getEmailsOnce, getNow, getTracker } from "../data";
 import { AlreadyApplied } from "./already-applied";
 import { ApplicationHeader } from "./application-header";
 import { EmailsTab } from "./emails-tab";
-import { JobDetails } from "./job-details";
+import { isLong, JobDetails } from "./job-details";
 import { APPLICATION_PAGE_WIDTH } from "./page-width";
-import type { SentAnswer } from "./sent-answers";
-import { ApplicationTabs, TabPanes } from "./tab-panes";
+import type { SentAnswer } from "./written";
 import type { SentAnswers } from "./what-you-sent";
 import { YourApplication } from "./your-application";
 
@@ -92,27 +93,18 @@ async function getSentAnswers(jobId: string): Promise<SentAnswers> {
  * row or card on /applications. It replaced the side panel there: the panel
  * had room for a timeline but not for the job itself.
  *
- * THE APPLICATION'S OWN HEADER, WITH TWO TABS UNDER IT (KAN-1162). Which
- * job, its stage and the way to its posting (./application-header.tsx); the
- * role's facts, match and description are the job page's business. It drew
- * the job page's header card until then (KAN-824), so the page opened on
- * the posting and the application itself started half a screen down. Two
- * tabs, a URL each (`?tab=job` for the second), so a tab can be linked to
- * and survives a reload. Both panes are drawn here once and the tab moves
- * in place (./tab-panes.tsx), with no trip to the server:
- *
- *   Overview     the default: what is next, the timeline, and beside them
- *                what was sent and the posting's facts
- *                (./your-application.tsx)
- *   Job Details  About the Role alone (`descriptionOnly`): the job page's
- *                sent and applied notes and its Key Requirements card stay
- *                off, so the description reads as the posting, not as the
- *                seeker's record
+ * THE JOB'S OWN PAGE, WITH THE APPLICATION BESIDE IT (the user's call,
+ * 2026-12-25). The large column is the job page's header card and tabs, drawn
+ * by its own components (../../jobs/[jobId]/job-view.tsx) so the two cannot
+ * drift apart, with What You Sent as a third tab; the small one is the status,
+ * the timeline and the company's other jobs (./your-application.tsx). The
+ * job page's sent and applied notes stay off (`tracked`): What You Sent and
+ * the timeline say them.
  *
  * A SAVED JOB WITH AN OPEN POSTING STILL HAS SOMETHING TO DO, so it keeps
- * the job page's buttons, in the headline's card, and the bar's copy of
- * them once those scroll away; its Save and ⋯ end the header. Any other
- * application has no use for Apply, Tailor or Save.
+ * the job page's buttons, the bar's copy of them once those scroll away, and
+ * its Save and ⋯. Any other application has no use for Apply, Tailor or Save,
+ * and has View Posting in their place.
  *
  * The application comes from the tracker's own read (`getTracker`, cached per
  * request), so the score, the resume and the stage match the list's row
@@ -121,8 +113,8 @@ async function getSentAnswers(jobId: string): Promise<SentAnswers> {
  * no saved or applied job for is not found.
  *
  * A CLOSED POSTING HAS NO JOB PAGE: `GET /jobs/{id}` answers 404 once it
- * closes. The header then has no View Posting and Job Posting says Closed,
- * but its description stays (`getStored`, ./job-details.tsx).
+ * closes. The header then has no View Posting and says when it closed, but
+ * its description stays (`getStored`, ./job-details.tsx).
  */
 export default async function ApplicationPage({ params }: PageProps<"/applications/[jobId]">) {
   const { jobId } = await params;
@@ -144,15 +136,17 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
   const unlisted = getJobListing(jobId).then(({ job, error }) =>
     job || error != null ? null : getStored(jobId),
   );
-  const [{ applications, error }, view, stored, { emails }, answers] = await Promise.all([
-    tracker,
-    // About the Role alone on its tab, so no Key Requirements read.
-    loadJobView(jobId, { descriptionOnly: true, application: known }),
-    unlisted,
-    // No emails are read while the Inbox is archived (KAN-428).
-    INBOX_LIVE ? getEmailsOnce() : { emails: null },
-    getSentAnswers(jobId),
-  ]);
+  const [{ applications, error }, view, stored, { emails }, answers, { letters }] =
+    await Promise.all([
+      tracker,
+      loadJobView(jobId, { application: known }),
+      unlisted,
+      // No emails are read while the Inbox is archived (KAN-428).
+      INBOX_LIVE ? getEmailsOnce() : { emails: null },
+      getSentAnswers(jobId),
+      // A failed read leaves the letter where the form had it, in the questions.
+      listCoverLetters(),
+    ]);
   const { job } = view;
 
   if (applications == null) {
@@ -171,8 +165,12 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
 
   const app = applications.find((a) => a.id === jobId);
   if (!app) notFound();
-  const base = `/applications/${encodeURIComponent(jobId)}`;
+  // A closed posting's, from the student's own application.
+  const posting = job ?? stored?.job ?? null;
   const actionable = job != null && app.stage === "saved";
+  const match =
+    view.match ??
+    (app.match == null ? null : { score: app.match, highlights: app.highlights ?? [] });
 
   return (
     <div className={cn(APPLICATION_PAGE_WIDTH, SEEKER_GUTTER)}>
@@ -181,37 +179,32 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
         condensed={actionable && <JobBarSummary view={view} job={job} />}
       />
 
-      <ApplicationHeader
+      <YourApplication
         app={app}
-        job={job}
-        actions={actionable && <JobCardActions view={view} job={job} />}
-      />
-
-      <ApplicationTabs base={base} className="mt-6" />
-
-      {/* Both panes, drawn once; the tab shows one (./tab-panes.tsx). */}
-      <TabPanes
-        application={
-          <YourApplication
+        header={
+          <ApplicationHeader
             app={app}
-            job={job ?? stored?.job ?? null}
-            match={
-              view.match ??
-              (app.match == null ? null : { score: app.match, highlights: app.highlights ?? [] })
-            }
-            sent={view.sent}
-            answers={answers}
-            now={getNow()}
-            apply={
-              actionable && (
-                // The bar's copy shows once this row has scrolled away
-                // (JobActionBar looks for data-job-buttons).
-                <div data-job-buttons className="flex flex-wrap items-center gap-2">
-                  <JobViewActions view={view} job={job} />
-                  <AlreadyApplied jobId={job.id} title={job.title} />
-                </div>
-              )
-            }
+            job={posting}
+            applyUrl={job?.apply_url ?? null}
+            match={match}
+            buttons={actionable && <JobViewActions view={view} job={job} />}
+            actions={actionable && <JobCardActions view={view} job={job} />}
+          />
+        }
+        sent={view.sent}
+        letters={letters?.filter((letter) => letter.job_id === jobId) ?? []}
+        answers={answers}
+        now={getNow()}
+        applied={actionable && <AlreadyApplied jobId={job.id} title={job.title} />}
+        overview={{
+          pane: <JobDetails view={view} app={app} stored={stored} />,
+          long: isLong(posting?.description),
+        }}
+        company={
+          <JobViewCompany
+            name={app.company}
+            company={view.company ?? closedCompany(posting)}
+            description={posting?.description}
           />
         }
         emails={
@@ -229,10 +222,16 @@ export default async function ApplicationPage({ params }: PageProps<"/applicatio
             />
           )
         }
-        job={<JobDetails view={view} app={app} stored={stored?.job ?? null} />}
       />
     </div>
   );
+}
+
+/** A closed posting's employer: `GET /jobs/{id}/company` has none for it, and
+ *  its website is on the posting. */
+function closedCompany(job: JobListing | null) {
+  if (!job?.company_domain) return null;
+  return { company: job.company, website: `https://${job.company_domain}`, facts: [] };
 }
 
 /** Back to the page that opened this one, the Calendar or the tracker's

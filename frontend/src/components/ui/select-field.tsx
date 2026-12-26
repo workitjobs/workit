@@ -55,6 +55,9 @@ type SelectFieldProps = {
   /** The trigger's own look over the field's (a table's stage pill,
    *  app/(seeker)/applications/[jobId]/tracker-controls.tsx). */
   triggerClassName?: string;
+  /** The open list's own width over the field's, for a trigger narrower than
+   *  its options (the same stage pill). */
+  listClassName?: string;
   className?: string;
 };
 
@@ -92,6 +95,7 @@ export function SelectField({
   disabled,
   className,
   triggerClassName,
+  listClassName,
 }: SelectFieldProps) {
   const items = options.map((option) =>
     typeof option === "string" ? { value: option, label: option } : option,
@@ -176,7 +180,7 @@ export function SelectField({
         {/* A list with glyphs stays the field's width and each row cuts a
             long name with an ellipsis: the vendored row's text does not
             shrink, and a list of long names grew past the dialog's edge. */}
-        <SelectContent className={cn(glyphs && "max-w-(--anchor-width)")}>
+        <SelectContent className={cn(glyphs && "max-w-(--anchor-width)", listClassName)}>
           {items.map((item) => (
             <SelectItem
               key={item.value}

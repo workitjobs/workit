@@ -8,7 +8,7 @@ import { TabLinks } from "@/components/ui/tabs";
 
 /**
  * A job's Overview and Company (KAN-519, after Simplify's job page), in ?tab= as
- * the application page's tabs are (../../applications/[jobId]/tab-panes.tsx,
+ * the application page's tabs are (../../applications/[jobId]/views.tsx,
  * which says why): they move in place, since the server drew both panes. They
  * keep the rest of the query, so on the split view's /jobs a tab keeps the
  * list's filters. They are tabs (`TabLinks`, KAN-766), not the switcher
@@ -27,7 +27,7 @@ function useCompanyTab() {
  *  in the action bar beside Back until KAN-1029 (2026-12-05): Back leaves
  *  the page and the tabs stay on it, yet 10px apart they read as one row
  *  of three choices. The application page's tabs sit in the same place
- *  (../../applications/[jobId]/tab-panes.tsx). */
+ *  (../../applications/[jobId]/views.tsx). */
 export function JobTabs() {
   const company = useCompanyTab();
   const params = new URLSearchParams(useShallowParams());

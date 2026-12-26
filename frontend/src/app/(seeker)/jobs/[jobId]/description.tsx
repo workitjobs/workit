@@ -46,11 +46,9 @@
  * job's sections (sections.py, `EXTRA`). They show last, in one "More from the
  * posting" fold that names them, closed at first, so the job itself is what a
  * student reads first; matching never reads them. **About the Company goes to
- * the job's Company tab** where the page has one (`companyFromPosting`,
- * ./company-tab.tsx; `companyElsewhere` leaves it out here, 2026-11-10): at the
- * foot of the Overview it sat under the job, a tab away from where a student
- * looks for the company. The application page's Job Details tab has no
- * Company tab, so it keeps it in the fold. Before, they were left out,
+ * the job's Company tab** (`companyFromPosting`, ./company-tab.tsx,
+ * 2026-11-10): at the foot of the Overview it sat under the job, a tab away
+ * from where a student looks for the company. Before, they were left out,
  * and with them what an employer wrote about the job under a perks heading.
  * Only the job's sections make a description "sectioned": a description stored
  * before KAN-229 with its own "Benefits" line draws as before.
@@ -292,7 +290,6 @@ export function JobDescription({
   company,
   applyUrl,
   pay = null,
-  companyElsewhere = false,
   lead,
 }: {
   text: string;
@@ -304,9 +301,6 @@ export function JobDescription({
   pay?: string | null;
   /** A line at the top of the first card (every place the job is in). */
   lead?: ReactNode;
-  /** The page's Company tab shows About the Company (`companyFromPosting`),
-   *  so the fold leaves it out. */
-  companyElsewhere?: boolean;
 }) {
   const cut = isCut(text);
   const parsed = toBlocks(cut ? text.slice(0, -CUT.length) : text);
@@ -320,7 +314,8 @@ export function JobDescription({
     : -1;
   const blocks = firstExtra < 0 ? all : all.slice(0, firstExtra);
   const tail = firstExtra < 0 ? [] : all.slice(firstExtra);
-  const extras = companyElsewhere ? splitSection(tail, "About the Company").rest : tail;
+  // The Company tab shows About the Company (`companyFromPosting`).
+  const extras = splitSection(tail, "About the Company").rest;
   const extraNames = extras.flatMap((b) =>
     b.kind === "heading" && EXTRA_SECTIONS.includes(b.text) ? [b.text] : [],
   );
@@ -346,16 +341,16 @@ export function JobDescription({
   // before KAN-229. An employer's own subheadings stay inside their section's
   // card. The fold and the note on a cut posting close the last card.
   const cards = sectionsOf(blocks, sectioned);
-  // ITS OWN MEASURE IN THE SPLIT VIEW ONLY: 736px of 16px text, about 90
-  // characters a line (KAN-1069). The split view fills the width now, and
-  // the job's cards fill its pane (./job-view.tsx, JOB_PAGE_WIDTH), so only
-  // the text stops, since a line past about 90 characters is hard to follow;
+  // ITS OWN MEASURE WHERE THE CARDS FILL THE WIDTH: 736px of 16px text, about
+  // 90 characters a line (KAN-1069), in the split view (./job-view.tsx,
+  // JOB_PAGE_WIDTH) and on an application's page (`data-measure`). Only the
+  // text stops, since a line past about 90 characters is hard to follow;
   // the header and Key Requirements, short lines, run the pane. On its own
   // page the page is 944px and the text fills it. 16px because a line that
   // long needs the larger size.
   return cards.map((card, n) => (
     <JobCard key={n}>
-      <div className="flex flex-col gap-3 text-base in-data-split:@4xl/main:max-w-[46rem] [&>:first-child]:mt-0">
+      <div className="flex flex-col gap-3 text-base in-data-measure:max-w-[46rem] in-data-split:@4xl/main:max-w-[46rem] [&>:first-child]:mt-0">
         {n === 0 && lead}
         {card.map(draw)}
         {n === cards.length - 1 && extras.length > 0 && (
