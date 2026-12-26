@@ -121,7 +121,8 @@ repo's Settings, Actions, Runners.
 
 - **The job waits.** GitHub fails it after 24 hours, and has no setting for
   that time. A waiting job costs nothing and does not block a merge, since the
-  Mac checks are not required.
+  Mac checks are not required. **A PR that changes the submit guards still waits
+  for `apply-hostile`** (the root `CLAUDE.md`, KAN-666).
 - **When the Mac comes online, every waiting job runs,** old ones too, except
   those of a PR closed without a merge.
 - **A new push** to the PR cancels its older Mac run and starts a new one.
@@ -163,7 +164,9 @@ usually still makes it sleep.
 - Stopping during a job stops that job.
 - **The runner uses your account, so a job's code can do what you can do.** It
   can read your files, your `.env` files too, and use your `gh` login. On a repo
-  admin's Mac, a job therefore has admin rights on the repo.
+  admin's Mac, a job therefore has admin rights on the repo. Accepted 2026-12-26:
+  everyone who can push is an admin already, and no outside PR's run is approved.
+  A separate macOS account for the runner would remove the risk.
 - Share your Mac only because you trust everyone who can push to the repo.
 
 ## Nightly runs

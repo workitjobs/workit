@@ -391,7 +391,10 @@ with the failure it prevents.
   before it merges** (KAN-666). The guards are `apply-agent/src/apply/submit_guard.py`,
   `plain/guards.py`, `send_click.py`, and any code that sets a guard flag or
   presses through one (the keep-alive's stay press, `keepalive.press`). A second reviewer tries to make the change send an
-  application, and the PR merges only once each way they find is fixed. A
+  application, and the PR merges only once each way they find is fixed **and
+  `apply-hostile` has passed on its last commit** (2026-12-26). GitHub does not
+  enforce that, and the job can wait a day for a Mac: if none is online, add the PR
+  label `run-on-github-mac` (`docs/developer_mac_runners.md`). A
   new click path, or a new way a page can trick the guard, joins
   `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
   holds for the website's web view in WorkIt Auto Apply's window
