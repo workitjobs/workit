@@ -148,6 +148,7 @@ jobs:
               - autofiller_extension/store/build.mjs
               # The Node that those tests and the Rules table's run on
               - .nvmrc
+              - .github/actions/tectonic/**
               - .github/workflows/ci.yml
             # The scraper's own tests, steps of the backend job: each path here is in `backend` above too, or that
             # job never starts for them
@@ -674,14 +675,9 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --locked
         id: sync
-      # Real Tectonic for the template text test (KAN-204). The cache key
-      # follows the pinned version and the fixed resume, so a change to
-      # either warms again; a miss only costs the ~1 minute download.
-      - uses: actions/cache@v6
-        with:
-          path: backend/vendor
-          key: tectonic-${{ hashFiles('backend/scripts/fetch_tectonic.py', 'backend/app/services/resume_render/*.py', 'backend/app/services/resume_render/*.tex') }}
-      - run: python3 scripts/fetch_tectonic.py
+      # Real Tectonic for the template text test (KAN-204), from the cache that tectonic-cache.yml saves on main; a miss
+      # only costs the ~1 minute download.
+      - uses: ./.github/actions/tectonic
       # One pytest worker per core (pytest-xdist): each worker makes and
       # migrates its own test database (tests/conftest.py), so they share no
       # table. Run one at a time, the suite took about 6.5 minutes.

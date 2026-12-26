@@ -99,8 +99,8 @@ there, a test database that cannot be reached fails the job instead of
 skipping the tests.
 
 **The backend job runs only on a PR that touches `backend/`, `scout/`,
-`scraper/`, the fill-engine submodule's pin, `.nvmrc`, `ci.yml` or an
-extension file its tests read** (the `setup` job's `backend` filter). The API
+`scraper/`, the fill-engine submodule's pin, `.nvmrc`, `ci.yml`, the
+`actions/tectonic` action or an extension file its tests read** (the `setup` job's `backend` filter). The API
 installs both packages (`workit-scout` and `workit-scraper`, path
 dependencies in `backend/pyproject.toml`). The extension files are
 `src/background/` and `src/shared/` (`test_engine_profile.py` runs the
@@ -128,7 +128,15 @@ them. Each worker imports `tests/conftest.py` on its own, so each makes and
 migrates its own randomly named database and the workers share no table.
 
 The backend job installs real Tectonic with `backend/scripts/fetch_tectonic.py`
-(kept in the Actions cache) before pytest. Because `CI` is set, the resume
+(the `actions/tectonic` action, kept in the Actions cache) before pytest.
+**`workflows/tectonic-cache.yml` saves that cache on `main`** (KAN-1168) when
+a file in its key changes. GitHub gives a PR only its own caches and `main`'s,
+and no run on `main` made one, so each PR's first run fetched Tectonic again
+(a median 63 s, against 22 s from the cache; 21 runs, 2026-12-26). From the
+cache the action only runs the script's `--check`, an offline compile. GitHub
+deletes a cache that nothing read for 7 days, and the oldest ones past 10 GB
+for the repo: `gh workflow run tectonic-cache.yml --ref main` makes it again,
+and until then a PR only runs slower. Because `CI` is set, the resume
 template text test fails, never skips, when Tectonic is missing
 (`backend/app/services/resume_render/CLAUDE.md`).
 
