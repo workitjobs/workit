@@ -2773,6 +2773,13 @@ go then. A change needs to work on Cloudflare only.
   nullable date, a nullable timestamp and a CHECK every row meets, so
   applying them early is safe. They go to `main` in their own PR first,
   then are applied, then KAN-429 merges.
+- **Apply `d4b9e2c7f158` (`job_applications.notes`, KAN-1167) before the
+  deploy that maps it.** Deployed first, one application's read
+  (`GET .../applications/{job_id}`: its notes, and a closed posting's
+  description), taking a job out of saved and Remove From Queue answer 500.
+  The lists name their columns, so the Tracker, the Calendar and Home keep
+  working. It only adds a nullable column, so applying it early is safe. It
+  goes to `main` in its own PR first, then is applied, then KAN-1167 merges.
 - **Apply `dc36d2d2321c` (`application_events.read_at`, KAN-427) before
   the deploy that maps it.** The model selects the column with every event
   row, so deployed first, the Inbox, the Calendar and every application's
