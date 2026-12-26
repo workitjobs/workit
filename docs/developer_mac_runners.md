@@ -108,7 +108,8 @@ to run their code on our Macs. Two guards stop it until the repo is private:
   name afterwards
 - `apply (GitHub Mac)`
 
-**The job's first step** writes the real name of the Mac that took it. For
+**The job's first step** writes which Mac took it, as `mac-<username>`, never the
+computer's own name: logs of a public repo are public. For
 "any shared Mac", this is the only place that shows it.
 
 **The owner** sees each job start and end in the Terminal window where the
@@ -208,7 +209,8 @@ whole $12.
 
 ## Left out until someone needs it
 
-- More than one Mac for a person, and Intel Macs.
+- More than one Mac for a person (setup on a second one replaces the first), and
+  Intel Macs.
 - A page that shows the Macs. GitHub's Runners page does.
 
 ## Before the merge

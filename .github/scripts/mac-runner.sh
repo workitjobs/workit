@@ -44,7 +44,7 @@ setup)
   # A second setup starts over: GitHub may have deleted this runner after 14 days offline.
   [[ ! -f .runner ]] || ./config.sh remove --local
   ./config.sh --unattended --replace --url "https://github.com/$repo" --token "$token" \
-    --name "$user-$(scutil --get LocalHostName)" --labels "$labels"
+    --name "mac-$user" --labels "$labels"
   # The jobs' own browsers, never the ones your checkouts use.
   echo "PLAYWRIGHT_BROWSERS_PATH=$dir/browsers" > .env
   gh label create "mac-$user" -R "$repo" --force --color 1D76DB --description "$about"
