@@ -8,6 +8,7 @@ import { extractErrorMessage } from "@/lib/auth";
 import { jobLogo } from "@/lib/job-logo";
 import { getApplicantSession } from "@/lib/session";
 
+import type { Requirement } from "../jobs/[jobId]/key-requirements";
 import type { Highlight } from "../jobs/data";
 import type { JobListing } from "../jobs/listings";
 import type { SentResume } from "@/lib/sent-resume-actions";
@@ -46,6 +47,9 @@ export type Application<Stage extends ApplicationStage = ApplicationStage> = {
   /** The sent resume it went out with (KAN-267), or null: none was sent,
    *  or it was deleted since. */
   sent_resume?: SentResume | null;
+  /** What the posting asks for: on the one application's own read alone
+   *  (GET .../applications/{job_id}), and absent from an older API. */
+  requirements?: Requirement[];
 };
 
 const UNREACHABLE = "Could not reach the server.";

@@ -758,8 +758,8 @@ page, and from 102rem of page stop at 80rem beside a 21rem right column
 (KAN-1132, `jobs/feed-columns.tsx`): wider than about 1280px a card only
 spreads its parts apart, and the column fills the room a cap alone would
 leave bare. Every other seeker page is a workspace of tables, grids or
-columns (Home, Tracker, Auto Apply, Documents, Experiences, Profile,
-Tailor) and takes `max-w-dashboard`. **A job's page is one white panel**
+columns (Home, Tracker, one application, Auto Apply, Documents, Experiences,
+Profile, Tailor) and takes `max-w-dashboard`. **A job's page is one white panel**
 (`JobPanel`, after Jobright's): the header beside the match tile, then
 Key Requirements and About the Role as sections of the same panel, ruled
 apart, at its whole width (about 95 characters at 16px). Its parts as three
@@ -1600,7 +1600,7 @@ the server and the browser print the same.
 content looks, or one setting; **tabs** (`ui/tabs.tsx`, `TabLinks`) move
 between different content on one subject. Material Design and Nielsen
 Norman Group draw the line the same way. Tabs: a job's Overview and
-Company, an application's Overview and Job Details, and
+Company, an application's Overview, Company and What You Sent, and
 Documents' Resumes and Cover Letters, each a link kept in the URL. **They
 are drawn as the small switcher** (the user's call, 2026-12-21,
 `shared-ui/tabs.tsx`): the 36px track and a white thumb that slides to the
@@ -1612,10 +1612,9 @@ tab's roles, so a screen reader still hears tabs. A
 job's tabs sit on the job panel's rule under its header (KAN-1029, 2026-12-05), over
 the pane they switch; beside Back in the action bar, 10px from it, Back and
 the two tabs read as one row of three choices, though Back leaves the page.
-An application's tabs sit under its header too (since 2026-12-15). **Overview
-is the page's own subject on both pages**: the job on a job's page, the
-application on an application's, whose posting is Job Details (the user's
-call, 2026-12-25; the posting was Overview on both). A
+An application's tabs sit under its header card, over the view they switch,
+as on the job's own page (the user's call, 2026-12-25), and open on What You
+Sent once something was sent, since the page is about the application. A
 tab is the switch's 12px medium, the open one in ink on the thumb, the
 others in `ink-meta`. From 2026-11-10 to 2026-12-21 it was 16px, the open
 one semibold in brand over a 3px underline: at 13px in ink with a 2px

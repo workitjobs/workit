@@ -6,7 +6,17 @@ import { cn } from "@/lib/cn";
 import { BackLink } from "../../back-link";
 import { SEEKER_GUTTER } from "../../gutter";
 import { JobActionBar } from "../../jobs/[jobId]/action-bar";
-import { APPLICATION_PAGE_WIDTH } from "./page-width";
+import { JobCard } from "../../jobs/[jobId]/job-card";
+import { JobHeaderSkeleton } from "../../jobs/[jobId]/job-view";
+import {
+  APPLICATION_COLUMNS,
+  APPLICATION_HEADER,
+  APPLICATION_PAGE_WIDTH,
+  APPLICATION_REST,
+  APPLICATION_SIDE,
+  APPLICATION_STATUS,
+  APPLICATION_VIEW,
+} from "./page-width";
 
 /**
  * One application while the tracker and the job's reads land (KAN-368):
@@ -21,10 +31,11 @@ import { APPLICATION_PAGE_WIDTH } from "./page-width";
  * the route's head, so generateMetadata reads the job posting alone, never
  * the scored tracker (./page.tsx).
  *
- * The page's own frame (KAN-1162): the action bar with Back to the tracker
- * (live), the header's logo, title and facts line with its two controls,
- * the tabs as a bar on their rule, then the headline and the timeline
- * beside What You Sent and Job Posting, in the two columns the page takes.
+ * The page's own frame (./views.tsx): the action bar with Back to the
+ * tracker (live), the job's header card as its own page's skeleton draws it,
+ * the tabs as one bar on their rule and the open tab's first card, beside the
+ * status card and the timeline. More Jobs is left out: it comes after the
+ * page, and a quarter of applications have none.
  */
 export default function ApplicationLoading() {
   return (
@@ -41,54 +52,43 @@ export default function ApplicationLoading() {
 
       <div role="status">
         <span className="sr-only">Loading the application</span>
-        <div aria-hidden="true" className="flex flex-wrap items-center gap-x-6 gap-y-4">
-          <div className="flex min-w-0 flex-1 basis-80 items-center gap-4">
-            <Skeleton className="rounded-card size-14 shrink-0" />
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <Skeleton className="h-7 w-72 max-w-full" />
-              <Skeleton className="h-4 w-96 max-w-full" />
+        <div className={APPLICATION_COLUMNS} aria-hidden="true">
+          <div className={APPLICATION_HEADER}>
+            <JobCard as="div">
+              <JobHeaderSkeleton />
+            </JobCard>
+          </div>
+          <div className={APPLICATION_VIEW}>
+            {/* Three tabs, over their rule (ui/tabs.tsx, `ruled`). */}
+            <div className="border-border-subtle mb-4 border-b pb-3">
+              <Skeleton className="h-9 w-80 max-w-full rounded-full" />
             </div>
+            <JobCard as="div">
+              <SkeletonSection rows={8} />
+            </JobCard>
           </div>
-          <div className="flex items-center gap-3">
-            <Skeleton className="h-8 w-28 rounded-full" />
-            <Skeleton className="h-9 w-32" />
-          </div>
-        </div>
-
-        {/* The tabs (./tab-panes.tsx), ruled, as the job page's skeleton
-            draws its own. */}
-        <div aria-hidden="true" className="border-border-subtle mt-6 border-b pb-3">
-          <Skeleton className="h-9 w-45 rounded-full" />
-        </div>
-
-        <div className="mt-4 grid gap-5 @5xl/main:grid-cols-[minmax(0,1fr)_21rem] @5xl/main:gap-6">
-          <div className="flex min-w-0 flex-col gap-5">
-            <Card padding="lg" aria-hidden="true">
-              <div className="flex items-center gap-4">
-                <Skeleton className="rounded-card size-16 shrink-0" />
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <Skeleton className="h-6 w-2/3" />
-                  <Skeleton className="h-4 w-1/2" />
+          <div className={APPLICATION_SIDE}>
+            <div className={APPLICATION_STATUS}>
+              <Card padding="lg">
+                <div className="flex h-8 items-center justify-between gap-4">
+                  <SectionHeadingSkeleton />
+                  <Skeleton className="h-7 w-28 rounded-full" />
                 </div>
-              </div>
-              <div className="border-border-subtle mt-5 grid grid-cols-2 gap-2 border-t pt-4 @2xl/main:grid-cols-4">
-                {[0, 1, 2, 3].map((n) => (
-                  <Skeleton key={n} className="h-9" />
-                ))}
-              </div>
-            </Card>
-            <Card padding="lg" aria-hidden="true" className="flex-1">
-              <SkeletonSection rows={3} />
-            </Card>
+                <div className="mt-4 flex items-center gap-4">
+                  <Skeleton className="rounded-card size-16 shrink-0" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <Skeleton className="h-6 w-2/3" />
+                    <Skeleton className="h-4 w-full" />
+                  </div>
+                </div>
+              </Card>
+            </div>
+            <div className={APPLICATION_REST}>
+              <Card padding="lg">
+                <SkeletonSection rows={3} />
+              </Card>
+            </div>
           </div>
-          <Card padding="none" aria-hidden="true" className="divide-border-subtle divide-y">
-            <div className="p-5">
-              <SkeletonSection rows={2} />
-            </div>
-            <div className="p-5">
-              <SkeletonSection rows={3} />
-            </div>
-          </Card>
         </div>
       </div>
     </div>

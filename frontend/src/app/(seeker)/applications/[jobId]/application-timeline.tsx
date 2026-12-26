@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useRef, useTransition } from "react";
 
 import { ExternalLinkIcon, FileIcon, TrashIcon } from "@/components/icons";
-import { Card } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { TimelineDot, TimelineRail } from "@/components/ui/timeline-rail";
@@ -35,8 +34,8 @@ import { readdEvent } from "./undo";
  * and Interviews & Dates under it, a card with the same events again.
  *
  * A step ahead is a ring round its glyph, a step behind is filled. The day
- * stands at the right end, one column down the list, so the days read as a
- * list of their own.
+ * stands under its step. At the row's right end it was 700px from the words
+ * it dates, and further on a wider page (2026-12-25).
  *
  * `headlined` is the event the headline already shows with its note and
  * Join Meeting, so its row here is the title and the day alone.
@@ -57,9 +56,6 @@ export function ApplicationTimeline({
   // A deleted event takes its own Delete with it.
   const region = useRef<HTMLElement>(null);
   useKeepFocus(region);
-  // Delete's own column, only where some row has it: with none, the days
-  // would stand 40px short of the card's edge for no reason on screen.
-  const deletable = [...upcoming, ...past].some((step) => step.event);
   const rows = (steps: Step[], ahead: boolean) => (
     <TimelineRail dot="24px" top="12px" bottom="12px" className="mt-3 flex flex-col gap-4">
       {steps.map((step, i) => (
@@ -70,7 +66,6 @@ export function ApplicationTimeline({
           step={step}
           ahead={ahead}
           brief={step.id === headlined}
-          deletable={deletable}
           delay={Math.min(i, 8) * 40}
         />
       ))}
@@ -78,13 +73,11 @@ export function ApplicationTimeline({
   );
 
   return (
-    <Card
+    <section
       ref={region}
-      as="section"
-      padding="lg"
       tabIndex={-1}
       aria-labelledby="application-timeline"
-      className="flex-1 outline-none"
+      className="min-w-0 p-5 outline-none"
     >
       <SectionHeading id="application-timeline" action={<CreateEventDialog jobId={jobId} />}>
         Timeline
@@ -99,7 +92,7 @@ export function ApplicationTimeline({
       ) : (
         rows(past, false)
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -117,7 +110,6 @@ function StepRow({
   step,
   ahead,
   brief,
-  deletable,
   delay,
 }: {
   jobId: string;
@@ -125,13 +117,14 @@ function StepRow({
   step: Step;
   ahead: boolean;
   brief: boolean;
-  deletable: boolean;
   delay: number;
 }) {
   const { Glyph, color } = lookOf(step, stage);
   return (
     <li
-      className="animate-rise relative flex items-start gap-3"
+      // The last step covers the line below its dot: a step's height is its
+      // own (a day, a note, a link), so the rail can't know where to stop.
+      className="animate-rise last:bg-panel relative flex items-start gap-3"
       style={{ animationDelay: `${delay}ms` }}
     >
       <TimelineDot
@@ -146,20 +139,18 @@ function StepRow({
       </TimelineDot>
 
       <div className="min-w-0 flex-1 pt-0.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <p className="text-body text-ink min-w-0 font-medium break-words">
-            {step.kind === "stage" ? STAGE_LABEL[stage] : step.title}
-          </p>
-          <p className="text-label text-ink-meta shrink-0 font-normal">
-            {step.at == null ? (
-              "Current stage"
-            ) : step.event || ahead ? (
-              <When at={step.at} />
-            ) : (
-              <LocalDate at={step.at} />
-            )}
-          </p>
-        </div>
+        <p className="text-body text-ink font-medium break-words">
+          {step.kind === "stage" ? STAGE_LABEL[stage] : step.title}
+        </p>
+        <p className="text-label text-ink-meta font-normal">
+          {step.at == null ? (
+            "Current stage"
+          ) : step.event || ahead ? (
+            <When at={step.at} />
+          ) : (
+            <LocalDate at={step.at} />
+          )}
+        </p>
         {!brief && step.note && (
           <p className="text-body text-ink-muted mt-0.5 max-w-[68ch] break-words whitespace-pre-line">
             {step.note}
@@ -178,9 +169,9 @@ function StepRow({
         )}
       </div>
 
-      {deletable && (
+      {step.event && (
         <div className="-my-1 flex size-8 shrink-0 items-center justify-center">
-          {step.event && <DeleteEvent jobId={jobId} event={step.event} />}
+          <DeleteEvent jobId={jobId} event={step.event} />
         </div>
       )}
     </li>

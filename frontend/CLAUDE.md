@@ -3146,7 +3146,7 @@ selling line that says what the product does** and "See how", a
   what a long wait is doing. **Tabs inside a panel that is loading are bars
   with it** (2026-12-14, the user's catch): the job's Overview and Company,
   live under a header of bars, read as the one finished thing on the page,
-  as About the Role had; the application page's tabs were a bar already.
+  as About the Role had.
   **Every match tile loads as one bar of the tile's size** (the job header's,
   the split view's list rows', the Cards view's), never a ring and lines
   drawn inside it. **A skeleton follows its card in the same change**: the
@@ -3268,15 +3268,21 @@ selling line that says what the product does** and "See how", a
   over `applications/actions.ts`), and the tracker's read joins the events
   from `GET .../events` (`applications/tracked.ts`); a failed read of
   either shows an error, never stand-in cards. **The application's page
-  is its own design, and each fact shows once on it** (KAN-1162,
-  `docs/screens.md`): a header with the stage menu and View Posting, one
-  headline that says what is next and offers it, one vertical timeline, and
-  What You Sent and Job Posting in a right column. What the headline says and
+  is the job's page with the application beside it** (KAN-1162, the user's
+  call, 2026-12-25; `docs/screens.md`): the large column is the job page's
+  own header card and tabs (`jobs/[jobId]/job-view.tsx`, never a copy of
+  them), **Overview, Company and What You Sent**
+  (`applications/[jobId]/views.tsx`), and the small one has the status card
+  (the stage menu, the one headline that says what is next, and what to do
+  about it), the timeline and More Jobs as the Jobs page's cards. **Two
+  columns, never three**: three at once was too much. **What You Sent opens
+  first** once something was sent. **It keeps the documents apart from the
+  questions**: the resume and the cover letter in one card, each a press
+  from open, then every question the form asked with its answer under it.
+  Which answer is a cover letter is the API's to say
+  (`GET /applicants/{id}/cover-letters`), never the page's. What the headline says and
   the timeline's order are pure rules in `applications/[jobId]/steps.ts`,
-  tested; change them there, never in a component. It replaced KAN-824's
-  copy of the job page's header and KAN-286's fact cards. Its tabs
-  are Overview (the application) and Job Details (the posting, open or
-  closed). **Each tracker write offers
+  tested; change them there, never in a component. **Each tracker write offers
   Undo or asks first** (KAN-577): a stage pick and an event's Delete say so
   in a toast whose Undo writes the reverse (`applications/[jobId]/undo.ts`,
   tested), and a saved job's stage pick asks in a dialog, since the API

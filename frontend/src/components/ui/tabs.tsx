@@ -15,8 +15,8 @@ export type TabLink = { value: string; label: string; href: string };
 
 /**
  * Tabs that move between different content on one subject (KAN-766): a
- * job's Overview and Company, an application's own page and its job
- * description, Documents' Resumes and Cover Letters, Auto Apply's three
+ * job's Overview and Company, an application's What You Sent beside them,
+ * Documents' Resumes and Cover Letters, Auto Apply's three
  * pages. Each is a link, kept in the URL, so a tab can be linked to and
  * survives a reload.
  *
