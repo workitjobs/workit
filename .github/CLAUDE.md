@@ -480,9 +480,11 @@ one's code and the API on the other's.
   comparing with the push before: GitHub cancels the older waiting run, and a
   change to the other half in it would never deploy.
 - **Run it by hand** (`gh workflow run deploy.yml --ref main`) after a changed
-  secret, which changes no file; after a failed deploy, since the next push
-  may start none; and after a push of more than 300 files with no deploy,
-  since GitHub matches `paths` against the first 300 only.
+  secret, which changes no file; after a failed deploy, or one GitHub held
+  (`action_required`), since the next push may start none; after a try of a
+  branch, to put `main` back, since the next merge may not; and after a push
+  of more than 300 files with no deploy, since GitHub matches `paths` against
+  the first 300 only.
 - **The API job checks out the fill-engine submodule** with
   `FILL_ENGINE_TOKEN`, pinned to the commit `main` records, because the image
   copies the engine's Rules table from it (`backend/Dockerfile`, KAN-756). A
