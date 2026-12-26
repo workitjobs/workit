@@ -1,0 +1,28 @@
+name: Cancel a closed PR's runs
+
+# A PR closed without a merge needs none of its results, so every run still waiting or working stops: CI's and the Mac
+# tests' (KAN-1150). A merged PR's runs go on. In one workflow, so no other has to know about closed PRs.
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  cancel:
+    # A fork's PR gets a read-only token, which can cancel nothing.
+    if: "!github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" -f branch="$BRANCH" -f event=pull_request -F per_page=100 \
+            --jq ".workflow_runs[] | select(.status != \"completed\" and .id != $GITHUB_RUN_ID and .head_repository.full_name == \"$GITHUB_REPOSITORY\") | .id")
+          for run in $runs; do
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/cancel" --silent && echo "Cancelled $run" \
+              || echo "::warning::Run $run was not cancelled; it may have just ended."
+          done

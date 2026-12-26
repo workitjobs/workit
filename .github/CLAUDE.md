@@ -27,6 +27,14 @@ here must keep:
 - The workflow's `paths:` and the `place` job's filters name the same files: a
   path in only one of them starts nothing.
 
+## A closed PR's runs (`workflows/cancel-closed-pr.yml`)
+
+Closing a PR without a merge cancels every run of its branch that a
+`pull_request` event started, in any workflow (KAN-1150). It finds them by
+branch, so a second open PR from the same branch loses its runs too: run them
+again. A merged PR's runs go on, and a fork's are left alone (its token can
+cancel nothing).
+
 ## CI (`workflows/ci.yml`)
 
 `scout/` has no job of its own: the backend installs it, so the backend job

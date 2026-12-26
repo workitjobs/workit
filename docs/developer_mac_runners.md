@@ -122,11 +122,14 @@ repo's Settings, Actions, Runners.
 - **The job waits.** GitHub fails it after 24 hours, and has no setting for
   that time. A waiting job costs nothing and does not block a merge, since the
   Mac checks are not required.
-- **When the Mac comes online, every waiting job runs,** old ones too.
+- **When the Mac comes online, every waiting job runs,** old ones too, except
+  those of a PR closed without a merge.
 - **A new push** to the PR cancels its older Mac run and starts a new one.
 - **Adding or removing one of these PR labels** does the same, in the new
   place. A running test cannot move, so all three jobs start from the
   beginning. Add the label when you create the PR to lose no work.
+- **Closing a PR without a merge** cancels all its runs, waiting or working, CI's
+  too (`.github/workflows/cancel-closed-pr.yml`). A merged PR's runs go on.
 - **Any other PR label**, such as `bug`, changes nothing.
 - **When a Mac turns off during a job,** that job fails. Run it again.
 
