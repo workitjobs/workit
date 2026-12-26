@@ -21,6 +21,9 @@ setup)
   [[ "$(uname -sm)" == "Darwin arm64" ]] || die "Only a Mac with Apple Silicon can run these tests."
   user=$(gh api user -q .login) || die "Sign in first: gh auth login"
   [[ "$(gh api "repos/$repo" -q .permissions.push)" == true ]] || die "$user cannot push to $repo."
+  if [[ "$(gh api "repos/$repo" -q .permissions.admin)" == true ]]; then
+    echo "WARNING: you are a repo admin. A job on this Mac can use your gh login, so it can do what an admin can."
+  fi
   read -rsp "Registration token (an admin runs: mac-runner.sh token): " token; echo
   [[ -n "$token" ]] || die "No token."
   read -rp "Share this Mac with teammates? [Y/n] " share

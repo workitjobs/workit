@@ -153,8 +153,10 @@ usually still makes it sleep.
 - Stop the runner before you use Apply yourself or need your Mac. The runner
   does not know about tests or apps that you start by hand.
 - Stopping during a job stops that job.
-- The runner uses your account, so a job's code can read what you can read.
-  Share your Mac only because you trust everyone who can push to the repo.
+- **The runner uses your account, so a job's code can do what you can do.** It
+  can read your files, your `.env` files too, and use your `gh` login. On a repo
+  admin's Mac, a job therefore has admin rights on the repo.
+- Share your Mac only because you trust everyone who can push to the repo.
 
 ## Nightly runs
 
