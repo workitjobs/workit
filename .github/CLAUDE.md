@@ -313,10 +313,12 @@ from `apply` (KAN-780, 2026-11-14), so two shared Macs can take one each. On
 one Mac they run one after the other.
 `apply-hostile` also runs `test_site_view_webkit.py` (D36, 2026-12-02): the
 website's web view in WebKit against its hostile pages, in a pywebview window
-of its own, about 11 s on a Mac. It needs a Mac's WebKit and a window, so it
-can't join `apply-fast`; its no-window half, `test_site_view.py`, does. Not yet
-seen on a runner: if a runner can't open a window, the step fails, never
-skips.
+of its own, about 85 s on a Mac. It needs a Mac's WebKit and a window, so it
+can't join `apply-fast`; its no-window half, `test_site_view.py`, does. If a
+runner can't open a window, the step fails, never skips. **Its windows show but
+never take the focus** (2026-12-26): the runner is a Mac someone works on, and
+pywebview brings its window to the front, so both hosts set an activation policy
+that forbids it. A new Mac test that opens a window does the same.
 **Its limit is 25 minutes** (KAN-780, 2026-11-10; raised from 15 on
 2026-11-11, to 35 on 2026-11-13, and back to 25 on 2026-11-14): the job took 16 to 20 minutes once the hostile pages'
 plain-Worker cases ran there (it was raised to 35 for that), about 6 after

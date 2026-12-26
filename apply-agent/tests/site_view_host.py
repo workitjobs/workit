@@ -19,6 +19,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import quote
 
+import AppKit
 import webview
 from webview.platforms import cocoa
 
@@ -83,6 +84,9 @@ def main() -> int:
         on_message=seen["messages"].append, on_signed_out=seen["signed_out"].append,
         open_outside=seen["outside"].append, on_event=lambda kind, detail: seen["events"].append([kind, detail]))
     own_page.lock()  # as the app does (app_window.run): the window's own page loads nothing else
+    # These windows never take a developer's focus: pywebview asks to come to the front, and macOS lets
+    # no app of this kind. Set after cocoa's import, which makes this an ordinary app (KAN-1150).
+    AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyProhibited)
     window = webview.create_window("site view test", html=APP_PAGE, js_api=Canary(), width=900, height=700)
     started = threading.Event()
     site = args.done.rsplit("/", 1)[0]

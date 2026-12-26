@@ -21,7 +21,9 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+import AppKit
 import webview
+from webview.platforms import cocoa  # noqa: F401 -- see the activation policy below
 
 from apply import own_page
 
@@ -94,6 +96,9 @@ def main() -> int:
             seen["again"] = url
             ended.set()
 
+    # These windows never take a developer's focus: pywebview asks to come to the front, and macOS lets
+    # no app of this kind. Set after cocoa's import, which makes this an ordinary app (KAN-1150).
+    AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyProhibited)
     window = webview.create_window("own page test", html=PAGE % {"trap": json.dumps(args.trap),
                                                                  "tricks": json.dumps(tricks)},
                                    js_api=Api(), width=700, height=500)
