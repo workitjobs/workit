@@ -835,7 +835,7 @@ shows it in a window with a stand-in rail and bar.
   panel's names. The website's web view has no autoresizing mask, since
   the frame sets its place: with one, AppKit first gave it a frame between
   the old and the new, and the website laid out twice on each resize (the
-  adversarial review, 2026-12-24). `tests/test_site_view_webkit.py`
+  adversarial review, 2026-12-24). `tests/test_site_view_mac.py`
   resizes a frame through both widths. `tests/test_app_window.py` reads the built page's
   `RAIL_WIDTH` classes, so a change to the rail's widths or breakpoint in
   `shared-ui` fails there until `site_left` matches. The window's content view becomes a frame
@@ -914,7 +914,8 @@ shows it in a window with a stand-in rail and bar.
   `tests/test_site_view_webkit.py` loads a hostile page as the window's
   own (`tests/own_page_host.py`): each trick, with its control run with
   no lock, which shows it loads its page.
-- Tests: `tests/test_site_view.py` (no window, CI's fast list) and
+- Tests: `tests/test_site_view.py` (no window, CI's fast list),
+  `tests/test_site_view_mac.py` (no window, a developer's Mac) and
   `tests/test_site_view_webkit.py` (GitHub's Mac, in `web-view`): hostile
   pages that try every way to the bridge, in every kind of frame, and each
   test names the fault it alone catches (a fault run, 2026-12-02, put each

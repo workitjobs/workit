@@ -138,7 +138,7 @@ jobs:
               - autofiller_extension/fill-engine
               - .github/workflows/ci.yml
             # The website's web view in WebKit's window and what it is built on: the web-view job costs Mac minutes, so
-            # only these start it. app_window.py is left out: the tests read two layout numbers of it, and it changes often
+            # only these start it. a test that needs no window goes in test_site_view_mac.py, free on a developer's Mac
             web_view:
               - apply-agent/src/apply/site_view.py
               - apply-agent/src/apply/own_page.py

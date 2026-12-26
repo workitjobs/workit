@@ -317,7 +317,9 @@ against its hostile pages, in pywebview windows. It is the one PR job that spend
 Mac minutes, about $0.20 a run once the repo is private, so it runs only when the
 `web_view` filter's files change. It stays off developers' Macs: its windows take
 the focus, and with the focus forbidden macOS suspended the page and 23 tests
-failed. Its no-window half, `test_site_view.py`, is in `apply-fast`.
+failed. **A web view test that needs no window stays out of it:** the rules go in
+`test_site_view.py` (`apply-fast`, any OS), and what needs macOS's own classes in
+`test_site_view_mac.py` (the `apply` job, a developer's Mac).
 **`apply-hostile`'s limit was 25 minutes** (KAN-780, 2026-11-10; raised from 15 on
 2026-11-11, to 35 on 2026-11-13, and back to 25 on 2026-11-14): the job took 16 to 20 minutes once the hostile pages'
 plain-Worker cases ran there (it was raised to 35 for that), about 6 after
@@ -329,7 +331,7 @@ limit too, so a hang fails in that step. But the steps' limits came to 38
 minutes under the job's 25, so the job's limit could stop a run whose every
 step was inside its own. **Since the split, every step of both jobs has a
 limit, setup included, and each job's limit is the sum of its steps'**
-(`apply` 24, `apply-hostile` 29): a hang fails in its own step, and the job's
+(`apply` 26, `apply-hostile` 29): a hang fails in its own step, and the job's
 limit never fires first. A step added to either job adds its limit to the
 job's.
 **CI does not run the other 28 test files**, which hold the Filler tests

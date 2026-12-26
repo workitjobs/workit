@@ -177,7 +177,7 @@ jobs:
     # macOS: a plain Worker starts through `open` and Chrome for Testing's .app
     # (apply/plain/launcher.py), as on the Macs Apply runs on.
     runs-on: ${{ fromJSON(needs.place.outputs.runs_on) }}
-    timeout-minutes: 24
+    timeout-minutes: 26
     defaults:
       run:
         working-directory: apply-agent
@@ -199,6 +199,11 @@ jobs:
       - name: Plain Worker focus
         timeout-minutes: 2
         run: uv run pytest -q tests/test_plain_focus.py
+      # The website's web view through the app's macOS classes, with no window (11 s). Its window half is ci.yml's web-view
+      # job, on GitHub's Mac.
+      - name: Website view with no window
+        timeout-minutes: 2
+        run: uv run pytest -q -rs tests/test_site_view_mac.py
       # test_upload_origin.py's CDP cases (KAN-795): Playwright's Chromium, a server on port 0 and a tmp_path
       # each, so they run in parallel, apart from its plain Worker cases below (22 took 64 s in one process
       # on a 10-core Mac, 24 s in 3; KAN-780).
