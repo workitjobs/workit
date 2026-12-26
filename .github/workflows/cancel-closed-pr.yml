@@ -19,9 +19,11 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
+          # Only runs from before the close: a PR reopened at once has new ones, which it needs.
+          CLOSED_AT: ${{ github.event.pull_request.closed_at }}
         run: |
           runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" -f branch="$BRANCH" -f event=pull_request -F per_page=100 \
-            --jq ".workflow_runs[] | select(.status != \"completed\" and .id != $GITHUB_RUN_ID and .head_repository.full_name == \"$GITHUB_REPOSITORY\") | .id")
+            --jq ".workflow_runs[] | select(.status != \"completed\" and .id != $GITHUB_RUN_ID and .created_at <= \"$CLOSED_AT\" and .head_repository.full_name == \"$GITHUB_REPOSITORY\") | .id")
           for run in $runs; do
             gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/cancel" --silent && echo "Cancelled $run" \
               || echo "::warning::Run $run was not cancelled; it may have just ended."
