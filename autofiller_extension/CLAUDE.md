@@ -436,8 +436,9 @@ PR moves it for all three. Nothing moves it for you: a merge in
    Apply, run `uv run apply rehearse <url>` from `apply-agent/`: a
    rehearsal never submits. The specs under **Tests** above run on the new
    engine too.
-6. **Open the PR.** CI's `extension` job checks the pinned commit's
-   `dist/` against its `src/` and runs the smoke specs. The `apply` job
+6. **Open the PR.** The `extension` job (`mac-tests.yml`, on a developer's Mac:
+   `docs/developer_mac_runners.md`) checks the pinned commit's
+   `dist/` against its `src/` and runs the smoke specs. The `apply-fast` job
    runs Apply's fast tests on the new engine. A stale `dist/` fails: build
    and commit it in the engine repo, then point at that commit.
 7. **After the merge:**
