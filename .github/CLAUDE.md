@@ -33,7 +33,7 @@ A run that only tests may be cancelled. A run that writes data, deploys
 production or publishes is never cancelled once it starts: that could leave
 it half done.
 
-- **Cancel:** `ci.yml` (one group per PR, by the PR's number, since two
+- **Cancel:** `ci.yml` and `mac-tests.yml` (one group per PR, by the PR's number, since two
   forks can share a branch name), `publish-extension.yml`'s PR check (a
   group per PR) and `deploy-preview.yml` (the last run wins).
 - **Never cancel:** `deploy.yml`, `publish-app.yml`, `publish-engine.yml`,
@@ -83,7 +83,7 @@ cancel nothing).
 
 ## CI (`workflows/ci.yml`)
 
-**A draft PR runs no job in `ci.yml`, Linux and Windows included**
+**A draft PR runs no job in `ci.yml` or `mac-tests.yml`, on any system**
 (KAN-1035): the team treats a draft as unfinished, and drafts used 53% of
 CI's Linux minutes and 59% of its Mac minutes (200 runs, 2026-12-20 to
 2026-12-25). Run the tests on your own computer while the PR is a draft.

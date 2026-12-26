@@ -7,10 +7,10 @@ name: Mac tests
 #
 # A PR that changes nothing below starts nothing here. A later pattern wins, so `!` takes out what no Mac step reads:
 # the student page (ci.yml's apply-window checks it), its built file and the docs (KAN-837). GitHub reads only a PR's
-# first 300 changed files here.
+# first 300 changed files here. A draft PR runs no job, as in ci.yml (KAN-1035).
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
     paths:
       - apply-agent/**
       - "!apply-agent/window/**"
@@ -44,6 +44,7 @@ jobs:
     # Never for a fork's PR: its code must not reach a developer's Mac.
     if: >-
       github.event.pull_request.state == 'open'
+      && !github.event.pull_request.draft
       && github.event.pull_request.head.repo.full_name == github.repository
       && (!github.event.label || startsWith(github.event.label.name, 'mac-')
       || startsWith(github.event.label.name, 'run-on-'))

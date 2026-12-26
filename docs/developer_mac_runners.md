@@ -47,7 +47,8 @@ choose a label.
 
 ## Where a run goes
 
-Tests start by themselves on each push to a PR that changes what they test. No
+Tests start by themselves on each push to a PR that changes what they test, and
+when a draft is marked ready: a draft runs none, whatever its label (KAN-1035). No
 one has to add a label. A short Linux job reads the labels and decides, in this
 order:
 
