@@ -27,7 +27,7 @@ setup)
   read -rsp "Registration token (an admin runs: mac-runner.sh token): " token; echo
   [[ -n "$token" ]] || die "No token."
   read -rp "Share this Mac with teammates? [Y/n] " share
-  labels="mac-$user" about="Not shared: only $user's own pushes run on this Mac"
+  labels="mac-$user" about="Not shared: $user's own PRs and pushes go to this Mac"
   if [[ ! "$share" =~ ^[Nn] ]]; then
     labels="$labels,apply-mac" about="Shared: run this PR's Mac tests on $user's Mac"
   fi

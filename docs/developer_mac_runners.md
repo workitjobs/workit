@@ -78,6 +78,10 @@ order:
   adds its label, the Linux job fails at once and says why. Without that, the
   tests would wait for a Mac that can never take them. As a second guard, a
   teammate's job asks for both `mac-<username>` and `apply-mac`.
+- **"Not shared" is a rule for where tests go, not a security limit.** When a
+  label or a reopen starts the run, the PR's author counts as the pusher, so a
+  teammate's commit on the owner's PR can run there. Anyone who can push can also
+  name the Mac in a workflow.
 - **If the labels cannot be read, the Linux job fails.** It never guesses.
 
 ### The same rules while the repo is public
