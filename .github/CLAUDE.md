@@ -85,7 +85,7 @@ there, a test database that cannot be reached fails the job instead of
 skipping the tests.
 
 **The backend job runs only on a PR that touches `backend/`, `scout/`,
-`scraper/`, the fill-engine submodule's pin or `ci.yml`** (the `changes` job's `backend` filter). The API
+`scraper/`, the fill-engine submodule's pin or `ci.yml`** (the `setup` job's `backend` filter). The API
 installs both packages (`workit-scout` and `workit-scraper`, path
 dependencies in `backend/pyproject.toml`), and its tests read no other
 folder: the root `.env` is absent in CI, and the Fill engine test skips
@@ -123,12 +123,23 @@ without it they show as skipped and the job checks the extension ID only.
 The build first runs `npm ci` in `store/` for esbuild, which minifies every
 packaged script (KAN-744).
 
+**`ci.yml`'s `setup` job answers what the other jobs ask first** (KAN-1168):
+whether `FILL_ENGINE_TOKEN` is set (its `engine` output) and which parts the
+PR touches (`dorny/paths-filter`, one output per filter). It was two jobs,
+`engine` and `changes`, of 3 and 7 seconds, and GitHub bills each job at
+least a minute. So a new question for the whole run is a step here, never a
+job. It names `contents: read` beside `pull-requests: read`: naming one
+permission removes every other, and without `contents` its checkout works
+only while the repo is public.
+
 **Without `FILL_ENGINE_TOKEN`, the engine's tests are skipped, never green.**
-`ci.yml`, `extension-nightly.yml`, `apply-nightly.yml` and `live-canary.yml` each first call
+`extension-nightly.yml`, `apply-nightly.yml` and `live-canary.yml` each first call
 `workflows/engine-token.yml` (a reusable workflow, job `engine`), which
 answers whether the secret is set and, when it isn't, writes "SKIPPED: ..."
-to its job summary and a warning. A job that needs the engine depends on it
-(`needs.engine.outputs.set == 'true'`), so it shows as skipped instead of a
+to its job summary and a warning. `ci.yml` does the same in a step of its
+`setup` job. A job that needs the engine depends on it
+(`needs.engine.outputs.set == 'true'`, in `ci.yml`
+`needs.setup.outputs.engine == 'true'`), so it shows as skipped instead of a
 run of tests that did nothing. Those jobs share their setup after the
 checkout (Node, `autofiller_extension/test`'s `npm ci`, Playwright's
 Chromium) in the composite action `actions/extension-setup`; the checkout
@@ -138,7 +149,7 @@ The `extension` job (KAN-464) runs the smoke specs listed in
 `autofiller_extension/test/ci-smoke.txt` headless (both projects) on the
 engine the submodule pins, and first fails if that engine commit's committed `dist/` differs from
 what its `src/` builds. It runs only on a PR touching `autofiller_extension/`
-(the engine pointer included) or `ci.yml`: the `changes` job
+(the engine pointer included) or `ci.yml`: the `setup` job
 (`dorny/paths-filter`) decides, and a skipped job counts as passed. The whole
 suite is about 40 minutes on the runner's one worker, so PRs get the smoke
 set (an 8-minute limit, KAN-736) and `workflows/extension-nightly.yml` runs
@@ -223,7 +234,7 @@ and twice GitHub cancelled them after 15 minutes with no step run. So:
 
 - **`apply-fast` (Ubuntu)** runs `uv run ruff check .`, the fast tests and
   the tile's tests, on any PR that touches `apply-agent/`, the engine
-  pointer, the backend's `truth.py`, `ci.yml`, `engine-token.yml` or the
+  pointer, the backend's `truth.py`, `ci.yml` or the
   Apply setup actions (the `apply` output: `apply_agent` or
   `apply_shared`). The fast tests are a fixed list of the files that need no
   browser, no network and no `claude` CLI. In a Linux container with 4
@@ -382,7 +393,7 @@ in Brandfetch's public client id from the repo secret
 `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (Infisical's `workit-prod/github`), as
 `deploy.yml` builds the website with it. The committed page is built with it too, so a local rebuild must set it
 (`apply-agent/docs/apply-window.md`), or the diff fails. It runs only when
-the `changes` job's **`apply_window` filter** matches: `apply-agent/window/**`,
+the `setup` job's **`apply_window` filter** matches: `apply-agent/window/**`,
 the built page, `frontend/src/shared-ui/**` (the tokens and parts the page
 shares with the website, KAN-944: a change there changes the built page),
 `.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
@@ -399,10 +410,9 @@ tests on every PR from #785 to #789: #786, #788 and #789 merged with test
 failures no run showed. A new test step in these jobs takes the same `if:`,
 so one failed step never hides the next.
 
-**No check is required to merge into `main`** (2026-11-28): the ruleset
-"Disable Push To Main" targets no branch, so `main` has no rules at all and
-a red PR merges. The root rule "merge only on a green check" is a habit
-until the ruleset targets the default branch and requires the checks.
+**Only `frontend` and `api-worker` are required to merge into `main`**
+("Main is protected", below). A PR whose other checks are red still merges,
+so "merge only on a green check" (the root `CLAUDE.md`) is a habit for them.
 
 The frontend job runs the website's tests (`npm test`, since 2026-12-24: it
 ran none before, so a broken one merged green).
@@ -1314,4 +1324,4 @@ requirements"), which is how a bot PR merges: a PR the workflows open with
 `GITHUB_TOKEN` (`harvest-commoncrawl.yml`, `discover-boards.yml`,
 `company-domains.yml`) starts no CI of its own. No workflow pushes to
 `main`. To require another CI job, add it to the ruleset (Settings, Rules); a job
-skipped by the `changes` filter counts as passed.
+skipped by the `setup` job's filters counts as passed.
