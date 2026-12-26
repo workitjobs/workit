@@ -38,6 +38,7 @@ jobs:
   # FILL_ENGINE_TOKEN is set (the setup job), and show as skipped otherwise; the ID check runs either way.
   extension-store-build:
     needs: setup
+    if: needs.setup.outputs.extension_store == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -94,6 +95,8 @@ jobs:
     outputs:
       engine: ${{ steps.engine.outputs.set }}
       extension: ${{ steps.filter.outputs.extension }}
+      extension_store: ${{ steps.filter.outputs.extension_store }}
+      api_worker: ${{ steps.filter.outputs.api_worker }}
       # Apply's jobs: apply-fast (Ubuntu) on any Apply change; the Mac jobs (apply, apply-hostile) on one a Mac step
       # can read, which leaves out the student page and the docs (KAN-837).
       apply: ${{ steps.filter.outputs.apply_shared == 'true' || steps.filter.outputs.apply_agent == 'true' }}
@@ -142,6 +145,19 @@ jobs:
               - autofiller_extension/**
               - .github/workflows/ci.yml
               - .github/actions/extension-setup/**
+            # extension-id.spec.ts reads the website's copy of the extension's ID
+            extension_store:
+              - autofiller_extension/**
+              - frontend/src/lib/autofill-extension.ts
+              - .nvmrc
+              - .github/workflows/ci.yml
+            # check-deploy-secrets.mjs compares deploy.yml with the Worker's FORWARDED names
+            api_worker:
+              - backend/cloudflare/**
+              - .github/workflows/deploy.yml
+              - .github/scripts/check-deploy-secrets.mjs
+              - .nvmrc
+              - .github/workflows/ci.yml
             apply_agent:
               - apply-agent/**
             # What every Apply job reads outside apply-agent/
@@ -550,8 +566,14 @@ jobs:
 
   # The API's Cloudflare Worker (KAN-169): a type error here would otherwise
   # surface only when the deploy on main fails.
+  # Skipped on a PR that touches none of its files (KAN-1168). A required check, and GitHub counts a skipped one as
+  # passed, so it runs when setup fails: a broken setup must not turn it green. Then the draft check has to be here
+  # too, since setup is skipped, not successful, on a draft.
   api-worker:
-    if: github.event.pull_request.draft == false
+    needs: setup
+    if: >-
+      ${{ !cancelled() && github.event.pull_request.draft == false
+      && (needs.setup.result != 'success' || needs.setup.outputs.api_worker == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:

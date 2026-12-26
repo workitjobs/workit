@@ -63,6 +63,12 @@ Claude asks which one to open (root `CLAUDE.md`, Conventions).
   false`. A job that needs one of them skips with it, so a new job either
   needs one or takes the same `if:`. A job whose own `if:` uses
   `!cancelled()` or `always()` would run even so: add the draft check there.
+- **A required check that a filter can skip runs when `setup` fails**
+  (KAN-1168): `!cancelled()`, the draft check, then `needs.setup.result !=
+  'success'` or its filter. GitHub counts a skipped check as passed, so with
+  the filter alone a broken `setup` would let an untested PR merge.
+  `api-worker` has this form. Other jobs name only their filter: `setup`
+  itself is red then.
 - `ready_for_review` stays in the trigger's `types`: it is not a default
   type, and without it marking a PR ready would start no run.
 - A skipped job counts as passed, so a draft's checks look green though
@@ -81,7 +87,9 @@ through `uvx`, outside the backend's venv, so they still prove that the
 package needs nothing installed. The `api-worker` job type-checks the API's Cloudflare
 Worker (`backend/cloudflare/`, `npm run check`), which nothing else builds
 before the deploy on `main`, and checks that `deploy.yml` sends every
-`FORWARDED` name (Deploy to Cloudflare).
+`FORWARDED` name (Deploy to Cloudflare). It runs only on a PR that touches
+what it reads (the `api_worker` filter): the Worker's folder, `deploy.yml`,
+the check script, `.nvmrc` or `ci.yml`.
 
 The backend job runs `pgvector/pgvector:pg15` as a service on port 54330,
 the same image and port as the local test container, and sets
@@ -127,7 +135,9 @@ which the default token can't read, so the build steps run only once a
 `FILL_ENGINE_TOKEN` secret (read access to workitjobs/fill-engine) is set;
 without it they show as skipped and the job checks the extension ID only.
 The build first runs `npm ci` in `store/` for esbuild, which minifies every
-packaged script (KAN-744).
+packaged script (KAN-744). The job runs only when the `extension_store`
+filter matches: `autofiller_extension/`, `.nvmrc`, `ci.yml`, and
+`frontend/src/lib/autofill-extension.ts`, which `extension-id.spec.ts` reads.
 
 **`ci.yml`'s `setup` job answers what the other jobs ask first** (KAN-1168):
 whether `FILL_ENGINE_TOKEN` is set (its `engine` output) and which parts the
@@ -1323,8 +1333,8 @@ drop that line once OpenNext brings 5.51.3 or later. CI never runs
 
 `main` takes changes only through a PR: no direct push, force-push or
 deletion. A PR needs no approval (each person merges their own) but needs
-CI's `frontend` and `api-worker` checks, the two jobs that run on every PR
-that is not a draft.
+CI's `frontend` and `api-worker` checks. `api-worker` skips when its files
+did not change, and that counts as passed.
 Repo admins may bypass only through a PR ("Merge without waiting for
 requirements"), which is how a bot PR merges: a PR the workflows open with
 `GITHUB_TOKEN` (`harvest-commoncrawl.yml`, `discover-boards.yml`,
