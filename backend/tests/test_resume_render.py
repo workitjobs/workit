@@ -7,6 +7,7 @@ skip when it is missing.
 '''
 
 import datetime
+import functools
 import hashlib
 import io
 import os
@@ -80,7 +81,10 @@ from app.services.resume_view import (
 JAKES_TEX_SHA256 = "c673cb35b525347452428b710a0acb4c17858cade15f6b673c8b70784d08b60b"
 
 
+@functools.cache
 def _tectonic_or_skip() -> None:
+    """One small PDF a process, not one a test (KAN-1168). A failure is not
+    cached, so each test that needs Tectonic still fails in CI, or skips."""
     try:
         compile_pdf(jakes_document("x"))
     except TectonicUnavailable as exc:

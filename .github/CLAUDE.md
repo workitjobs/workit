@@ -124,9 +124,10 @@ The backend job runs pytest with one worker per core (`-n auto`,
 pytest-xdist). One at a time, its 2,368 tests took 6.5 of the job's 7.3
 minutes (2026-11-04): about 40% resume tests that each compile a real PDF
 (about 1 s), the rest database tests that each emptied every table after
-them. Since KAN-1168 a test empties only the tables it filled. Each worker
-imports `tests/conftest.py` on its own, so each makes and migrates its own
-randomly named database and the workers share no table.
+them. Since KAN-1168 a test empties only the tables it filled, and the PDF
+tests check Tectonic once a worker, not once a test. Each worker imports
+`tests/conftest.py` on its own, so each makes and migrates its own randomly
+named database and the workers share no table.
 
 The backend job installs real Tectonic with `backend/scripts/fetch_tectonic.py`
 (the `actions/tectonic` action, kept in the Actions cache) before pytest.
