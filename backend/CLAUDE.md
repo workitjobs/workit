@@ -537,8 +537,11 @@ uv run pytest
   service never passes as green. CI's backend job runs the same image as a
   service (`../.github/CLAUDE.md`).
 - **Cleanup:** after each test, every table the migrations left empty is
-  truncated, `auth.users` included. Seeded tables (`job_roles`, `locations`)
-  keep their rows; a test that changes a seeded row must put it back.
+  emptied, `auth.users` included, and its ids count from 1 again. Only the
+  tables with rows are touched, by `DELETE` with foreign keys off:
+  `TRUNCATE` of all 64 took 162 ms a test, this takes 24 ms (KAN-1168).
+  Seeded tables (`job_roles`, `countries`, `states`) keep their rows; a
+  test that changes a seeded row must put it back.
 - **Write them `async def` with `pytestmark = pytest.mark.anyio`** (anyio's
   pytest plugin comes with FastAPI; no pytest-asyncio). Call the API through
   `httpx.AsyncClient(transport=httpx.ASGITransport(app=app))`, which shares the
