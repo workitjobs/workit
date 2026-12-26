@@ -181,9 +181,10 @@ whole $12.
   and the PR label. An admin prints its token with `mac-runner.sh remove-token`.
   If the label stayed, that person's tests would wait for a Mac that no longer
   exists.
-- **WorkIt for Mac is open:** Apply's tests refuse to run beside it
-  (`apply-agent/tests/conftest.py`), so the job fails at once. The start
-  command refuses to go online while the app is open.
+- **WorkIt for Mac is open:** the start command refuses to go online. If you open
+  the app after that, a Developer checkout's app fails Apply's jobs at once
+  (`apply-agent/tests/conftest.py`), but the installed app does not: the tests run
+  beside it and can slow the Mac or miss their timing. Press Ctrl-C first.
 
 ## How it is built
 
