@@ -14,8 +14,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Skipped on a PR that touches none of its files: 108 of 187 PRs (KAN-1168). The same `if:` as
+  # api-worker's, for the same reason: a required check must not turn green because setup failed.
   frontend:
-    if: github.event.pull_request.draft == false
+    needs: setup
+    if: >-
+      ${{ !cancelled() && github.event.pull_request.draft == false
+      && (needs.setup.result != 'success' || needs.setup.outputs.frontend == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -97,6 +102,7 @@ jobs:
       extension: ${{ steps.filter.outputs.extension }}
       extension_store: ${{ steps.filter.outputs.extension_store }}
       api_worker: ${{ steps.filter.outputs.api_worker }}
+      frontend: ${{ steps.filter.outputs.frontend }}
       # Apply's jobs: apply-fast (Ubuntu) on any Apply change; the Mac jobs (apply, apply-hostile) on one a Mac step
       # can read, which leaves out the student page and the docs (KAN-837).
       apply: ${{ steps.filter.outputs.apply_shared == 'true' || steps.filter.outputs.apply_agent == 'true' }}
@@ -145,6 +151,12 @@ jobs:
               - autofiller_extension/**
               - .github/workflows/ci.yml
               - .github/actions/extension-setup/**
+            # The website's lint, tests and build read no other folder; Prettier reads the root .editorconfig
+            frontend:
+              - frontend/**
+              - .editorconfig
+              - .nvmrc
+              - .github/workflows/ci.yml
             # extension-id.spec.ts reads the website's copy of the extension's ID
             extension_store:
               - autofiller_extension/**

@@ -67,7 +67,7 @@ Claude asks which one to open (root `CLAUDE.md`, Conventions).
   (KAN-1168): `!cancelled()`, the draft check, then `needs.setup.result !=
   'success'` or its filter. GitHub counts a skipped check as passed, so with
   the filter alone a broken `setup` would let an untested PR merge.
-  `api-worker` has this form. Other jobs name only their filter: `setup`
+  `frontend` and `api-worker` have this form. Other jobs name only their filter: `setup`
   itself is red then.
 - `ready_for_review` stays in the trigger's `types`: it is not a default
   type, and without it marking a PR ready would start no run.
@@ -431,7 +431,11 @@ so one failed step never hides the next.
 so "merge only on a green check" (the root `CLAUDE.md`) is a habit for them.
 
 The frontend job runs the website's tests (`npm test`, since 2026-12-24: it
-ran none before, so a broken one merged green).
+ran none before, so a broken one merged green). It runs only on a PR that
+touches `frontend/`, `.nvmrc`, `ci.yml` or the root `.editorconfig`, which
+Prettier reads (the `frontend` filter, KAN-1168): 108 of 187 PRs touched
+neither `frontend/` nor `.nvmrc`. Code there that starts to read a file
+outside `frontend/` adds that file to the filter.
 
 The frontend job runs `format:check`, so an unformatted file fails the PR.
 Run `npm run format` before pushing. Markdown docs are in
@@ -1333,8 +1337,8 @@ drop that line once OpenNext brings 5.51.3 or later. CI never runs
 
 `main` takes changes only through a PR: no direct push, force-push or
 deletion. A PR needs no approval (each person merges their own) but needs
-CI's `frontend` and `api-worker` checks. `api-worker` skips when its files
-did not change, and that counts as passed.
+CI's `frontend` and `api-worker` checks. Each skips when its files did
+not change, and that counts as passed.
 Repo admins may bypass only through a PR ("Merge without waiting for
 requirements"), which is how a bot PR merges: a PR the workflows open with
 `GITHUB_TOKEN` (`harvest-commoncrawl.yml`, `discover-boards.yml`,
