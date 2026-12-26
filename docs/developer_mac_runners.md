@@ -42,8 +42,9 @@ starts only them again and not all of CI.
 
 **The repo's list of PR labels is also the list of Mac owners.** The setup
 script creates `mac-<username>` there, so no second list can disagree with it.
-Its description says `Shared` or `Not shared`, which people see when they
-choose a label.
+Its description, which people see when they choose a label, is
+`Run on <username> mac`, with `(not shared)` after it for a Mac that is not. The
+rules read that text: to change it by hand is to change who may use the Mac.
 
 ## Where a run goes
 

@@ -27,9 +27,9 @@ setup)
   read -rsp "Registration token (an admin runs: mac-runner.sh token): " token; echo
   [[ -n "$token" ]] || die "No token."
   read -rp "Share this Mac with teammates? [Y/n] " share
-  labels="mac-$user" about="Not shared: $user's own PRs and pushes go to this Mac"
+  labels="mac-$user" about="Run on $user mac (not shared)" # mac-place.mjs reads this text
   if [[ ! "$share" =~ ^[Nn] ]]; then
-    labels="$labels,apply-mac" about="Shared: run this PR's Mac tests on $user's Mac"
+    labels="$labels,apply-mac" about="Run on $user mac"
   fi
 
   mkdir -p "$dir"
@@ -76,9 +76,8 @@ remove)
 token) gh api -X POST "repos/$repo/actions/runners/registration-token" -q .token ;;
 remove-token) gh api -X POST "repos/$repo/actions/runners/remove-token" -q .token ;;
 labels)
-  gh label create run-on-any-mac -R "$repo" --force --color 1D76DB --description "Run this PR's Mac tests on any shared Mac"
-  gh label create run-on-github-mac -R "$repo" --force --color D93F0B \
-    --description "Run this PR's Mac tests once on GitHub's Mac. Costs about \$1.15"
+  gh label create run-on-any-mac -R "$repo" --force --color 1D76DB --description "Run mac tests on any mac"
+  gh label create run-on-github-mac -R "$repo" --force --color D93F0B --description "Run mac tests on github machine (cost money)"
   ;;
 *) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac

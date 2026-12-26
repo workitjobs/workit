@@ -29,7 +29,8 @@ export async function decide({ added, onPr, pusher, describe }) {
   }
   if (same(label, own)) return { runsOn: ["self-hosted", label], shown: label, remove };
   // Someone else's Mac: only a shared one. Asking for apply-mac too holds even if the description is wrong.
-  if (!(await describe(label))?.startsWith("Shared")) {
+  // Exactly the text mac-runner.sh gives a shared Mac's label, so any other text counts as not shared.
+  if (!same((await describe(label)) ?? "", `Run on ${label.slice("mac-".length)} mac`)) {
     throw new Error(`${label} is not a shared Mac, so only its owner's pushes run there. Choose another label.`);
   }
   return { runsOn: ["self-hosted", label, "apply-mac"], shown: label, remove };

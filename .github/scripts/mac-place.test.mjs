@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { decide } from "./mac-place.mjs";
 
-const LIST = { "mac-ann": "Shared", "mac-bob": "Not shared, only for bob's own pushes", "mac-odd": "" };
+const LIST = { "mac-ann": "Run on ann mac", "mac-bob": "Run on bob mac (not shared)", "mac-odd": "" };
 const place = (over) =>
   decide({ added: null, onPr: [], pusher: "sam", describe: async (label) => LIST[label.toLowerCase()] ?? null, ...over });
 const ANY = ["self-hosted", "apply-mac"];
