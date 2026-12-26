@@ -99,11 +99,16 @@ there, a test database that cannot be reached fails the job instead of
 skipping the tests.
 
 **The backend job runs only on a PR that touches `backend/`, `scout/`,
-`scraper/`, the fill-engine submodule's pin or `ci.yml`** (the `setup` job's `backend` filter). The API
+`scraper/`, the fill-engine submodule's pin, `.nvmrc`, `ci.yml` or an
+extension file its tests read** (the `setup` job's `backend` filter). The API
 installs both packages (`workit-scout` and `workit-scraper`, path
-dependencies in `backend/pyproject.toml`), and its tests read no other
-folder: the root `.env` is absent in CI, and the Fill engine test skips
-without the submodule. A new path dependency joins the filter too.
+dependencies in `backend/pyproject.toml`). The extension files are
+`src/background/` and `src/shared/` (`test_engine_profile.py` runs the
+extension's `engine.js`) and `store/build.mjs` (`test_apply_engine.py` reads
+its `BANNER`); until KAN-1168 the filter left them out, so a PR that broke
+those tests merged with the job skipped. The root `.env` is absent in CI, and
+the Fill engine test skips without the submodule. A new path dependency joins
+the filter too.
 **The backend job checks out the fill-engine submodule when
 `FILL_ENGINE_TOKEN` is set** (KAN-756), pinned as the other engine jobs
 pin it, and sets up Node 22: the Rules table's tests read the engine's

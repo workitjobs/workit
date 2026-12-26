@@ -133,14 +133,21 @@ jobs:
         id: filter
         with:
           filters: |
-            # The backend's tests read only backend/ and the two packages it
-            # installs, scout/ and scraper/; no other folder can break them
+            # What the backend's tests read: backend/, the two packages it
+            # installs, scout/ and scraper/, and the files named below
             backend:
               - backend/**
               - scout/**
               - scraper/**
               # The Rules table the API serves (KAN-756) is the engine's
               - autofiller_extension/fill-engine
+              # test_engine_profile.py runs the extension's engine.js, which imports from both folders
+              - autofiller_extension/src/background/**
+              - autofiller_extension/src/shared/**
+              # test_apply_engine.py compares its BANNER with the published engine's NOTICE
+              - autofiller_extension/store/build.mjs
+              # The Node that those tests and the Rules table's run on
+              - .nvmrc
               - .github/workflows/ci.yml
             # The scraper's own tests, steps of the backend job: each path here is in `backend` above too, or that
             # job never starts for them
