@@ -94,6 +94,12 @@ Claude asks which one to open (root `CLAUDE.md`, Conventions).
   false`. A job that needs one of them skips with it, so a new job either
   needs one or takes the same `if:`. A job whose own `if:` uses
   `!cancelled()` or `always()` would run even so: add the draft check there.
+- **A required check that a filter can skip runs when `setup` fails**
+  (KAN-1168): `!cancelled()`, the draft check, then `needs.setup.result !=
+  'success'` or its filter. GitHub counts a skipped check as passed, so with
+  the filter alone a broken `setup` would let an untested PR merge.
+  `frontend` and `api-worker` have this form. Other jobs name only their filter: `setup`
+  itself is red then.
 - `ready_for_review` stays in the trigger's `types`: it is not a default
   type, and without it marking a PR ready would start no run.
 - A skipped job counts as passed, so a draft's checks look green though
@@ -103,10 +109,18 @@ Claude asks which one to open (root `CLAUDE.md`, Conventions).
   the first run's event. Mark the PR ready or push instead.
 
 `scout/` has no job of its own: the backend installs it, so the backend job
-lints and tests it too. The `api-worker` job type-checks the API's Cloudflare
+lints and tests it too. **`scraper/` has none either** (KAN-1168): its tests,
+lint and format check are steps of the backend job, since a job of 18 seconds
+was billed a full minute on every PR. They run only when the `setup` job's
+`scraper` filter matches, and each path in that filter must be in the
+`backend` filter too, or the backend job never starts for it. They run
+through `uvx`, outside the backend's venv, so they still prove that the
+package needs nothing installed. The `api-worker` job type-checks the API's Cloudflare
 Worker (`backend/cloudflare/`, `npm run check`), which nothing else builds
 before the deploy on `main`, and checks that `deploy.yml` sends every
-`FORWARDED` name (Deploy to Cloudflare).
+`FORWARDED` name (Deploy to Cloudflare). It runs only on a PR that touches
+what it reads (the `api_worker` filter): the Worker's folder, `deploy.yml`,
+the check script, `.nvmrc` or `ci.yml`.
 
 The backend job runs `pgvector/pgvector:pg15` as a service on port 54330,
 the same image and port as the local test container, and sets
@@ -116,11 +130,16 @@ there, a test database that cannot be reached fails the job instead of
 skipping the tests.
 
 **The backend job runs only on a PR that touches `backend/`, `scout/`,
-`scraper/`, the fill-engine submodule's pin or `ci.yml`** (the `changes` job's `backend` filter). The API
+`scraper/`, the fill-engine submodule's pin, `.nvmrc`, `ci.yml`, the
+`actions/tectonic` action or an extension file its tests read** (the `setup` job's `backend` filter). The API
 installs both packages (`workit-scout` and `workit-scraper`, path
-dependencies in `backend/pyproject.toml`), and its tests read no other
-folder: the root `.env` is absent in CI, and the Fill engine test skips
-without the submodule. A new path dependency joins the filter too.
+dependencies in `backend/pyproject.toml`). The extension files are
+`src/background/` and `src/shared/` (`test_engine_profile.py` runs the
+extension's `engine.js`) and `store/build.mjs` (`test_apply_engine.py` reads
+its `BANNER`); until KAN-1168 the filter left them out, so a PR that broke
+those tests merged with the job skipped. The root `.env` is absent in CI, and
+the Fill engine test skips without the submodule. A new path dependency joins
+the filter too.
 **The backend job checks out the fill-engine submodule when
 `FILL_ENGINE_TOKEN` is set** (KAN-756), pinned as the other engine jobs
 pin it, and sets up Node 22: the Rules table's tests read the engine's
@@ -135,12 +154,22 @@ to the filter, or a PR that changes the file merges untested.
 The backend job runs pytest with one worker per core (`-n auto`,
 pytest-xdist). One at a time, its 2,368 tests took 6.5 of the job's 7.3
 minutes (2026-11-04): about 40% resume tests that each compile a real PDF
-(about 1 s), the rest database tests that each empty every table after
-them. Each worker imports `tests/conftest.py` on its own, so each makes and
-migrates its own randomly named database and the workers share no table.
+(about 1 s), the rest database tests that each emptied every table after
+them. Since KAN-1168 a test empties only the tables it filled, and the PDF
+tests check Tectonic once a worker, not once a test. Each worker imports
+`tests/conftest.py` on its own, so each makes and migrates its own randomly
+named database and the workers share no table.
 
 The backend job installs real Tectonic with `backend/scripts/fetch_tectonic.py`
-(kept in the Actions cache) before pytest. Because `CI` is set, the resume
+(the `actions/tectonic` action, kept in the Actions cache) before pytest.
+**`workflows/tectonic-cache.yml` saves that cache on `main`** (KAN-1168) when
+a file in its key changes. GitHub gives a PR only its own caches and `main`'s,
+and no run on `main` made one, so each PR's first run fetched Tectonic again
+(a median 63 s, against 22 s from the cache; 21 runs, 2026-12-26). From the
+cache the action only runs the script's `--check`, an offline compile. GitHub
+deletes a cache that nothing read for 7 days, and the oldest ones past 10 GB
+for the repo: `gh workflow run tectonic-cache.yml --ref main` makes it again,
+and until then a PR only runs slower. Because `CI` is set, the resume
 template text test fails, never skips, when Tectonic is missing
 (`backend/app/services/resume_render/CLAUDE.md`).
 
@@ -152,15 +181,29 @@ which the default token can't read, so the build steps run only once a
 `FILL_ENGINE_TOKEN` secret (read access to workitjobs/fill-engine) is set;
 without it they show as skipped and the job checks the extension ID only.
 The build first runs `npm ci` in `store/` for esbuild, which minifies every
-packaged script (KAN-744).
+packaged script (KAN-744). The job runs only when the `extension_store`
+filter matches: `autofiller_extension/`, `.nvmrc`, `ci.yml`, and
+`frontend/src/lib/autofill-extension.ts`, which `extension-id.spec.ts` reads.
+
+**`ci.yml`'s `setup` job answers what the other jobs ask first** (KAN-1168):
+whether `FILL_ENGINE_TOKEN` is set (its `engine` output) and which parts the
+PR touches (`dorny/paths-filter`, one output per filter). It was two jobs,
+`engine` and `changes`, of 3 and 7 seconds, and GitHub bills each job at
+least a minute. So a new question for the whole run is a step here, never a
+job. It names `contents: read` beside `pull-requests: read`: naming one
+permission removes every other, and without `contents` its checkout works
+only while the repo is public.
 
 **Without `FILL_ENGINE_TOKEN`, the engine's tests are skipped, never green.**
-`ci.yml`, `extension-nightly.yml`, `apply-nightly.yml` and `live-canary.yml` each first call
+`extension-nightly.yml` and `apply-nightly.yml` each first call
 `workflows/engine-token.yml` (a reusable workflow, job `engine`), which
 answers whether the secret is set and, when it isn't, writes "SKIPPED: ..."
-to its job summary and a warning. A job that needs the engine depends on it
-(`needs.engine.outputs.set == 'true'`), so it shows as skipped instead of a
-run of tests that did nothing. Those jobs share their setup after the
+to its job summary and a warning. `ci.yml` does the same in a step of its
+`setup` job. A job that needs the engine depends on it
+(`needs.engine.outputs.set == 'true'`, in `ci.yml`
+`needs.setup.outputs.engine == 'true'`), so it shows as skipped instead of a
+run of tests that did nothing. `live-canary.yml` checks the secret in its
+one job's first step, which fails the run without it (KAN-1168). Those jobs share their setup after the
 checkout (Node, `autofiller_extension/test`'s `npm ci`, Playwright's
 Chromium) in the composite action `actions/extension-setup`; the checkout
 stays in each job, since a local action can't check out its own repo.
@@ -252,9 +295,12 @@ Mac that someone also works on. So:
 
 - **`apply-fast` (Ubuntu)** runs `uv run ruff check .`, the fast tests and
   the tile's tests, on any PR that touches `apply-agent/`, the engine
-  pointer, the backend's `truth.py`, `ci.yml`, `engine-token.yml` or the
+  pointer, the backend's `truth.py`, `ci.yml` or the
   Apply setup actions (the `apply` output: `apply_agent` or
-  `apply_shared`). The fast tests are a fixed list of the files that need no
+  `apply_shared`), or one of the website's, extension's or scraper's files
+  that a fast test reads. Those are named one by one in `apply_agent`
+  (KAN-1168); the Mac jobs have filters of their own in `mac-tests.yml`. A fast
+  test that reads a new file outside `apply-agent/` adds it there. The fast tests are a fixed list of the files that need no
   browser, no network and no `claude` CLI. In a Linux container with 4
   CPUs (2026-11-17) they took 34 s and the tile's 57 s, against 69 s and
   60 s on the Mac runner; the one difference was
@@ -414,7 +460,7 @@ in Brandfetch's public client id from the repo secret
 `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (Infisical's `workit-prod/github`), as
 `deploy.yml` builds the website with it. The committed page is built with it too, so a local rebuild must set it
 (`apply-agent/docs/apply-window.md`), or the diff fails. It runs only when
-the `changes` job's **`apply_window` filter** matches: `apply-agent/window/**`,
+the `setup` job's **`apply_window` filter** matches: `apply-agent/window/**`,
 the built page, `frontend/src/shared-ui/**` (the tokens and parts the page
 shares with the website, KAN-944: a change there changes the built page),
 `.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
@@ -423,21 +469,25 @@ leaves the page alone skips it. A change to the page alone starts no Mac
 job (the `place` job's `apply` output, above). The build is deterministic on a
 Mac. A Linux build that differs from a Mac's would show here first.
 
-**Lint runs last in `apply-fast`, `backend` and `scraper`, and after a
+**Lint runs last in `apply-fast` and `backend`, and after a
 failed test step too** (`if: ${{ !cancelled() && steps.<setup>.outcome ==
 'success' }}`; 2026-11-28). Lint ran first, and a failed step skips every
 step after it, so one ruff finding (#785's, RUF059) hid `apply-fast`'s
 tests on every PR from #785 to #789: #786, #788 and #789 merged with test
 failures no run showed. A new test step in these jobs takes the same `if:`,
-so one failed step never hides the next.
+so one failed step never hides the next. The backend job's scraper steps
+leave out the setup's outcome, since they do not need `uv sync`.
 
-**No check is required to merge into `main`** (2026-11-28): the ruleset
-"Disable Push To Main" targets no branch, so `main` has no rules at all and
-a red PR merges. The root rule "merge only on a green check" is a habit
-until the ruleset targets the default branch and requires the checks.
+**Only `frontend` and `api-worker` are required to merge into `main`**
+("Main is protected", below). A PR whose other checks are red still merges,
+so "merge only on a green check" (the root `CLAUDE.md`) is a habit for them.
 
 The frontend job runs the website's tests (`npm test`, since 2026-12-24: it
-ran none before, so a broken one merged green).
+ran none before, so a broken one merged green). It runs only on a PR that
+touches `frontend/`, `.nvmrc`, `ci.yml` or the root `.editorconfig`, which
+Prettier reads (the `frontend` filter, KAN-1168): 108 of 187 PRs touched
+neither `frontend/` nor `.nvmrc`. Code there that starts to read a file
+outside `frontend/` adds that file to the filter.
 
 The frontend job runs `format:check`, so an unformatted file fails the PR.
 Run `npm run format` before pushing. Markdown docs are in
@@ -445,7 +495,7 @@ Run `npm run format` before pushing. Markdown docs are in
 
 ## Deploy to Cloudflare (`workflows/deploy.yml`, KAN-169)
 
-Every push to `main` deploys both halves to Cloudflare Workers Paid
+A push to `main` that changes either half deploys both to Cloudflare Workers Paid
 (`../docs/adr/0004-host-on-cloudflare.md`): the API job builds
 `backend/Dockerfile` into a Container behind the Worker in
 `backend/cloudflare/` (`api.workitjobs.ai`), and the web job builds the app
@@ -456,6 +506,19 @@ concurrency group (`deploy-cloudflare`), whatever its ref: a group per ref let
 a branch run and a push to `main` deploy at once, so the app could end up on
 one's code and the API on the other's.
 
+- **A push that changes neither half deploys nothing** (the workflow's
+  `paths`, KAN-1168): 134 of 299 pushes from 2026-11-16 to 2026-12-26 changed
+  neither. A new file outside those paths that the image (`backend/Dockerfile`'s
+  `COPY` lines) or the website's build reads joins the list, or a change to it
+  waits for the next deploy. **Never deploy only the half that changed** by
+  comparing with the push before: GitHub cancels the older waiting run, and a
+  change to the other half in it would never deploy.
+- **Run it by hand** (`gh workflow run deploy.yml --ref main`) after a changed
+  secret, which changes no file; after a failed deploy, or one GitHub held
+  (`action_required`), since the next push may start none; after a try of a
+  branch, to put `main` back, since the next merge may not; and after a push
+  of more than 300 files with no deploy, since GitHub matches `paths` against
+  the first 300 only.
 - **The API job checks out the fill-engine submodule** with
   `FILL_ENGINE_TOKEN`, pinned to the commit `main` records, because the image
   copies the engine's Rules table from it (`backend/Dockerfile`, KAN-756). A
@@ -890,8 +953,9 @@ them with those saved forms.
   - **Eightfold, Waymo:** no saved field list (Question set) to compare.
   - **SmartRecruiters:** a bot check (and its robots.txt); so is any other
     system that adds one.
-- **Secret:** `FILL_ENGINE_TOKEN`, as in CI: without it the canary job is
-  skipped and the `engine` job's summary says SKIPPED. The schedule runs only on `main`, and stops after 60 days
+- **Secret:** `FILL_ENGINE_TOKEN`: without it the job's first step fails the
+  run and says so. It fails, where CI skips, because the check is a step of
+  the one job (KAN-1168): a job whose other steps all skipped would show green. The schedule runs only on `main`, and stops after 60 days
   without a commit there (`gh workflow enable live-canary.yml`).
 - **Run it locally:** `cd autofiller_extension/test && npm ci && node
   canary/run.mjs` writes `canary-out/report.md` and `canary-out/issues/`.
@@ -1339,11 +1403,11 @@ drop that line once OpenNext brings 5.51.3 or later. CI never runs
 
 `main` takes changes only through a PR: no direct push, force-push or
 deletion. A PR needs no approval (each person merges their own) but needs
-CI's `frontend` and `api-worker` checks, the two jobs that run on every PR
-that is not a draft.
+CI's `frontend` and `api-worker` checks. Each skips when its files did
+not change, and that counts as passed.
 Repo admins may bypass only through a PR ("Merge without waiting for
 requirements"), which is how a bot PR merges: a PR the workflows open with
 `GITHUB_TOKEN` (`harvest-commoncrawl.yml`, `discover-boards.yml`,
 `company-domains.yml`) starts no CI of its own. No workflow pushes to
 `main`. To require another CI job, add it to the ruleset (Settings, Rules); a job
-skipped by the `changes` filter counts as passed.
+skipped by the `setup` job's filters counts as passed.

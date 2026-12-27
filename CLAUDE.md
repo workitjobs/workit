@@ -122,7 +122,7 @@ scheduled scrape and its gotchas are in `.github/CLAUDE.md`.
 `docs/adr/0004-host-on-cloudflare.md`): production is the app on Workers
 through OpenNext at https://workitjobs.ai and the API in a Container at
 https://api.workitjobs.ai, both deployed by `.github/workflows/deploy.yml` on
-every merge to `main`, with no Cloudflare login on anyone's machine. The
+every merge to `main` that changes either half, with no Cloudflare login on anyone's machine. The
 Cloudflare account is owned by the team Gmail, never one person's login;
 teammates are members with Developer Platform Admin on the account and
 Administrator on the `workitjobs.ai` zone only. Migrations stay a manual,

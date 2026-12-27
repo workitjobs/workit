@@ -1,0 +1,23 @@
+name: Tectonic
+description: >-
+  The pinned Tectonic and its warm package cache in backend/vendor, for the resume template text test (KAN-204).
+  ci.yml's backend job and tectonic-cache.yml both use it, so both name one cache: a PR finds the cache that main
+  saved only when its key and its path are the same. Runs after the checkout.
+runs:
+  using: composite
+  steps:
+    # The key follows the pinned version and the fixed resume, so a change to either warms again.
+    - uses: actions/cache@v6
+      id: cache
+      with:
+        path: backend/vendor
+        key: tectonic-${{ hashFiles('backend/scripts/fetch_tectonic.py', 'backend/app/services/resume_render/*.py', 'backend/app/services/resume_render/*.tex') }}
+    # From the cache, only prove that it compiles offline: the full run downloads the bundle's index and font map again.
+    # If it can't, fetch as with no cache.
+    - shell: bash
+      working-directory: backend
+      env:
+        HIT: ${{ steps.cache.outputs.cache-hit }}
+      run: |
+        if [ "$HIT" = true ] && python3 scripts/fetch_tectonic.py --check; then exit 0; fi
+        python3 scripts/fetch_tectonic.py

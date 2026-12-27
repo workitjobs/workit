@@ -1,7 +1,7 @@
 import type { CoverLetter } from "@/lib/cover-letter-actions";
 
 /** How the list and a letter's page say a letter: pure, so Node can test it
- *  (./letter.test.ts). */
+ *  (tests/app/(seeker)/cover-letters/letter.test.ts). */
 type Named = Pick<CoverLetter, "company" | "title">;
 type Keyed = Pick<CoverLetter, "job_id" | "name">;
 

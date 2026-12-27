@@ -74,10 +74,14 @@ them). Notes the scripts don't say:
   upgrade, open `/login` in `npm run dev` as well as reading CI.
 - **Tests are Node's own runner** (`node --test`), for pure modules only:
   `npm test`, or one file with `node --experimental-strip-types --test
-  src/lib/autofill-answers.test.ts`. `npm test` passes the flag itself:
+  tests/lib/autofill-answers.test.ts`. `npm test` passes the flag itself:
   Node 24 strips the types anyway, but Node 22 before 22.18 does not, and
-  every test failed with "Unknown file extension .ts". A test sits beside
-  its module as `<name>.test.ts` and imports it with the `.ts` extension
+  every test failed with "Unknown file extension .ts". **Tests live in
+  `tests/`, in the same folders as `src/`** (KAN-1168): `src/lib/degrees.ts`
+  is tested by `tests/lib/degrees.test.ts`. The script reads
+  `src/` too, so a test an older branch adds there still runs; move it to
+  `tests/`. A test imports its module by a relative
+  path with the `.ts` extension
   (`allowImportingTsExtensions` in tsconfig), so the module under test must
   use relative imports with the `.ts` extension too, not `@/` and not a
   bare path: Node resolves no extension, and `model.ts`'s bare import of

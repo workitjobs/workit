@@ -14,8 +14,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Skipped on a PR that touches none of its files: 108 of 187 PRs (KAN-1168). The same `if:` as
+  # api-worker's, for the same reason: a required check must not turn green because setup failed.
   frontend:
-    if: github.event.pull_request.draft == false
+    needs: setup
+    if: >-
+      ${{ !cancelled() && github.event.pull_request.draft == false
+      && (needs.setup.result != 'success' || needs.setup.outputs.frontend == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,28 +37,20 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # Whether FILL_ENGINE_TOKEN (read access to the private fill-engine submodule) is set. Without it the
-  # jobs and steps below that need the engine are skipped, and this job's summary says SKIPPED.
-  engine:
-    if: github.event.pull_request.draft == false
-    uses: ./.github/workflows/engine-token.yml
-    with:
-      skipped: the Chrome Web Store package build and Apply's fast tests
-    secrets: inherit
-
   # The Chrome Web Store package (KAN-463): store/build.mjs fails if any packaged file names localhost,
   # vercel.app or "Prototype", and the specs read the zip back and check the website calls the
   # extension's ID. The package needs the fill-engine submodule: the build steps run once
-  # FILL_ENGINE_TOKEN is set (the engine job), and show as skipped otherwise; the ID check runs either way.
+  # FILL_ENGINE_TOKEN is set (the setup job), and show as skipped otherwise; the ID check runs either way.
   extension-store-build:
-    needs: engine
+    needs: setup
+    if: needs.setup.outputs.extension_store == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: autofiller_extension
     steps:
       - uses: actions/checkout@v7
-        if: needs.engine.outputs.set == 'true'
+        if: needs.setup.outputs.engine == 'true'
         with:
           submodules: true
           fetch-depth: 0
@@ -63,7 +60,7 @@ jobs:
       # recorded here, even with fetch-depth: 0 (KAN-447, 2026-11-09: a
       # run pinning fill-engine@0.3.26 built and tested 0.3.30). Force it.
       - name: Pin fill-engine to the commit this branch actually records
-        if: needs.engine.outputs.set == 'true'
+        if: needs.setup.outputs.engine == 'true'
         working-directory: .
         run: |
           PINNED=$(git ls-tree HEAD autofiller_extension/fill-engine | awk '{print $3}')
@@ -71,7 +68,7 @@ jobs:
           git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
           echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
       - uses: actions/checkout@v7
-        if: needs.engine.outputs.set != 'true'
+        if: needs.setup.outputs.engine != 'true'
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -83,7 +80,7 @@ jobs:
       # the PR moves the pin. Here and not beside the specs on a developer's Mac, which can be offline for a day while
       # the PR merges, and publish-engine.yml signs what merged (KAN-1150).
       - name: The pinned engine's dist/ is built from its src/
-        if: needs.engine.outputs.set == 'true'
+        if: needs.setup.outputs.engine == 'true'
         working-directory: .
         run: |
           if git diff --quiet HEAD^1 HEAD -- autofiller_extension/fill-engine; then
@@ -99,46 +96,101 @@ jobs:
           }
       # esbuild, which minifies what the package ships (KAN-744).
       - run: npm ci
-        if: needs.engine.outputs.set == 'true'
+        if: needs.setup.outputs.engine == 'true'
         working-directory: autofiller_extension/store
       - name: Build the Store package
-        if: needs.engine.outputs.set == 'true'
+        if: needs.setup.outputs.engine == 'true'
         run: node store/build.mjs
       - name: Check the Store package
-        if: needs.engine.outputs.set == 'true'
+        if: needs.setup.outputs.engine == 'true'
         run: npx playwright test store-build.spec.ts --project=page
         working-directory: autofiller_extension/test
 
-  # Which parts a PR touches, so a job can skip a PR that can't break it.
-  changes:
+  # What the jobs below need to know first: whether FILL_ENGINE_TOKEN is set, and which parts a PR touches, so a job
+  # can skip a PR that can't break it. One job, not two: GitHub bills each at least a minute (KAN-1168).
+  setup:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    # Naming one permission removes every other. The checkout needs `contents` once the repo is private.
     permissions:
+      contents: read
       pull-requests: read
     outputs:
+      engine: ${{ steps.engine.outputs.set }}
+      extension_store: ${{ steps.filter.outputs.extension_store }}
+      api_worker: ${{ steps.filter.outputs.api_worker }}
+      frontend: ${{ steps.filter.outputs.frontend }}
       # apply-fast, on any Apply change. The Mac jobs have a workflow and filters of their own (mac-tests.yml).
       apply: ${{ steps.filter.outputs.apply_shared == 'true' || steps.filter.outputs.apply_agent == 'true' }}
       apply_window: ${{ steps.filter.outputs.apply_window }}
       backend: ${{ steps.filter.outputs.backend }}
+      scraper: ${{ steps.filter.outputs.scraper }}
       web_view: ${{ steps.filter.outputs.web_view }}
     steps:
+      # As engine-token.yml, in a step: whether FILL_ENGINE_TOKEN (read access to the private fill-engine submodule)
+      # is set. Without it the jobs and steps that need the engine are skipped, and this job's summary says SKIPPED.
+      - name: Whether FILL_ENGINE_TOKEN is set
+        id: engine
+        env:
+          TOKEN: ${{ secrets.FILL_ENGINE_TOKEN }}
+          SKIPPED: the Chrome Web Store package build, Apply's fast tests and the web view tests
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "set=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::SKIPPED: $SKIPPED. FILL_ENGINE_TOKEN is not set."
+            printf '## SKIPPED: %s\n\nFILL_ENGINE_TOKEN is not set, so this did not run. Nothing was tested.\n' "$SKIPPED" >> "$GITHUB_STEP_SUMMARY"
+          fi
       # A PR's files come from the API; any other event diffs the checkout.
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
-            # The backend's tests read only backend/ and the two packages it
-            # installs, scout/ and scraper/; no other folder can break them
+            # What the backend's tests read: backend/, the two packages it
+            # installs, scout/ and scraper/, and the files named below
             backend:
               - backend/**
               - scout/**
               - scraper/**
               # The Rules table the API serves (KAN-756) is the engine's
               - autofiller_extension/fill-engine
+              # test_engine_profile.py runs the extension's engine.js, which imports from both folders
+              - autofiller_extension/src/background/**
+              - autofiller_extension/src/shared/**
+              # test_apply_engine.py compares its BANNER with the published engine's NOTICE
+              - autofiller_extension/store/build.mjs
+              # The Node that those tests and the Rules table's run on
+              - .nvmrc
+              - .github/actions/tectonic/**
+              - .github/workflows/ci.yml
+            # The scraper's own tests, steps of the backend job: each path here is in `backend` above too, or that
+            # job never starts for them
+            scraper:
+              - scraper/**
+              - .github/workflows/ci.yml
+            # The website's lint, tests and build read no other folder; Prettier reads the root .editorconfig
+            frontend:
+              - frontend/**
+              - .editorconfig
+              - .nvmrc
+              - .github/workflows/ci.yml
+            # extension-id.spec.ts reads the website's copy of the extension's ID
+            extension_store:
+              - autofiller_extension/**
+              - frontend/src/lib/autofill-extension.ts
+              - .nvmrc
+              - .github/workflows/ci.yml
+            # check-deploy-secrets.mjs compares deploy.yml with the Worker's FORWARDED names
+            api_worker:
+              - backend/cloudflare/**
+              - .github/workflows/deploy.yml
+              - .github/scripts/check-deploy-secrets.mjs
+              - .nvmrc
               - .github/workflows/ci.yml
             # The website's web view in WebKit's window and what it is built on: the web-view job costs Mac minutes, so
-            # only these start it. a test that needs no window goes in test_site_view_mac.py, free on a developer's Mac
+            # only these start it. A test that needs no window goes in test_site_view_mac.py, free on a developer's Mac
             web_view:
               - apply-agent/src/apply/site_view.py
               - apply-agent/src/apply/own_page.py
@@ -149,13 +201,20 @@ jobs:
               - apply-agent/uv.lock
             apply_agent:
               - apply-agent/**
+              # test_site_view.py: the app's hook and header, named alike on the website
+              - frontend/src/lib/workit-app.ts
+              - frontend/src/app/app-session/hand-over.ts
+              # test_native_host.py: the extension's ID; test_workit_login.py: its Supabase project and hosts
+              - autofiller_extension/manifest.json
+              - autofiller_extension/src/shared/config.js
+              # test_company_site.py: the companies' checked websites
+              - scraper/checked_websites.csv
             # What every Apply job reads outside apply-agent/
             apply_shared:
               - autofiller_extension/fill-engine
               # Apply's truth check is a copy of this file; its test compares them
               - backend/app/auto_apply/truth.py
               - .github/workflows/ci.yml
-              - .github/workflows/engine-token.yml
               - .github/actions/apply-setup/**
               - .github/actions/apply-browsers/**
             # The student page's source and the built file a Student build ships (KAN-867)
@@ -170,7 +229,7 @@ jobs:
   # Apply (apply-agent/, KAN-535): ruff, the fast tests (the files that need no browser, no network and no `claude`
   # CLI) and the tile's tests. The tests that need a Mac run on the developers' own Macs (mac-tests.yml, KAN-1150).
   # The tests read the engine's saved forms, so the job needs the fill-engine submodule and is skipped without
-  # FILL_ENGINE_TOKEN (the engine job).
+  # FILL_ENGINE_TOKEN (the setup job).
   #
   # Each step has its own limit, and the job's is their sum, so a hang fails in its own step and the
   # job's limit never stops a run whose every step is inside its own (KAN-780).
@@ -181,8 +240,8 @@ jobs:
   # cancels the Linux one.
   apply-fast:
     name: apply-fast (${{ matrix.os }})
-    needs: [changes, engine]
-    if: needs.changes.outputs.apply == 'true' && needs.engine.outputs.set == 'true'
+    needs: setup
+    if: needs.setup.outputs.apply == 'true' && needs.setup.outputs.engine == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -364,8 +423,8 @@ jobs:
   # developer's (KAN-1150, 2026-12-26): its windows take the focus of whoever works there, and macOS suspends its page
   # when they can't. Paid once the repo is private, about $0.20 a run, so it has a narrow filter (web_view).
   web-view:
-    needs: [changes, engine]
-    if: needs.changes.outputs.web_view == 'true' && needs.engine.outputs.set == 'true'
+    needs: setup
+    if: needs.setup.outputs.web_view == 'true' && needs.setup.outputs.engine == 'true'
     runs-on: macos-latest
     timeout-minutes: 13
     defaults:
@@ -389,8 +448,8 @@ jobs:
   # committed into the package (apply/student_page/index.html), so the page a Student build ships can't drift from its
   # source. Rebuild it with `npm run build` in apply-agent/window and commit the file.
   apply-window:
-    needs: changes
-    if: needs.changes.outputs.apply_window == 'true'
+    needs: setup
+    if: needs.setup.outputs.apply_window == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -416,8 +475,14 @@ jobs:
 
   # The API's Cloudflare Worker (KAN-169): a type error here would otherwise
   # surface only when the deploy on main fails.
+  # Skipped on a PR that touches none of its files (KAN-1168). A required check, and GitHub counts a skipped one as
+  # passed, so it runs when setup fails: a broken setup must not turn it green. Then the draft check has to be here
+  # too, since setup is skipped, not successful, on a draft.
   api-worker:
-    if: github.event.pull_request.draft == false
+    needs: setup
+    if: >-
+      ${{ !cancelled() && github.event.pull_request.draft == false
+      && (needs.setup.result != 'success' || needs.setup.outputs.api_worker == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -435,11 +500,11 @@ jobs:
         run: node ../../.github/scripts/check-deploy-secrets.mjs
 
   # Skipped on a PR that touches none of backend/, scout/ and scraper/ (the
-  # changes job): 37 of the 40 PRs merged before 2026-11-04 touched neither, and each
+  # setup job): 37 of the 40 PRs merged before 2026-11-04 touched neither, and each
   # waited about 7 minutes for it. A skipped job passes a required check.
   backend:
-    needs: [changes, engine]
-    if: needs.changes.outputs.backend == 'true'
+    needs: setup
+    if: needs.setup.outputs.backend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -466,13 +531,13 @@ jobs:
       # the fill-engine submodule's table and run its round trip with Node;
       # without FILL_ENGINE_TOKEN they skip and the rest runs.
       - uses: actions/checkout@v7
-        if: needs.engine.outputs.set == 'true'
+        if: needs.setup.outputs.engine == 'true'
         with:
           submodules: true
           fetch-depth: 0
           token: ${{ secrets.FILL_ENGINE_TOKEN }}
       - name: Pin fill-engine to the commit this branch actually records
-        if: needs.engine.outputs.set == 'true'
+        if: needs.setup.outputs.engine == 'true'
         working-directory: .
         run: |
           PINNED=$(git ls-tree HEAD autofiller_extension/fill-engine | awk '{print $3}')
@@ -480,23 +545,18 @@ jobs:
           git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
           echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
       - uses: actions/checkout@v7
-        if: needs.engine.outputs.set != 'true'
+        if: needs.setup.outputs.engine != 'true'
       # Node 22 reads the engine's TypeScript fixtures as they are.
       - uses: actions/setup-node@v7
-        if: needs.engine.outputs.set == 'true'
+        if: needs.setup.outputs.engine == 'true'
         with:
           node-version-file: .nvmrc
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --locked
         id: sync
-      # Real Tectonic for the template text test (KAN-204). The cache key
-      # follows the pinned version and the fixed resume, so a change to
-      # either warms again; a miss only costs the ~1 minute download.
-      - uses: actions/cache@v6
-        with:
-          path: backend/vendor
-          key: tectonic-${{ hashFiles('backend/scripts/fetch_tectonic.py', 'backend/app/services/resume_render/*.py', 'backend/app/services/resume_render/*.tex') }}
-      - run: python3 scripts/fetch_tectonic.py
+      # Real Tectonic for the template text test (KAN-204), from the cache that tectonic-cache.yml saves on main; a miss
+      # only costs the ~1 minute download.
+      - uses: ./.github/actions/tectonic
       # One pytest worker per core (pytest-xdist): each worker makes and
       # migrates its own test database (tests/conftest.py), so they share no
       # table. Run one at a time, the suite took about 6.5 minutes.
@@ -504,28 +564,22 @@ jobs:
       # Scout's package (../scout) is installed here, so it is linted and tested here.
       - run: uv run pytest ../scout/tests
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+      # The scraper's own tests (../scraper), here because a job of its own took 18 seconds and GitHub bills a full
+      # minute (KAN-1168). Only when its files change: this job runs far more often than they do. The package is
+      # stdlib-only, so pytest and ruff run as one-off tools, outside the backend's venv and even if its sync failed.
+      - name: Scraper tests
+        if: ${{ !cancelled() && needs.setup.outputs.scraper == 'true' }}
+        working-directory: scraper
+        run: uvx --python 3.12 pytest -v
       # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
       # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
       - run: uv run ruff check . ../scout
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
-
-  scraper:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    defaults:
-      run:
+      - name: Scraper lint
+        if: ${{ !cancelled() && needs.setup.outputs.scraper == 'true' }}
         working-directory: scraper
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - uses: astral-sh/setup-uv@v7
-      # Stdlib-only package: nothing to install, so ruff and pytest run as one-off tools.
-      - run: uvx pytest -v
-      # Lint runs last, and after a failed test step too: lint first stopped the job before its tests, so from #785 to
-      # #789 (2026-11-28) no PR's tests here ran, and #786, #788 and #789 merged with failures no one saw.
-      - run: uvx ruff check .
-        if: ${{ !cancelled() }}
-      - run: uvx ruff format --check .
-        if: ${{ !cancelled() }}
+        run: uvx --python 3.12 ruff check .
+      - name: Scraper format
+        if: ${{ !cancelled() && needs.setup.outputs.scraper == 'true' }}
+        working-directory: scraper
+        run: uvx --python 3.12 ruff format --check .
