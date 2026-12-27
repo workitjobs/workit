@@ -1,7 +1,7 @@
 // node --test .github/scripts/mac-queue.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { plan, waitingFor } from "./mac-queue.mjs";
+import { idle, plan, prOf, waitingFor } from "./mac-queue.mjs";
 
 const job = (status, labels, runner_name = null) => ({ status, labels: ["self-hosted", ...labels], runner_name });
 const run = (id, ...jobs) => ({ id, jobs });
@@ -23,7 +23,20 @@ test("while another shared Mac works, the jobs for any shared Mac are left to it
 });
 
 test("yours run first: a teammate's kept run is started again only behind one of yours", () => {
-  const [a, b, c] = [{ id: 1, mine: true, keep: true }, { id: 2, mine: false, keep: true }, { id: 3, mine: false, keep: false }];
-  assert.deepEqual(plan([a, b, c]), { cancel: [c], again: [b], order: [a, b] });
+  const [a, b, c, d] = [{ id: 1, mine: true, keep: true, since: 3 }, { id: 2, mine: false, keep: true, since: 2 },
+    { id: 3, mine: false, keep: false, since: 0 }, { id: 4, mine: false, keep: true, since: 1 }];
+  assert.deepEqual(plan([a, b, c, d]), { cancel: [c], again: [d, b], order: [a, d, b] });
   assert.deepEqual(plan([{ ...a, keep: false }, b]).again, []);
+});
+
+test("a run's PR is the one at its commit, never a fork's or another PR of the branch", () => {
+  const prs = [{ number: 9, headRefOid: "aa", isCrossRepository: true }, { number: 8, headRefOid: "bb" }, { number: 7, headRefOid: "aa" }];
+  assert.equal(prOf({ sha: "aa" }, prs).number, 7);
+  assert.equal(prOf({ sha: "cc" }, prs), undefined);
+});
+
+test("a run is cancelled only while it waits", () => {
+  assert.equal(idle([job("completed", []), job("queued", [])]), true);
+  assert.equal(idle([job("in_progress", []), job("queued", [])]), false);
+  assert.equal(idle([job("completed", [])]), false);
 });
