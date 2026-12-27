@@ -1,7 +1,6 @@
 ---
 name: test-review
-description: Judge which tests to keep, group or cut, in the files you name or in all tests, with proof for each.
-disable-model-invocation: true
+description: Judge which existing tests to keep, group or cut, with proof for each. Use only when the user asks for it, on files, a folder or all tests, such as "use the test review skill on all backend folder tests" or "which of these tests are redundant?".
 ---
 
 # Test review
@@ -42,8 +41,16 @@ carry over every assertion.
 
 ### 1. Set the scope
 
-Review what the user named, or every test in the repo when they say "all". Put
-tests of the same or similar features in one batch. Start with the slowest.
+Take the scope from the user's words:
+
+- **files or a feature:** those tests;
+- **a folder,** such as "all backend folder tests": every test in it
+  (`backend/tests/`), and none outside it;
+- **"all tests", with no folder:** every test in the repo;
+- **no scope:** ask for one.
+
+Say the scope and its number of test files in one line, then start. Put tests of
+the same or similar features in one batch. Start with the slowest.
 
 ### 2. Read and check
 
