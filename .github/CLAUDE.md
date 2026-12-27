@@ -33,7 +33,7 @@ A run that only tests may be cancelled. A run that writes data, deploys
 production or publishes is never cancelled once it starts: that could leave
 it half done.
 
-- **Cancel:** `ci.yml` (one group per PR, by the PR's number, since two
+- **Cancel:** `ci.yml` and `mac-tests.yml` (one group per PR, by the PR's number, since two
   forks can share a branch name), `publish-extension.yml`'s PR check (a
   group per PR) and `deploy-preview.yml` (the last run wins).
 - **Never cancel:** `deploy.yml`, `publish-app.yml`, `publish-engine.yml`,
@@ -50,9 +50,40 @@ it half done.
   commit. Quick pushes can hide which commit broke a test, because the runs
   between them do not finish.
 
+## The Mac tests (`workflows/mac-tests.yml`)
+
+KAN-1150, 2026-12-26: `apply`, `apply-hostile` and `extension` run on the
+developers' own Macs, self-hosted runners, never on GitHub's unless a person
+adds `run-on-github-mac` to the PR. `docs/developer_mac_runners.md` has the
+rules, the labels and a Mac's setup (`scripts/mac-runner.sh`). What a change
+here must keep:
+
+- **Only `scripts/mac-place.mjs` picks the Mac,** and an unread label fails the
+  run: it never guesses. A rule changed there changes `mac-place.test.mjs` and
+  the doc's table too.
+- **No fork's PR reaches a developer's Mac** (the `place` job's `if`). While the
+  repo is public, read an outside PR's changes under `.github/` before you
+  approve its run: it can take that line out.
+- **A step must be safe on a person's Mac,** which keeps its files between jobs:
+  no `sudo`, no write outside the checkout and the runner's folder, and
+  `runner.environment` where GitHub's Mac needs something else
+  (`actions/setup-python` works only in `/Users/runner`).
+- **`-n 3`, never `-n auto`:** a developer's Mac has 10 cores or more, and more
+  processes made plain Workers miss their timing (below).
+- The workflow's `paths:` and the `place` job's filters name the same files: a
+  path in only one of them starts nothing.
+
+## A closed PR's runs (`workflows/cancel-closed-pr.yml`)
+
+Closing a PR without a merge cancels every run of its branch that a
+`pull_request` event started, in any workflow (KAN-1150). It finds them by
+branch, so a second open PR from the same branch loses its runs too: run them
+again. A merged PR's runs go on, and a fork's are left alone (its token can
+cancel nothing).
+
 ## CI (`workflows/ci.yml`)
 
-**A draft PR runs no job in `ci.yml`, Linux and Windows included**
+**A draft PR runs no job in `ci.yml` or `mac-tests.yml`, on any system**
 (KAN-1035): the team treats a draft as unfinished, and drafts used 53% of
 CI's Linux minutes and 59% of its Mac minutes (200 runs, 2026-12-20 to
 2026-12-25). Run the tests on your own computer while the PR is a draft.
@@ -177,18 +208,19 @@ checkout (Node, `autofiller_extension/test`'s `npm ci`, Playwright's
 Chromium) in the composite action `actions/extension-setup`; the checkout
 stays in each job, since a local action can't check out its own repo.
 
-The `extension` job (KAN-464) runs the smoke specs listed in
+The `extension` job (`mac-tests.yml`, KAN-464) runs the smoke specs listed in
 `autofiller_extension/test/ci-smoke.txt` headless (both projects) on the
-engine the submodule pins, and first fails if that engine commit's committed `dist/` differs from
-what its `src/` builds. It runs only on a PR touching `autofiller_extension/`
-(the engine pointer included) or `ci.yml`: the `setup` job
+engine the submodule pins. `ci.yml`'s `extension-store-build`, on Linux, fails if a PR
+moves the pin to an engine commit whose committed `dist/` differs from what its
+`src/` builds: that check must never wait for a Mac. The `extension` job runs only on a PR touching `autofiller_extension/`
+(the engine pointer included) or `mac-tests.yml`: the `place` job
 (`dorny/paths-filter`) decides, and a skipped job counts as passed. The whole
 suite is about 40 minutes on the runner's one worker, so PRs get the smoke
 set (an 8-minute limit, KAN-736) and `workflows/extension-nightly.yml` runs
 every spec, the `speed.extension.spec.ts` timing harness too, every night at
 07:41 UTC (and by hand: `gh workflow run extension-nightly.yml`). Both need
 `FILL_ENGINE_TOKEN`, as `extension-store-build` does, and are skipped
-without it. Both run on `macos-latest` (free on a public repo): on Linux, Chromium
+without it. Both need a Mac (the nightly's is GitHub's `macos-latest`): on Linux, Chromium
 asks `accounts.google.com` on its own (which `practice.extension.spec.ts`'s
 request list catches) and a field a panel row scrolls to doesn't come into
 view (`panel-reopen`, `workday-show`), found in the Playwright image
@@ -221,9 +253,9 @@ every job now forces it explicitly right after the checkout: read the
 gitlink `git ls-tree HEAD` actually records, then `git -C
 autofiller_extension/fill-engine fetch --depth 1 origin <that SHA> &&
 checkout --detach <that SHA>`. This is the "Pin fill-engine to the commit
-this branch actually records" step in `ci.yml` (`extension-store-build`,
-`extension`), the `apply-setup` action (`ci.yml`'s `apply` and
-`apply-hostile`, and `apply-nightly.yml`), `extension-nightly.yml`,
+this branch actually records" step in `ci.yml` (`extension-store-build`)
+and `mac-tests.yml` (`extension`), the `apply-setup` action (`apply-fast`,
+`apply`, `apply-hostile` and `apply-nightly.yml`), `extension-nightly.yml`,
 `live-canary.yml`, `publish-extension.yml` and `publish-engine.yml` — seven places, one pattern. If `actions/checkout`
 ever fixes this upstream, these steps are redundant but harmless; don't
 remove them without confirming a real run's build log prints the version
@@ -256,13 +288,10 @@ The fill-engine repo has its own CI (its `.github/workflows/ci.yml`):
 typecheck, the same stale-`dist/` check, and its tests, on every PR.
 
 **Apply (`apply-agent/`, KAN-535) is three jobs side by side: `apply-fast`
-on Ubuntu and Windows, `apply` and `apply-hostile` on macOS** (KAN-837, 2026-11-17;
-Windows since KAN-956, 2026-12-23).
-**Only what needs a Mac runs on one.** The organization (GitHub Free) runs
-at most 5 macOS jobs at once, shared by every PR and the nightly runs, which
-GitHub starts hours late, into the working day. On 2026-11-17 PRs' `apply`
-and `apply-hostile` waited in the queue while Ubuntu runners stood free,
-and twice GitHub cancelled them after 15 minutes with no step run. So:
+on Ubuntu and Windows (`ci.yml`), `apply` and `apply-hostile` on a developer's Mac
+(`mac-tests.yml`)** (KAN-837, 2026-11-17; Windows since KAN-956, 2026-12-23).
+**Only what needs a Mac runs on one:** a runner takes one job at a time, on a
+Mac that someone also works on. So:
 
 - **`apply-fast` (Ubuntu)** runs `uv run ruff check .`, the fast tests and
   the tile's tests, on any PR that touches `apply-agent/`, the engine
@@ -270,7 +299,7 @@ and twice GitHub cancelled them after 15 minutes with no step run. So:
   Apply setup actions (the `apply` output: `apply_agent` or
   `apply_shared`), or one of the website's, extension's or scraper's files
   that a fast test reads. Those are named one by one in `apply_agent`
-  (KAN-1168), never in `apply_shared`, which starts the Mac jobs too; a fast
+  (KAN-1168); the Mac jobs have filters of their own in `mac-tests.yml`. A fast
   test that reads a new file outside `apply-agent/` adds it there. The fast tests are a fixed list of the files that need no
   browser, no network and no `claude` CLI. In a Linux container with 4
   CPUs (2026-11-17) they took 34 s and the tile's 57 s, against 69 s and
@@ -307,7 +336,7 @@ and twice GitHub cancelled them after 15 minutes with no step run. So:
   starts through `open` and the browser's `.app`; a step fails the job if
   the browser is missing, since these tests skip without it.
 - **The Mac jobs run only on a change a Mac step can read** (the
-  `apply_mac` output): the same paths as `apply-fast`, less
+  `place` job's `apply` output): the same paths as `apply-fast`, less
   `apply-agent/window/**`, the built student page, `apply-agent/docs/**` and
   Markdown under `apply-agent/`. Those have their own checks
   (`apply-window`, and `apply-fast`'s `test_app_window.py`), so a PR that
@@ -325,16 +354,19 @@ only, `apply-browsers`, which installs Chrome for Testing (cached by
 `uv.lock`). A test file that needs no browser, network or `claude` CLI joins
 `apply-fast`'s list; one that needs a plain Worker joins `apply`'s
 Plain-Worker step.
-**`test_submit_guard_hostile.py` runs in its own job, `apply-hostile`**, on a
-second runner beside `apply` (KAN-780, 2026-11-14), so a PR waits for the
-longer of the two, not their sum (the one job took 9 to 15 minutes).
-`apply-hostile` also runs `test_site_view_webkit.py` (D36, 2026-12-02): the
-website's web view in WebKit against its hostile pages, in a pywebview window
-of its own, about 11 s on a Mac. It needs a Mac's WebKit and a window, so it
-can't join `apply-fast`; its no-window half, `test_site_view.py`, does. Not yet
-seen on a runner: if a runner can't open a window, the step fails, never
-skips.
-**Its limit is 25 minutes** (KAN-780, 2026-11-10; raised from 15 on
+**`test_submit_guard_hostile.py` runs in its own job, `apply-hostile`**, apart
+from `apply` (KAN-780, 2026-11-14), so two shared Macs can take one each. On
+one Mac they run one after the other.
+**`test_site_view_webkit.py` runs in `ci.yml`'s `web-view` job, on GitHub's
+Mac** (KAN-1150, 2026-12-26; D36, 2026-12-02): the website's web view in WebKit
+against its hostile pages, in pywebview windows. It is the one PR job that spends
+Mac minutes, about $0.20 a run once the repo is private, so it runs only when the
+`web_view` filter's files change. It stays off developers' Macs: its windows take
+the focus, and with the focus forbidden macOS suspended the page and 23 tests
+failed. **A web view test that needs no window stays out of it:** the rules go in
+`test_site_view.py` (`apply-fast`, any OS), and what needs macOS's own classes in
+`test_site_view_mac.py` (the `apply` job, a developer's Mac).
+**`apply-hostile`'s limit was 25 minutes** (KAN-780, 2026-11-10; raised from 15 on
 2026-11-11, to 35 on 2026-11-13, and back to 25 on 2026-11-14): the job took 16 to 20 minutes once the hostile pages'
 plain-Worker cases ran there (it was raised to 35 for that), about 6 after
 KAN-780 (below), about 13 once the guard holes' pages ran on every CDP
@@ -345,7 +377,7 @@ limit too, so a hang fails in that step. But the steps' limits came to 38
 minutes under the job's 25, so the job's limit could stop a run whose every
 step was inside its own. **Since the split, every step of both jobs has a
 limit, setup included, and each job's limit is the sum of its steps'**
-(`apply` 34, `apply-hostile` 32): a hang fails in its own step, and the job's
+(`apply` 26, `apply-hostile` 29): a hang fails in its own step, and the job's
 limit never fires first. A step added to either job adds its limit to the
 job's.
 **CI does not run the other 28 test files**, which hold the Filler tests
@@ -356,8 +388,8 @@ minutes. Run the files that a change touches on a Mac, with `-k`
 (`apply-agent/CLAUDE.md`, Testing).
 
 Each test step has its own `timeout-minutes` and skips tests marked
-`nightly` (KAN-780). The fast tests and the hostile pages run in parallel
-(`pytest -n auto`, pytest-xdist), but plain-Worker cases always run one at
+`nightly` (KAN-780). The fast tests (`pytest -n auto`,
+pytest-xdist) and the hostile pages (`-n 3`) run in parallel, but plain-Worker cases always run one at
 a time in one process (the hostile pages' `xdist_group`, `--dist
 loadgroup`, and the plain-Worker step without `-n`): in parallel, plain
 Workers' trusted typing missed its field. The tile's tests, which time
@@ -399,7 +431,7 @@ core), but **not on the runner: 8 processes on its 3 cores were no faster**
 ran half again as long, and three plain-Worker cases missed their timing: a
 service worker's post came later than its control's 8 s and landed in the next
 test, before its guard was on, and trusted typing missed its field. So the step
-stays at one process per core. The CDP cases keep the page's time on
+stays at three processes, on a developer's Mac too. The CDP cases keep the page's time on
 Playwright's clock, where a timed send fires by that clock whatever the
 runner's speed, and three controls on every PR fail if the real time left
 after the clock is too short (`apply-agent/CLAUDE.md`, "The submit guard's
@@ -434,7 +466,7 @@ shares with the website, KAN-944: a change there changes the built page),
 `.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
 submodule and no Python, so it has its own filter, and an Apply change that
 leaves the page alone skips it. A change to the page alone starts no Mac
-job (`apply_mac`, above). The build is deterministic on a
+job (the `place` job's `apply` output, above). The build is deterministic on a
 Mac. A Linux build that differs from a Mac's would show here first.
 
 **Lint runs last in `apply-fast` and `backend`, and after a
@@ -1095,7 +1127,7 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   esbuild tests, which CI skips (no store install there), so run them on
   your Mac. `NOTICE` names the same people as `BANNER`; a test checks it.
 - **It signs only a reviewed engine.** The pin step makes it the commit
-  `main` records, and on the pointer's PR `ci.yml`'s `extension` job
+  `main` records, and on the pointer's PR `ci.yml`'s `extension-store-build` job
   checked that this commit's `dist/` is what its `src/` builds.
 - **The script refuses a key whose public half Apply doesn't hold**
   (`PUBLIC_KEY` in `apply-agent/src/apply/engine_download.py`). Signed by

@@ -414,15 +414,15 @@ left out of the app's build.
   runs ruff and only a fixed list of fast test files: the files that need
   no browser, no network and no `claude` CLI. When you add a test file that
   needs none of them, add it to that list. Only the browser tests run on
-  macOS (`apply`, `apply-hostile`), since the organization has few macOS
-  runners (`../.github/CLAUDE.md`), and a change to only the student page
+  a Mac (`apply`, `apply-hostile` in `../.github/workflows/mac-tests.yml`): your
+  own if you set it up (`../docs/developer_mac_runners.md`), and a change to only the student page
   or the docs starts neither. Its test steps run in parallel
   (`pytest -n auto`), so a new test there can't share a fixed port or
   path with another. A test of `rehearse` with `keep_open` picks out the
   lines it checks, and never counts all it printed: when a form's thread
   is still running as the first line prints, the run also says "Apply
   submitted nothing", and a test that unpacked every line failed 5 runs
-  in 400 on a busy machine (2026-11-14). CI also installs Chrome for Testing and runs
+  in 400 on a busy machine (2026-11-14). `apply` installs Chrome for Testing and runs
   `test_plain_guards.py` and `test_plain_routing.py` on a real plain Worker.
   The hostile pages run in a job of their own beside it, `apply-hostile`.
   CI never runs the Filler tests (`test_*_filler.py`, `test_claude_fill.py`
@@ -513,7 +513,7 @@ left out of the app's build.
   clock as its cases, so a page that sends later than its wait fails its
   control, never passes unseen. The control runs no Apply code: PRs run three
   (`CONTROLS_ON_PRS`, a check that the runner leaves the real time the wait
-  needs), every control when the PR changes what the control reads (`ci.yml`'s
+  needs), every control when the PR changes what the control reads (`mac-tests.yml`'s
   `hostile_pages` filter: this file, the fake site, `uv.lock`, the setup), and
   the nightly workflow the rest. A new page whose send needs more real time
   than these joins `CONTROLS_ON_PRS`. The session pages that send after 3 s

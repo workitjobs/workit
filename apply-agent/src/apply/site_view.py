@@ -966,7 +966,7 @@ def _classes() -> tuple:
         def resizeSubviewsWithOldSize_(self, old):
             """The app's page resizes by its mask; then the website's web view, which has none, is set to the rail's
             edge, which is 88px, and 224px from a 1280px window (KAN-1133): at a fixed 88px the website covered the
-            panel's names. tests/test_site_view_webkit.py resizes a frame through both widths."""
+            panel's names. tests/test_site_view_mac.py resizes a frame through both widths."""
             objc.super(WorkItSiteFrame, self).resizeSubviewsWithOldSize_(old)
             if self.site is not None:
                 size = self.bounds().size

@@ -1,7 +1,7 @@
 name: Apply's browsers
 description: >-
   Playwright's Chromium and Chrome for Testing, for the jobs that run Apply's
-  browser tests (ci.yml's apply and apply-hostile, apply-nightly.yml; KAN-780),
+  browser tests (mac-tests.yml's apply and apply-hostile, apply-nightly.yml; KAN-780),
   after apply-setup. Never in ci.yml's apply-fast, which runs the fast tests and
   the tile's: some of their files have browser cases that skip without a
   browser, and with one installed first they ran in parallel and hung the fast
@@ -11,7 +11,9 @@ runs:
   steps:
     # Playwright's Chromium and its Chrome for Testing follow the Playwright that uv.lock
     # pins. A miss costs one download.
+    # A developer's Mac keeps its runner's own copy (PLAYWRIGHT_BROWSERS_PATH, .github/scripts/mac-runner.sh).
     - uses: actions/cache@v4
+      if: runner.environment == 'github-hosted'
       with:
         path: ~/Library/Caches/ms-playwright
         key: chrome-for-testing-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apply-agent/uv.lock') }}
