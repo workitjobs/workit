@@ -35,8 +35,9 @@ test("a run's PR is the one at its commit, never a fork's or another PR of the b
   assert.equal(prOf({ sha: "cc" }, prs), undefined);
 });
 
-test("a run is cancelled only while it waits", () => {
-  assert.equal(idle([job("completed", []), job("queued", [])]), true);
-  assert.equal(idle([job("in_progress", []), job("queued", [])]), false);
-  assert.equal(idle([job("completed", [])]), false);
+test("a run is cancelled only while it waits, or its running job is this Mac's dead one", () => {
+  assert.equal(idle([job("completed", []), job("queued", [])], "mac-ann"), true);
+  assert.equal(idle([job("in_progress", [], "mac-cat"), job("queued", [])], "mac-ann"), false);
+  assert.equal(idle([job("in_progress", [], "mac-Ann"), job("queued", [])], "mac-ann"), true);
+  assert.equal(idle([job("completed", [])], "mac-ann"), false);
 });

@@ -27,8 +27,10 @@ export function waitingFor(runs, { mac, shared, isShared }) {
 // fork, so a name is not enough. None once a newer push moved the PR on.
 export const prOf = (run, prs) => prs.find((pr) => !pr.isCrossRepository && pr.headRefOid === run.sha);
 
-// Nothing of the run has begun, or what began has ended, and something still waits: safe to cancel.
-export const idle = (jobs) => jobs.some((job) => job.status === "queued") && !jobs.some((job) => job.status === "in_progress");
+// Something of the run waits and nothing of it runs on another Mac: safe to cancel. A job GitHub still shows on this Mac
+// is a dead one, from a runner that was killed: `start` refuses while a runner lives here.
+export const idle = (jobs, mac) => jobs.some((job) => job.status === "queued")
+  && !jobs.some((job) => job.status === "in_progress" && job.runner_name?.toLowerCase() !== mac.toLowerCase());
 
 // What to do with each answer. A run started again goes to the back of GitHub's queue, so with one of yours kept, the
 // teammates' kept ones are, longest waiting first.
@@ -54,9 +56,9 @@ function openRuns() {
 }
 
 // Sets each one's `keep`. Only y or n: Enter alone asks again, so a slip cancels nothing. Ctrl-C leaves the queue as it was.
-async function ask(waiting) {
+async function ask(waiting, before) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const stop = () => { console.log("\nStopped. Nothing was cancelled, and this Mac is offline."); process.exit(130); };
+  const stop = () => { console.log(`\nStopped. ${before ? "Nothing more" : "Nothing"} was cancelled, and this Mac is offline.`); process.exit(130); };
   rl.on("SIGINT", stop).on("close", stop);
   for (const one of waiting) {
     const at = one.at ? `, opened ${one.at.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}` : "";
@@ -79,10 +81,11 @@ async function cancel(one) {
 }
 
 // Cancels a kept run and starts it again, behind yours. Once cancelled it must start again, so that is tried a few times.
-async function toTheBack(one) {
+// Not once a newer push replaced it (`current`): the push has a run of its own, which the old one would cancel.
+async function toTheBack(one, current) {
   await cancel(one);
   for (let left = 4; ; left--) {
-    try { return gh("run", "rerun", String(one.id), "--failed", "-R", REPO); }
+    try { return current() && gh("run", "rerun", String(one.id), "--failed", "-R", REPO); }
     catch (error) { if (!left) throw error; await sleep(2000); }
   }
 }
@@ -113,7 +116,7 @@ async function main() {
     if (!waiting.length) return asked.size || console.log("No tests are waiting for this Mac.");
 
     console.log(`\n${waiting.length} PR(s) are waiting for this Mac. A PR you answer n for is cancelled; Re-run jobs on it starts it again.\n`);
-    await ask(waiting);
+    await ask(waiting, asked.size > 0);
     // From here Ctrl-C, or a closed Terminal, stops between two PRs, never between a cancel and its restart.
     let stopped = false;
     const stop = () => { stopped = true; };
@@ -123,14 +126,14 @@ async function main() {
       await sleep(1); // lets a signal in: the calls to `gh` block
       if (stopped) break;
       // Another Mac can take a run, or a push replace it, while you answer.
-      if (!idle(jobsOf(one.id))) {
+      if (!idle(jobsOf(one.id), mac)) {
         if (!one.keep) console.log(`${one.name} was not cancelled: it runs on another Mac now, has ended, or a newer push replaced it.`);
         continue;
       }
-      // Started again behind a newer push, the old run would cancel the new one.
-      if (one.keep && !prOf(one, prs(one.branch))) continue;
+      const current = () => Boolean(prOf(one, prs(one.branch)));
+      if (one.keep && !current()) continue;
       try {
-        await (one.keep ? toTheBack(one) : cancel(one));
+        await (one.keep ? toTheBack(one, current) : cancel(one));
         if (!one.keep) console.log(`${one.name} is cancelled.`);
       } catch (error) {
         throw new Error(`${error.message}\n${one.name}${one.keep ? ", which you kept, may be cancelled and not started again. Press Re-run jobs" : " may not be cancelled. Look"} on ${one.url}\nThis Mac stays offline.`);
