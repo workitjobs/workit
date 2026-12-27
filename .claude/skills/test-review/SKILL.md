@@ -21,8 +21,7 @@ Judge each test in this order. The first match wins.
    as a prompt's wording. Name the line that shows it.
 2. **Cut: its subject is gone.** The code or feature was removed for good.
 3. **Cut: it is a duplicate.** Another test checks the same behaviour and gets
-   the same result, only with a different setup or input. Name the test that
-   stays. An input that takes a different path in the code is a corner case, not
+   the same result, only with a different setup or input. An input that takes a different path in the code is a corner case, not
    a duplicate.
 4. **Keep: it checks anticipated behaviour.** That is any of these:
    - a rule: a limit, a refusal, an order, a format, or an exact value that
@@ -56,16 +55,31 @@ edit nothing and run no tests.
   Returns each test's name, line, verdict and the behaviour it checks, with proof
   (`file:line`) for each Cut, Group and Ask.
 - **Checker:** gets only the reader's Cuts and Groups, and tries to prove each one
-  wrong. A wrong one becomes Keep. An unclear one becomes Ask.
+  wrong. A wrong or unclear one becomes Keep.
 
 A batch is done when every test in it has a verdict and every Cut and Group is
 checked.
 
-### 3. Report
+### 3. Prove
+
+Work in a scratch copy, with a time limit on every run. For each duplicate Cut
+and each Group:
+
+1. Run the test that stays. It must pass.
+2. Break that behaviour once in the app code and run the test again. It must go
+   red because of that break.
+
+If either fails, or the run hangs, the verdict becomes Keep.
+
+### 4. Report
 
 Open the proof of each Cut yourself. Write out the results after every 4 batches,
-then go on to the next 4. For each file, show the number kept and a table of
-Cut, Group and Ask: test, verdict, reason, proof.
+then go on to the next 4. Keep it short:
 
-After the last batch, ask the user which ones to apply. Change only those, then
-run the changed files.
+- the number of tests to keep, cut and group;
+- one table of the Cuts and Groups: test, reason, proof;
+- questions, only where the user must decide: each Ask, and each Cut of a test
+  for sign-in, privacy, money, data loss or the submit guards, even when proven.
+
+After the last batch, ask the user which ones to apply. Change no test before
+their yes. Then change only the approved ones and run the changed files.
