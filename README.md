@@ -1,9 +1,5 @@
 # WorkIt
 
-CSE 416 Final Project Group
-
-By Xiang, Brian, Andrew, Lisul, Vedant
-
 ## Clone
 
 ```bash
@@ -41,7 +37,7 @@ Databases:
 ```
 ## Deployment 
 ```bash 
-https://workitjobs.ai/jobs
+https://workitjobs.ai
 ```
 
 ## Env files
@@ -78,35 +74,31 @@ uv run uvicorn app.main:app --reload
 
 ## Run the Mac tests on your Mac
 
-The PR tests that need a Mac run on our own Macs. You need Apple Silicon and
+The PR tests that need a Mac run on developers' own Macs. You need Apple Silicon and
 `gh`, signed in (`gh auth login`). Run each command from the repo root.
 
 **Once for each Mac:**
 
-1. Ask an admin for a token, which works for one hour. The admin runs:
+1. Generate a token, or ask the admin to generate one, which works for one hour. The admin runs:
    ```bash
    .github/scripts/mac-runner.sh token
    ```
-2. Set up your Mac. Paste the token, then choose whether to share the Mac:
+2. Set up your Mac. Paste the token, then choose whether to share the Mac (a shared mac will be used by other non-mac users to run CI tests):
    ```bash
    .github/scripts/mac-runner.sh setup
    ```
 
-**Each time you want your Mac online:** quit WorkIt for Mac, then run this and
-keep the Terminal window open. Ctrl-C takes the Mac offline.
+**Each time you want your Mac online:** quit the WorkIt desktop application if it is open, then run this and
+keep the Terminal window open. It asks y or n for each PR whose tests are waiting for your Mac: n cancels them,
+and "Re-run jobs" on the PR starts them again. Kill terminal to bring your mac offline from github
 
 ```bash
 .github/scripts/mac-runner.sh start
 ```
 
-Go online at least once every 14 days, or GitHub removes your Mac and you set
-it up again with a new token.
+If mac is offline for more than 14 days, need to rerun the registration steps again.
 
-**Once for the repo, by an admin:** `.github/scripts/mac-runner.sh labels`
-creates the PR labels `run-on-any-mac` and `run-on-github-mac`.
-
-To choose another Mac for a PR, or to remove yours:
-[docs/developer_mac_runners.md](docs/developer_mac_runners.md).
+Contest: [docs/developer_mac_runners.md](docs/developer_mac_runners.md).
 
 ## Cross-platform notes
 **Windows only:** if `npm install` fails on long paths inside
