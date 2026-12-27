@@ -584,8 +584,8 @@ code that must stay secret lands.
    README-only commit. The user says yes to the force push at that time.
 5. Add the new repo's CI (D32) and `ask_model: workit` as the Developer
    checkout's default (D30), once W1's route exists.
-6. In WorkIt: delete `apply-agent/`, remove the `apply` job from
-   `.github/workflows/ci.yml` (and `apply-nightly.yml`), and replace the
+6. In WorkIt: delete `apply-agent/`, remove its jobs from
+   `.github/workflows/ci.yml` and `mac-tests.yml` (and `apply-nightly.yml`), and replace the
    root `CLAUDE.md`'s Apply section with a pointer. Move this doc and
    ADR 0005 to the new repo; keep a short server-side note in WorkIt's
    `docs/`.

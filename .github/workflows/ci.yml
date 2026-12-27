@@ -38,7 +38,7 @@ jobs:
     if: github.event.pull_request.draft == false
     uses: ./.github/workflows/engine-token.yml
     with:
-      skipped: the extension's Playwright suite and the Chrome Web Store package build
+      skipped: the Chrome Web Store package build and Apply's fast tests
     secrets: inherit
 
   # The Chrome Web Store package (KAN-463): store/build.mjs fails if any packaged file names localhost,
@@ -79,6 +79,24 @@ jobs:
         working-directory: autofiller_extension/test
       - run: npx playwright test extension-id.spec.ts --project=page
         working-directory: autofiller_extension/test
+      # The extension and Apply load the engine's committed dist/; it must be what the pinned src/ builds to. Only when
+      # the PR moves the pin. Here and not beside the specs on a developer's Mac, which can be offline for a day while
+      # the PR merges, and publish-engine.yml signs what merged (KAN-1150).
+      - name: The pinned engine's dist/ is built from its src/
+        if: needs.engine.outputs.set == 'true'
+        working-directory: .
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- autofiller_extension/fill-engine; then
+            echo "This PR does not move the engine."
+            exit 0
+          fi
+          cd autofiller_extension/fill-engine
+          npm ci
+          npm run build
+          git diff --exit-code --stat dist/ || {
+            echo "::error::The pinned fill-engine commit's dist/ is stale."
+            exit 1
+          }
       # esbuild, which minifies what the package ships (KAN-744).
       - run: npm ci
         if: needs.engine.outputs.set == 'true'
@@ -98,14 +116,11 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
-      extension: ${{ steps.filter.outputs.extension }}
-      # Apply's jobs: apply-fast (Ubuntu) on any Apply change; the Mac jobs (apply, apply-hostile) on one a Mac step
-      # can read, which leaves out the student page and the docs (KAN-837).
+      # apply-fast, on any Apply change. The Mac jobs have a workflow and filters of their own (mac-tests.yml).
       apply: ${{ steps.filter.outputs.apply_shared == 'true' || steps.filter.outputs.apply_agent == 'true' }}
-      apply_mac: ${{ steps.filter.outputs.apply_shared == 'true' || steps.apply_code.outputs.code == 'true' }}
       apply_window: ${{ steps.filter.outputs.apply_window }}
-      hostile_pages: ${{ steps.filter.outputs.hostile_pages }}
       backend: ${{ steps.filter.outputs.backend }}
+      web_view: ${{ steps.filter.outputs.web_view }}
     steps:
       # A PR's files come from the API; any other event diffs the checkout.
       - uses: actions/checkout@v7
@@ -122,11 +137,16 @@ jobs:
               # The Rules table the API serves (KAN-756) is the engine's
               - autofiller_extension/fill-engine
               - .github/workflows/ci.yml
-            extension:
-              - autofiller_extension/**
-              - .github/workflows/ci.yml
-              - .github/workflows/engine-token.yml
-              - .github/actions/extension-setup/**
+            # The website's web view in WebKit's window and what it is built on: the web-view job costs Mac minutes, so
+            # only these start it. a test that needs no window goes in test_site_view_mac.py, free on a developer's Mac
+            web_view:
+              - apply-agent/src/apply/site_view.py
+              - apply-agent/src/apply/own_page.py
+              - apply-agent/tests/test_site_view_webkit.py
+              - apply-agent/tests/site_view_host.py
+              - apply-agent/tests/own_page_host.py
+              # pywebview's and pyobjc's versions
+              - apply-agent/uv.lock
             apply_agent:
               - apply-agent/**
             # What every Apply job reads outside apply-agent/
@@ -146,93 +166,11 @@ jobs:
               - frontend/src/shared-ui/**
               - .nvmrc
               - .github/workflows/ci.yml
-            # What the hostile pages' control reads (KAN-780): the pages, the fake site, Chromium (uv.lock pins
-            # Playwright) and the runner's setup. The control runs no Apply code, so no other change can turn it red.
-            # A module of tests/ that the hostile file or conftest.py imports joins the list.
-            hostile_pages:
-              - apply-agent/tests/test_submit_guard_hostile.py
-              - apply-agent/tests/plain_fakes.py
-              - apply-agent/tests/conftest.py
-              - apply-agent/tests/network_block.py
-              - apply-agent/pyproject.toml
-              - apply-agent/uv.lock
-              - .github/workflows/ci.yml
-              - .github/actions/apply-setup/**
-              - .github/actions/apply-browsers/**
-      # apply-agent/ less what no Mac step reads: the student page (its own job, apply-window, and apply-fast's
-      # test_app_window.py check it), its built file and the docs (KAN-837). A file counts only when it matches every
-      # pattern here, so each `!` takes a folder out; under the first step's default ('some') a `!` takes nothing out.
-      - uses: dorny/paths-filter@v4
-        id: apply_code
-        with:
-          predicate-quantifier: every
-          filters: |
-            code:
-              - apply-agent/**
-              - '!apply-agent/window/**'
-              - '!apply-agent/src/apply/student_page/**'
-              - '!apply-agent/docs/**'
-              - '!apply-agent/**/*.md'
 
-  # The extension's smoke specs (autofiller_extension/test/ci-smoke.txt),
-  # headless, on the engine the submodule pins (KAN-464). The whole suite, 40
-  # minutes on one worker, runs nightly instead (extension-nightly.yml).
-  # Skipped without FILL_ENGINE_TOKEN (the engine job).
-  extension:
-    needs: [changes, engine]
-    if: needs.changes.outputs.extension == 'true' && needs.engine.outputs.set == 'true'
-    # macOS, as most students run Chrome: on Linux, Chromium asks
-    # accounts.google.com on its own and scrolls and focuses differently, so
-    # a few specs fail there only. Free on a public repo.
-    runs-on: macos-latest
-    timeout-minutes: 8
-    defaults:
-      run:
-        working-directory: autofiller_extension/test
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-          fetch-depth: 0
-          token: ${{ secrets.FILL_ENGINE_TOKEN }}
-      # See the same step's comment in extension-store-build, above.
-      - name: Pin fill-engine to the commit this branch actually records
-        working-directory: .
-        run: |
-          PINNED=$(git ls-tree HEAD autofiller_extension/fill-engine | awk '{print $3}')
-          git -C autofiller_extension/fill-engine fetch --depth 1 origin "$PINNED"
-          git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
-          echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
-      - uses: ./.github/actions/extension-setup
-      # The extension loads the engine's committed dist/; it must be what the
-      # pinned src/ builds to.
-      - name: The pinned engine's dist/ is built from its src/
-        working-directory: autofiller_extension/fill-engine
-        run: |
-          npm ci
-          npm run build
-          git diff --exit-code --stat dist/ || {
-            echo "::error::The pinned fill-engine commit's dist/ is stale."
-            exit 1
-          }
-      - name: Smoke specs
-        timeout-minutes: 6
-        run: npx playwright test --grep-invert @nightly --workers=2 $(grep -v '^#' ci-smoke.txt)
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: extension-test-results
-          path: autofiller_extension/test/test-results
-          retention-days: 7
-
-  # Apply (apply-agent/, KAN-535) in three jobs side by side. apply-fast, on Ubuntu: ruff, the fast tests (the files
-  # that need no browser, no network and no `claude` CLI) and the tile's tests. apply, on macOS: the plain-Worker
-  # tests (KAN-667). apply-hostile, on macOS: the hostile pages (KAN-780). The tests read the engine's saved forms, so
-  # each job needs the fill-engine submodule and is skipped without FILL_ENGINE_TOKEN (the engine job).
-  #
-  # Why apart (KAN-837): the organization runs at most 5 macOS jobs at once, shared by every PR and the nightly
-  # runs, and a Mac job waited in the queue while Ubuntu runners stood free. Only what needs a Mac runs on one,
-  # and a PR that changes only the student page or the docs starts no Mac job (apply_mac).
+  # Apply (apply-agent/, KAN-535): ruff, the fast tests (the files that need no browser, no network and no `claude`
+  # CLI) and the tile's tests. The tests that need a Mac run on the developers' own Macs (mac-tests.yml, KAN-1150).
+  # The tests read the engine's saved forms, so the job needs the fill-engine submodule and is skipped without
+  # FILL_ENGINE_TOKEN (the engine job).
   #
   # Each step has its own limit, and the job's is their sum, so a hang fails in its own step and the
   # job's limit never stops a run whose every step is inside its own (KAN-780).
@@ -422,13 +360,14 @@ jobs:
       # No apply-browsers here: the fast tests' and the tile's files have browser cases that skip without one, and
       # with the browsers installed first they ran in parallel and hung the fast tests (2026-11-15).
 
-  apply:
+  # The website's web view in WebKit (D36) against hostile pages, in pywebview windows. On GitHub's Mac, never a
+  # developer's (KAN-1150, 2026-12-26): its windows take the focus of whoever works there, and macOS suspends its page
+  # when they can't. Paid once the repo is private, about $0.20 a run, so it has a narrow filter (web_view).
+  web-view:
     needs: [changes, engine]
-    if: needs.changes.outputs.apply_mac == 'true' && needs.engine.outputs.set == 'true'
-    # macOS: a plain Worker starts through `open` and Chrome for Testing's .app
-    # (apply/plain/launcher.py), as on the Macs Apply runs on.
+    if: needs.changes.outputs.web_view == 'true' && needs.engine.outputs.set == 'true'
     runs-on: macos-latest
-    timeout-minutes: 24
+    timeout-minutes: 13
     defaults:
       run:
         working-directory: apply-agent
@@ -441,30 +380,10 @@ jobs:
           token: ${{ secrets.FILL_ENGINE_TOKEN }}
       - uses: ./.github/actions/apply-setup
         timeout-minutes: 5
-      - uses: ./.github/actions/apply-browsers
+      # 100 to 115 s; at 3 minutes a slow run was stopped (2026-12-25, 2026-12-26).
+      - name: Website view hostile pages
         timeout-minutes: 5
-      # The worker extension's page scripts in a window without focus (KAN-709).
-      - name: Plain Worker focus
-        timeout-minutes: 2
-        run: uv run pytest -q tests/test_plain_focus.py
-      # test_upload_origin.py's CDP cases (KAN-795): Playwright's Chromium, a server on port 0 and a tmp_path
-      # each, so they run in parallel, apart from its plain Worker cases below (22 took 64 s in one process
-      # on a 10-core Mac, 24 s in 3; KAN-780).
-      - name: Upload origin on CDP
-        timeout-minutes: 3
-        run: uv run pytest -q -n auto --durations=5 -m "not nightly" tests/test_upload_origin.py -k "upload_origin and test_cdp"
-      # A real plain Worker on a fake job system. A new suite this fast joins the list, as do
-      # test_upload_origin.py's plain Worker and no-browser cases. One process: in parallel each pays
-      # a 40 s Worker start and the typing tests' timing slips, for no gain (KAN-780). 101 tests took
-      # 233 s (2026-11-14), so the limit is 6; a CDP case runs in a parallel step, as above.
-      - name: Plain-Worker tests
-        timeout-minutes: 6
-        run: |
-          uv run pytest -q -rs --durations=15 -m "not nightly" -k "not (upload_origin and test_cdp)" \
-            tests/test_plain_guards.py \
-            tests/test_plain_routing.py \
-            tests/test_plain_typing.py \
-            tests/test_upload_origin.py
+        run: uv run pytest -q -rs tests/test_site_view_webkit.py
 
   # The student page (apply-agent/window/, KAN-867): its view model's tests, then its build, which must match the file
   # committed into the package (apply/student_page/index.html), so the page a Student build ships can't drift from its
@@ -494,45 +413,6 @@ jobs:
         env:
           NEXT_PUBLIC_BRANDFETCH_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_BRANDFETCH_CLIENT_ID }}
       - run: git diff --exit-code -- ../src/apply/student_page
-
-  # The submit guard's hostile pages (KAN-666) on a runner of their own, beside the apply job, so a PR waits for the
-  # longer of the two, not their sum (KAN-780). Limits as in the apply job: the job's is its steps' sum.
-  apply-hostile:
-    needs: [changes, engine]
-    if: needs.changes.outputs.apply_mac == 'true' && needs.engine.outputs.set == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 32
-    defaults:
-      run:
-        working-directory: apply-agent
-    steps:
-      - uses: actions/checkout@v7
-        timeout-minutes: 3
-        with:
-          submodules: true
-          fetch-depth: 0
-          token: ${{ secrets.FILL_ENGINE_TOKEN }}
-      - uses: ./.github/actions/apply-setup
-        timeout-minutes: 5
-      - uses: ./.github/actions/apply-browsers
-        timeout-minutes: 5
-      # No-browser, CDP and plain Worker cases. On PRs every page and every path at least once, each page on its own
-      # path; every pair nightly. One process per core: on 8 processes (2026-11-15) 220 cases took 237 s, no less than
-      # 303 had on 3, the held-page tests ran half again as long, and three plain-Worker cases missed their timing.
-      - name: Submit guard hostile pages
-        timeout-minutes: 12
-        run: uv run pytest -q -n auto --dist loadgroup --durations=15 -m "not nightly" tests/test_submit_guard_hostile.py
-      # The website's web view in WebKit (D36): hostile pages in a pywebview window of its own, about 11 s.
-      - name: Website view hostile pages
-        if: ${{ !cancelled() }}
-        timeout-minutes: 3
-        run: uv run pytest -q tests/test_site_view_webkit.py
-      # Every page's control, on a PR that changes what the control reads (the hostile_pages filter); the others
-      # run three on PRs and the rest nightly. Runs even after a red step above, so neither hides the other.
-      - name: Every hostile page's control
-        if: ${{ !cancelled() && needs.changes.outputs.hostile_pages == 'true' }}
-        timeout-minutes: 4
-        run: uv run pytest -q -n auto --durations=5 "tests/test_submit_guard_hostile.py::test_without_the_guard_each_hostile_page_sends"
 
   # The API's Cloudflare Worker (KAN-169): a type error here would otherwise
   # surface only when the deploy on main fails.
