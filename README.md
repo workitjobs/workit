@@ -88,8 +88,9 @@ The PR tests that need a Mac run on developers' own Macs. You need Apple Silicon
    .github/scripts/mac-runner.sh setup
    ```
 
-**Each time you want your Mac online:** quit WorkIt desktop application is open, then run this and
-keep the Terminal window open. Kill terminal to bring your mac offline from github
+**Each time you want your Mac online:** quit the WorkIt desktop application if it is open, then run this and
+keep the Terminal window open. It asks y or n for each PR whose tests are waiting for your Mac: n cancels them,
+and "Re-run jobs" on the PR starts them again. Kill terminal to bring your mac offline from github
 
 ```bash
 .github/scripts/mac-runner.sh start

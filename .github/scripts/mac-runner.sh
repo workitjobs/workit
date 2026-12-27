@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs this repo's Mac tests on your own Mac. docs/developer_mac_runners.md has the design.
 #   mac-runner.sh setup          register this Mac (asks for a token from an admin, and whether to share it)
-#   mac-runner.sh start          go online until Ctrl-C
+#   mac-runner.sh start          choose which waiting tests to run, then go online until Ctrl-C
 #   mac-runner.sh remove         unregister this Mac and delete its PR label (asks for a removal token)
 # For a repo admin:
 #   mac-runner.sh token          print a registration token; works for one hour
@@ -56,6 +56,7 @@ start)
   for note in "$HOME/.config/apply/app.pid" "$HOME/Library/Application Support/WorkIt Auto Apply/app.pid"; do
     if [[ -f "$note" ]] && kill -0 "$(cat "$note")" 2>/dev/null; then die "WorkIt for Mac is open. Quit it first."; fi
   done
+  node "$(dirname "$0")/mac-queue.mjs" # stops here, offline, on Ctrl-C or an error
   echo "Online until you press Ctrl-C. Stopping during a job stops that job."
   cd "$dir"
   # A clean environment, so no key or setting of your shell reaches a test. caffeinate keeps the Mac awake.

@@ -48,7 +48,15 @@ about 45 minutes. CI's Linux and Windows jobs do not wait: they run on GitHub.
 
 - **A new push to a PR cancels that PR's older run,** never another PR's.
 - **Offline or busy, the jobs wait.** GitHub drops a job after 24 hours in the
-  queue. When the Mac comes online, every waiting job runs, old ones too.
+  queue.
+- **`start` asks y or n for each PR waiting for that Mac,** its own and, on a shared
+  Mac, the ones for any shared Mac (`.github/scripts/mac-queue.mjs`). GitHub sends an
+  online Mac every waiting job that fits it, so an `n` cancels the PR's Mac tests;
+  "Re-run jobs" starts them again. It leaves the jobs for any shared Mac alone while
+  another shared Mac is running tests.
+- **Your own PRs go first at `start`:** teammates' kept tests are cancelled and started
+  again, which puts them behind yours. GitHub usually takes the oldest first and does
+  not promise it. A PR pushed while the Mac is online joins the back, and is not asked about.
 - **Closing a PR without a merge cancels all its runs;** a merged PR's go on.
 - **A waiting job does not block a merge,** as these checks are not required. A PR
   that changes the submit guards still waits for `apply-hostile` (root
