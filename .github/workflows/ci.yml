@@ -144,8 +144,8 @@ jobs:
           fi
       # A PR's files come from the API; any other event diffs the checkout.
       - uses: actions/checkout@v7
-      # What a Mac asks before it goes online (KAN-1150). A second, so it needs no filter.
-      - run: node --test .github/scripts/mac-queue.test.mjs
+      # What a Mac asks and shows before it goes online (KAN-1150). A second, so it needs no filter.
+      - run: node --test .github/scripts/mac-queue.test.mjs .github/scripts/actions-usage.test.mjs
       - uses: dorny/paths-filter@v4
         id: filter
         with:

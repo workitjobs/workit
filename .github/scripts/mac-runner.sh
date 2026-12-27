@@ -63,7 +63,11 @@ start)
   for note in "$HOME/.config/apply/app.pid" "$HOME/Library/Application Support/WorkIt Auto Apply/app.pid"; do
     if [[ -f "$note" ]] && kill -0 "$(cat "$note")" 2>/dev/null; then die "WorkIt for Mac is open. Quit it first."; fi
   done
+  # Behind the questions (1 s), and printed after them, so it never lands in the middle of one.
+  node "$(dirname "$0")/actions-usage.mjs" > "$dir/usage.txt" 2>/dev/null & usage=$!
   node "$(dirname "$0")/mac-queue.mjs" # stops here, offline, on Ctrl-C or an error
+  wait "$usage" || true
+  cat "$dir/usage.txt"
   echo "Online until you press Ctrl-C. Stopping during a job stops that job."
   cd "$dir"
   # A clean environment, so no key or setting of your shell reaches a test. caffeinate keeps the Mac awake.

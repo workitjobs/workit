@@ -54,6 +54,9 @@ about 45 minutes. CI's Linux and Windows jobs do not wait: they run on GitHub.
   online Mac every waiting job that fits it, so an `n` cancels the PR's Mac tests;
   "Re-run jobs" starts them again. It leaves the jobs for any shared Mac alone while
   another shared Mac is running tests. A second `start` on the same Mac is refused.
+- **`start` also shows how much of the month's free $12 of GitHub Actions is used,** with a
+  warning from 50% (`.github/scripts/actions-usage.mjs`). Only an organization owner's `gh`
+  login can read that, so a teammate sees no line.
 - **Your own PRs go first at `start`:** teammates' kept tests are cancelled and started
   again, which puts them behind yours. GitHub usually takes the oldest first and does
   not promise it. A PR pushed while the Mac is online joins the back, and is not asked about.
