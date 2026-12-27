@@ -415,7 +415,8 @@ left out of the app's build.
   no browser, no network and no `claude` CLI. When you add a test file that
   needs none of them, add it to that list. Only the browser tests run on
   a Mac (`apply`, `apply-hostile` in `../.github/workflows/mac-tests.yml`): your
-  own if you set it up (`../docs/developer_mac_runners.md`), and a change to only the student page
+  own if you set it up (`../docs/developer_mac_runners.md`). The web view's window tests run
+  on GitHub's Mac (`web-view` in `ci.yml`). For the first two, a change to only the student page
   or the docs starts neither. Its test steps run in parallel
   (`pytest -n auto`), so a new test there can't share a fixed port or
   path with another. A test of `rehearse` with `keep_open` picks out the
