@@ -406,6 +406,9 @@ with the failure it prevents.
   the user asks. When no Mac is online, it says so and waits for the user.
 - Pre-PR review and bug hunts use the `pr-review` skill
   (`.claude/skills/pr-review/`).
+- To decide which tests to keep, group or cut, the user types `/test-review`
+  and the files, or "all" (`.claude/skills/test-review/`). A test that checks
+  anticipated behaviour stays.
 - **A PR that touches the submit or drive guards gets an adversarial review
   before it merges** (KAN-666). The guards are `apply-agent/src/apply/submit_guard.py`,
   `plain/guards.py`, `send_click.py`, and any code that sets a guard flag or
