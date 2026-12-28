@@ -1090,6 +1090,10 @@ class Bridge:
         """Save the student's general job-site password, which every new account is made with (Application Info)."""
         return self._on_accounts(lambda tab: {"said": tab.choose(password)})
 
+    def clear_password(self) -> dict:
+        """Unset the student's general job-site password (Job-Site Sign-Up's Clear): Start runs nothing until it is set."""
+        return self._on_accounts(lambda tab: {"said": tab.clear()})
+
     def choose_email(self, email: str) -> dict:
         """Save the student's email for every new account ("": the profile's)."""
         return self._on_accounts(lambda tab: {"said": tab.choose_email(email)})

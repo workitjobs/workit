@@ -196,6 +196,7 @@ export type App = Partial<{
   change_password(site: string, password: string): Promise<{ said: string }>;
   general_password(): Promise<{ password: string }>; // the general job-site password, for Job-Site Sign-Up's Show
   choose_password(password: string): Promise<{ said: string }>;
+  clear_password(): Promise<{ said: string }>; // Job-Site Sign-Up's Clear: unsets the general job-site password
   change_email(site: string, email: string): Promise<{ said: string }>;
   choose_email(email: string): Promise<{ said: string }>;
   add_account(link: string, email: string, password: string): Promise<{ said: string }>;
@@ -262,7 +263,7 @@ async function called<T>(method: (...args: unknown[]) => Promise<unknown>, ...ar
   return got as T;
 }
 
-export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_tick", "set_auto_submit", "set_auto_submit_wait", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "uninstall", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
+export const NAMES = ["queue", "up_next", "dequeue", "applied", "matches", "find_kept", "keep_find", "keep_list", "stages", "save_job", "job", "saved_filters", "filter_options", "count_matches", "frames", "start", "status", "usage", "account", "notifications", "read_notifications", "photo", "settings_state", "set_workers", "set_tick", "set_auto_submit", "set_auto_submit_wait", "set_best_model", "cover_letters", "set_cover_letters", "legal", "open_legal", "open_workit", "show_site", "prefetch_site", "hide_site", "cover_site", "accounts", "account_password", "change_password", "general_password", "choose_password", "clear_password", "change_email", "choose_email", "add_account", "sign_out", "remove_data", "uninstall", "open_posting", "review_report", "send_report", "todos", "scan_todos", "mark_todo"] as const;
 
 function appMethods(): Promise<App> {
   return new Promise((done) => {

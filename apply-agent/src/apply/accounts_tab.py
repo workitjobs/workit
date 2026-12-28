@@ -142,13 +142,7 @@ class AccountsTab:
 
     def choose(self, password: object) -> str:
         """Save Lisul's general job-site password, which every new account is made with. Accounts made before keep
-        their own. "" clears it (KAN-1172), as choose_email's "" does, and Start runs nothing until one is set again."""
-        if password == "":
-            try:
-                self._keychain.forget(CHOSEN)
-            except RuntimeError:
-                raise Refused("Apply did not clear the password. Unlock Keychain and try again.", 502) from None
-            return "Cleared. Auto Apply starts no run until you set a new one. Accounts made before keep their own."
+        their own."""
         if not isinstance(password, str) or (why := broken_rule(password)):
             raise Refused(why if isinstance(password, str) else "Not a password.", 400)
         try:
@@ -156,6 +150,15 @@ class AccountsTab:
         except RuntimeError:
             raise Refused("Apply did not save the password. Unlock Keychain and try again.", 502) from None
         return "Saved. Apply uses this password for each new account. Accounts made before keep their own."
+
+    def clear(self) -> str:
+        """Unset Lisul's general job-site password (KAN-1172), so Start runs nothing until one is set again. Accounts
+        made before keep their own. Its own call, not choose(""): an empty Save must stay a refusal, not a clear."""
+        try:
+            self._keychain.forget(CHOSEN)
+        except RuntimeError:
+            raise Refused("Apply did not clear the password. Unlock Keychain and try again.", 502) from None
+        return "Cleared. Auto Apply starts no run until you set a new one. Accounts made before keep their own."
 
     def change(self, site: object, password: object) -> str:
         """Save the password Lisul uses now on the listed account at `site`: one he set on the site itself (a reset,

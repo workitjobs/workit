@@ -153,7 +153,7 @@ function GeneralPassword({ app, set, rule, saved }: { app: App; set: boolean; ru
           change={() => (setOpen(true), setLine(""), setShown(null))}
           more={
             // Clear (KAN-1172): back to unset, so Start runs nothing until a new one is set. Accounts keep their own.
-            <Button size="sm" onClick={() => app.choose_password!("").then(() => (setShown(null), saved()), (e: Error) => setLine(e.message))}>
+            <Button size="sm" onClick={() => app.clear_password!().then(() => (setShown(null), saved()), (e: Error) => setLine(e.message))}>
               Clear
             </Button>
           }

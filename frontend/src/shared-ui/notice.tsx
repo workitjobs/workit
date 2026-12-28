@@ -24,7 +24,7 @@ import { cn } from "./cn.ts";
  * title read as loose text, not a status.
  *
  * `tone="blocked"` (red) is for what stops the student's next step until
- * they act: in the desktop app's queue, why Auto Apply could not start, such
+ * they act: in the desktop app's queue and Jobs page, why Auto Apply could not start, such
  * as no general job-site password yet (KAN-1172). The amber band read as
  * grey there, and students pressed Auto Apply again without reading it.
  */

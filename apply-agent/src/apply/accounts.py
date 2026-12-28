@@ -118,7 +118,8 @@ NO_RESET = (
     "through Gmail, but {why}. {save}"
 )
 # No general job-site password (keychain.CHOSEN) to make a new account with: Apply never makes one up (2026-12-09).
-# Only a Developer checkout meets it: the app's Start runs nothing until one is set (AccountsTab.unready).
+# Met in a Developer checkout, or when the student clears it during a run (KAN-1172): the app's Start runs nothing
+# until one is set (AccountsTab.unready).
 NO_GENERAL = ("{site} needs a new account, and Apply has no general job-site password to make it with. Set one in "
               "Auto Apply, under Job-Site Accounts{where}, then apply to this job again.")
 # A rehearsal (a reopened form's too) never resets a password (KAN-878's review): a reset changes the account

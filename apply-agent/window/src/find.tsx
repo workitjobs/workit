@@ -407,19 +407,23 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
       <FilterRow app={app} filters={filters ?? NO_FILTERS} set={setFilters} sort={sort} setSort={setSort} />
     </>
   );
+  // Why the last run couldn't start or stopped, in every view, a job open alone too (KAN-1172). Red, as the queue's: a
+  // grey line here, such as no general job-site password yet, went unread. role="alert": it comes with its words
+  // already in it, which a polite status region may never read out.
+  const whyNotice = why && (
+    <div ref={whyAt} role="alert" className="mb-3">
+      {chromeMissing(why) ? (
+        <ChromeNotice line={why} />
+      ) : (
+        <Notice Icon={WarningIcon} tone="blocked">
+          {why}
+        </Notice>
+      )}
+    </div>
+  );
   const notices = (
     <>
-      {why &&
-        (chromeMissing(why) ? (
-          <ChromeNotice line={why} className="mb-3" />
-        ) : (
-          // Red, as the queue's (KAN-1172): a grey line here, such as no general job-site password yet, went unread.
-          <div ref={whyAt} className="mb-3 scroll-mt-4">
-            <Notice Icon={WarningIcon} tone="blocked">
-              {why}
-            </Notice>
-          </div>
-        ))}
+      {whyNotice}
       {list?.emptyBank && <BankPrompt app={app} />}
       {saveNote && (
         <p role="alert" className="mb-2 text-ink-meta">
@@ -504,6 +508,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
   if (alone && openJob)
     return (
       <div className="pb-24" onClickCapture={leaving}>
+        {whyNotice}
         <JobPage {...jobProps(openJob)} detail={pages.get(openJob.id)} tab={tab} setTab={setTab} back={back} split={false} retry={() => (pages.delete(openJob.id), setPageTries((n) => n + 1))} />
         {pickBar}
       </div>
