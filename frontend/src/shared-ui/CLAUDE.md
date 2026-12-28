@@ -99,10 +99,10 @@ window reaches in here instead.
   its wrappers at the old paths (`components/app-sidebar.tsx`,
   `account-menu.tsx`, `notifications-menu.tsx`); the window passes an
   anchor that changes its own page. A new part with a link does the same.
-- **shadcn's files moved here are still vendored**: `sidebar.tsx`,
-  `sheet.tsx`, `popover.tsx`, `separator.tsx` and `switch.tsx` (and
-  `use-mobile.ts`)
-  keep shadcn's code, and the lint's vendored rules cover them
+- **shadcn's files moved here are still vendored**: every file in
+  `components/shadcn/` that is a two-line re-export of this folder
+  (`sidebar.tsx`, `sheet.tsx`, `dialog.tsx`, `popover.tsx` and the rest;
+  and `use-mobile.ts`) keeps shadcn's code here, and the lint's vendored rules cover them
   (`eslint.config.mjs`). Never `npx shadcn add` one of them: it writes
   shadcn's copy over the one-line re-export at its old path.
 - **Imports here are relative, with the file's extension** (`./cn.ts`),
@@ -110,7 +110,7 @@ window reaches in here instead.
   extension (`frontend/CLAUDE.md`, Commands).
 - **Each part's old place keeps a one-line re-export** (`@/lib/cn`,
   `@/components/ui/notice` and the rest), so the website's imports never
-  changed: 333 files import `@/lib/cn`. A part moved here leaves the same.
+  changed. A part moved here leaves the same.
   `components/shadcn/table.tsx` is one: never `npx shadcn add table`,
   which would write shadcn's copy over it, and with it the rule that takes
   the right padding off any cell holding a checkbox (its comment says why

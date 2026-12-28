@@ -312,7 +312,8 @@ against real Postgres"). The second is still open.
 - **`alembic heads` must return exactly one.** Two branches off one revision
   each adding a migration produces two heads, and `upgrade head` then fails for
   everyone, CI included. The `down_revision` git conflict this causes is a
-  feature: resolve it by re-parenting one revision, never by picking a side.
+  feature: resolve it by re-parenting a revision no database has applied,
+  never by picking a side; once one is applied, add a merge revision instead.
 - **`alembic check`** (not in CI yet) fails when models contain changes no migration captures —
   the defect that otherwise detonates in a teammate's environment rather than
   the author's.

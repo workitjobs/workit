@@ -11,8 +11,8 @@ signup or OAuth path.
   onboarding state, and redirects off that: an applicant to
   `/onboarding/applicant` until onboarded and `/home` after, a company
   account always to `/company`. A new applicant (signup, or a first
-  Google/LinkedIn sign-in through `/signup/choose-account-type`) always starts
-  on onboarding; a returning one (login, or a returning OAuth sign-in in
+  Google/LinkedIn sign-in, which `lib/oauth-finish.ts` finishes as an
+  applicant, KAN-573) always starts on onboarding; a returning one (login, or a returning OAuth sign-in in
   `auth/callback/route.ts`) goes there until `onboarding_completed`, then to
   `/home`. Saving onboarding's answers (`PUT
   /applicants/{id}/preferences`, which writes the student's default saved
@@ -26,14 +26,17 @@ signup or OAuth path.
 - `signup/actions.ts` calls `POST /auth/signup` — **not**
   `supabase.auth.signUp()`, which can only write `user_metadata`, a field the
   user can edit, so it cannot be trusted with the account type — and then
-  signs in. The Company tab opens on Create Company; Join a Company is shown
+  redirects to `/signup/check-email`, since email verification is required
+  (`docs/auth.md`). **The Company tab is hidden with the business side**
+  (KAN-239): `components/account-type-switcher.tsx` shows no switcher and
+  always submits `applicant`; its commented-out block brings it back. When
+  shown, the Company tab opens on Create Company; Join a Company is shown
   disabled with a Soon badge until it has a form (`signup/signup-form.tsx`).
   Create Company sends the owner's fields plus a
   nested `company` object (name, websiteUrl, contactEmail, contactPhone,
   sizeRange — a `company_size_range` value from `backend/app/models/dto.py`),
   sent only when `accountType` is `company`. The API creates the company and
-  the owner's membership, and the action then redirects an applicant to
-  onboarding and a company to `/company`. Join a Company has no form yet.
+  the owner's membership. Join a Company has no form yet.
 - **A key the API's Pydantic schema doesn't declare is dropped silently**
   (the default `extra="ignore"`), not rejected. A field added to a request
   body here does nothing until `backend/app/schemas/` declares it too.
@@ -42,8 +45,8 @@ signup or OAuth path.
   die when the hour-long access token does. It does nothing when the Supabase
   variables are unset, which keeps a clone with no env file booting.
 - **Google and LinkedIn sign-in** go through Supabase's native OAuth
-  providers (`google`, `linkedin_oidc` — backend/CLAUDE.md's Auth section has
-  the dashboard setup). `src/lib/oauth-actions.ts`'s `signInWithOAuth` server
+  providers (`google`, `linkedin_oidc` — the root `docs/auth.md`, "Supabase
+  dashboard settings", has the dashboard setup). `src/lib/oauth-actions.ts`'s `signInWithOAuth` server
   action, bound to each provider, backs the Google button on both
   `/login` and `/signup` (one shared row, `components/auth-alternatives.tsx`,
   so the two cards cannot drift apart).
@@ -62,7 +65,11 @@ signup or OAuth path.
   for a session, then calls `GET /auth/oauth/status`: Supabase creates
   `auth.users` itself for an OAuth sign-in, bypassing `POST /auth/signup`
   entirely, so a first-time sign-in has no `account_type` and no profile row
-  yet. That sends it to `/signup/choose-account-type` — the same
+  yet. While the business side is hidden (KAN-239), `lib/oauth-finish.ts`
+  finishes it as an applicant itself (KAN-573: `POST
+  /auth/oauth/account-type`, then `refreshSession()`) and redirects to
+  `/onboarding/applicant`. To bring the choice back, it redirects to
+  `/signup/choose-account-type` again — the same
   `AccountTypeSwitcher` as `/login` and `/signup`, plus `CompanyFields`
   (promoted out of `signup-form.tsx`, its second consumer) when the choice is
   Company — whose `actions.ts` calls `POST /auth/oauth/account-type` and then

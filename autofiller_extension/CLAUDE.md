@@ -79,7 +79,7 @@ builds it: `dist/engine.js` is committed in the engine repo.
   status rows (`lib-status.js`) and the panel (`overlay.js`),
   `workday.js` reads Workday's pages (the step shown, a settled step, the
   sign-in it fills) as `window.WIA.workday`, and `written-answers.js` the
-  questions that need writing (their rows, Generate or the student's
+  questions that need writing (their rows, the student's
   Claude, the student's edits of them) as `window.WIA.writtenAnswers`,
   and `batch-tab.js` a batch tab's side (`batch/state`, the walk's
   `batch/flags` and `batch/focus`, the submit watch) as `window.WIA.batchTab`,
@@ -320,7 +320,7 @@ builds it: `dist/engine.js` is committed in the engine repo.
   start dates) stays the student's: the Plan lists it as a Missing fact and
   the overlay says "WorkIt has no answer for this". `POLICIES` holds no
   student's choice but `tick`, the kinds of box the engine may tick
-  (KAN-1037): WorkIt Auto Apply's defaults, every kind but marketing and
+  (KAN-1037): WorkIt for Mac's defaults, every kind but marketing and
   background checks, so a privacy consent or a truth statement is ticked
   and a box naming anything else stays the student's; "How did you hear?" is WorkIt in a text box; a list
   takes WorkIt, else LinkedIn in its own wording ("LinkedIn.com", "Job
@@ -369,7 +369,7 @@ builds it: `dist/engine.js` is committed in the engine repo.
 
 The pointer (`fill-engine/`, a gitlink: the one engine commit this repo
 records) picks the engine for three things at once: this extension, Apply
-in a Developer checkout, and WorkIt Auto Apply, which downloads the build
+in a Developer checkout, and WorkIt for Mac, which downloads the build
 that `publish-engine.yml` signs on each merge to `main` that moves it. One
 PR moves it for all three. Nothing moves it for you: a merge in
 `workitjobs/fill-engine` changes nothing here.
@@ -401,7 +401,7 @@ PR moves it for all three. Nothing moves it for you: a merge in
    pointer.
 4. **Decide three things in the same PR.**
    - **Can the apps that students have run it?** When the engine needs
-     something that only a newer WorkIt Auto Apply has, raise
+     something that only a newer WorkIt for Mac has, raise
      `backend/app/scripts/engine_min_app.txt` to that app version. Older
      apps then keep the build before it. Otherwise leave the file alone.
    - **Must Store users get it now?** A pointer move alone publishes no
@@ -448,7 +448,7 @@ PR moves it for all three. Nothing moves it for you: a merge in
      "Published". A failed run leaves students on the last build. Fix the
      cause, then run `gh workflow run publish-engine.yml --ref main`
      (`../.github/CLAUDE.md`, "Publish the Fill engine").
-   - WorkIt Auto Apply gets the build at its next launch, within 60 s of
+   - WorkIt for Mac gets the build at its next launch, within 60 s of
      the publish. An app that is running keeps its engine until it
      restarts.
    - Each teammate runs `git submodule update` after the pull. `git pull`
@@ -494,9 +494,9 @@ of this project" but Chrome refuses to even load the manifest over it
 entire leading subdomain label (`*.vercel.app` — valid, but matches *any*
 site on Vercel, not just this one), never a literal prefix fused with one.
 There is no Chrome-native way to express "any `workit-web-*` subdomain" —
-the honest tradeoff is that the webapp badge only lights up on origins
+the honest tradeoff is that the bridge only answers origins
 listed here by hand, so a new preview URL (a different branch, a
-redeployed production domain) needs adding before the badge works there.
+redeployed production domain) needs adding before the bridge works there.
 Same category of limitation `backend/CLAUDE.md` already documents for
 Supabase's Redirect URLs allow-list, for the same underlying reason.
 
@@ -578,8 +578,8 @@ The options page's Sites You Allowed lists them with Remove
 (`sites/remove`: `chrome.permissions.remove`, then the scripts go);
 Chrome's own removal is followed at the worker's start and on
 `permissions.onRemoved`. Batch apply is unchanged: it opens only links the
-API names. Not covered yet: iCIMS Jibe and Workday on company hosts, and
-`tiktokusds.com`, which the engine's `jobOf` doesn't read.
+API names. Not covered yet: iCIMS Jibe on company hosts, which the
+engine's `jobOf` doesn't read.
 
 **The one other trigger is the student's own Auto Apply click** (KAN-305,
 KAN-370): batch apply fills the tabs it opened for that click (below). It
@@ -1292,8 +1292,8 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   title and favicon need `tabs`). Injecting the fill does: `activeTab`
   doesn't cover a tab the batch opened, so `host_permissions` lists each
   hiring system auto apply takes, the same hosts as
-  `backend/app/auto_apply/hosts.py` (all eight job systems the engine
-  fills, KAN-370; TikTok's by its exact careers hosts, never all of
+  `backend/app/auto_apply/hosts.py` (every system in its `SYSTEM_HOSTS`,
+  KAN-370; TikTok's by its exact careers hosts, never all of
   tiktok.com or bytedance.com). A host added there
   is added to `manifest.json` in the same change, or its fills answer
   `not_allowed`. After pulling a manifest change, reload the unpacked
@@ -1795,7 +1795,7 @@ the row names the signed-in sender, who alone can read it back. The popup's Requ
 the host alone, no account in the row. The off switch (KAN-467) reads `GET
 /extension/config` (`routers/extension_config.py`), public and sent with no
 token: it names only the job systems turned off (its `link_pattern` is for
-WorkIt Auto Apply; the extension knows a system by the engine's `jobOf`). The Rules table (KAN-756's
+WorkIt for Mac; the extension knows a system by the engine's `jobOf`). The Rules table (KAN-756's
 contract, KAN-773; `src/background/rules.js`) is `POST /extension/rules/token`
 with the posting's link, then `GET /extension/rules` with that site token
 (`routers/extension_rules.py`): the account's watermarked copy of the
@@ -1883,8 +1883,7 @@ with a target host listed in `manifest.json`'s `host_permissions` bypass
 CORS entirely for fetches made from the background service worker — the
 browser trusts the extension's declared permission instead of requiring the
 server to opt in. This is standard, documented Chrome extension behavior,
-not something this prototype had to build. See Open Items for the one
-caveat (this is unverified against a live Chrome instance — see below).
+not something this prototype had to build.
 
 ## The Rules table from the API (KAN-773): fetched on posting open, memory only
 
@@ -2016,7 +2015,7 @@ the bank, with no new input: `experience_facts.prior_internships_count`
   and country (`address_line1`, `address_city`, `address_state`,
   `postal_code`, `address_country`). `engine.js`'s `homeAddress` gives
   them as `identity.home_address`, and the backend's `engine_profile.py`
-  builds the same for WorkIt Auto Apply: change the two together
+  builds the same for WorkIt for Mac: change the two together
   (`backend/tests/test_engine_profile.py` compares them, student by
   student). **The city, state and country are one place.** With any of the
   three given, none comes from the Profile's location, which may be
@@ -2236,7 +2235,7 @@ click** (`event.isTrusted`, through `ui.js`'s `trusted`, which `button()`
 and row-card buttons use): Disconnect Claude, Send report, a Choose a Resume row, Upload Resume, the job card, Tailor,
 Fill Again, Next job / Next tab, Looks right, Keep, Rewrite, Save answer,
 Stop and Skip, Skip this job, I submitted this, I didn't submit this,
-the essay banner's Generate, the self-ID Save. The marks' root (`marks.js`, the ring) is closed too. Tests: the test copies of the extension
+the self-ID Save. The marks' root (`marks.js`, the ring) is closed too. Tests: the test copies of the extension
 (`loaded-extension.ts` `openPanel`, over `CLOSED_ROOT_FILES`: panel.js and marks.js) open both roots, since Playwright's
 locators can't reach a closed one; `loadExtension(..., { closedPanel: true })`
 keeps them closed (`test/panel-closed.extension.spec.ts`). There is no bottom-right card any more, and the toolbar
@@ -2262,7 +2261,7 @@ slot by name, `panel.slot(name)`, and adds its styles with
 | `coverage` | the coverage badge before a fill (Fully supported, Partly supported, Not supported) and its one line | coverage.js |
 | `primary` | the one big button, fixed at the panel's bottom; `panel.setPrimary({ label, onPress, secondary })` or `panel.fillButton(label)` | Autofill This Page / Fill this step (launcher.js), then primary.js: "Next: N need you", Review and submit, Go to Save and Continue, Fill Again's question |
 | `tab:<id>` | a tab's body; `panel.addTab({ id, label })` adds one, the strip shows from two | `tab:autofill`, the only one (KAN-424): overlay.js's summary, essay banner, moment cards, parts and rows |
-| `settings` | the settings view, shown by the ⋯ menu's Settings in place of the tab's body (`panel.showSettings`; `panel.onView(hook)` hears it open) | panel-settings.js: Claude connection, Open the panel by itself, Report a problem, Workday Sign-Up, Back |
+| `settings` | the settings view, shown by the ⋯ menu's Settings in place of the tab's body (`panel.showSettings`; `panel.onView(hook)` hears it open) | panel-settings.js: Claude connection, Open the panel by itself, Send fill numbers, Report a problem, Workday Sign-Up, Back |
 | `report` | Report a problem, shown in place of the tab's body; open it with `window.WIA.reportCard.open({ trigger, field })` | report.js: the preview, Which field is wrong?, the note, Exactly what WorkIt sends, Send report, Back |
 | `check` | Check before Submit, shown in place of the tab's body; `window.WIA.presubmit.open()` | presubmit.js: every answer on the page, flagged first, Back |
 
@@ -2633,8 +2632,8 @@ report.js everywhere it is: `CONTENT_SCRIPT_FILES` and `SHELL_FILES`) and `src/b
   sentence with Try again (or the same button, which retries), never a
   status code or the route's raw words.
 - **No answer, and too old** (KAN-466): `api.js`'s `apiRequest` gives every
-  call a time limit (20 s; 60 s for a file's bytes or an upload, 90 s for an
-  essay draft). A call past it, a network error ("Failed to fetch") and a
+  call a time limit (20 s; 60 s for a file's bytes or an upload, 10 s for the
+  Rules table). A call past it, a network error ("Failed to fetch") and a
   5xx with no words of the route's all say "WorkIt didn't answer. Try again
   in a minute." Every call sends `X-WorkIt-Extension: <manifest version>`;
   the API answers 426 below its `MIN_EXTENSION_VERSION` (default 0.0.0,
@@ -2910,7 +2909,8 @@ cover letter waiting). `fake-api.ts` records each `redo` and its steer in
 `src/content/panel-settings.js` fills the `settings` slot (loaded after
 panel-top.js everywhere it is: `CONTENT_SCRIPT_FILES`,
 `SHELL_FILES`); `src/background/panel-settings.js` answers
-its messages. The gear shows it in place of the tabs; Back returns.
+its messages. The ⋯ menu's Settings shows it in place of the tab's body;
+Back returns.
 
 - **Claude**: "Your Claude is connected." with **Disconnect** (`DELETE
   /applicants/{id}/connector`, which revokes the sign-in at once, as the
@@ -2919,7 +2919,7 @@ its messages. The gear shows it in place of the tabs; Back returns.
   `/connect/claude/add`, which goes on to Claude's Add Custom Connector
   dialog). Signed out: "Sign in to WorkIt to connect your Claude." The
   state (`settings/read`, `GET .../connector`) is read again each time the
-  gear opens the view and when the student comes back to the tab.
+  view opens and when the student comes back to the tab.
   A read that fails says "WorkIt couldn't check your Claude." with **Try
   again**, which reads it again (KAN-401).
 - **Open the panel by itself** (on by default): `panel_auto_open` in
@@ -2928,7 +2928,8 @@ its messages. The gear shows it in place of the tabs; Back returns.
   collapse does; the student opens it. Outside a batch nothing opens by
   itself anyway.
 - **Report a problem**: opens the report card
-  (`window.WIA.reportCard.open()`, report.js), as the header's ⚑ does.
+  (`window.WIA.reportCard.open()`, report.js), as the ⋯ menu's Report a
+  problem does.
 - **Workday Sign-Up**: opens the extension's options page
   (`workday/signup-open`). No password field is ever in the panel: it
   lives in the employer's page.
@@ -3136,6 +3137,13 @@ overlay uses the system font.
   worker, because a service worker can be killed and restarted by Chrome
   at any time — it's the one place session state can actually live, not
   the popup (which is destroyed every time it closes).
+- **The toolbar icons are rendered from the webapp's own icon**
+  (KAN-424): `icons/icon-{16,32,48,128}.png` are
+  `frontend/public/workit-icon.svg` (the favicon's source) drawn by
+  `test/render-icons.mjs` (`node autofiller_extension/test/render-icons.mjs`,
+  after `npm --prefix autofiller_extension/test ci`). Run it again whenever
+  that SVG changes. The old `icons/icon.png`, a briefcase W from before the
+  logo, is gone.
 
 ## The Store build and the extension ID (KAN-463)
 
@@ -3218,17 +3226,6 @@ Flagged here rather than silently deferred — the user asked for a
 prototype open to reorganization, and this is the honest list of what that
 openness covers:
 
-- **The loaded extension's round trip is not yet confirmed live
-  (KAN-340).** The engine path (`engine.js`'s `planFill`, `fillOrder`,
-  `fieldResult`, with the bundle from `ENGINE_FILES`) filled live
-  Greenhouse forms (Arc Boat Company's, Pure Storage's, 2026-10-22) with a
-  dummy profile and sent nothing; what no test reaches is the Chrome glue:
-  `injectFill`'s MAIN-world load, `fill/plan` and `fill/field` through
-  `executeScript`, and the resume's `.../bytes` fetch. Load it unpacked,
-  sign in as a test student, run it on a Greenhouse posting with an essay
-  question, and never press Submit. If a fill stops, the background
-  service worker's console (`chrome://extensions` → this extension →
-  "service worker") shows the error first.
 - **No session at all if `@supabase/ssr` or `@supabase/supabase-js` get
   upgraded.** The cookie name, the `base64-` prefix, and the chunking
   threshold are that package's internal implementation, not a published
@@ -3237,21 +3234,20 @@ openness covers:
   Worth a quick recheck against `node_modules/@supabase/ssr/src/
   cookies.ts` and `utils/chunker.ts` after any `@supabase/ssr` or
   `@supabase/supabase-js` version bump in `frontend/package.json`.
-- **Six job systems not yet checked live through the loaded extension
+- **Not every job system is checked live through the loaded extension
   (KAN-341).** Lever, Ashby, Rippling, Workable and Eightfold filled live
   forms through this fill path in a test browser, not the loaded
   extension; Workday was not filled live at all (it needs a signed-in
-  student). Auto apply takes all seven since KAN-370 (`hosts.py`).
+  student). Auto apply takes every system in `SYSTEM_HOSTS`
+  (`backend/app/auto_apply/hosts.py`).
   Rippling has since filled two live forms end to end through a batch tab
   of the loaded extension (KAN-369, 2026-10-25), cover letter included.
-- **One school, and no phone country.** The adapter gives the engine the
+- **One school.** The adapter gives the engine the
   latest education entry as the school; the earlier ones go only as
   `education.past_schools` (school, degree, end), which the high-school and
   "degrees completed" rules read, with `degree_level_now` (Undergraduate or
   Graduate) while the latest degree is unfinished. The bank's skills go as
-  `experience_facts.skills`, a "Languages" group first. WorkIt holds no place
-  the student lives, so Greenhouse's Country picker beside Phone is left for
-  the student.
+  `experience_facts.skills`, a "Languages" group first.
 - **"Never served" is its own answer.** WorkIt's `veteran_status` adds
   `not_veteran` ("I am not a veteran"), which answers "Are you a veteran?",
   "have you ever served?" (No) and a branch or status (N/A).
@@ -3263,14 +3259,3 @@ openness covers:
   saves the parts (`first_name`, `middle_name`, `last_name` on GET
   .../profile), the fill uses them, and a middle name goes only where a
   form asks for the full legal name.
-- **The manifest's `key` is still the dev key, not the Store item's**
-  (KAN-463). Until someone swaps it (below, "The Store build and the
-  extension ID"), a Store-installed extension has another ID and doesn't
-  answer the website.
-- **The toolbar icons are rendered from the webapp's own icon**
-  (KAN-424): `icons/icon-{16,32,48,128}.png` are
-  `frontend/public/workit-icon.svg` (the favicon's source) drawn by
-  `test/render-icons.mjs` (`node autofiller_extension/test/render-icons.mjs`,
-  after `npm --prefix autofiller_extension/test ci`). Run it again whenever
-  that SVG changes. The old `icons/icon.png`, a briefcase W from before the
-  logo, is gone.

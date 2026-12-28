@@ -1,6 +1,6 @@
 # The Applications Tracker is the record of applications, and Apply's Tracker Sheet is retired
 
-Status: proposed 2026-11-02 (KAN-541).
+Status: accepted 2026-11-02 (KAN-541), built (KAN-544): Apply writes to the Application Tracker, and `apply import-sheet` does the one-time import.
 
 WorkIt's Applications Tracker is the one record of the jobs a student
 applied to. Apply writes to it, through WorkIt's API as the student, while

@@ -104,7 +104,7 @@ _Avoid_: personal info, PII, contact details (for the whole set)
 ## Applying
 
 **Fill engine**:
-The one copy of every job system's form filler and of the answer rules, shared with Lisul's Apply and kept in its own private repo. The extension fills only the job systems it covers, and never submits.
+The one copy of every job system's form filler and of the answer rules, shared with Apply and kept in its own private repo. The extension fills only the job systems it covers, and never submits.
 _Avoid_: autofiller library, field map, filler (for the whole engine)
 
 **Question set**:
@@ -124,7 +124,7 @@ A question the student's data doesn't answer, left for the student to fill in. A
 _Avoid_: unknown field, blank, unanswered
 
 **Essay fact**:
-A fact a written answer's essay plan needs for a required slot that nothing in the student's experience states, such as what they do differently since a release slipped. Their Claude asks for it ("Essay fact: ...") rather than invent it; the question shows on the Written Answers page and in the batch tab, and the student's answer joins the experience entry it is about as a bullet, so the next plan can quote it. A fact that belongs to no entry stays a question for the student. In WorkIt Auto Apply the app asks it in Needs you, and the answer goes only to that application's essay, kept in memory until that form is submitted and never saved.
+A fact a written answer's essay plan needs for a required slot that nothing in the student's experience states, such as what they do differently since a release slipped. Their Claude asks for it ("Essay fact: ...") rather than invent it; the question shows on the Written Answers page and in the batch tab, and the student's answer joins the experience entry it is about as a bullet, so the next plan can quote it. A fact that belongs to no entry stays a question for the student. In WorkIt for Mac the app asks it in Needs you, and the answer goes only to that application's essay, kept in memory until that form is submitted and never saved.
 _Avoid_: missing info, follow-up question, gap
 
 **Application answers**:
@@ -172,11 +172,11 @@ The company brief fact a written answer uses, which the student's Claude names w
 _Avoid_: source, citation, highlight
 
 **Answer bank**:
-The student's one answer to each one-off question (one a form asks that no profile fact answers, such as how they heard about a company), filled on every later form that asks it, in the WorkIt extension and WorkIt Auto Apply alike. Only WorkIt decides what enters it: never an essay, a follow-up of another question, or an answer about one company or role; the student's own words win over a model's draft, which stays flagged until they review it.
+The student's one answer to each one-off question (one a form asks that no profile fact answers, such as how they heard about a company), filled on every later form that asks it, in the WorkIt extension and WorkIt for Mac alike. Only WorkIt decides what enters it: never an essay, a follow-up of another question, or an answer about one company or role; the student's own words win over a model's draft, which stays flagged until they review it.
 _Avoid_: saved answers, cached answers, template
 
 **Writing sample**:
-A piece of the student's own writing (an essay, a cover letter, an answer they wrote), word for word. A student keeps up to three. WorkIt Auto Apply's essays read them in its Story bank, through WorkIt's AI with the student's private details hidden; their own Claude reads them to build the style card; and a written answer must copy no run of words from them.
+A piece of the student's own writing (an essay, a cover letter, an answer they wrote), word for word. A student keeps up to three. WorkIt for Mac's essays read them in its Story bank, through WorkIt's AI with the student's private details hidden; their own Claude reads them to build the style card; and a written answer must copy no run of words from them.
 _Avoid_: example, voice sample
 **Style card**:
 How a student writes, as their own Claude described it from their writing samples: sentence length, how they open, explain and end, the words they use and avoid. Their Claude writes their answers in that voice; without one, it writes in a plain, neutral voice. It describes how they write, never what they did.
@@ -188,20 +188,20 @@ _Avoid_: origin, provenance (in copy), confidence
 
 ## Tracking
 
-**Tracker**:
-The page that holds every job posting a student is following, from saved to offer. One name everywhere: the panel, the page's title and every link to it (2026-11-05).
-_Avoid_: Applications Tracker (its name until 2026-11-05), Applications (alone, for the page), My Applications, board
+**Application Tracker**:
+The page that holds every job posting a student is following, from saved to offer. One name everywhere: the rail, the page's title and every link to it (KAN-1113, 2026-12-19; it was the Tracker from 2026-11-05).
+_Avoid_: Applications Tracker (its name until 2026-11-05), Tracker (its name until 2026-12-19), Applications (alone, for the page), My Applications, board
 
 **Stage**:
-Where one application stands in the Tracker: Saved, Applied, Interviewing, Offer or Rejected. Interviewing, Offer and Rejected still count as applied.
-_Avoid_: column, step (the Tracker's Status filter picks stages)
+Where one application stands in the Application Tracker: Saved, Applied, Interviewing, Offer or Rejected. Interviewing, Offer and Rejected still count as applied.
+_Avoid_: column, step (the Application Tracker's Status filter picks stages)
 
 **Application**:
-One job posting a student is following in the Tracker, at one stage.
+One job posting a student is following in the Application Tracker, at one stage.
 _Avoid_: Applications (as the page's name)
 
 **Added job**:
-A job posting that a student added by its link, because WorkIt does not list it: from its form with Write with Claude, or to the Tracker with Apply. Job search and Scout never show it; a student who adds the same link gets the same job posting. Each student sees the company and title that they gave. When WorkIt later lists the same job, it becomes a listed job posting and the student's application stays on it.
+A job posting that a student added by its link, because WorkIt does not list it: from its form with Write with Claude, or to the Application Tracker with Apply. Job search and Scout never show it; a student who adds the same link gets the same job posting. Each student sees the company and title that they gave. When WorkIt later lists the same job, it becomes a listed job posting and the student's application stays on it.
 _Avoid_: unlisted job posting, external job, custom job, manual job
 
 **Match score**:
@@ -251,7 +251,7 @@ Previously observed postings whose current activity or eligibility cannot be est
 _Avoid_: closed inventory (as a synonym)
 
 **Job Type**:
-What kind of job a job posting is: Full-Time, Part-Time, Contract or Internship. The Jobs page and the Tracker both filter on it under this name.
+What kind of job a job posting is: Full-Time, Part-Time, Contract or Internship. The Jobs page and the Application Tracker both filter on it under this name.
 _Avoid_: Track, employment type, position type
 
 **Saved filter**:

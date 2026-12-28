@@ -25,8 +25,8 @@ none.
 
 - `frontend/` — the Next.js app and the whole JS build. `npm install` runs
   here, never at the root (`frontend/CLAUDE.md`, Commands). Its
-  `src/shared-ui/` is the one folder another half reads: WorkIt Auto
-  Apply's window imports the UI both draw from it (KAN-944,
+  `src/shared-ui/` is the one folder another half reads: WorkIt for
+  Mac's window imports the UI both draw from it (KAN-944,
   `docs/shared_ui.md`).
 - `backend/` — the Python API (FastAPI, SQLAlchemy, Alembic). Owns the
   database. Driven by `uv run ...` from inside `backend/`.
@@ -250,15 +250,16 @@ with the failure it prevents.
   application stages, the tracker's dated events or anything that reads a
   student's email.
 - `docs/desktop_application_auto_apply.md` — KAN-723's design for WorkIt
-  Auto Apply, decided 2026-11-13, being built (its section 6 says where
-  each workstream stands): Apply as a downloadable Mac
+  for Mac, decided 2026-11-13, released (the first notarized release
+  went live on 2026-12-22, KAN-1045) and still being built (its section 6
+  says where each workstream stands): Apply as a downloadable Mac
   app beside the extension. Its 36 decisions (the website's own pages
   in the app's window, D36, 2026-12-02; every model call through
   WorkIt's Model route with a daily Usage cap and personal data
   replaced; no research in the app; the Fill engine downloaded encrypted;
   the Worker extension on the Chrome Web Store through the Debugger API;
-  a native window with no port; Apple Silicon only; Apply moved to the
-  private repo `workitjobs/apply-agent`), the v1 app end to end,
+  a native window with no port; Apple Silicon only; Apply's move to the
+  private repo `workitjobs/apply-agent`, on hold since 2026-11-29), the v1 app end to end,
   workstreams W0 to W13 that sessions can take one at a time, future work
   (a hosted `drive` loop next, the company brief pipeline with Tavily,
   Windows and Linux), and the costs. Built (2026-11-14): Apply's prompts are on the
@@ -280,15 +281,17 @@ with the failure it prevents.
   what stops Apply on Linux, one problem per section. Read it before
   porting any part of Apply to Linux.
 - `docs/shared_ui.md` — KAN-944, being built: one copy of the UI that the
-  website and WorkIt Auto Apply's window both draw, in
+  website and WorkIt for Mac's window both draw, in
   `frontend/src/shared-ui/` (decided 2026-12-01, in place of a new repo;
-  its rules are that folder's `CLAUDE.md`). The design tokens are built
-  there; the class helper, logic, icons, leaf components and composites
-  follow. The window stops copying website code by hand: a part both apps
+  its rules are that folder's `CLAUDE.md`). The design tokens, the class
+  helper, the match tiers, the icons, the leaf components and the seeker
+  shell are built there; the composites follow. The window stops copying website code by hand: a part both apps
   draw moves into the folder. Read it before copying website code into
-  `apply-agent/window/` or moving a `ui/` component.
+  `apply-agent/window/` (on a Mac the window shows the website's own
+  pages since 2026-12-22, D36; Windows and Linux keep the copies) or
+  moving a `ui/` component.
 - `docs/developer_apply_agent_testing_framework.md` — partly built:
-  how developers test Apply and WorkIt Auto Apply (from source, the built
+  how developers test Apply and WorkIt for Mac (from source, the built
   app, a rehearsal), what only a Developer checkout has, and how
   `ask_model: claude` runs the server's prompts (fetched from
   `POST /apply-app/prompt`, for the accounts on `DESKTOP_APP_DEVELOPERS`).
@@ -401,7 +404,7 @@ with the failure it prevents.
   the user about `run-on-github-mac` (`docs/developer_mac_runners.md`). A
   new click path, or a new way a page can trick the guard, joins
   `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
-  holds for the website's web view in WorkIt Auto Apply's window
+  holds for the website's web view in WorkIt for Mac's window
   (`apply-agent/src/apply/site_view.py`, D36) and for the lock on the
   window's own page (`apply-agent/src/apply/own_page.py`): the reviewer
   tries to make a page reach the app's bridge, a new way joins

@@ -2,7 +2,8 @@
 
 Built 2026-11-18. Code: `src/app/(seeker)/resumes/[resumeId]/walkthrough.tsx`
 (the path and each step's cards), `walkthrough-model.ts` (the pure half: the
-steps, counts, the practice examples; tested in `walkthrough-model.test.ts`)
+steps, counts, the practice examples; tested in
+`tests/app/(seeker)/resumes/[resumeId]/walkthrough-model.test.ts`)
 and `src/components/tour.tsx` (`CoachMark`).
 
 ## How it got here
@@ -39,7 +40,9 @@ and `src/components/tour.tsx` (`CoachMark`).
 `CHAPTERS`, in the page's own order. The card opens with a brand status
 badge, "Step 3 of 9" (`Badge`): a grey "Step 3 of 9 · 1 job" line read as a
 stray caption, and its count repeated the title ("1 job added"), so the count
-is the title's alone. End Tour leaves at any step.
+is the title's alone. End Tour leaves at any step. The table has seven rows
+for nine chapters: Education, Experience and Projects are one row, a chapter
+each in `CHAPTERS`.
 
 | Step | Opens | Card | Ring on | Moves on |
 | --- | --- | --- | --- | --- |

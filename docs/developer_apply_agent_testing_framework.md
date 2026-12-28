@@ -4,8 +4,9 @@
 on Claude again: `claude -p` fetches each kind's prompt from the API it
 points at, `POST /apply-app/prompt` (KAN-928, below), which builds it as
 `POST /apply-app/ask` does. So a checkout needs no `backend/` beside it,
-as after W0 moves Apply to `workitjobs/apply-agent`. This doc records how
-developers test Apply and WorkIt Auto Apply now that its prompts live on
+which still holds if W0 (on hold since 2026-11-29) moves Apply to
+`workitjobs/apply-agent`. This doc records how
+developers test Apply and WorkIt for Mac now that its prompts live on
 WorkIt's server (D5).
 
 ## The workflow, step by step
@@ -72,8 +73,7 @@ every app.
 when the engine pointer, `engine_min_app.txt` or `publish_engine.py`
 changes: read its log for "Published". A release of the app is
 `python3 scripts/build_mac.py` on `main`, a test of that app, then
-`gh workflow run publish-app.yml --ref main` (blocked until the Apple keys,
-`docs/secrets.md`, Still open).
+`gh workflow run publish-app.yml --ref main`.
 
 **In every test.** Never press Submit on a real posting, and never turn on
 `live_runs`. Give a rehearsal an `APPLY_HOME` under your home folder, never

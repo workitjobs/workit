@@ -435,9 +435,10 @@ semantic part; it catches up when it starts.
 In this order, because merging moves the scrape to the runner and makes
 every other machine stop embedding:
 
-1. **Before merging**: make sure `CF_API_SECRETS_JSON` sets no
-   `EMBEDDING_PROVIDER` (remove it if it does, then rerun the deploy so the
-   secret takes), and drop `EMBEDDING_PROVIDER=gemini` from the EC2
+1. **Before merging**: make sure the API's settings (Infisical's
+   `workit-prod/api` since 2026-11-21, `docs/secrets.md`) set no
+   `EMBEDDING_PROVIDER` (remove it if they do, then rerun the deploy so the
+   change takes), and drop `EMBEDDING_PROVIDER=gemini` from the EC2
    crontab's environment. The computer's setup, steps 1 to 9, is done and
    the runner is online.
 2. **Merge.** The API deploys with `none`, and the next scheduled scrape

@@ -147,7 +147,8 @@ note it always uses `sm`, where a `ghost` <Button> with no size is `inline`.
 
 #### Sheet is forked: no blur, and a right panel floats
 
-`src/components/shadcn/sheet.tsx` is edited in place, on purpose (KAN-429).
+`src/shared-ui/sheet.tsx` is edited in place, on purpose (KAN-429);
+`src/components/shadcn/sheet.tsx` re-exports it (KAN-944).
 Its overlay dims the page (`bg-black/10`) but no longer blurs it: a blurred
 page behind a panel read as broken. A panel from the right floats, inset
 12px from the window's edges, with `rounded-shell` corners, a full border
@@ -160,7 +161,8 @@ the fork's note at the top of `SheetOverlay`.
 
 #### Dialog is forked: its Close, its title and its column
 
-`src/components/shadcn/dialog.tsx` is edited in place, on purpose. Its
+`src/shared-ui/dialog.tsx` is edited in place, on purpose
+(`src/components/shadcn/dialog.tsx` re-exports it, KAN-944). Its
 Close is WorkIt's `IconButton` (`place="row"`), where shadcn's was a 28px
 square ghost Button. Its `DialogTitle` is `text-subtitle` (KAN-820), where
 shadcn's was 16px medium and every call site passed the token. Its
@@ -199,14 +201,16 @@ draws two thumbs. Check the rules after any `add slider`.
 
 #### Sidebar is forked: the phone sheet is named "Menu"
 
-`src/components/shadcn/sidebar.tsx` names the phone's sheet "Menu" (KAN-570),
+`src/shared-ui/sidebar.tsx` (re-exported by `src/components/shadcn/sidebar.tsx`,
+KAN-944) names the phone's sheet "Menu" (KAN-570),
 where shadcn wrote "Sidebar": its title is the sheet's accessible name, and a
 call site cannot reach it. The toggles are named at their call sites with
 `aria-label`, which wins over shadcn's hidden "Toggle Sidebar". **Re-running
 `shadcn add sidebar` undoes the name**: diff the file after any `add`.
 #### Popover is forked: `anchor` passes through
 
-`src/components/shadcn/popover.tsx`'s `PopoverContent` passes `anchor` to
+`src/shared-ui/popover.tsx`'s `PopoverContent` (re-exported by
+`src/components/shadcn/popover.tsx`, KAN-944) passes `anchor` to
 its Positioner (KAN-575), so a popover with no trigger of its own hangs from
 another element: a phone's resume card picks Delete from its `⋯` menu, and
 `DeleteResumeConfirm` hangs from that menu's button. **Re-running
@@ -258,12 +262,13 @@ closed filter. Any select whose values are not display text needs `items`.
 `init` created a `src/lib/utils.ts` with a plain, unconfigured `cn`. It was
 deleted and `components.json` now aliases `utils` to `@/lib/cn`.
 
-This matters more than it looks. `src/lib/cn.ts` carries an
+This matters more than it looks. `src/lib/cn.ts` re-exports
+`src/shared-ui/cn.ts` (KAN-944), which carries an
 `extendTailwindMerge` config that teaches tailwind-merge about our custom
 scales. Without it, `text-title text-ink` reads as two colours fighting and the
 **font size is silently dropped**. A second, dumber `cn` in the codebase would
 reintroduce that bug wherever it was used. Read the comment at the top of
-`cn.ts` before touching it.
+`src/shared-ui/cn.ts` before touching it.
 
 > If you add a design token, add it to the lists in `cn.ts` too. A missing entry
 > is not a crash — it is a merge that quietly does nothing.
@@ -315,7 +320,7 @@ Three lines `init` generated were removed, each for a reason recorded in
 `globals.css`:
 
 - `--color-border: var(--border)` — we already define `--color-border`
-  (`#e3e9f0`). shadcn's block is emitted later in the file, so keeping this line
+  (`src/shared-ui/tokens.css`). shadcn's block is emitted later in the file, so keeping this line
   repainted every existing `border-border` (the top bar, the login card, the
   work-history rail) in a neutral grey.
 - `--font-sans: var(--font-sans)` — self-referential and redundant.
@@ -448,19 +453,18 @@ hand first (decision e above); the lint names each one.
    is wrong, the token mapping in `globals.css` is wrong — fix it there and
    every component benefits.
 5. **Don't hand-edit `src/components/shadcn/*`** unless you accept that the file
-   is now forked and `add` will clobber it. `table.tsx`, `checkbox.tsx`,
-   `tooltip.tsx` and `dropdown-menu.tsx` there are re-exports of
-   `src/shared-ui/` (KAN-944, which WorkIt Auto Apply's window draws too):
-   never `add` them again; change the shared copy.
+   is now forked and `add` will clobber it. A two-line file there is a
+   re-export of `src/shared-ui/` (KAN-944, which WorkIt for Mac's window
+   draws too): never `add` it again; change the shared copy.
 6. **Adding a design token?** Add it to `src/shared-ui/tokens.css` (the
-   website and WorkIt Auto Apply's window both import it, KAN-944) _and_ to
-   the lists in `src/lib/cn.ts`.
+   website and WorkIt for Mac's window both import it, KAN-944) _and_ to
+   the lists in `src/shared-ui/cn.ts`.
 
 ## 5. When something looks wrong
 
 | Symptom                                                 | Likely cause                                                                 |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Component renders grey/black instead of WorkIt blue     | A role used by that component isn't mapped in `globals.css`                  |
+| Component renders grey/black instead of WorkIt violet   | A role used by that component isn't mapped in `globals.css`                  |
 | A Tailwind class in a `className` override does nothing | It isn't in the `cn.ts` merge lists, so tailwind-merge dropped the wrong one |
 | ESLint: "import is restricted"                          | You imported the vendored `button`, `badge`, or `card`; use the `ui/` one    |
 | `add` wants to overwrite a `ui/` file                   | `aliases.ui` in `components.json` got reset to `@/components/ui`             |

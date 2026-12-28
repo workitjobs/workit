@@ -422,22 +422,20 @@ costs search nothing.
 
 ## Changes to `fts`
 
-- **The title outweighs the description.** Today title and description are
-  one undifferentiated string, so a mechanical engineering job that says
-  "you'll work with our software engineers" ranks for "software engineer".
-  The generated expression becomes
+Built in migration `a70c641b2f99`:
+
+- **The title outweighs the description.** Before it, title and
+  description were one undifferentiated string, so a mechanical
+  engineering job that says "you'll work with our software engineers"
+  ranked for "software engineer". The generated expression is
   `setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
   setweight(to_tsvector('english', coalesce(description, '')), 'D')`.
   A generated column's expression can't be altered in place on every Postgres
   version, so the migration drops and re-adds the column. Matching's skill
   overlap uses `@@`, which ignores weights, so its results don't change; only
   `ts_rank` does.
-- **A GIN index on `fts`.** There is none today
-  (`4485d7a7a712` added the column only), so every keyword search scans.
-
-Both changes go in one migration, alongside the role tables or right after
-them. As always, Claude writes it and checks it with `--sql`; a person applies
-it (`backend/alembic/CLAUDE.md`).
+- **A GIN index on `fts`** (`job_postings_fts_idx`), so a keyword search
+  no longer scans. `4485d7a7a712` had added the column only.
 
 ## Why not something else
 

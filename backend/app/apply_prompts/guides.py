@@ -1,6 +1,9 @@
 """The answering guides, moved from Apply with its prompts (D5): the rules for
 every answer (answering/README.md) and one guide per Question type
-(answering/types/<type>.md). This is their one copy. A guide's front matter is
+(answering/types/<type>.md). This copy serves the Model route and
+GET /apply-app/types; app/auto_apply/type_guides/ is a second copy, which the
+connector, plans and written answers read. The two drift; merging them is
+still open. A guide's front matter is
 data both sides read: the prompts list its slots and length, and Apply
 classifies a question and checks a plan with it, from the copy it fetches
 (`served`, GET /apply-app/types) and keeps in its data folder. Its body is

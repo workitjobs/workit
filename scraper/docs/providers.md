@@ -253,7 +253,7 @@ added its own iCIMS and Oracle readers. KAN-301's are the canonical ones:
   2026-12-16. Zurich's and Nestle's pages show the description twice, the same
   text; the first is read.
 
-Not read: **SmartRecruiters** (robots.txt disallows us, above); **Waymo** needs
+Not read: **Waymo** needs
 nothing new, since its postings are on the Greenhouse board `waymo` (build_boards'
 `EXTRA`), linked to its own careers site.
 

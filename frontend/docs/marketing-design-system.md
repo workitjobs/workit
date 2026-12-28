@@ -42,8 +42,9 @@ look needs the whole page, and one section in it reads as a mistake.
    has `AppIcon`.)
 2. **One accent, used small.** WorkIt violet marks things: a
    check, Plus's limit pills, the slop word. It
-   never fills a button or a card. Two exceptions: the home hero's
-   ground, the page's one large field of violet, and a selected item in a
+   fills no card, and no button but the main one (principle 1). Two
+   exceptions: the closing call to action's violet blend at 22%
+   (`ClosingCta` on the home page), and a selected item in a
    set the visitor clicks through, whose fill is the pale `brand-tint`
    (its glyph on solid `brand`, no edge), as a selected row is in the app.
    The problems hub's open card used it for a day and read as off theme
@@ -61,9 +62,8 @@ look needs the whole page, and one section in it reads as a mistake.
 5. **Size carries hierarchy, not weight.** Every heading is weight 500;
    the steps of `TYPE` do the work.
 6. **Motion stays in its box.** No scene fills the screen; a loop has a
-   pause; a reveal plays once. The one thing that pins is a product
-   section, as one block at the screen's middle, while the scroll opens
-   its rows.
+   pause; a reveal plays once. Nothing pins: a product section's rows
+   open one after another on their own (`product-accordion.tsx`).
 7. **Reuse before drawing.** Every role below is one class or one
    component. A page may not invent a sixth button or a second card.
 
@@ -71,17 +71,17 @@ look needs the whole page, and one section in it reads as a mistake.
 
 | Role | Token | Use |
 | --- | --- | --- |
-| Ink | `--color-ink` #121a28 | Headings, the primary button, the featured plan |
+| Ink | `--color-ink` #121a28 | Headings, the featured plan |
 | Body | `--color-ink-muted` | Lead lines, body copy |
 | Meta | `--color-ink-meta` | Subtitles, captions, secondary rows |
 | Page | white | Every page's ground |
 | Hairline | `--mk-hairline` (slate at 8%) | A card's edge, drawn as a shadow |
 | Accent | `--color-landing-brand-*`, `--color-brand` | Small marks only (principle 2) |
 | Feature colours | `features/catalog.ts` (`tint`, `glow`, `onGlow`): blue (Resume Builder), green (Job Matching), warm gold (Auto Apply, `--color-gold`), pink (Application Tracker) | Inside that feature's box and on its mark. No feature is violet: violet is the brand's (2026-11-21). Evenly spread on the colour wheel, and no two boxes share a blend neighbour (2026-11-23: a peach orange for Job Matching drifted into the Tracker's pink) |
-| Hero ground | `.hero-ground`: deeper violets in the corners, lighter along the edges, a pale pool behind the headline, grey noise in overlay | The home hero's panel; one hue family |
-| Empty tile | `.hero-tile`: frosted glass (a faint white, a 14px blur, a white hairline, a brighter top edge) | The hero's tiles that are not lit |
-| Headline tile | `.hero-copy`: solid white, a slate shadow | The hero's brightest surface and its one tile that is not glass; ink text, the Google pair on it |
-| Lit tile | `.board-lit`: near-white glass over the tile's frost, a white edge, a slate shadow; ink text, the match in the app's own colours | The hero's fits |
+| Hero ground | `.hero-ground`: deeper violets in the corners, lighter along the edges, a pale pool behind the headline, grey noise in overlay | The old hero board's panel (`hero-board.tsx`, unmounted); one hue family |
+| Empty tile | `.hero-tile`: frosted glass (a faint white, a 14px blur, a white hairline, a brighter top edge) | The old hero board's tiles that are not lit |
+| Headline tile | `.hero-copy`: solid white, a slate shadow | The old hero board's brightest surface and its one tile that is not glass; ink text, the Google pair on it |
+| Lit tile | `.board-lit`: near-white glass over the tile's frost, a white edge, a slate shadow; ink text, the match in the app's own colours | The old hero board's fits |
 
 Shadows are slate, never violet: `--mk-shadow-card` for a card resting on
 the page, `--mk-shadow-float` for UI floating over colour (a mock card in a
@@ -113,7 +113,7 @@ section heading; a hero line may keep one.
   between them, so the curves run parallel. Tiles and framed boxes are
   16px (`rounded-2xl`); a card holding one 12px in is 28px; panels
   (`PANEL`, the footer included) are 24px on a phone and 28px from sm,
-  where they hold the hero's tiles 8px and 12px in. Buttons keep
+  where they held the old hero board's tiles 8px and 12px in. Buttons keep
   `rounded-control`; pills are full. Panels were 48px from lg, which the
   user found too round beside the tiles.
 - Width: `CONTAINER`, held to `--page` (globals.css): content up to 90rem
@@ -300,9 +300,10 @@ second blur would see nothing).
 
 ### Cards
 
-- **`.surface-card`**: white, `--mk-shadow-card`. Every solid card: the
-  hero's feature card, the journey's steps, a feature page's steps and
-  related cards, Pricing's Pro plan. Carries no `ring-*` or `shadow-*`
+- **`.surface-card`**: white, `--mk-shadow-card`. Every solid card: a
+  feature page's steps and related cards, Pricing's Pro plan, and the
+  unmounted scenes' cards (the old hero's feature card, the journey's
+  steps). Carries no `ring-*` or `shadow-*`
   utility.
 - **`.glass-card`**: frosted white over colour (a story's scene title,
   Pricing's board). Neutral; never tinted.
@@ -323,11 +324,13 @@ one colour fading to white read as AI-made; at pastel strength, 46% of
 each colour over white, the user's pick over full strength, which was
 louder than the headline) and no grain (the user had it removed once the
 grounds were pastel)
-(`.studio-box`, grey noise in overlay; ruled lines across it were
-taken out, the user found them odd over the gradients). One picture
+(`.studio-box` is a name only now: its grey noise went, and ruled lines
+across it were taken out before, the user found them odd over the
+gradients). One picture
 per box; the UI inside floats on it.
 
-The ground is a sky in the feature's one colour, after Calendly's boxes:
+Before the blend (2026-11-21), the ground was a sky in the feature's one
+colour, after Calendly's boxes:
 
 | Where | Ground |
 | --- | --- |
@@ -349,10 +352,8 @@ white fails on the green). Text there sits on a card or a pill.
 Faint slate hairlines with a small ink square where they cross, as a
 drawing's registration marks, after Loopsii's frames (the user's picks,
 2026-11-20: first for the tools collapse, then "grid frame everywhere").
-Every section between the hero and the footer is framed: What is
-WorkIt, That's why WorkIt exists, "One app for every step of applying"
-and its four tiles, each product section,
-You stay in control and the hiring systems' box. Each frame is two lines
+Every section between the hero and the footer is framed: the problems,
+That's why WorkIt exists and each product section (`page.tsx`). Each frame is two lines
 across the window at the block's top and foot and two down its sides.
 
 - **One rail.** Every frame's sides sit 1.5rem outside the container's
@@ -489,8 +490,6 @@ picture.**
   none (the user had it removed).
 - A feature chip: `FeatureIcon` (the feature's mark, below) plus the
   feature's name, ink text.
-- Status chips (the closing row): white, a logo, a label, the company in
-  meta grey.
 - `SoonChip` for anything not built yet.
 
 ### Feature marks (`features/feature-marks.tsx`)
@@ -516,7 +515,7 @@ The Resources menu still draws glyph tiles on one neutral colour.
 
 ### Tabs
 
-The hero's feature tabs: a slate-at-5% track, the open tab a white pill
+The old hero's feature tabs (`hero-features.tsx`, unmounted): a slate-at-5% track, the open tab a white pill
 that slides (`layoutId`), each tab with its feature's mark (softer while
 closed). Below sm only the open tab shows its label. The track is
 `isolate`, so the pill's `-z-10` stays above the track's grey; without it
@@ -545,9 +544,9 @@ way.
 There is no Pause Animations button since the user had it removed, which
 leaves WCAG 2.2.2 open (frontend/CLAUDE.md says what).
 
-Motion shows what the product does, in the order it happens: the hero's
-tiles light up for a fit and their match bars fill as they do, the
-journey's pictures play their step once. Every loop runs on opacity and
+Motion shows what the product does, in the order it happens: the hero
+city's towers rise for a fit and send up its posting, and a product
+picture plays its story. Every loop runs on opacity and
 transform only (off the main thread) and shares its element's cycle; a
 number that counts up or a stroke that
 draws would run on the main thread for the whole loop, so a fill is a
@@ -566,7 +565,7 @@ translate inside a clipped track.
 | Glass tiles and a grainy ground, first turned down for solid violet lit tiles with white text on a flat brand-100 panel | Frosted glass tiles over a grainy violet ground (`.hero-ground`), lit tiles as bright glass cards in ink | The user did not like the solid cards and asked again; the cost worry did not hold (the blur reads a still ground: 8.4ms frames, none over 20ms) |
 | Product rows that opened on a click, one "Explore" link by the heading | Calendly's rows: an icon and an arrow link per row to its deep dive | The user pointed back to Calendly |
 | A sticky heading with the rows scrolling up beneath it | The whole section pinned at the screen's middle, the scroll opening one row at a time, a line filling under the open row | The section went to the top and then the list moved inside it, and a row's title was cut by the heading; the user found it broken |
-| Ruled white lines across framed boxes | Grain only | Looked odd over the gradients |
+| Ruled white lines across framed boxes | Grain only, then no texture (2026-11-21) | Looked odd over the gradients; the grain read as dirt on the pastel grounds |
 | Generic glyphs on solid colour tiles (a file, a target, a bolt, a kanban) | Each feature's own mark: a piece of its screen on a squircle | Generic; the user pointed to Calendly's product icons |
 | The journey ("One application, start to finish"), the statement, the home page's closing section | Applying as it is (`problems.tsx`: six problems in one list beside one large picture; its one sourced figure is archived, `problem-stat.tsx`), You stay in control (`control.tsx`) | The four features three times over and no why; a page should say who it is for and what it fixes before how |
 | Blobs of a feature's colour and a second colour over its tint | A sky in one colour, light to deep, with a horizon band | Flat and muddy beside Calendly's boxes: no light, no direction |
@@ -579,6 +578,6 @@ translate inside a clipped track.
 | Pricing's gradient headline and violet capital pill | `TYPE.display`, `HERO_PILL` | One h1 and one pill on every page |
 | Violet shadows on mock UI | `--mk-shadow-float` | Principle 1 |
 
-Still violet on purpose: the hero's ground, checks, Plus's limit pills, the billing toggle's selected tab, the "Save 20%" chip and the slop
-word. The unmounted scenes (city hero, bridge, pinned tour, 3D pipeline,
-applications route) keep their old styles; restyle one before it returns.
+Still violet on purpose: the primary button, the closing call to action's blend, checks, Plus's limit pills, the billing toggle's selected tab, the "Save 20%" chip and the slop
+word. The unmounted scenes (the old hero board, bridge, pinned tour, 3D
+pipeline, applications route) keep their old styles; restyle one before it returns.

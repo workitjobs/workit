@@ -8,9 +8,9 @@ changing anything in this folder or the columns it reads.
 ## The design (agreed 2026-10-09)
 
 The pipeline is all open jobs, then hard filters, then candidates, then a score
-per candidate, then a ranked list with a freshness boost. The filters are being
-built separately (KAN-170), so scoring comes first and takes whatever list of
-candidates it is given.
+per candidate, then a ranked list with a freshness boost. The filters are KAN-170's
+(`queries/jobs/filters.py`); scoring takes whatever list of candidates it is
+given.
 
 **It must work for any field, not only software.** A hand-written skill
 vocabulary was tried first and dropped, because it built computer science into
@@ -391,9 +391,6 @@ raises `EmptyBank`, which the route answers as a 404.
   2026-11-18, most of them in a few busy hours. If the import slows down
   or the index bloats, look first at why so many postings change each day.
 
-- **Applying the migration that creates the columns.** It's `4485d7a7a712`,
-  and it goes on the shared database right after its PR merges, before the
-  deployment is live (`../../models/CLAUDE.md` says why).
 - **Overlapping Experience dates count twice** in the bank's years of
   experience (`bank_input.years_of_experience`). `scoring.experience_years()`
   merges overlaps but reads a parsed resume, so the bank does not use it yet.

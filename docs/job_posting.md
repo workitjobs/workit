@@ -41,7 +41,9 @@ CREATE TYPE salary_period    AS ENUM ('year', 'hour', 'week', 'month');
 -- week and month (7c2e9a41d5b3): scraped internships often pay that way, and the
 -- scraper keeps the stated period rather than annualising a 12-week stipend.
 -- A company's own job still offers only year and hour in the composer.
-CREATE TYPE job_post_status       AS ENUM ('draft', 'published', 'closed');
+CREATE TYPE job_post_status       AS ENUM ('draft', 'published', 'paused', 'closed', 'unlisted');
+-- paused from 1ea834081a48; unlisted from c2e4a6b8d051 (KAN-542), unused:
+-- an added job is job_postings.added_by_student (ADR 0008).
 ```
 
 ## Extensions

@@ -552,5 +552,6 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   considering Typst for step 2 (`docs/live_page.md`, ADR 0002's status).
 
 - **Each PDF download renders again** (about a second of function time).
-  Sent resumes (KAN-208) store the file and reuse it for a repeat.
+  A sent resume from a built resume is a snapshot that renders again too
+  (KAN-267, `docs/sent_resume.md`); only an upload's file is stored.
 - **No Cyrillic or CJK.** The template's font covers accented Latin only.

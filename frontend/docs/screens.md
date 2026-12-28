@@ -1,9 +1,9 @@
 # Screens
 
 How each screen behaves and why: the Jobs page and its filters, the job
-posting page and card, the seeker Home, Applications, the Calendar, My
-Profile (resumes, photo), Resumes & Experiences, Scout's panel, applicant
-onboarding, and the company screens. Read the section for a screen before
+posting page and card, the seeker Home, the Application Tracker, Auto
+Apply, the Calendar, Application Info, Experiences, Resumes & Letters,
+Scout's panel, applicant onboarding, Settings, and the company screens. Read the section for a screen before
 changing it.
 
 ## Jobs page, /search and filters
@@ -558,7 +558,7 @@ default, picked first. Apply keeps a sent resume linked to the posting, then
 shows Open in Resumes and Open the Posting (links in new tabs, so no popup
 blocker stops them and the dialog stays to ask "Did You Apply?"). **The
 dialog downloads nothing** (KAN-267): a student gets resume files on
-Resumes & Experiences only, so Open in Resumes goes to a built resume's
+Resumes & Letters only, so Open in Resumes goes to a built resume's
 editor (its Download) or, for an upload, the Resumes view. It had a
 Download Resume button until then. Apply Without a Resume leaves for the employer's posting at once.
 **Every Apply Now opens this dialog** (KAN-290): the page's, the feed card's
@@ -1057,7 +1057,7 @@ followed up or closed once the tracker has a backend. The headline numbers are E
 tiles are named for its stages**, the Status filter each one opens: Applied
 was "Applications", the same word as the page it opened, and Interviewing
 was "Interviews". **The order is the search, left to right**: find, save,
-apply, hear back, as the Applications Tracker's stages and the landing page's route run,
+apply, hear back, as the Application Tracker's stages and the landing page's route run,
 so the left half is what is left to do and the right half how it is going
 (in the 2 x 2 grid on a phone too). Interviewing sits last as the outcome, not as a gap in the middle. The order
 was Applications, New Roles, Interviews, Saved, which read out of sequence.
@@ -1097,7 +1097,7 @@ sets it); it was a dash, "Not tracked yet", until the API stored the
 stage. Saved counts the seeker's live saved jobs (KAN-261)
 and ignores the range. Applied and Saved show a dash when the tracker
 can't be read. **Every tile links**: a click anywhere on a tile opens the
-page that lists what it counts (the Applications Tracker filtered to applied,
+page that lists what it counts (the Application Tracker filtered to applied,
 interviewing or saved; the Jobs page in Best Match order, filtered to the
 week or 30 days posted). The lists take no date window, so the Applied
 list can hold more than its number. Under the pointer a tile lifts 2px onto
@@ -1164,7 +1164,7 @@ hydration, then on the viewer's own (`localDay`), by the same
 year: the card shows the failed read (`StreakFailed`, `LoadFailed` with Try
 Again, KAN-819), never an empty year that reads as no applications.
 
-## Applications (the Applications Tracker)
+## Applications (the Application Tracker)
 
 **The list's rows are picked, as Documents' and Up Next's are**
 (2026-11-11, `applications/pick.tsx`): a select box starts each Job cell
@@ -1345,7 +1345,7 @@ snapshot rendered again, or an uploaded file through a link signed to
 open, not download (asked for again on each open, since it lasts 5
 minutes). A rebuilt upload (its upload replaced or deleted since) says so,
 with Show Original Text for the file's own words. A Word file cannot be
-shown in a browser, so it points to Resumes & Experiences instead.
+shown in a browser, so it points to Resumes & Letters instead.
 Nothing downloads here. A Card View card with a sent resume carries the same
 button above its footer, on a strip that sits over the card's stretched
 link, so the strip's gap is no misclick either. Location and Salary print as the Jobs page's card does
@@ -1706,14 +1706,14 @@ notice and no Gmail row in Settings, and `/inbox` redirects to
 the switch goes back on.
 
 KAN-413, `../../docs/email_tracker.md`. Every email about the student's
-applications, a sidebar row after Applications Tracker (Tray glyph, no
+applications, a sidebar row after Application Tracker (Tray glyph, no
 count badge), laid out as a mailbox: one filter dropdown over a list
 beside a reading pane (`inbox/inbox.tsx`). The filter and the open email
 are the URL (`?status=interview,offer`, `?email=<id>`), moved in place by `ShallowLink`, so a click never asks the
 server and an application's Emails tab can link to one email. Below md
 the list and the email take turns, with Back to Inbox.
 
-- **The filter** (KAN-427) is one of the Applications Tracker's dropdowns
+- **The filter** (KAN-427) is one of the Application Tracker's dropdowns
   (`components/field-facet.tsx`), Status: what the email says of its
   application (Interviews, Assessments, Offers, Rejections, Application
   Received, Updates), each option in its pill's glyph and colour as the
@@ -1797,7 +1797,7 @@ at the top of the email's column.
   stays", with Cancel and Confirm; an interview or a due date adds a line
   with its date ("Adds the interview, Nov 4, 2:00 PM, to its timeline").
   An email that matched no job shows Choose Application in the
-  application's place: a modal with a view of the Applications Tracker
+  application's place: a modal with a view of the Application Tracker
   (`applications/pick-application.tsx`, shared with Create Event: a search over role and company, and the
   list's rows, logo over role and company, the stage's pill and the
   applied day, latest first), where a row's click picks it and closes the
@@ -1818,7 +1818,7 @@ at the top of the email's column.
   "advanced" tone, Application Received and Update grey
   (`applications/email-kinds.tsx`).
 - **What the critique cut** (2026-10-27), so it does not come back: a
-  sidebar badge; an email table on the Applications Tracker (cards with
+  sidebar badge; an email table on the Application Tracker (cards with
   Move to Interviewing, Not Right and Wrong Job? under two tabs, then a
   table with Accept and dismiss on every row, then three columns opening
   a side panel); that panel's row of worded buttons; violet pills for
@@ -1839,7 +1839,7 @@ Tracker's Applied does (`defaultSortFor`); any other view opens on the
 queue's order.
 KAN-359 put jobs first: Up Next, Ready to Queue and History, below.
 
-**In WorkIt Auto Apply's window the queue is the app's** (D36,
+**In WorkIt for Mac's window the queue is the app's** (D36,
 `auto-apply/app-queue.tsx`): this page reads nothing, and the app draws its
 own queue over it once the page tells it where it is. The website draws
 no tabs over it since 2026-12-21; the window's own queue keeps its own
@@ -1877,7 +1877,7 @@ listing instead.
 **Written Answers** (`/auto-apply/answers`, KAN-385) is batch apply
 without Claude, for the forms the WorkIt Chrome extension fills: a quiet
 line under Back says so, with the extension's puzzle-piece glyph
-(2026-11-27), since WorkIt Auto Apply keeps its answers on each
+(2026-11-27), since WorkIt for Mac keeps its answers on each
 application's page instead. Application Info's Written Answers card (in
 the Answer Bank part) always links here. The extension fills every factual field itself and leaves
 the written questions (why this company, a project you're proud of) to the
@@ -2094,11 +2094,7 @@ page with one action.
   tab closed sat in a group of its own at the bottom, apart from the same
   kind of job open in a tab, and jumped groups whenever its tab closed or
   reopened. A job now moves once, Queued to In Progress, then leaves when
-  it is sent. Up Next's line beside its heading counts the two groups in
-  the browser ("3 in progress · 2 queued", `QueueSummary`), since only the
-  extension knows which jobs are open in a tab. It stood alone above the
-  setup strip, under the page title, until 2026-11-10, and read as a stray
-  line. **The status is one item, in its
+  it is sent. **The status is one item, in its
   colour, never a second line**, and a button where there is somewhere to
   go (`Status` in `queue-table.tsx`), most urgent first: Posting Closed
   (red, no click), "N Questions to Write" (amber, while any wait; Filling
@@ -2184,7 +2180,7 @@ page with one action.
 - **Add Jobs**, at Up Next's right, opens the seeker's saved jobs in a
   dialog (`auto-apply/add-jobs-dialog.tsx`). **The one place a seeker
   queues several jobs at once**: the Jobs page and Home keep one
-  click per job, and the Applications Tracker is the record. A row's
+  click per job, and the Application Tracker is the record. A row's
   checkbox, or a click on the row but its title, picks it; Select All, shown
   from two such jobs up (KAN-1138: over one job it was a second box for the
   same pick), picks every job auto apply can fill, and beside it, when some
@@ -2204,7 +2200,7 @@ page with one action.
   beside the saved jobs, and before that the Tracker's Saved view.
 - **History is archived for now** (its code kept, `auto-apply/live-activity.tsx`
   and the table's "history" variant): an applied job is on the
-  Applications Tracker already, so the table only repeated it, and a
+  Application Tracker already, so the table only repeated it, and a
   skipped one needs nothing. **Needs-you jobs moved into Up Next**
   (Couldn't Finish, "Finish it on the job's page"): they wait on the
   seeker, and the Tracker doesn't list them. `auto-apply/(queue)/page.tsx` says how
@@ -2321,7 +2317,7 @@ the user found confusing. So the tab and its page are deleted, and
 Info moved into Settings the same day, so Auto Apply draws no tabs
 (`auto-apply/auto-apply-tabs.tsx`). The jobs
 are now split: **`/download` sells the app, the Auto Apply feature page
-explains the feature.** In WorkIt Auto Apply's window (D36) the tab was
+explains the feature.** In WorkIt for Mac's window (D36) the tab was
 already gone.
 
 **The marketing site offers the desktop app, never the Chrome extension,
@@ -2354,7 +2350,7 @@ Documents) as well as Auto Apply (`apply-agent/docs/apply-window.md`,
 Mac, with Auto Apply built in. **The app is named WorkIt** (KAN-1126,
 the same day; D19, revised): its bundle, window and menu bar say WorkIt,
 and the website's pages about it (the sign-in page, Application Info,
-Settings, Privacy, Terms) say WorkIt for Mac. It was WorkIt Auto Apply;
+Settings, Privacy, Terms) say WorkIt for Mac. It was WorkIt for Mac;
 its identifiers keep that name (the root `GLOSSARY.md`, WorkIt for Mac). "Your whole search, in one window" claims only what the sidebar
 shows; whether each of those pages works in a student's build is W14's
 (D36), not shipped yet.
@@ -2543,16 +2539,18 @@ rules it set:
 **Setup is not on the website** (2026-11-23, kept on 2026-12-21): the app
 walks the student through its first run itself (open the download, sign
 in with WorkIt, add the app's Chrome extension), so no page repeats it.
-The tab once closed on a Set Up WorkIt Auto Apply section, a violet
+The tab once closed on a Set Up WorkIt for Mac section, a violet
 Before You Start band and six numbered cards that drew the app's first
 run (`setup-graphics.tsx`, in git's history).
 
 ## Calendar
 
-**The Calendar is back** (KAN-413): it was hidden from KAN-261 (the proxy
-sent `/calendar` to Home) while the tracker stored no dated
-events. Events added on an application's page fill it now; its sidebar row
-is restored after the Applications Tracker. The Applications panel's Show
+**The Calendar is built but hidden** (`CALENDAR_LIVE`, false, in
+`(seeker)/calendar/live.ts`, 2026-11-09): its page stays at `/calendar`,
+unlinked, and its sidebar row and every line that sends a student there
+are off. It was hidden from KAN-261 (the proxy sent `/calendar` to Home)
+while the tracker stored no dated events; events added on an
+application's page (KAN-413) fill it now. The Applications panel's Show
 on Calendar button is still gone, since an application opens its own page
 now; a link to the Calendar from that page is not built.
 
@@ -2576,7 +2574,7 @@ now the Calendar's alone), with a way across to its own page.
 Without `?date=` it opens on the viewer's today, which the server cannot
 know, so the views render in the browser behind a placeholder
 (`calendar-view.tsx`, `useHydrated`): the toolbar and a month's grid as
-bars, its cells white so it reads on the grey ground (KAN-561). They read the view and the day from
+bars, its cells white (KAN-561). They read the view and the day from
 the page's query themselves (`useCalendarQuery` in `view-switch.tsx`), and
 the view switch, the arrows, Today and a day's number move it in place.
 
@@ -2959,8 +2957,8 @@ with the other self-identification, and the extension never asks them.
 **Answer Bank (W11, 2026-11-24)** (`answer-bank.tsx`,
 `lib/answer-bank-actions.ts`, `lib/answer-bank.ts`) is the student's
 Answer bank: one answer to each one-off question a form asks, which the
-extension and WorkIt Auto Apply fill into every later form that asks it.
-It is the one screen for it on the website, and WorkIt Auto Apply's window
+extension and WorkIt for Mac fill into every later form that asks it.
+It is the one screen for it on the website, and WorkIt for Mac's window
 has the same design (`apply-agent/window/src/answers.tsx`): a change to one
 goes into the other.
 
@@ -2996,7 +2994,7 @@ Remove with Undo and no edit.
 
 **Answers From WorkIt for Mac (W11, 2026-11-27)** (`app-answers.tsx`,
 `lib/app-answers-actions.ts`, `lib/app-answers.ts`) is the second card of
-the Answer Bank part: what WorkIt Auto Apply's Needs You kept in the
+the Answer Bank part: what WorkIt for Mac's Needs You kept in the
 student's Fill engine profile on WorkIt (`fill_profile`), which the
 extension and the app fill into every later form. The rule it keeps: every
 answer WorkIt stores has a page where the student sees and edits it.
@@ -3022,7 +3020,7 @@ answer WorkIt stores has a page where the student sees and edits it.
 **Writing Samples (KAN-384, KAN-387)** is the last card
 (`writing-samples.tsx`, at `#writing-samples`): up to three
 pieces of the student's own writing (a class essay, a cover letter), so the
-answers written for them read the way they write: WorkIt Auto Apply's essays
+answers written for them read the way they write: WorkIt for Mac's essays
 read them through WorkIt's AI, and the student's own Claude builds a style
 card from them through the connector. Optional. The card promises only that
 the student's name and contact details are hidden before an AI reads them
@@ -3045,7 +3043,7 @@ then. Student-facing copy names no Claude.
   Remove deletes at once; its toast's Undo adds the same text again, last.
 - **The style card is under the samples, while there are any**
   (`style-card.tsx`, W11): the short description of how the student writes
-  that every answer their Claude writes and every essay WorkIt Auto Apply
+  that every answer their Claude writes and every essay WorkIt for Mac
   writes follows. Their Claude builds it from the samples; here the
   student reads it, writes it in their own words (`PUT
   /applicants/{id}/style-card`) or deletes it with Undo. A change to the
@@ -4122,7 +4120,7 @@ with no proposals to accept and no Done (2026-10-25).
 `(seeker)/resumes` (KAN-249), Documents' Resumes tab (KAN-766): the
 resumes the bank makes and the uploads, under the shared header. **One
 list holds every resume** (KAN-362, `built-resumes.tsx`), laid out as the
-Applications Tracker is, with the toolbar every page table has
+Application Tracker is, with the toolbar every page table has
 (`frontend/docs/design.md`, 2026-11-11): the search (names and postings)
 with **Generate Resume** at its right, then the
 filter row: the **Type** filter (Uploaded, Generated,
@@ -4265,7 +4263,7 @@ from one bank look alike below their first section), over three lines,
 one kind of fact each (2026-12-03, the user's pick of three directions
 shown in the page): **the name on one line** with ⋮, cut with "…" and
 whole on hover, at the card title's size and weight (`text-subtitle`, as
-the Tracker's cards and WorkIt Auto Apply's Grid View name theirs);
+the Tracker's cards and WorkIt for Mac's Grid View name theirs);
 **a tailored resume's job, as Target Job draws it** (`TargetJob`: the
 company's logo, then the role, a link to the posting while it is open,
 over the company), and no line for a resume made for no job; then, at the
@@ -4466,41 +4464,11 @@ upload's page.
   page) still uses `replaceResume`, after the same review (KAN-895). The `ResumeUpload` component
   (`src/components/resume-upload.tsx`) is a pure dropzone + file preview —
   it knows nothing about upload logic or limits.
-- **The list** (`resumes/resume-list.tsx`) is one card that scrolls
-  inside itself and runs down to the foot of the page, 24px above the
-  window's bottom (`ResumeScroll`'s `fill`, KAN-434), never shorter than
-  five cards high (`FIVE_ROWS`, 352px), so the search
-  and the buttons stay in view however many resumes a student keeps. On
-  a window too short for that the page scrolls too. It stopped at five
-  cards until KAN-434, which left half a laptop screen empty under it;
-  the resume dialogs keep five cards, and Tailor's Pick a Resume, a page,
-  fills too (KAN-576). It is
-  grouped by
-  type, as Notion's Group by (KAN-404): **Uploaded**, **Generated**, then
-  **Tailored**, each under a heading with its name in a pill (`Badge`,
-  brand, alike for all three) and its count, which sticks to the card's
-  top while its cards scroll and folds the group away on a click
-  (`ResumeGroup`; the folded groups ride in `?collapsed=`, with the type
-  and the order). The search, Type and Sort run over every row first; the
-  order then runs inside each group, the starred resume leads its own,
-  and a group with no row left hides. The list keeps one scroll, not one
-  per group, and every resume in a group shows: a Show N More after the
-  first 5, as Notion's load limit, was tried and dropped. Uploaded stays
-  open while a file uploads, and a Generate opens Generated. Uploads are capped at 5 and
-  Generate refuses a duplicate, but a student has one tailored resume per
-  job posting with no cap, so ungrouped by Last Edited the tailored ones
-  buried the uploads, and a student needed the Type filter to find their
-  own file. A teammate asked for the three stacked cards back; groups in
-  the one list kept the one search. A first version had two groups
-  (Uploaded and Generated, then Tailored) named in grey capitals. Below a
-  42rem row the filters are two even rows, Type and Sort over Upload
-  Resume and Generate Resume, and below 24rem those say only Upload and
-  Generate. Two table versions
-  came first in KAN-362: one with Type and Last Edited columns and sort
-  headings, then one with each row's icons in a `⋯` menu. The columns
-  said what each card's line already says, and the menu hid the actions a
-  student uses, so the cards came back. A phone's card has a `⋯` menu
-  again (KAN-575), for its rarer three only (next bullet but one).
+- **The list** (`resumes/resume-list.tsx`) is a table, flat by default:
+  Table Settings' Group By (`RESUME_GROUP_BY` in `resume-filters.tsx`,
+  Type or None) groups it under the shared quiet band (`table-group.tsx`).
+  It was grouped by type, each group under a heading that folded it
+  (`?collapsed=`), from KAN-404 until 2026-11-10.
 - **Tailored** (KAN-258): each is made for one job posting with Tailor
   (KAN-217). They sat in Base Resumes with a Tailored tag until KAN-258,
   under a name they do not have. A tailored resume takes the star like any
@@ -5198,7 +5166,7 @@ student who opened a resume from Experiences landed on another view.
   not cost a click per skill. **Two controls narrow it**: a
   resume button that opens the shared resume dialog (`ChooseResume`, which
   the Experiences page opened from its Showing card until its toolbar took a
-  resume filter, 2026-12-03), and Filters at the row's right
+  resume filter, 2026-12-03; that filter went with KAN-1129, 2026-12-21), and Filters at the row's right
   (`FieldFacet`), groups only. A narrowed list opens its groups, since it is
   already short. A row of tabs, then a menu that also held every resume and
   a "Not on This Resume" tick, read as a settings page. The rows
@@ -5331,7 +5299,7 @@ Scout, the job assistant, lives in `components/scout/`; its brain is the repo's
 tab (a module store, so no provider). `scout-panel` docks beside the page, never
 over it, and opens only on a click (the Jobs page's Import Your Resume
 counts: `/experiences?import=1` opens it on arrival, then drops the param). A page
-can take it over (`scout-takeover.tsx`: the Experience Bank's intake, the
+can take it over (`scout-takeover.tsx`: Experiences' intake, the
 resume editor's assistant): the
 page's content replaces the chat and the panel widens to 448px. It stays mounted and opens in two moves: its
 room appears at once and the page settles into its new width, while the panel
@@ -6084,14 +6052,14 @@ not it scrolls.
   changes them in the Jobs page's Saved Filters menu, so
   `/settings/preferences` redirects to `/jobs` (`next.config.ts`) and the
   nav has no row for it.
-- **Auto Apply** (`/settings/auto-apply`, KAN-1075): how WorkIt Auto
-  Apply, the Mac app, fills forms. One row, **Optional Cover Letters**,
+- **Auto Apply** (`/settings/auto-apply`, KAN-1075): how WorkIt for
+  Mac fills forms. One row, **Optional Cover Letters**,
   with a switch (`settings/profile-switch.tsx`, the one New Matches uses:
   it saves at once through the profile PATCH and rolls back on failure),
   off for every account. On, the app writes a cover letter where a form
   only offers one; off, only where a form requires one, which it always
   does. The API sends it to the app as the Fill engine's `cover_letter`
-  policy (`backend/CLAUDE.md`, "WorkIt Auto Apply's profile is
+  policy (`backend/CLAUDE.md`, "WorkIt for Mac's profile is
   WorkIt's"). **Off by default because of cost** (KAN-774): one optional
   letter used 60,112 of a form's 86,742 tokens, three quarters of a day's
   80,000-token Usage cap, so the row's line says a letter uses a large
@@ -6101,7 +6069,7 @@ not it scrolls.
   routes (`apply-agent/docs/apply-window.md`), so the two always show one
   choice. The Chrome extension does not read it: its written answers come
   from the student's own Claude, which spends no Usage. So the section's
-  line names the Mac app ("Choose what WorkIt Auto Apply, the Mac app,
+  line names the Mac app ("Choose what WorkIt for Mac, the desktop app,
   writes for you."): on the website, "Auto Apply" also names the queue the
   extension fills, and a student who uses only the extension turned the
   switch on and got no letters (the review of KAN-1075).
@@ -6121,13 +6089,12 @@ its edit) each have a `loading.tsx` in their own shape, the first two in a
 route group, `(list)` and `(detail)`, so neither stands in for the composer
 (KAN-561). `company/error.tsx` and `company/not-found.tsx` keep the shell up
 around a thrown read or a job that is not the company's, as the seeker
-side's do.
-reads. A job row's Pause or Resume says how it went in a toast, never in the
+side's do. A job row's Pause or Resume says how it went in a toast, never in the
 row: Undo when it is done, the API's reason and Retry when it fails
 (KAN-562).
 
-Each page's title is in the bar, its sections stand on the grey ground in the
-seeker's 1440px column (KAN-582, `docs/design.md`, The two shells). Post a Job
+Each page's title is in the bar, its sections stand on the white ground in the
+seeker's column (`max-w-dashboard`, KAN-582, `docs/design.md`, The two shells). Post a Job
 and Edit Profile sit at the top right of their pages. **Edit Profile is
 disabled, with a Coming Soon badge beside it**: there is nothing to save to,
 and an enabled button that did nothing pretended there was. A job row's ⋯
@@ -6148,6 +6115,6 @@ post. Select-all deliberately covers the filtered rows only; both
 `getIsAllRowsSelected` and `toggleAllRowsSelected` resolve to the filtered row
 model, so a filtered list cannot select rows nobody can see.
 Its toolbar is the kit's: a `SearchField` and a `FieldFacet` per filter
-(KAN-559), as on the seeker's Applications Tracker, so none picked shows
+(KAN-559), as on the seeker's Application Tracker, so none picked shows
 every row and a filter takes several picks. It drew its own 32px search and
 one-pick Selects until then, beside the top bar's `SearchField`.

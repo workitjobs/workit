@@ -8,7 +8,7 @@ still open.
 
 0. Fetch the Fill engine once: `git submodule update --init` (from the repo
    root). It is the private `workitjobs/fill-engine` repo, pinned to a
-   tag; without it Chrome can't load `fill-engine/dist/engine.js`.
+   commit on its `main`; without it Chrome can't load `fill-engine/dist/engine.js`.
 1. Have the backend running (`uv run uvicorn app.main:app --reload`, from
    `backend/` — see the root `CLAUDE.md`). The extension tries
    `http://localhost:8000` first and falls back to the deployed API if
@@ -20,13 +20,14 @@ still open.
    extension has no sign-in of its own; it reads that session's cookie
    (`CLAUDE.md`'s Auth section has the details).
 5. Click the extension's icon in the toolbar — it should show your name
-   and email. If it instead says to sign in, click **I Signed In — Check
-   Again** after step 4, or confirm you're actually signed in on
+   and email. If it instead says to sign in, click **Sign In to WorkIt**,
+   or confirm you're actually signed in on
    `localhost:3000` (not just the deployed site, or vice versa).
-6. Open a job application form on Greenhouse, Lever, Ashby, Rippling,
-   Workable, Eightfold, Workday or TikTok/ByteDance careers, click the icon again, then **Autofill
-   This Page**. On a job's page that isn't its form, it names the form's
-   link; on any other hiring system it fills nothing and says so. On
+6. Open a job application form on a hiring system the extension fills
+   (`SYSTEM_HOSTS` in `backend/app/auto_apply/hosts.py`; `CLAUDE.md` has
+   the details). Open the WorkIt tab at the page's right edge (the
+   toolbar icon or Alt+W), then **Autofill This Page**. On a job's page
+   that isn't its form, it names the form's link; on any other hiring system it fills nothing and says so. On
    Workday, sign in and start the application (in a batch, the extension
    presses Apply and Apply Manually itself): each step is filled as it
    shows, and you press Save and Continue yourself. On TikTok or

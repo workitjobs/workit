@@ -106,17 +106,18 @@ name in code would make a retired model a code change; a size makes it an
 env change. Which feature uses which size is the API's choice
 (`backend/app/services/models.py`), not this package's.
 
-**Production differed from the spec when last checked** (2026-10-14, on the
-Vercel project, since retired): it set no `SCOUT_ENDPOINTS`, only
+**Production's chains are in Infisical's `workit-prod/api`** (KAN-899),
+synced to the `API_SCOUT_ENDPOINTS`, `API_SCOUT_ENDPOINTS_LARGE` and
+`API_SCOUT_ENDPOINTS_SMALL` repo secrets that `deploy.yml` sends to the API
+(all three set, 2026-12-25). Read them before assuming the spec's chain. On
+2026-10-14 the retired Vercel project set no `SCOUT_ENDPOINTS`, only
 `SCOUT_BASE_URL`, `SCOUT_MODEL` and `SCOUT_API_KEY` for Gemini
-`gemini-3.5-flash-lite` alone, with no fallback. The Cloudflare API's secrets
-were first copied from those values (the retired `CF_API_SECRETS_JSON`);
-since KAN-899 they are the chains in Infisical's `workit-prod/api`, so read
-those before assuming the spec's chain. A laptop needs its own key from AI Studio.
+`gemini-3.5-flash-lite` alone, and the Cloudflare API's first secrets were
+copied from those values (the retired `CF_API_SECRETS_JSON`). A laptop needs its own key from AI Studio.
 Training on prompts is acceptable to the team (2026-10-14), since identity
 data is removed on every call, so Gemini's and Z.ai's free tiers are open
 choices.
-**The Model route does not meet that condition yet** (WorkIt Auto Apply,
+**The Model route does not meet that condition yet** (WorkIt for Mac,
 `LLM.complete_schema`, 2026-11-15): the server masks only the email, the
 phone and the student's own links there, and the app replaces the rest
 before a call: every exact private value the student gave, theirs and
@@ -180,7 +181,7 @@ readings agreed and Gemini's varied as much as at its default (the numbers
 are in that section).
 
 `LLM.complete_schema(messages, schema, identity=...)` is the same call for
-a schema given as JSON data, not a Pydantic class: WorkIt Auto Apply's
+a schema given as JSON data, not a Pydantic class: WorkIt for Mac's
 Model route (`backend/app/routers/apply_app.py`, KAN-723) passes each of
 the desktop app's kinds through it, with a schema the server builds
 (`backend/app/apply_prompts/`). Two differences, both because that

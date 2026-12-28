@@ -1,8 +1,12 @@
 # Shared UI: one copy of WorkIt's UI for the website and the app (KAN-944)
 
-**Status (2026-12-02): being built, in this repo.** Step 1's tokens are
-built: `frontend/src/shared-ui/tokens.css`, which the website and the
-window both import. KAN-944 "Share one copy of WorkIt's UI between the
+**Status (2026-12-28): being built, in this repo.** Built so far (the
+rounds below): step 1's tokens and class helper, step 2's match tiers,
+step 3's icons, step 4's leaf parts and the seeker shell, in
+`frontend/src/shared-ui/`, which the website and the window both import.
+The composites (step 6) come next. On a Mac the window shows the
+website's own pages since 2026-12-22 (D36); Windows and Linux keep the
+window's copies. KAN-944 "Share one copy of WorkIt's UI between the
 website and the Auto Apply app" tracks it, under the Epic KAN-553
 "Design system and accessibility". The decision below replaces section
 4's recommendation; the rest of the plan (what to share, the order of
@@ -169,7 +173,7 @@ the composites, waits for the choice between future A and future B.
 **The recommendation, after this phase.** Move the UI that both apps draw into a new
 public repo, `workitjobs/workit-ui`, as the npm package
 `@workitjobs/ui`. The package ships TypeScript source and no build. The
-website (`frontend/`) and WorkIt Auto Apply's window (`apply-agent/window/`)
+website (`frontend/`) and WorkIt for Mac's window (`apply-agent/window/`)
 each install it as a git dependency, pinned to one full commit SHA. No
 teammate and no CI job needs a token, a submodule step or a new tool.
 W0 needs no extra step: the pin is a line in `window/package.json`, and
@@ -191,7 +195,7 @@ WorkIt has two React front ends:
 
 - **The website**: Next.js 16 in `frontend/`, React 19.2, Tailwind v4,
   TypeScript 5.9.
-- **WorkIt Auto Apply's window**: React 19.2 and Tailwind v4 in
+- **WorkIt for Mac's window**: React 19.2 and Tailwind v4 in
   `apply-agent/window/`, built by Vite 8 and `vite-plugin-singlefile`
   into one HTML file, TypeScript 7. pywebview shows that file with no
   server and no port (D11 in `docs/desktop_application_auto_apply.md`).
@@ -224,7 +228,7 @@ The window cannot import from `frontend/`:
 | Icons and logo | Custom glyphs, the semantic icon names, the WorkIt logo, the Phosphor outline rule | The map from a question to its glyph (website) |
 | Base components | `components/ui` parts and the Jobs page controls, with props in and callbacks out | Nothing: one copy |
 | Composites | Later, one at a time: job cards, the job page parts, Up Next's table, the seeker shell | Each app's data wiring around them |
-| Pages and data | Nothing | Website: pages, server actions, `lib/api.ts`, the router, cookies. App: `find.tsx`, `queue.tsx`'s wiring, `app.tsx`, `bridge.ts`, `mock.ts`, `localStorage` |
+| Pages and data | Nothing | Website: pages, server actions, `lib/api.ts`, the router, cookies. App: `find.tsx`, `queue-table.tsx`'s wiring, `app.tsx`, `bridge.ts`, `localStorage` |
 
 ### 2.1 Design tokens
 
@@ -312,8 +316,8 @@ only Next knows. That call keeps a website wrapper.
   server-only `lib/api.ts` and `lib/session.ts`, the router (`useRouter`,
   shallow routing), cookies, Scout, view transitions and the landing
   pages.
-- **The window:** `find.tsx` and `queue.tsx`'s wiring, the shell in
-  `app.tsx`, the Bridge contract (`bridge.ts`), the mock (`mock.ts`),
+- **The window:** `find.tsx` and `queue-table.tsx`'s wiring, the shell in
+  `app.tsx`, the Bridge contract (`bridge.ts`),
   `view.ts`, `words.ts`, `report.tsx` and the window's own tokens.
 - **What differs on purpose** (`apply-window.md`, "What differs from
   the website": Start applying, the Resume column with no PDF viewer)
@@ -381,6 +385,11 @@ The copies are on branch `claude/window-find-jobs-f94a51` (a6ca236b,
 Some copies already lag. `jobs-ui.tsx` writes four website tokens by
 value (`WELL`, `BORDER_STRONG`, `GLIDE`, `PHOSPHOR_WEIGHT`), because the
 window's `theme.css` does not have them yet.
+
+**Since then** (checked 2026-12-28): `src/queue.tsx` and
+`src/queue-view.ts` are gone. The Queue tab is `src/queue-table.tsx`,
+built from shared parts (the fourth round, above), and the website has
+no `setup-strip.tsx`.
 
 ### 3.2 The 36 files in `frontend/src/components/ui`
 
@@ -647,15 +656,19 @@ server actions and the router. The app binds them to the Bridge.
 |---|---|---|
 | Job cards | `components/job-posting-card.tsx`; `jobs/listing-card.tsx`, `compact-job-card.tsx`, `match-rail.tsx` | `src/job-view.tsx` |
 | A job's page | `components/job-detail/job-detail-header.tsx`; `jobs/[jobId]/action-bar.tsx`, `key-requirements.tsx`, `description.tsx`, `company-tab.tsx` | `src/job-view.tsx` |
-| Up Next | `auto-apply/queue-table.tsx`, `queue-filters.tsx`, `row-menu.tsx`, `setup-strip.tsx`, `add-jobs-dialog.tsx` | `src/queue.tsx` |
-| The seeker shell | `components/app-sidebar.tsx`, `account-menu.tsx` | The rail and bar in `src/app.tsx` |
+| Up Next | `auto-apply/queue-table.tsx`, `queue-filters.tsx`, `row-menu.tsx`, `add-jobs-dialog.tsx` | `src/queue-table.tsx` |
+| The seeker shell | `components/app-sidebar.tsx`, `account-menu.tsx` | Built (2026-12-02, the fifth round, above): the window draws the shared rail and bar |
 
 ## 6. The options we rejected
 
 ### 6.1 Load the live website in the pywebview window
 
-Rejected for today's app, which is future A. In future B it comes back
-in a safer form (below).
+Rejected for the app as it was then, which is future A. In future B it
+comes back in a safer form (below). **Chosen since** (D36, 2026-12-02):
+the window shows the website's own pages in a web view that cannot reach
+the Bridge (`docs/desktop_application_auto_apply.md`, D36 and W14), and
+the Mac's Student build does it since 2026-12-22. The reasons below are
+why it took that safer form.
 
 - **The Bridge would be open to the website's scripts.** pywebview gives
   every public method of `Bridge` to the page that the window shows

@@ -29,9 +29,9 @@ under any other heading the parser found.
 - `bank_custom_sections` holds each section: `name`, `layout` (`entries` or
   `lines`), and `resume_id`, its owner, the same rule as an entry's (ADR
   0005): an import's sections belong to the upload, go with it and are
-  replaced by Import Again; one the student adds belongs to the picked
-  upload, or to the student (no owner) under All Experiences or a built
-  resume. One name per owner, ignoring case (`bank_custom_sections_owner_name_key`,
+  replaced by Import Again; one the student adds on the Experiences page
+  belongs to the student (no owner), since the page has no resume pick
+  (KAN-1129). One name per owner, ignoring case (`bank_custom_sections_owner_name_key`,
   `NULLS NOT DISTINCT`). RLS on, no policies.
 - A custom section never takes a fixed section's printed name (Education,
   Leadership & Activities, Technical Skills...): the page would print two

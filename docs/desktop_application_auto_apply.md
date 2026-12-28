@@ -1,6 +1,7 @@
-# WorkIt Auto Apply: the desktop app (KAN-723)
+# WorkIt for Mac: the desktop app (KAN-723)
 
-**Status (2026-11-15):** being built, one workstream at a time. A design
+**Status (2026-12-28):** released, and still built one workstream at a
+time. The first notarized release went live on 2026-12-22 (KAN-1045). A design
 review on 2026-11-13 settled every decision in section 2. Section 6's
 table says where each workstream stands. Merged so far: Workers default
 to `worker_mode: protected` (2026-11-06); W1, the Model route, the Usage
@@ -14,7 +15,7 @@ W10's legal text (#579, #582); W5, the app's window with no port:
 sign-in (#609), first run, a run, and Report a problem in Settings and
 on each Application's card (KAN-858); W2's step 2, the generic Filler (KAN-861); W7, the engine
 download (KAN-836); and W8's build, signing, notarizing, updates and publishing (KAN-833, KAN-941,
-KAN-950), which have published nothing yet.
+KAN-950), which published the first release on 2026-12-22.
 
 **How to use this doc.** Read sections 1 to 3 first. Then take one
 workstream from section 6: each one says what it changes, which files it
@@ -23,10 +24,11 @@ on it without the others. Section 4 explains Apply as it is today, as
 background. Apply's terms are in `apply-agent/GLOSSARY.md`. The main
 decision is ADR 0005 (`apply-agent/docs/adr/0005-student-build-calls-models-only-through-workit.md`).
 
-**Where this doc lives.** Apply's code moves to the private repo
-`workitjobs/apply-agent` (workstream W0), and this doc and the ADR move
-with it. The WorkIt repo then keeps the server side: the API routes and
-the website pages this design adds.
+**Where this doc lives.** Apply stays in the WorkIt repo for now: W0,
+the move to the private repo `workitjobs/apply-agent`, is on hold since
+2026-11-29 (KAN-928). If W0 starts again, this doc and the ADR move with
+it, and the WorkIt repo keeps the server side: the API routes and the
+website pages this design adds.
 
 ## 1. What the app is
 
@@ -35,7 +37,7 @@ the website pages this design adds.
 | Path | What it is | Who it is for |
 |---|---|---|
 | **The extension** | The WorkIt Chrome extension (KAN-164) fills forms in the student's own Chrome. The student opens each form and goes over it. Open answers come from WorkIt, or from the student's own Claude through WorkIt's MCP server (the connector, KAN-377). | Most students. Install from the Chrome Web Store. Reliable, but the student works one form at a time. |
-| **WorkIt Auto Apply** | Apply as a desktop app. It runs its own Chrome Workers in the background and fills several applications at once. One window shows every Worker. | Students who want applications filled for them: they check, change and approve in one window, and press Submit. |
+| **WorkIt for Mac** | Apply as a desktop app. It runs its own Chrome Workers in the background and fills several applications at once. One window shows every Worker. | Students who want applications filled for them: they check, change and approve in one window, and press Submit. |
 
 **The connector belongs to the extension path only.** It needs the
 student to start each piece of work from their own Claude, so it can't
@@ -84,7 +86,7 @@ it.
 
 | Name | What it is |
 |---|---|
-| **WorkIt Auto Apply** | The released desktop app: the **Student build** of Apply. Bundle id `ai.workitjobs.autoapply` |
+| **WorkIt for Mac** | The released desktop app: the **Student build** of Apply. Bundle id `ai.workitjobs.autoapply` |
 | **Developer checkout** | Apply run from a clone of `workitjobs/apply-agent`. It keeps every developer part, Claude included |
 | **WorkIt Auto Apply Worker** | The **Worker extension** as it is listed on the Chrome Web Store (unlisted) |
 | **Seed** | The Worker profile that gets the Worker extension once; each plain Worker's profile starts as a copy of it |
@@ -128,14 +130,14 @@ builds it.
 | D26 | **"Send report"** sends one Application's Record and a masked Trace to WorkIt only when the student presses it. No automatic telemetry. As built (KAN-837): a support form ("Report a problem", from Settings or an Application's tile): a category, the student's words, whether WorkIt may email them, and, if they include one, an Application's Record and masked Trace | Testers need a way to report; privacy first | W5, W1 |
 | D27 | **Engine signing:** each build is signed with WorkIt's Ed25519 engine key by WorkIt's own CI on each merge that moves the engine pointer (`.github/workflows/publish-engine.yml` runs `backend/app/scripts/publish_engine.py`, with the key a secret of an environment that takes `main` only; 2026-11-15, it was the Fill engine's CI, then a person's hand run); WorkIt serves the build made for the nearest app version at or below the app's; the app holds only the public key | An unsigned download would let an attacker run code on every student's computer. A step in the engine's CI would need write access to WorkIt's Storage from another repo. WorkIt's CI signs only the engine a merged pointer names, which its PR's checks built, and no person's computer holds the key after setup | W7 |
 | D28 | **Certificate pinning** to the certificate authorities Cloudflare uses for `api.workitjobs.ai` and for the live Supabase Auth, which refreshes the session (2026-11-15: pinning the API alone left the refresh token readable, and with it the download), with backups. Sparkle's feed is on another host without pinning, so an update can fix the set. The website's web view (D36) is not pinned either: WKWebView offers no pin, and its session opens nothing the app's does (accepted 2026-12-22, the user's call, `docs/auth.md`) | A proxy on the student's computer can't read the engine download | W7 |
-| D29 | **Apply moves to the private repo `workitjobs/apply-agent`**, with its history | The WorkIt repo is public; compiling protects nothing while the source is public | W0 |
+| D29 | **Apply moves to the private repo `workitjobs/apply-agent`**, with its history. On hold since 2026-11-29 (KAN-928): Apply stays in the WorkIt repo for now | The WorkIt repo is public; compiling protects nothing while the source is public | W0 |
 | D30 | **The Developer checkout uses the local API** (`ask_model: workit` against localhost by default after W0). `claude` stays a developer choice. There is no staging server | Simple; keys stay only in WorkIt's `backend/.env` | W0, W1 |
 | D31 | **Developer setup is `git clone --recurse-submodules`, `uv sync`, `uv run apply app`.** The window's first run does the rest, as for a student | One path for everyone | W5, W0 |
-| D32 | **CI is small:** GitHub-hosted Linux runners, on PRs only, ruff and a short list of fast tests; no builds and no tags on PRs. **A release is the one build in CI** (revised 2026-11-26, KAN-941): `publish-app.yml` builds, signs and publishes it on a GitHub-hosted Mac, by hand from `main` | GitHub Actions minutes are limited. A release built on a person's Mac needs the signing keys on that Mac, and holds whatever that checkout holds | W0, W8 |
-| D33 | **One mode:** Apply fills each form and stops on its last page; a person always presses Submit. Rehearsals and `live_runs` go. Not a v1 blocker | Simpler and safer: Apply never sends an application | W12 |
+| D32 | **CI is small:** GitHub-hosted Linux runners, on PRs only, ruff and a short list of fast tests; no builds and no tags on PRs. The PR tests that need a Mac run on the developers' own Macs (`mac-tests.yml`, KAN-1150, `docs/developer_mac_runners.md`); only the web view's hostile-page job (`ci.yml`'s `web-view`) runs on a GitHub-hosted Mac. **A release is the one build in CI** (revised 2026-11-26, KAN-941): `publish-app.yml` builds, signs and publishes it on a GitHub-hosted Mac, by hand from `main` | GitHub Actions minutes are limited. A release built on a person's Mac needs the signing keys on that Mac, and holds whatever that checkout holds | W0, W8 |
+| D33 | **One mode:** Rehearsals and `live_runs` go. Apply presses Submit only on a form the student approved, or on a form that needs nobody once the student turns on Auto-submit (ADR 0006 in `apply-agent/docs/adr/`, KAN-1037). Not a v1 blocker | Simpler: one path, with no rehearsal | W12 |
 | D34 | **The Answer bank lives on WorkIt** (2026-11-18; it was "the student's data comes through the Fill engine's code as it does now"): one row for each student, which the app and the extension read whole and the student edits in the app. The model's one-off drafts go in flagged for review and fill at once; essays, follow-ups and company answers never go in, and the WorkIt server alone decides what does. The rest of the student's data still comes as it does now | The two banks differed, and Apply never saw an answer typed in the extension. With nothing in the bank tied to one form, the whole bank fills any form | W11 |
 | D35 | **Keeping a job-site password from the student is not a requirement** (2026-11-14). The passwords Apply makes are the student's. Copy password writes through the window's own clipboard function, as the window's other copy buttons do, with no secret marks and no clear after a minute | It works on every OS with no clipboard code in Apply; the student can already see each password with Show password | W4 |
-| D36 | **The app shows the website's own pages for everything the two share** (2026-12-02, the user's call; "Option B"). A web view in the window loads workitjobs.ai's signed-in pages (Home, Jobs, Tracker, Experiences, Documents, Profile, Settings, Application Info) in an "in the app" mode; the app's own code draws only what needs this Mac (Auto Apply's live view, held forms, Fix here, first run, sign-in, the app's own settings), from `frontend/src/shared-ui` (KAN-944). **The app draws the rail and top bar** (2026-12-02, the user's call): the website's own rail and bar move into `shared-ui`, the window draws them, and the web view fills only the page area, so the frame never reloads between a website page and an app screen; inside the app the website draws neither. Web content never reaches the bridge: only a short list of typed, versioned messages passes between the two. The web view gets a WorkIt session of its own, made from the app's sign-in, and never signs in itself. Gated on a test that a page loads signed in and cannot reach the bridge; until it passes, no more website pages are ported into the window | Porting every page built each feature twice and let the copies drift (2026-12-01); one copy of each page reaches both apps on the day it deploys | W5, W14 |
+| D36 | **The app shows the website's own pages for everything the two share** (2026-12-02, the user's call; "Option B"). A web view in the window loads workitjobs.ai's signed-in pages (Home, Jobs, Application Tracker, Experiences, Resumes & Letters, Profile, Settings, Application Info) in an "in the app" mode; the app's own code draws only what needs this Mac (Auto Apply's live view, held forms, Fix here, first run, sign-in, the app's own settings), from `frontend/src/shared-ui` (KAN-944). **The app draws the rail and top bar** (2026-12-02, the user's call): the website's own rail and bar move into `shared-ui`, the window draws them, and the web view fills only the page area, so the frame never reloads between a website page and an app screen; inside the app the website draws neither. Web content never reaches the bridge: only a short list of typed, versioned messages passes between the two. The web view gets a WorkIt session of its own, made from the app's sign-in, and never signs in itself. Gated on a test that a page loads signed in and cannot reach the bridge; until it passes, no more website pages are ported into the window | Porting every page built each feature twice and let the copies drift (2026-12-01); one copy of each page reaches both apps on the day it deploys | W5, W14 |
 
 ## 3. The v1 app, end to end
 
@@ -157,7 +159,7 @@ builds it.
    Apply needs Google Chrome" with a Download button (google.com/chrome
    in the default browser), and goes on when Chrome appears.
 4. **The seed.** The app makes a Chrome profile folder in its data folder
-   and opens Chrome on it at the store listing of WorkIt Auto Apply
+   and opens Chrome on it at the store listing of WorkIt for Mac
    Worker. The student clicks "Add to Chrome" and confirms Chrome's
    dialog ("Access the page debugger backend", "Communicate with
    cooperating native applications"). The app sees the extension in the
@@ -201,7 +203,7 @@ profiles, and nothing of theirs changes.
 ### 3.3 The processes
 
 ```
-WorkIt Auto Apply (one compiled app)
+WorkIt for Mac (one compiled app)
  ├─ window: pywebview (WKWebView), no port ◄── bridge ──► Python core
  ├─ Node: the Fill engine, from memory (stdin), never from a file
  ├─ Chrome Worker 1 (CDP)    ◄── Playwright, debugging port on 127.0.0.1 (D22)
@@ -467,7 +469,8 @@ and captcha scores.
 ### 5.1 The repo (D29)
 
 `workitjobs/apply-agent` is private (created 2026-11-13, one README
-commit). W0 moves `apply-agent/` there with its history. The Fill engine
+commit). W0, on hold since 2026-11-29 (Apply stays here for now), moves
+`apply-agent/` there with its history. The Fill engine
 becomes its submodule at `fill-engine/`. The WorkIt repo keeps the API
 routes, the website pages and a pointer. The old commits stay readable in
 the WorkIt repo's public history: the move protects only what comes after
@@ -476,8 +479,8 @@ it.
 ### 5.2 Setup (D31)
 
 ```
-git clone --recurse-submodules git@github.com:workitjobs/apply-agent.git
-cd apply-agent && uv sync
+git clone --recurse-submodules https://github.com/workitjobs/workit.git
+cd workit/apply-agent && uv sync
 uv run apply app
 ```
 
@@ -493,7 +496,7 @@ and the store's.
 
 | `ask_model` | Calls go to | Keys |
 |---|---|---|
-| `workit` (the default after W0) | The Model route of the WorkIt API the checkout points at: `http://localhost:8000` unless set | Only in WorkIt's `backend/.env` |
+| `workit` (the default since 2026-11-14) | The Model route of the WorkIt API the checkout points at: the live API, `https://api.workitjobs.ai`, unless `APPLY_WORKIT_API` is set | Only in WorkIt's `backend/.env` |
 | `[groq, gemini]` | Groq and Gemini directly (`ask_model.py`) | The new repo's own `.env`, or `GROQ_API_KEY` and `GEMINI_API_KEY` |
 | `claude` | `claude -p` on the developer's own login, full prompts; `drive` and `research` too | The developer's Claude Code login |
 
@@ -530,7 +533,10 @@ test account.
 
 GitHub-hosted Linux runners, on PRs only: `uv run ruff check .` and a
 short list of fast tests (no browser, no network, no `claude`), a few
-minutes in all. No macOS runners, builds or version tags on PRs. The one
+minutes in all. No builds or version tags on PRs. The PR tests that need
+a Mac run on the developers' own Macs (`mac-tests.yml`, KAN-1150,
+`docs/developer_mac_runners.md`), and only the web view's hostile-page
+job (`ci.yml`'s `web-view`) on a GitHub-hosted Mac. The one
 build in CI is a release, on a GitHub-hosted Mac (D32, W8); test builds run
 on a developer's Mac.
 
@@ -1222,7 +1228,7 @@ on Windows each one stops Apply:
   admin's page shows the code** (found in review, 2026-11-15): a phisher
   who starts a sign-in with their own challenge could talk a student into
   sending a code they can see. The flow and its
-  cases are in `docs/auth.md`, "WorkIt Auto Apply's sign-in".
+  cases are in `docs/auth.md`, "WorkIt for Mac's sign-in".
 - **First run:** the Chrome check (D21), the seed (W6), then Ready.
 - **A run:** the Auto Apply queue from WorkIt (the batch routes in
   `backend/app/routers/auto_apply.py`), the paste box, Start, tiles,
@@ -1544,7 +1550,7 @@ plain Worker. The tile's screencast is built.
 
 **If the spike passes:** list "WorkIt Auto Apply Worker", unlisted, from
 WorkIt's existing developer account: a privacy policy link, one stated
-purpose ("lets WorkIt Auto Apply control its own Chrome windows"), a
+purpose ("lets WorkIt for Mac control its own Chrome windows"), a
 reason for each permission, and a license header in each file (W10).
 The native host's manifest names the store's extension ID beside the
 Developer checkout's unpacked one. The extension updates from the store
@@ -1692,7 +1698,7 @@ itself (D17, D18, D20).
   step 2 the Developer ID signature and notarizing, Sparkle's signature
   (`scripts/publish_app.py`), the upload. Its keys are secrets of the
   `auto-apply-desktop` environment only (`.github/CLAUDE.md`, Publish
-  WorkIt Auto Apply). A release builds from the commit's own files (`git
+  WorkIt for Mac). A release builds from the commit's own files (`git
   archive`), never the working tree, and writes the commit into
   `Info.plist` (`WorkItCommit`).
 
@@ -2101,8 +2107,8 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
      through the same code as the Student build. A Developer command sends
      the file's entries once as it starts (an own, reviewed entry as the
      student's, the rest flagged, each through rule 4), then renames it
-     `answer-bank.before-workit.yaml` and never reads it again. WorkIt Auto
-     Apply never does: no student has the file, so the app shows nothing
+     `answer-bank.before-workit.yaml` and never reads it again. WorkIt for
+     Mac never does: no student has the file, so the app shows nothing
      for it (decided 2026-11-21).
      `sample/answer-bank.yaml` goes too. **Test Person's bank is in memory
      only and never sent**, so a sample run never puts a made-up person's
@@ -2141,7 +2147,7 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
       Regenerate a flagged draft, Ask Claude's saved offer the student's
       own answer.
     - **Where the student sees and edits the bank** (decided
-      2026-11-24): both on WorkIt's website and in WorkIt Auto Apply's
+      2026-11-24): both on WorkIt's website and in WorkIt for Mac's
       window, with one design. The website comes first, as Application
       Info's Answer Bank (built 2026-11-24: `frontend/docs/screens.md`,
       Answer Bank), since a student with only the extension has no app;
@@ -2226,7 +2232,7 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
     - **`unreviewed_answers: hold`** makes an Application that takes a
       flagged answer a Hold, its reason naming those questions.
     - **The one-time upload** runs as a Developer command starts, never
-      in WorkIt Auto Apply (decided and built 2026-11-21), and says
+      in WorkIt for Mac (decided and built 2026-11-21), and says
       nothing: only the questions WorkIt doesn't hold yet, and the
       student's own answers where it holds only a model's draft, in
       PATCHes of 100, then the file is renamed. What WorkIt's rule keeps out is
@@ -2291,11 +2297,12 @@ no build reads `answer-bank.yaml`. Each step updates its `CLAUDE.md`
 
 ### W12. One mode: remove Rehearsals and `live_runs`
 
-**Goal.** Apply never presses Submit, in any build (D33). Not a v1
-blocker: the Student build already fixes `live_runs` off.
+**Goal.** One mode, in every build (D33): Apply presses Submit only on a
+form the student approved, or with Auto-submit on (ADR 0006, KAN-1037).
+Not a v1 blocker: the Student build already fixes `live_runs` off.
 
 **Design.** Remove `live_runs`, the run versus Rehearsal split, the
-guard's lift for Apply's own Submit click, the Daily sweep and the
+Daily sweep and the
 Calibration and Backlog runs. `apply rehearse <link>` becomes the
 window's paste box, or a short command in the Developer checkout. Update
 the glossary (Rehearsal, Calibration run, Backlog run, Daily sweep) and
@@ -2646,7 +2653,7 @@ Electron apps ship their JavaScript in an `app.asar` archive (a file
 list and the files' bytes, not encrypted); on one team Mac, Slack's held
 954 files, 518 of them minified but readable JavaScript. Electron's docs
 say it hides code "from cursory inspection" only. Those companies keep
-their value on their servers; WorkIt Auto Apply does the same.
+their value on their servers; WorkIt for Mac does the same.
 
 ## 9. Costs
 
@@ -2659,7 +2666,7 @@ their value on their servers; WorkIt Auto Apply does the same.
 | Nuitka | Free (AGPLv3 with a runtime exception); Nuitka Commercial, for extra protection, about €400 |
 | Model calls in the beta | Free tiers (D7); paid tiers later (F3), cost per Application from W13 |
 | Tavily (F2, not v1) | 1,000 free credits a month, then $0.008 a credit |
-| GitHub Actions | Small Linux jobs on PRs, and a Mac runner for each release (D32). Free while the repo is public; after W0's private repo, a Mac minute counts as about 10 free minutes (check GitHub's prices then) |
+| GitHub Actions | Small Linux jobs on PRs, the Mac tests on the developers' own Macs (KAN-1150), one GitHub-hosted Mac job for the web view, and a Mac runner for each release (D32). Free while the repo is public; after W0's private repo, a Mac minute counts as about 10 free minutes (check GitHub's prices then) |
 | **Fixed total for v1** | **About $99 a year** |
 
 ## 10. Open questions
@@ -2722,6 +2729,6 @@ their value on their servers; WorkIt Auto Apply does the same.
   into memory; one sender sends each change as its own PATCH and memory
   changes only from the reply; the bank is read again before an
   Application when the usage reply's version moved; a Developer command
-  sends an old `answer-bank.yaml` once, and WorkIt Auto Apply never looks
+  sends an old `answer-bank.yaml` once, and WorkIt for Mac never looks
   for one. `/privacy` says the bank is on WorkIt. ADR 0007 records why the
   bank left the data folder. Left: step 5, and applying the migration.

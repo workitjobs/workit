@@ -110,7 +110,6 @@ step, Tailor, a view that only waited.
 | `POST .../tailor/done` | Gone: the run saves |
 | "Have you used X?" questions, and `show_skill` changes | Gone: step 4 picks the skills before the run |
 | Yes added the skill to the experience bank | A picked skill stays on the tailored resume only |
-| A second run on a posting replaced its tailored resume | Refused: the posting's tailored resume opens in the editor |
 | Done's second truth-rule check (the browser could send any text) | Gone: no text comes from the browser; the run checks the model's text once |
 
 ## The view is the working copy
@@ -123,7 +122,7 @@ run made.
 **A view is never stored.** It is a pure function of the bank and a
 resume's choices (`resume_view.py`). So the run saves its changes as the
 tailored resume's **choices** (and each new wording as a bullet variant,
-as Done does today), and the editor builds the same view from them. The
+as Done did), and the editor builds the same view from them. The
 rule in `backend/CLAUDE.md` holds: every resume feature reads the built
 resume view, and a rule about what shows lives in `build_view` only.
 
@@ -186,8 +185,8 @@ ones after the skill each names, puts `after: 0` first in its group and new
 groups last, and renumbers every position from 0. The model's numbers never
 become positions, so the saved list has no duplicate or gap.
 
-Today `with_changes` can only append a skill at the end; this needs an
-insert with renumbering.
+Built: `place_skills` (`services/tailor.py`) does the insert with
+renumbering; `with_changes` could only append a skill at the end.
 
 ## The truth rule
 
@@ -503,8 +502,9 @@ weight.
   legend of coloured pills, which took four rows' height.
 - **Added bullets and removed lines are drawn but not yet made.** The
   run makes rewordings, moves and added skills only; the panel's added
-  and removed types were designed against sample changes, removed before
-  this shipped. A run that adds or drops a line needs its `TailorEdit`
+  and removed types were designed against sample changes, which stay
+  for the dev server (`?sample=1`, `sampleChanges` in
+  `tailor-suggestions.tsx`). A run that adds or drops a line needs its `TailorEdit`
   kind, its `changesOf` mapping and its revert (`revertOf`).
 - **Undo reverts a change** through the choices PATCH (`revertOf`, above)
   and drops it, so its card and dots go at the click (KAN-524), not after

@@ -1,6 +1,8 @@
 # The Student build calls models only through WorkIt, and does no research
 
-WorkIt Auto Apply, the Student build of Apply, makes every model call through WorkIt's Model route: WorkIt holds the provider keys (Groq, with Gemini as backup), counts each student's use against a monthly Usage cap, and the app sends prompts with the student's personal data replaced. The app does no company research: it reads each company's brief from WorkIt, which keeps one brief per company for every student. Decided 2026-11-10 (API-only) and 2026-11-13 (no research, the Model route, the cap); the design is in `../../docs/desktop_application_auto_apply.md` (moves with Apply to `workitjobs/apply-agent`).
+WorkIt for Mac, the Student build of Apply, makes every model call through WorkIt's Model route: WorkIt holds the provider keys (Groq, with Gemini as backup), counts each student's use against a monthly Usage cap, and the app sends prompts with the student's personal data replaced. The app does no company research: it reads each company's brief from WorkIt, which keeps one brief per company for every student. Decided 2026-11-10 (API-only) and 2026-11-13 (no research, the Model route, the cap); the design is in `../../docs/desktop_application_auto_apply.md` (moves with Apply to `workitjobs/apply-agent`).
+
+Revised: the Usage cap is daily, not monthly (`APPLY_APP_DAILY_TOKENS`, `../../../backend/app/routers/apply_app.py`).
 
 ## Considered options
 

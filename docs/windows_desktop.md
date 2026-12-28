@@ -1,11 +1,13 @@
-# WorkIt Auto Apply on Windows
+# WorkIt for Windows
 
 **Status (KAN-929):** being built. P1 to P5, P7 to P9, P12, P13 and
 P11's keep awake, notices and temp folder are built and tested on the Mac. The Windows checks began on 2026-11-29:
 P6 was measured and fixed there (KAN-973), and section 7's check list goes on.
 P10, the package, is built (KAN-859, PR #935): Velopack, decided 2026-12-16; its
-steps 1 to 5 are in, step 6 (the download page's link) is a later PR, and
-the first publish runs after the merge. This note takes F4 and W4's "Found on the way" list
+steps 1 to 5 are in (merged 2026-12-25). The first joint publish, Mac and
+Windows, passed on 2026-12-25 (`publish-app.yml`, run 51733848530) and
+put the Windows feed on R2. Step 6, the download page's link, is not
+built: `/download` still says "Windows coming soon". This note takes F4 and W4's "Found on the way" list
 (`desktop_application_auto_apply.md`) one problem at a time. Paths
 without a folder are under `apply-agent/src/apply/`.
 
@@ -13,7 +15,7 @@ without a folder are under `apply-agent/src/apply/`.
 
 - **A Windows developer** runs Apply from a checkout (`uv run apply ...`)
   and runs its tests.
-- **A Windows user** downloads WorkIt Auto Apply and runs it.
+- **A Windows user** downloads WorkIt for Windows and runs it.
 
 Every problem that stops a developer also stops a user, so the developer
 goal comes first. The user goal adds the seed in Google Chrome and a
@@ -523,7 +525,7 @@ an installer, updates, pywebview on WebView2, and a signature.
    link's hand-off, then Uninstall with the box ticked removed the
    install folder, both shortcuts, the Apps list's entry, both registry
    keys and the whole data folder, `secrets.bin` too. The build's own
-   `build\out\WorkIt Auto Apply\` stays: it is no install.
+   `build\out\WorkIt\` stays: it is no install.
 5. `publish-app.yml`: a Windows job beside the Mac's, to R2.
    **5a, the release build (2026-12-22):** `build_windows.py --release`
    builds from the commit (`build_common.committed`), refuses

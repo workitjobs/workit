@@ -206,7 +206,7 @@ only; and no test could run it, since the tests' throwaway database has
 no Supabase Auth. API keys pasted into Claude were also dropped:
 Anthropic's connector directory takes OAuth only.
 
-## WorkIt Auto Apply's sign-in (the desktop app, KAN-723)
+## WorkIt for Mac's sign-in (the desktop app, KAN-723)
 
 The desktop app gets a Supabase session of its own through the student's
 own browser, with no port (D12 of `desktop_application_auto_apply.md`,
@@ -235,7 +235,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   would sign each other out, and a reused token can end the session.
 - **WorkIt keeps the new session's id as the app's** (`app_sessions`,
   kind `app`), read from the access token's `session_id`. Only such a
-  session downloads the Fill engine: "WorkIt Auto Apply's web view",
+  session downloads the Fill engine: "WorkIt for Mac's web view",
   below, says why.
 - **PKCE makes a code useless to anyone but the app that asked.** A
   program that catches the `workit-auto-apply://` link, or a code pasted
@@ -311,7 +311,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   ignores them and is always on the live WorkIt. The local API's database
   needs the migration too.
 
-## WorkIt Auto Apply's web view (D36, W14)
+## WorkIt for Mac's web view (D36, W14)
 
 The app's window shows the website's own signed-in pages in a web view
 (D36 of `desktop_application_auto_apply.md`). The web view needs a
@@ -602,9 +602,12 @@ Mac would show it.
 ## Identity
 
 - **One email, one account.** A person cannot have both an applicant and a
-  company account on one email. Signup for a taken address is a 409 whichever
-  type is asked for; login for the wrong type is rejected by the frontend
-  after `/me`.
+  company account on one email. Signup for a taken address answers 201
+  with no profile made, the same answer as a new one, so it never says
+  whether an address is registered; an unconfirmed account gets its email
+  again. Only the OAuth account-type route answers 409 when the profile
+  insert hits a taken email. Login for the wrong type is rejected by the
+  frontend after `/me`.
 - **The profile id is the `auth.users` id**, with `ON DELETE CASCADE` and no
   default: deleting a user in the dashboard deletes their profile, and a
   profile cannot exist without an auth user.
@@ -689,8 +692,8 @@ Secure in production and plain HTTP in local dev.
 ## Accepted risks (KAN-293)
 
 - **Per-IP rate limiting**: not implemented. Turnstile is the bot protection
-  for now. Per-IP limiting is a follow-up after the Cloudflare cutover, where
-  Cloudflare's own rate limiting can be used.
+  for now. The Cloudflare cutover is done (ADR 0004), so Cloudflare's own
+  rate limiting can add per-IP limiting; none is set up yet.
 - **OAuth account linking with email identity**: Supabase's "Automatic linking"
   is on. A password signup for an email that later uses Google sign-in links
   both. With email verification on, an attacker cannot register someone

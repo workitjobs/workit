@@ -6,16 +6,15 @@ Loaded on top of the root `../CLAUDE.md` when you work in `apply-agent/`.
 
 Apply is a command-line agent that applies to job postings for one person.
 It reads a job posting, fills the application form in Chrome through the
-Fill engine, writes the answers and essays with hosted models (Groq, with
-Gemini as backup; `claude -p` for a developer who sets `ask_model: claude`),
-and shows the Apply
-window (Start, Needs you, Answers, Accounts). A rehearsal fills the form and never
-submits. It runs on the person's own Mac, with their own Chrome and their
-own Claude Code login. Today it is a developer and power-user tool, not a student
-feature: students apply through the extension and the connector (KAN-369).
-KAN-723 designs WorkIt Auto Apply, the Student build of Apply: a desktop
-app for students, beside the extension (decided 2026-11-13, being built;
-the design doc's section 6 says where each workstream stands). It
+Fill engine, writes the answers and essays through WorkIt's Model route
+(`claude -p` for a developer who sets `ask_model: claude`), and shows the
+Apply window: the website's rail, with Auto Apply's Queue, Application Info
+and Job-Site Accounts (`window/src/app.tsx`). A rehearsal fills the form and never
+submits. It runs on the person's own Mac, with their own Chrome.
+WorkIt for Mac, the Student build of Apply (KAN-723), is released: a desktop
+app for students, beside the extension (first notarized release
+2026-12-22, `docs/app-build.md`; the design doc's section 6 says where
+each workstream stands). It
 makes every model call through WorkIt's Model route and does no research
 (ADR 0005), downloads the Fill engine encrypted, puts the Worker extension
 on the Chrome Web Store through the Debugger API, and is compiled without
@@ -39,15 +38,13 @@ Apply has its own domain language. Read `GLOSSARY.md` and `docs/adr/` here,
 not the root ones, for its terms (root `GLOSSARY-MAP.md`). Write each
 glossary entry in ASD-STE100 wording: sentences of 25 words or fewer.
 
-## How it differs from `auto-apply/` and the extension
+## How it differs from the extension
 
-- `auto-apply/` is the design document for WorkIt's auto apply (KAN-223)
-  and its rehearsal records. It holds no runnable code.
 - `autofiller_extension/` is the Chrome extension that students install. It
   fills forms in the student's own Chrome; Scout and the connector write its
   answers, and the WorkIt backend keeps its state.
 - `apply-agent/` is a Python program (uv, Playwright) that runs its own
-  Chrome workers. Hosted models (or Claude) write its answers. Its state is files in the data
+  Chrome workers. WorkIt's Model route (or Claude) writes its answers. Its state is files in the data
   folder, not the WorkIt database. It calls the WorkIt API only through
   the WorkIt client (`docs/workit.md`), as the signed-in student.
 
@@ -76,7 +73,7 @@ has neither.
     release an app that needs it only once the store publishes it
     (`docs/plain-workers/worker-extension-todo.md`, Releases).
 - **Code that differs by OS** (W4 of `../docs/desktop_application_auto_apply.md`,
-  KAN-850): Apply runs on the Mac today, and WorkIt Auto Apply ports to Windows
+  KAN-850): Apply runs on the Mac today, and the app ports to Windows
   and Linux later (F4). A general library comes first: Python's standard
   library, `psutil` (a process's arguments; `pid_exists`), `platformdirs`
   (each OS's data and cache folders), `portalocker` (file locks, only through
@@ -127,7 +124,7 @@ has neither.
   a change to them gets the adversarial review and joins
   `tests/test_submit_guard_hostile.py` (KAN-666).
 - **The Student build leaves the developer parts out** (KAN-723, W3,
-  `src/apply/build.py`). WorkIt Auto Apply is compiled from `apply.student`
+  `src/apply/build.py`). WorkIt for Mac is compiled from `apply.student`
   without the modules in `build.DEVELOPER` (`claude -p`, Claude fill, Rescue,
   Ask Claude, Repairs, Gmail, notifications, the Dock keeper, the Sheet,
   `cli.py`). So a module on the Student path never imports one of them at its
@@ -163,7 +160,7 @@ has neither.
   yourself. `uv run apply ask --list` lists every open form. Print the reply
   to him. Never press the offer's Save for him: only his click in the window
   saves to his sources.
-- **WorkIt Auto Apply's window, from a terminal:** read and drive it with
+- **WorkIt for Mac's window, from a terminal:** read and drive it with
   `uv run apply window ...` (from `apply-agent/`), never a screenshot or an
   accessibility tool first. `uv run apply window state` prints every job as the
   window shows it, as JSON: each held form's answers and their sources, its
@@ -270,8 +267,8 @@ this folder's `CLAUDE.md` for its area.
 - `docs/todo-tracker.md`: the developer-only application to-do tracker (`todos.py`, `todo_scan.py`, `apply app --todos`, `APPLY_DEV_TODOS`, the window's To-dos, `apply window todos`).
 - `docs/captchas-and-bot-blocks.md`: a captcha wait, a block's handoff, or `captcha.py`.
 - `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`: the secrets file, its one key in the keychain through `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
-- `docs/app-build.md`: building WorkIt Auto Apply (`scripts/build_mac.py`), changing what goes into the app, or launching and testing the built app.
-- `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt Auto Apply's window with no port (`apply app`, `app_window.py`), the website's pages in the window (`site_view.py`, D36), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
+- `docs/app-build.md`: building WorkIt for Mac (`scripts/build_mac.py`), changing what goes into the app, or launching and testing the built app.
+- `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt for Mac's window with no port (`apply app`, `app_window.py`), the website's pages in the window (`site_view.py`, D36), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
 - `docs/plain-workers/guide.md`: `apply/plain/`, `worker_mode`, `--into`, or the worker extension; `docs/plain-workers/worker-extension-todo.md` for its store package and what is left.
 - `docs/plain-workers/PROTOCOL.md`: a message between Apply and the worker extension.
@@ -305,11 +302,11 @@ person's data is in one folder, `APPLY_HOME` (default `~/.config/apply/`):
 Apply also writes its output there: rehearsal records, Repairs, Traces and
 the Chrome worker profiles (`APPLY_PROFILES`, under `APPLY_HOME` by
 default). `src/apply/home.py` derives every data path from `APPLY_HOME`.
-WorkIt Auto Apply's own data folder is `home.APP_FOLDER`, each OS's
+WorkIt for Mac's own data folder is `home.APP_FOLDER`, each OS's
 standard place from `platformdirs` (D25); W5 makes it the Student build's
 `APPLY_HOME`.
 
-**WorkIt Auto Apply keeps on the Mac only what can't leave it** (W11,
+**WorkIt for Mac keeps on the Mac only what can't leave it** (W11,
 2026-11-27, `src/apply/local_data.py`): the Worker Chrome profiles and
 their seed, the secrets file and its key in the keychain (its WorkIt
 sign-in, each job-site account's password, and the list of those accounts,
@@ -350,7 +347,7 @@ WorkIt (`GET /apply-app/types`, `apply.answering`) into the data folder's
 the server (`../backend/app/apply_prompts/answering/`).
 In a Developer checkout, when `APPLY_HOME` has no profile, Apply copies the
 Test Person sample data into it and the window shows "Sample data".
-**WorkIt Auto Apply never does** (W11, 2026-11-24): its profile is WorkIt's,
+**WorkIt for Mac never does** (W11, 2026-11-24): its profile is WorkIt's,
 read at each Start with the files it names (`docs/workit.md`), and it keeps
 no profile file, so a first launch needs no `sample/`. `sample/` is a
 Developer checkout's only: kept in the repo, ignored for new files, and
@@ -424,7 +421,7 @@ left out of the app's build.
   is still running as the first line prints, the run also says "Apply
   submitted nothing", and a test that unpacked every line failed 5 runs
   in 400 on a busy machine (2026-11-14). `apply` installs Chrome for Testing and runs
-  `test_plain_guards.py` and `test_plain_routing.py` on a real plain Worker.
+  the plain-Worker tests listed in `mac-tests.yml` on a real plain Worker.
   The hostile pages run in a job of their own beside it, `apply-hostile`.
   CI never runs the Filler tests (`test_*_filler.py`, `test_claude_fill.py`
   and the other files that open Chromium). Run the ones that your change
@@ -737,10 +734,9 @@ Claude wrote, and only WorkIt's `main` is protected.
 
 ## The app's license and notices
 
-WorkIt Auto Apply ships with two legal files (W10 of
+WorkIt for Mac ships with two legal files (W10 of
 `../docs/desktop_application_auto_apply.md`, KAN-848). Both stay in this
-folder, so they move with Apply to `workitjobs/apply-agent` (W0) and the
-app's build (W8) finds them.
+folder, where the app's build (W8) finds them.
 
 - **`legal/EULA.txt`** is the app's license. It is adapted from
   Basecamp's open-source policies under CC BY 4.0: keep its Credits
@@ -780,15 +776,15 @@ app's build (W8) finds them.
   text again in the same PR; Sparkle's when W8 step 3 bundles a release
   other than 2.10.1.
 - **A change to what the app sends off the Mac** (a model call's data, a
-  new WorkIt route, a new outside service) updates the WorkIt Auto Apply
+  new WorkIt route, a new outside service) updates the WorkIt for Mac
   section of `/privacy`, and the app's Privacy Notice (`PRIVACY_NOTICE` in
   `src/apply/app_window.py`), in the same PR (`../frontend/CLAUDE.md`, the legal
   pages).
 
 ## Building the app
 
-`python3 scripts/build_mac.py`, on an Apple Silicon Mac, builds WorkIt Auto
-Apply into `build/out/WorkIt.app` (KAN-833, W8 of
+`python3 scripts/build_mac.py`, on an Apple Silicon Mac, builds WorkIt for
+Mac into `build/out/WorkIt.app` (KAN-833, W8 of
 `../docs/desktop_application_auto_apply.md`). Its docstring lists the steps.
 **One build script for each OS, one file of shared stages** (KAN-859,
 2026-12-16): `scripts/build_common.py` holds what every OS's build does
@@ -1034,8 +1030,7 @@ notices strict (above).
   grows: Sparkle offers an update only when the feed's number is higher
   than the app's, and `pyproject.toml`'s version, the one the student sees
   (`CFBundleShortVersionString`), stays the same over many builds. Not a
-  commit count: that drops when W0 moves Apply to its own repo, and it
-  differs between branches.
+  commit count: it differs between branches.
 - **Nuitka puts the data files in `Contents/MacOS`**, beside the program, and
   names the bundle after the entry file; the script renames it, adds
   `LSMinimumSystemVersion`, `CFBundleURLTypes` (the app claims
@@ -1043,7 +1038,7 @@ notices strict (above).
   `NSAppleEventsUsageDescription` (FocusKeeper's `osascript` sends System
   Events an Apple event as the app, and with no reason macOS refuses it
   and never asks), and signs it again (below), since the edits break
-  Nuitka's signature. The app is about 227 MB, Playwright's driver 128 MB
+  Nuitka's signature. The app is about 223 MB, Playwright's driver 128 MB
   of it.
 - **Every program in the app runs with the hardened runtime** (W8 step 2,
   KAN-950, `sign_app`), in every build, so a test build fails where a

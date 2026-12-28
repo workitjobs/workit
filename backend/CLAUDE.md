@@ -289,7 +289,8 @@ the postings its last read listed** (`touch_unchanged_sources`:
 board ever listed, so a job the board dropped looked listed again after
 each unchanged read and never closed while the board stayed the same
 (KAN-1066). A surge guard (the feed import's
-`_MASS_CLOSE_SHARE` and `_MASS_CLOSE_FLOOR`, imported, not copied) refuses
+`MASS_CLOSE_SHARE` and `MASS_CLOSE_FLOOR` in `app/scraper/constants.py`,
+imported, not copied) refuses
 mass closures. Tests: `tests/test_closures.py`.
 
 ### Bandwidth-saving mechanisms
@@ -350,7 +351,7 @@ uv run python -m app.scripts.purge_old_data  delete rows past app/services/reten
 uv run python -m app.scripts.clock_check     how far production's API clock is from this computer's, from /health's server_time, KAN-1027 (--url for another API, --samples; reads only)
 uv run python -m app.scripts.scrape_worker   one scraper worker cycle: sync catalog, take lease, read boards, batch-write results (--dry-run reads every due board and rolls back every write; --full bypasses quiet board stagger and fingerprint rest; --workers N overrides the 4 readers per hiring system; --metrics FILE, --report FILE; exits 1 only when the cycle failed as a whole; writes the shared database: scrape.yml or the user runs it, never Claude)
 uv run python -m app.scripts.backfill_worker_store ../scraper/jobs.json  copy the scrape's store into the worker's empty postings and sites, once, at the switch to the worker, KAN-1066 (--dry-run rolls back; refuses, exit 2, once the worker keeps postings; scrape.yml's `backfill` input runs it; never Claude)
-uv run python -m app.scripts.publish_engine publish --key <file> [--min-app <version>]  minify a Fill engine build (needs `npm ci --prefix autofiller_extension/store` once), put its copyright notice first, sign it and put it last in the ApplyEngine bucket for WorkIt Auto Apply, KAN-836 (`publish-engine.yml` runs it on each merge that moves the engine pointer; --min-app defaults to app/scripts/engine_min_app.txt; --dry-run uploads nothing; `make-key <file>` makes the signing key once; writes Storage: CI or the user runs it, never Claude)
+uv run python -m app.scripts.publish_engine publish --key <file> [--min-app <version>]  minify a Fill engine build (needs `npm ci --prefix autofiller_extension/store` once), put its copyright notice first, sign it and put it last in the ApplyEngine bucket for WorkIt for Mac, KAN-836 (`publish-engine.yml` runs it on each merge that moves the engine pointer; --min-app defaults to app/scripts/engine_min_app.txt; --dry-run uploads nothing; `make-key <file>` makes the signing key once; writes Storage: CI or the user runs it, never Claude)
 uv run python -m app.scripts.embed_banks     the bank job, KAN-726: listen and embed stale banks until stopped (--once sweeps once); the team computer only, with EMBEDDING_PROVIDER=ollama (app/services/matching/CLAUDE.md); it runs from its own checkout there, so a merge reaches it only after "After a merge to main" in docs/scraper_gh_action/plan.md
 python3 scripts/fetch_tectonic.py              Tectonic + warm, trimmed cache into vendor/ (resume PDFs; once per checkout, again for KAN-1061's faster compile)
 uv run python scripts/build_education.py       data/schools.tsv and data/fields_of_study.tsv from IPEDS, Hipo and CIP (yearly; --src DIR builds from files)
@@ -588,14 +589,14 @@ Find files with a directory listing; these are the rules for where code goes.
   feature picks a size there; it never builds an `LLM` itself, so the
   `SCOUT_*` settings stay the one place a model is named
   (`../scout/CLAUDE.md`, "Which model, where").
-- **WorkIt Auto Apply's Send report** (`routers/apply_reports.py`, D26,
+- **WorkIt for Mac's Send report** (`routers/apply_reports.py`, D26,
   KAN-837): `POST /apply-app/reports` keeps a report from the app's
   support form (a category, the student's words, whether WorkIt may email
   them, and an Application's Record and masked Trace if they include
   one); admins read them, with the student's email, under
   `/admin/apply-reports` and `DELETE` one once its problem is fixed, so the
   table has no retention period (`services/retention.py` says why).
-- **WorkIt Auto Apply's Model route** (`routers/apply_app.py`, KAN-723,
+- **WorkIt for Mac's Model route** (`routers/apply_app.py`, KAN-723,
   `../docs/desktop_application_auto_apply.md`, W1) runs the desktop app's
   `ask`s. **`POST /apply-app/ask` builds each prompt on the server** (D5):
   the app sends a kind and its data, and `app/apply_prompts/` holds each
@@ -614,7 +615,12 @@ Find files with a directory listing; these are the rules for where code goes.
   **Until Apply's calls send kinds, each ported prompt has a copy in
   `apply-agent/`; a change goes into both in the same PR**
   (`apply-agent/docs/prompts-and-gates.md`, which lists the prompts already
-  gone from Apply). The guides live only here: Apply classifies
+  gone from Apply). **The Question-type guides have two copies here, and
+  they drift**: `apply_prompts/answering/types/` (`apply_prompts/guides.py`)
+  serves the Model route and `GET /apply-app/types`;
+  `auto_apply/type_guides/` (`auto_apply/question_types.py`) serves the
+  connector, plans and written answers. Merging them into one is still
+  open. Apply classifies
   questions and checks plans with their front matter, which it fetches
   from `GET /apply-app/types` (`guides.served`) and keeps in its data
   folder, so a change reaches every app with the deploy.
@@ -674,7 +680,7 @@ Find files with a directory listing; these are the rules for where code goes.
   that moves the engine pointer (`.github/CLAUDE.md`, "Publish the Fill
   engine"). The server never checks a signature: the app does, with the
   public key compiled in, so a bucket someone else wrote to still runs
-  nothing. **WorkIt Auto Apply's profile is WorkIt's** (W11, 2026-11-24):
+  nothing. **WorkIt for Mac's profile is WorkIt's** (W11, 2026-11-24):
   `GET /apply-app/profile` answers the student's Fill engine profile and
   policies, built from what WorkIt holds exactly as the extension builds
   them (`queries/engine_student.py` reads the rows its routes answer,
@@ -1087,7 +1093,7 @@ Find files with a directory listing; these are the rules for where code goes.
   which reached `_cost` as a `Decimal` and failed against a float. The
   answer is kept 10 minutes per `days` (`KEEP_SECONDS`, `forget()`), as
   every admin read since Scrape Health. **Not recorded:** embeddings (no
-  chat model) and WorkIt Auto Apply's own calls from a Developer checkout
+  chat model) and WorkIt for Mac's own calls from a Developer checkout
   with `ask_model: claude`. The Model route's cap still counts in
   `model_usage`; `ai_calls` only shows its calls as `mac`. Tests:
   `tests/test_ai_usage_admin.py`, `tests/test_ai_calls.py`.
@@ -1108,7 +1114,7 @@ Find files with a directory listing; these are the rules for where code goes.
   after it holds one board's values ("oversized: 5123 listings"), so each
   board would be its own group. **The reasons list holds boards the
   failing list lacks**: a failed publish marks its task failed but never
-  calls `record_failure` (`worker._checkpoint_board`), so on 2026-11-15 the
+  counts a board failure (`worker.py`'s `bulk_record_failure`), so on 2026-11-15 the
   page showed 2 failing boards while 90 reads had failed, 88 for one
   cause. **The page prints `scraper_tasks.error` as it is stored**, so
   `_sanitize_error` (`scraper/tasks.py`) is the only guard: it masks
@@ -1162,7 +1168,7 @@ Find files with a directory listing; these are the rules for where code goes.
   /extension/config` is public and answers `{"disabled_job_systems":
   [{"job_system", "name", "link_pattern"}]}`; the extension reads it every 15
   minutes and fills none of them, with no Store release. `link_pattern`
-  (`hosts.py`) is for a client with a link and no engine: WorkIt Auto Apply's
+  (`hosts.py`) is for a client with a link and no engine: WorkIt for Mac's
   Find jobs, which offers none of their jobs. The list lives in the database,
   not in config: the backend's small settings are env vars
   (`app/config.py`), but changing one needs a redeploy
@@ -1279,7 +1285,7 @@ Find files with a directory listing; these are the rules for where code goes.
   must use `typed_text` too. No feed reads an added job: `LISTED` leaves
   it out of the Jobs page, search, Scout and every `postings.listed`
   caller. Status `unlisted` is unused (models/CLAUDE.md). Tests:
-  `tests/test_added_jobs.py`, `tests/test_unlisted_postings.py`. A Sent
+  `tests/test_added_jobs.py`, `tests/test_tracked_added_jobs.py`. A Sent
   resume (`services/sent_resumes.py`) and `mark_applied` take an open
   posting or one `postings.tracked_by` the student (KAN-544): a scraped
   posting they have an application on, added or closed by the feed since.
@@ -1296,7 +1302,7 @@ Find files with a directory listing; these are the rules for where code goes.
   back. Tests: `tests/test_tracker.py`.
 - **What each application sent** (W11, `routers/sent_applications.py`,
   table `sent_applications`, `models/applications.py`'s
-  `Sent_Application`): WorkIt Auto Apply's applied write keeps each
+  `Sent_Application`): WorkIt for Mac's applied write keeps each
   question and the answer it filled and read back (`ai` on one AI wrote;
   never a password, PIN or SSN answer), so no Record of it stays on the
   student's Mac, and the application's page shows it under What You Sent.
@@ -1380,7 +1386,9 @@ Find files with a directory listing; these are the rules for where code goes.
   **Every written question has a Question type** (KAN-369, Apply's
   essay writer made general): `auto_apply/question_types.py` classifies a
   question into one of 15 types or `general`, and each type's guide is a
-  file in `auto_apply/type_guides/` whose front matter code reads (its
+  file in `auto_apply/type_guides/` (the copy the connector reads; the
+  Model route reads `apply_prompts/answering/types/`, and the two drift)
+  whose front matter code reads (its
   summary, company link, default length, match patterns and slots) and
   whose body is guidance `get_next_application` hands out as data (each
   question its type and default length, `guides` by type). A question's
@@ -1444,7 +1452,7 @@ Find files with a directory listing; these are the rules for where code goes.
   (`answer_bank._unsupported`: `checks.problems` and the truth check,
   plain code), and names no company WorkIt knows
   (`answer_bank.companies_named`), flagged `review` for the student.
-  WorkIt Auto Apply's PATCH names its form by `job_id` (a WorkIt job, whose
+  WorkIt for Mac's PATCH names its form by `job_id` (a WorkIt job, whose
   company the server reads itself), else by the `company` it holds for the
   posting, and learns the bank's version from `GET
   /apply-app/usage`, which it asks before each Application. The companies WorkIt knows (`queries.fetch_company_names`)
@@ -1462,9 +1470,9 @@ Find files with a directory listing; these are the rules for where code goes.
   (`DELETE .../answers`) takes the answer out of the bank too. The
   extension plans every form with the bank, so a saved question never
   reaches their Claude. Seam-2 tests:
-  `tests/test_connector_saved_answers.py`, `tests/test_answer_bank.py`. Seam-2 tests:
-  `tests/test_connector_checks.py`. The writing samples are KAN-384's;
-  until then `pipeline.writing_samples` holds none. **Which job postings it takes is
+  `tests/test_connector_saved_answers.py`, `tests/test_answer_bank.py`,
+  `tests/test_connector_checks.py`. The writing samples are KAN-384's
+  (`written.writing_samples` reads `writing.sample_texts`). **Which job postings it takes is
   one list, `app/auto_apply/hosts.py`** (every hiring system the Fill engine fills, KAN-370): the matches
   and `queue_applications` require its SQL form (`AUTO_APPLY_SUPPORTED` in
   `queries/jobs/filters.py`) and `JobListing.auto_apply` its Python form,
@@ -2554,7 +2562,7 @@ go then. A change needs to work on Cloudflare only.
   each size runs on the default chain. The
   `AI_*` usage limits are optional (defaults in `app/config.py`).
   `WORKIT_ADMINS` names who reads fill reports; unset, no one can.
-  `DESKTOP_APP_DEVELOPERS` names who gets WorkIt Auto Apply's prompts
+  `DESKTOP_APP_DEVELOPERS` names who gets WorkIt for Mac's prompts
   (`/apply-app/prompt`) and who has no Usage cap (KAN-1048); unset, no one
   does.
   `TURNSTILE_SECRET_KEY` turns on signup's CAPTCHA check, and goes in only
@@ -2619,7 +2627,7 @@ go then. A change needs to work on Cloudflare only.
   profile read. So no one `upgrade head` is safe: before the deploy it
   drops a column the running code reads (every signed-in request 500), and
   after it the new code runs without its table (the extension's bank reads
-  and saves, the Written Answers page's saves, WorkIt Auto Apply's PATCH and
+  and saves, the Written Answers page's saves, WorkIt for Mac's PATCH and
   `GET /apply-app/usage` 500). The order, once the PR has merged (never from
   its branch: `alembic/CLAUDE.md`):
   1. `uv run alembic upgrade d6a2f8c41e07` right away. It only adds two
@@ -2655,9 +2663,7 @@ go then. A change needs to work on Cloudflare only.
   from the group's local branch, before any file was on `main`, so every
   Alembic command from `main` failed with "Can't locate revision" until
   this PR (`alembic/CLAUDE.md`, "Commit the migration in the same PR that
-  applies it"). No model maps the table or the columns yet, so `alembic
-  check` lists them until the group's code merges. The running code
-  ignores them; `d0f6c68dae1d` also moved each minor and specialization
+  applies it"). `d0f6c68dae1d` also moved each minor and specialization
   out of a school's `field_of_study`, which then holds the major alone.
 - **`GET /jobs` reads `job_postings`**, filled by the import on a schedule
   (`../.github/CLAUDE.md`). A deploy changes no jobs, and an empty table is an
@@ -2783,11 +2789,10 @@ go then. A change needs to work on Cloudflare only.
   already decided as read, so applying it early is safe. It goes to `main`
   in its own PR first, then is applied, then KAN-427 merges.
 - **Apply `bd730e8ab454` (`job_postings.closed_reason`, KAN-412) as soon as
-  it merges.** It only adds a nullable column and a CHECK every row meets, and
-  no code maps it yet, so it is safe for every deploy. The import that writes
-  it (why a scraped job closed) follows in its own PR, whose dry-run scrape
-  check and every scheduled import fail on a database without it; and the
-  model maps it, so a company job's insert fails there too.
+  it merges.** It only adds a nullable column and a CHECK every row meets.
+  The import writes it (why a scraped job closed) and the model maps it, so
+  the dry-run scrape check, every scheduled import and a company job's
+  insert fail on a database without it.
 - **`d9b579e66623` (`job_postings.company_domain`, KAN-442) went on before
   the code that maps it** (applied to the shared database on 2026-10-29).
   The model selects the column with every listing and the import writes it,
@@ -2833,8 +2838,7 @@ go then. A change needs to work on Cloudflare only.
   three old tables.
 - **Apply `a3c6e9f1b274` (`built_resumes.page_settings`, KAN-435) as soon as
   it merges.** It only adds a JSONB column whose default `{}` is Jake's own
-  page, and no code maps it yet, so it is safe for every deploy. The Format
-  menu follows in its own PR. Its model selects the column with every built
+  page. Its model selects the column with every built
   resume, so a database without it fails every built resume route.
 - **Batch apply's migrations (KAN-369, `d1a7c3e5f902` through
   `f4a8c1d6e273`) are on main ahead of their code**, so they can be applied
@@ -2842,9 +2846,7 @@ go then. A change needs to work on Cloudflare only.
   `applicant_profiles.location` and `experience_banks.removed_skills`, so
   deployed first, every signed-in student request answers 500. They only
   add tables and nullable or defaulted columns (and re-key the new
-  `company_briefs`), so applying them early is safe. Until batch apply's
-  models merge, `alembic revision --autogenerate` proposes dropping its
-  tables and columns: delete those lines from any migration it writes.
+  `company_briefs`), so applying them early is safe.
 - **Apply `a3d7f1c9e2b4` (`bank_skills.built_resume_id`, resume-local
   skills) before the deploy that maps it.** Every skill insert names the
   column, so deployed first, uploads, Import Again and Add skill answer
@@ -2956,11 +2958,7 @@ go then. A change needs to work on Cloudflare only.
 - **Apply `3f7a2c9d1e84` only AFTER deploying KAN-240.** It drops
   `resumes.parsed_json`, which the code before KAN-240 names in every
   upload's INSERT, so applying it first makes every resume upload answer
-  500. The order: merge and deploy, then `uv run alembic upgrade head`. The
-  Chrome autofiller still reads
-  `parsed_json` through `GET .../resumes/{id}`, which now returns no such
-  key; its owner is moving it to the bank (`../autofiller_extension/`, not
-  ours to change).
+  500. The order: merge and deploy, then `uv run alembic upgrade head`.
 - **Apply `5753545063f3` before deploying KAN-207.** It adds
   `applicant_profiles.default_built_resume_id`, which the model maps, so the
   new code's signup INSERT fails on a database without it
@@ -3020,7 +3018,7 @@ why each rule exists.
   says `paste` only for `deps.is_admin`: a student's page shows no code,
   so nobody can be talked into sending one.
 - **WorkIt keeps every session it makes, and only the app's downloads the
-  Fill engine** (D28, D36; `../docs/auth.md`, "WorkIt Auto Apply's web
+  Fill engine** (D28, D36; `../docs/auth.md`, "WorkIt for Mac's web
   view"): each trade keeps the new session's `session_id` in
   `app_sessions` with its kind, `app` or `web_view`, and the engine's two
   routes and `POST /apply-app/web-view-code` take only an `app` session

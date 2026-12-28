@@ -87,9 +87,7 @@ or merge the rejection ledger before closing the cycle.
 
 The workflow does not approve or merge PRs, or push catalog changes to main.
 The three-hour workflow reads only the catalog already committed on main and no
-longer calls `build_boards.py`. On an unprotected main branch, requiring a human
-review remains a team convention; configure branch protection if it must be
-enforced by GitHub. Adding commits to a rolling PR may dismiss previous
+longer calls `build_boards.py`. Adding commits to a rolling PR may dismiss previous
 approvals according to the repository's review settings.
 
 Enable **Allow GitHub Actions to create and approve pull requests** under the
@@ -98,8 +96,12 @@ write` and `pull-requests: write`; despite the setting's name, it only creates o
 updates a PR, never approves one. Scheduled and manual publishing use trusted
 main code; proposal-branch code is never executed, and only proposal data is read.
 
-As verified on 2026-10-28, this repository's Actions PR-creation setting is still
-disabled, so publishing is not active until it is enabled. PR events created with
+The setting is on (checked 2026-12-28). The first proposal, PR #270
+(`codex/board-discovery-after-0`), was opened 2026-10-29 and closed without
+merging on 2026-10-30. Since then every scheduled run fails at once with "Last
+discovery PR was closed without merging; reopen it to resume review" (each
+daily run from 2026-12-21 to 2026-12-28 failed so), so discovery proposes
+nothing until that PR is reopened. PR events created with
 `GITHUB_TOKEN` create approval-required workflow runs: a developer must choose
 **Approve workflows**, then wait for the checks to pass before merging. See
 [GitHub's workflow-trigger documentation](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).

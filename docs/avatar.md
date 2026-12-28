@@ -77,14 +77,15 @@ Re-encoding also:
   and each new URL made the browser download the same photo again.
 - **Delete** (`DELETE`): clear the column, commit, then remove the file.
 - **Account deletion**: the profile row cascades from `auth.users`, but
-  Storage objects do not. Nothing cleans up `Avatar/<id>/` yet — the same gap
-  resumes have.
+  Storage objects do not. So Delete Account (`DELETE /auth/me`) first
+  removes every file under `<id>/` in each of `ACCOUNT_BUCKETS`
+  (`Resume`, `Avatar`; `backend/app/routers/auth.py`).
 
 ## Who can see it
 
 Any signed-in account can view any applicant's photo: `GET` depends on
 `get_current_account`, so anonymous requests are a 401, but there is no
-ownership check. Only upload and delete are owner-only (`_assert_can_edit`).
+ownership check. Only upload and delete are owner-only (`assert_applicant_owns`).
 If viewing ever needs narrowing — say, recruiters only for applicants who
 applied to their company — add the check in `get_avatar`.
 

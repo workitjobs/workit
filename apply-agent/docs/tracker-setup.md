@@ -1,15 +1,15 @@
 # The Tracker and your Applications Tracker
 
-Apply keeps two records. They have different jobs (root `docs/adr/0007`, KAN-544):
+Apply keeps two records. They have different jobs (root `docs/adr/0007-applications-tracker-is-the-record.md`, KAN-544):
 
 - **Your Applications Tracker on WorkIt** (`https://workitjobs.ai/applications`) is the record of each job that you applied to. Apply writes to it as you, while it works.
-- **Apply's Tracker** is a file in your data folder (`tracker.json`). It is Apply's own working state: the Holds to approve, the Missing facts to answer, the Requests, the Employer accounts and the Answer bank list. You do not edit it by hand.
+- **Apply's Tracker** is a file in your data folder (`tracker.json`). It is Apply's own working state: the Holds to approve, the Missing facts to answer, the Requests and the Employer accounts. You do not edit it by hand.
 
 Apply does not write to a Google Sheet any more. The old **Tracker Sheet** is retired.
 
 ## Set up
 
-There is nothing to set up for Apply's Tracker. For your Applications Tracker, log in to WorkIt one time. It opens WorkIt in your browser: sign in there, press Connect, and paste the code it shows (the page shows it only to WorkIt's admins).
+There is nothing to set up for Apply's Tracker. For your Applications Tracker, log in to WorkIt one time. It opens WorkIt in your browser: sign in there, and allow the browser to open the sign-in link: Apply takes it, with no code to paste.
 
 ```sh
 uv run apply login
@@ -23,10 +23,10 @@ uv run apply login
 |---|---|
 | submitted (by a run, by you from a rehearsal's held page, or `apply applied`) | **Applied**, with the resume that the form was given as its Sent resume |
 | handoff, missing fact | **Needs you** |
-| held | **Queued** |
+| held | **Needs you** |
 
 - Apply finds the job by its link. When WorkIt does not list the job, Apply adds it as an added job that only you see.
-- A later status for the same job moves the same row. Needs you and Queued never move a job that is already Applied (or later) back.
+- A later status for the same job moves the same row. Needs you never moves a job that is already Applied (or later) back.
 - A rehearsal that you do not submit writes nothing.
 - The Sent resume is the copy of the resume in the data folder's `sent/<date>/<application>/` folder.
 

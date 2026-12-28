@@ -219,7 +219,8 @@ Lisul makes the account and sends the form; nobody else creates it.
    account (`frontend/CLAUDE.md`).
 2. Finish onboarding with a sample resume from `frontend/public/resumes/`,
    so the experience bank has entries and skills.
-3. On Profile, add one or two Writing Samples (any short text the team
+3. In Settings, Files & Sign-Up (`/settings/files`, under Application
+   Info), add one or two Writing Samples (any short text the team
    wrote), so `get_writing_samples` and `save_style_card` have something to
    work on.
 4. Install the WorkIt extension, open Auto Apply, and start a batch (or the

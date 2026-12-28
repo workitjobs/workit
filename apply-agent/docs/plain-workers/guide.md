@@ -148,7 +148,7 @@ permission):
 
 ## Plain Workers: page code through the debugger (KAN-839, a spike)
 
-WorkIt Auto Apply puts the worker extension on the Chrome Web Store
+WorkIt for Mac puts the worker extension on the Chrome Web Store
 (`../../../docs/desktop_application_auto_apply.md`, D4 and W6). A store copy may run code that
 isn't in its package only through the Debugger API or the User Scripts API, and the User Scripts
 API is for the user's own code. Until KAN-839 the extension ran Apply's page code (`eval`) through
@@ -638,8 +638,8 @@ Branded Chrome takes the worker extension only by the user's own clicks. `apply.
 helps with each click and confirms it. It refuses to start while a plain Worker of the folder runs.
 
 - **What Apply does.** It opens branded Chrome on the seed, in front, through `open` on the Mac
-  (`launcher.start_in_background`), so Chrome is never the app's child: as one, macOS blamed WorkIt Auto
-  Apply when Chrome's updater changed Google Chrome.app ("prevented from modifying apps", 2026-11-21).
+  (`launcher.start_in_background`), so Chrome is never the app's child: as one, macOS blamed WorkIt for
+  Mac when Chrome's updater changed Google Chrome.app ("prevented from modifying apps", 2026-11-21).
   Chrome 157 opens no `chrome://` page named on its command line (a New Tab instead), so for Developer
   mode Apply puts `chrome://extensions` on the clipboard and the step says to paste it in the address
   bar; the "check the card" step does the same with the card's details page. At Load unpacked it

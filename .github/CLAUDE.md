@@ -256,7 +256,7 @@ checkout --detach <that SHA>`. This is the "Pin fill-engine to the commit
 this branch actually records" step in `ci.yml` (`extension-store-build`)
 and `mac-tests.yml` (`extension`), the `apply-setup` action (`apply-fast`,
 `apply`, `apply-hostile` and `apply-nightly.yml`), `extension-nightly.yml`,
-`live-canary.yml`, `publish-extension.yml` and `publish-engine.yml` — seven places, one pattern. If `actions/checkout`
+`live-canary.yml`, `deploy.yml`, `publish-extension.yml` and `publish-engine.yml`: one pattern in every place. If `actions/checkout`
 ever fixes this upstream, these steps are redundant but harmless; don't
 remove them without confirming a real run's build log prints the version
 `git ls-tree HEAD` actually names, not just that the step exists.
@@ -277,9 +277,8 @@ for `autofiller_extension/test/autofiller_extension/fill-engine`, found
 nothing, and failed every run with "fatal: cannot change to
 'autofiller_extension/fill-engine': No such file or directory" right after a
 successful submodule checkout. Fixed by adding `working-directory: .` on the
-pin step itself in every job that sets a non-root default (five of the seven:
-all but `publish-extension.yml` and `publish-engine.yml`, which set no
-job-wide default). A step's own `working-directory:` is always resolved from
+pin step itself in every job that sets a non-root default (`deploy.yml`
+sets it too). A step's own `working-directory:` is always resolved from
 `$GITHUB_WORKSPACE`, never nested inside the job's default, so this is safe
 to copy into another place if one is ever added. The `apply-setup` action's
 copy sets it too.
@@ -676,8 +675,8 @@ variable `SCRAPER` picks the way (Settings → Secrets and variables →
 Actions → Variables): `worker` runs the backend's scraper worker
 (`app.scripts.scrape_worker`; `backend/CLAUDE.md`, "Scraper worker"),
 which reads the due boards, writes them batch by batch, reads pages and
-closes jobs in one step; anything else, or no variable, runs the scraper
-package and then the import, as before. A manual run's `scraper` input
+closes jobs in one step; `scrape`, or no variable, runs the scraper
+package and then the import, as before. Any other value fails the run. A manual run's `scraper` input
 overrides it for that run. A PR run follows it, so a PR proves the way the
 schedule runs, and a change under `backend/app/scraper/` starts one too.
 **Switching back is the setting, with no commit**: the scrape's steps stay
@@ -789,10 +788,9 @@ before, and a shorter PR run not yet taken up are in
   computer's Ollama with the code's default model, `qwen3-embedding:4b`, the
   one model every vector comes from (the computer's bank job embeds the
   banks). Every other workflow leaves the default, `none`.
-- **The company list** (`scraper/boards.csv`) is grown by `build_boards.py`
-  before every scrape, from the curated GitHub lists, so a company they name
-  today is read on the next run without a commit. It only ever adds; the rules
-  are in `scraper/CLAUDE.md`.
+- **The company list** (`scraper/boards.csv`) is never grown by the scrape:
+  no workflow runs `build_boards.py`. It grows only through a reviewed PR
+  (`discover-boards.yml`); the rules are in `scraper/CLAUDE.md`.
 - **The import retries its own transaction when the connection drops**
   (`import_jobs.IMPORT_ATTEMPTS`, three tries 10 seconds apart), so a
   `DATABASE_URL` pooler disconnect doesn't fail a good scrape. Nothing else is
@@ -866,8 +864,7 @@ scrape). It deletes rows past their retention period and logs a count per
 table, never a row. The periods live in one place,
 `backend/app/services/retention.py`'s `RETENTION`, and the privacy policy's
 retention section quotes the same numbers (KAN-474): change both together.
-A rule whose table does not exist yet (`fill_events`, until KAN-476) is
-skipped and logged as such.
+A rule whose table does not exist yet is skipped and logged as such.
 
 - **Closed job postings go too** (KAN-1117, `purge_closed_postings`): a
   scraped posting closed for more than `JOB_POSTING_RETENTION_DAYS` (default
@@ -1052,7 +1049,8 @@ not a re-run.
 - **Still open:** no notification when a submitted version clears (or
   fails) Google's review — that's checked by hand in the Dashboard for
   now.
-- **Still open: no publish from a merge has passed** (2026-11-26). From
+- **Still open: no publish from a merge has passed** (checked 2026-12-28;
+  the last, 2026-12-24, failed). From
   2026-11-03, after KAN-447's key, to 2026-11-05 every upload failed with
   "Permission denied on resource 'publishers/…/items/…' (or it might not
   exist)": a wrong item or publisher id in the secrets, or an account that
@@ -1066,7 +1064,9 @@ not a re-run.
   screen In production, a new client and token, and a new publisher
   (`docs/secrets.md`). The old item stays under a team member's own
   publisher, so instead of a transfer the WorkIt publisher got a new item
-  (KAN-1087); publishing waits on that item's first review.
+  (KAN-1087); publishing waits on that item's first review. The access
+  token works again: the merges' runs since fail at the upload, with the
+  same "Permission denied on resource 'publishers/…/items/…'".
 
 ## Chrome publish check (`workflows/chrome-publish-check.yml`, KAN-949)
 
@@ -1280,11 +1280,9 @@ give each step's mechanism; these are its rules.
   the bucket could put code on every Windows student's computer.
   Whoever can change a workflow on `main` can read them, so a workflow
   change gets the same review as code.
-- **Not run yet in this shape** (2026-12-22): a workflow runs only from
-  `main`, so the four jobs first run after the merge. Checked before:
-  actionlint, the Windows release build on a laptop, and the publish
-  job's checks on its files. The first two runs after the merge are the
-  Windows update test (P10 step 5).
+- **Run in this shape** (2026-12-25): a manual run from `main` passed all
+  four jobs (`prepare`, `build-mac`, `build-windows`, `publish`), after
+  three failed runs on 2026-12-24 and 2026-12-25.
 - **Time and cost.** `windows-2025` builds the Windows app, not measured
   yet (a 16 GB laptop: about 7 minutes). `macos-15` has 3 M1 cores and 7 GB. The first run
   (2026-11-27, before step 2) took 10 minutes 16 seconds: 9 minutes 58
@@ -1293,9 +1291,10 @@ give each step's mechanism; these are its rules.
   minutes 42 seconds to build and 21 minutes 39 seconds for Apple to
   notarize, which varies from run to run. The job's
   timeout is 90 minutes, the notarize step's 45. The run takes one of the
-  organization's 5 macOS jobs (CI, the Apply jobs) and can queue behind
-  them. Free while the repo is public; once W0 makes Apply's repo private,
-  a Mac minute counts as about 10 of the plan's free minutes.
+  organization's 5 GitHub macOS jobs (CI's `web-view`, `apply-nightly.yml`)
+  and can queue behind them; Apply's PR jobs run on developers' Macs
+  (`mac-tests.yml`, KAN-1150). Free while the repo is public; were it
+  private, a Mac minute counts as about 10 of the plan's free minutes.
 - **Setup, once** (the user's steps): the bucket `auto-apply-desktop`, its
   custom domain `downloads.workitjobs.ai`, the token, and the
   `/auto-apply-desktop` sync to the environment (done 2026-11-26). Then,

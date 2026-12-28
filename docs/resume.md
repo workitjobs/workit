@@ -1,12 +1,12 @@
 # Resume — Schema Design
 
-Defines the `resumes` table and its structured content tables. KAN-50
+Defines the `resumes` table and where a resume's facts live. KAN-50
 explicitly deferred resume work (line 257: "Leave resume storage and parsing
 to Brian's separate work"), so this doc owns the full resume domain.
 
 ## The experience bank replaces the content tables (KAN-206)
 
-The `resume_*` content tables below were never built; an upload's reading
+The `resume_*` content tables first designed here were never built; an upload's reading
 goes into the experience bank (ADR 0003). Resume facts now live in
 the **experience bank** (terms: `GLOSSARY.md`), stored once per student and
 not per resume, so a built resume is a live view of it (ADR 0001):
@@ -19,9 +19,10 @@ applicant_profiles
   └── bank_skills        a plain list, each with an optional group, in the student's order (KAN-816)
 ```
 
-- **Six entry sections, not seven.** Skills is the seventh section, but a
-  skill is its own row (`bank_skills`), so the `bank_section` enum has six
-  values.
+- **Six fixed entry sections, and `custom`.** Skills is the seventh
+  section, but a skill is its own row (`bank_skills`), so the `bank_section`
+  enum has the six fixed entry sections and `custom`, a section the student
+  names (KAN-498, `custom_sections.md`): seven values.
 - **One entry shape for every section.** Title (required), organization,
   the organization's description (what the resume writes in brackets after
   its name, kept apart so a form gets the name alone, KAN-893), location,
@@ -88,10 +89,10 @@ view a newer version is a delete and an upload, which leaves the bank the
 same. Deleting an upload deletes its entries and skills. Until 2026-10-23
 an import merged into the entry the bank already had (ADR 0003).
 
-**Each import records what it found** (KAN-343, `bank_by_resume.md`): a
-source row per entry and skill, so the Experiences view can show one
-resume's facts. Built resumes need none; their choice rows say what they
-show.
+**Each import records what it found** (KAN-343, ADR 0005,
+`bank_by_resume.md`): each entry and skill it writes carries its upload's
+`resume_id`. The first design's source tables were dropped. Built resumes
+need none; their choice rows say what they show.
 
 KAN-211 had import return drafts the student saved one by one, and wrote
 nothing itself. Students uploaded, saw nothing happen and never found the
@@ -136,13 +137,9 @@ applicant_profiles
   has at most one tailored resume per student (a unique key; NULLs distinct).
   Deleting the posting deletes its tailored resume; sent resumes keep their
   own file.
-- **Tailor makes the tailored resume** (KAN-217). A run proposes changes
-  and saves nothing; Done copies the starting resume's choices (the
-  tailored one if it exists, else the newest base resume), applies the
-  accepted changes and saves them on the posting's one tailored resume.
-  Tailor changes only what shows, the order, which variant shows and which
-  skills show. Every wording passes the truth-rule check twice: when the
-  model proposes it and when the student approves it.
+- **Tailor makes the tailored resume** (KAN-217). One click rewrites and
+  saves the posting's one tailored resume; `tailor_resume.md` has the
+  design.
 - **The limit is 5 uploaded resumes.** Built resumes (base and tailored)
   and sent resumes do not count (KAN-268; base resumes counted before).
   The API checks before writing, on upload.
@@ -194,41 +191,14 @@ keeps nothing.
 - **Sent resumes kept before KAN-267** keep their PDF (or Word file) in
   Storage, some with no job posting (downloads), and open as before.
 
-The rest of this file is the original design for uploaded resumes.
-
-## Relationship to KAN-50 tables
-
-```
-profiles              (KAN-50)  — auth identity
-  └── applicant_profiles (KAN-50)  — stable contact info, links
-        └── resumes                — file metadata, raw_text
-              └── resume_education        — schools, degrees
-              └── resume_experience       — jobs held
-              └── resume_skills           — skill tags
-              └── resume_projects         — personal/academic projects
-              └── resume_certifications   — certs and licenses
-```
-
-`resumes` hangs off `applicant_profiles`, not `profiles`, so the DB enforces
-that only applicants can own resumes. The applicant profile must exist before
-the first upload — correct onboarding order (contact info first, then resume).
-
-## Upload → parse → verify flow
-
-1. User uploads a file (PDF, DOCX, etc.) → stored at `resumes.storage_path`.
-2. The API extracts text → `resumes.raw_text`; the parser reads it, status →
-   `parsed` (`parse_failed` when it finds nothing).
-3. (Superseded: the content tables were never built.) What the parser read
-   is merged into the experience bank in the same transaction; see above.
-
 ## Re-upload behavior
 
-Each upload creates a **new `resumes` row**. Old resumes and their content
-tables are kept. The applicant's active ("primary") resume is
+Each upload creates a **new `resumes` row**. Old resumes are kept.
+The applicant's active ("primary") resume is
 `applicant_profiles.default_resume_id`, a nullable FK with `ON DELETE SET
 NULL` — one per applicant by construction, cleared when that resume is
-deleted. The `resumes.is_default` column and partial unique index sketched
-below were never built; the pointer replaced them. The applicant can switch
+deleted. A `resumes.is_default` column was designed and never built; the
+pointer replaced it. The applicant can switch
 their default (`PUT /applicants/{id}/resumes/{resume_id}/default`) or delete
 old versions.
 
@@ -238,241 +208,3 @@ SQLAlchemy connects as a privileged role, so Postgres RLS policies do not
 fire. Authorization lives in FastAPI — endpoints verify that the authenticated
 user owns the `applicant_profiles` row before allowing resume operations.
 No RLS policies are defined for these tables.
-
-## Diagram
-
-```mermaid
-erDiagram
-    PROFILES ||--o| APPLICANT_PROFILES : "applicant details"
-    APPLICANT_PROFILES ||--o{ RESUMES : "resume versions"
-    RESUMES ||--o{ RESUME_EDUCATION : "degrees"
-    RESUMES ||--o{ RESUME_EXPERIENCE : "jobs"
-    RESUMES ||--o{ RESUME_SKILLS : "skills"
-    RESUMES ||--o{ RESUME_PROJECTS : "projects"
-    RESUMES ||--o{ RESUME_CERTIFICATIONS : "certs"
-```
-
-## Enums
-
-```sql
-CREATE TYPE resume_status AS ENUM ('uploaded', 'parsed', 'parse_failed');
-```
-
-## Tables
-
-### resumes
-
-One row per uploaded resume file or pasted resume snapshot.
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | `uuid` | PK, default `gen_random_uuid()`. |
-| `applicant_id` | `uuid` | FK → `applicant_profiles.profile_id`, `ON DELETE CASCADE`. |
-| `original_filename` | `text` | Optional for pasted text. |
-| `storage_path` | `text` | Supabase Storage path for uploaded files. Optional. |
-| `file_hash` | `text` | SHA-256 hash of the uploaded file. Optional. |
-| `status` | `resume_status` | Default `uploaded`. |
-| `raw_text` | `text` | Extracted or pasted resume text. |
-| `parsed_json` | `jsonb` | Dropped in KAN-240 (`3f7a2c9d1e84`): the reading goes into the experience bank. |
-| `is_default` | `boolean` | Default false. One default per applicant. |
-| `created_at` | `timestamptz` | Default now. |
-| `updated_at` | `timestamptz` | Default now. |
-
-```sql
-CREATE TABLE resumes (
-    id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    applicant_id      uuid NOT NULL REFERENCES applicant_profiles (profile_id) ON DELETE CASCADE,
-    original_filename text,
-    storage_path      text,
-    file_hash         text,
-    status            resume_status NOT NULL DEFAULT 'uploaded',
-    raw_text          text,
-    parsed_json       jsonb,
-    is_default        boolean NOT NULL DEFAULT false,
-    created_at        timestamptz NOT NULL DEFAULT now(),
-    updated_at        timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX resumes_applicant_idx ON resumes (applicant_id);
-
--- Only one default resume per applicant.
-CREATE UNIQUE INDEX one_default_resume_per_applicant
-  ON resumes (applicant_id)
-  WHERE is_default = true;
-
--- No duplicate files per applicant.
-CREATE UNIQUE INDEX unique_file_hash_per_applicant
-  ON resumes (applicant_id, file_hash)
-  WHERE file_hash IS NOT NULL;
-```
-
-### resume_education
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | `uuid` | PK, default `gen_random_uuid()`. |
-| `resume_id` | `uuid` | FK → `resumes.id`, `ON DELETE CASCADE`. |
-| `institution` | `text` | Required. School name. |
-| `degree` | `text` | e.g. "Bachelor of Science". Optional — some entries are coursework or bootcamps. |
-| `field_of_study` | `text` | e.g. "Computer Science". Optional. |
-| `gpa` | `numeric(5,2)` | Optional. Supports 4.0, 5.0, 10.0, and 100-point scales. |
-| `start_date` | `date` | Optional. |
-| `end_date` | `date` | Optional. NULL = ongoing. |
-| `description` | `text` | Optional. Honors, relevant coursework, activities. |
-| `created_at` | `timestamptz` | Default now. |
-| `updated_at` | `timestamptz` | Default now. |
-
-Ordering: by `end_date DESC NULLS FIRST` (ongoing first, then newest).
-
-```sql
-CREATE TABLE resume_education (
-    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    resume_id      uuid NOT NULL REFERENCES resumes (id) ON DELETE CASCADE,
-    institution    text NOT NULL,
-    degree         text,
-    field_of_study text,
-    gpa            numeric(5,2),
-    start_date     date,
-    end_date       date,
-    description    text,
-    created_at     timestamptz NOT NULL DEFAULT now(),
-    updated_at     timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX resume_education_resume_idx ON resume_education (resume_id);
-```
-
-### resume_experience
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | `uuid` | PK. |
-| `resume_id` | `uuid` | FK → `resumes.id`, `ON DELETE CASCADE`. |
-| `company_name` | `text` | Required. |
-| `title` | `text` | Required. Job title held. |
-| `location` | `text` | Optional. City/state or "Remote". |
-| `start_date` | `date` | Optional. |
-| `end_date` | `date` | Optional. NULL = current role. |
-| `description` | `text` | Optional. Bullet points, achievements. |
-| `created_at` | `timestamptz` | Default now. |
-| `updated_at` | `timestamptz` | Default now. |
-
-Ordering: by `end_date DESC NULLS FIRST` (current role first, then newest).
-
-```sql
-CREATE TABLE resume_experience (
-    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    resume_id     uuid NOT NULL REFERENCES resumes (id) ON DELETE CASCADE,
-    company_name  text NOT NULL,
-    title         text NOT NULL,
-    location      text,
-    start_date    date,
-    end_date      date,
-    description   text,
-    created_at    timestamptz NOT NULL DEFAULT now(),
-    updated_at    timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX resume_experience_resume_idx ON resume_experience (resume_id);
-```
-
-### resume_skills
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | `uuid` | PK. |
-| `resume_id` | `uuid` | FK → `resumes.id`, `ON DELETE CASCADE`. |
-| `skill_name` | `text` | Required. e.g. "Python", "Project Management". |
-| `category` | `text` | Optional grouping. e.g. "Languages", "Frameworks", "Soft Skills". |
-
-Constraint: unique `(resume_id, skill_name)` — no duplicate skills per resume.
-Ordering: by `category` grouping, then alphabetical within each group.
-
-```sql
-CREATE TABLE resume_skills (
-    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    resume_id   uuid NOT NULL REFERENCES resumes (id) ON DELETE CASCADE,
-    skill_name  text NOT NULL,
-    category    text,
-    UNIQUE (resume_id, skill_name)
-);
--- No separate resume_id index — the UNIQUE constraint already covers it.
-```
-
-### resume_projects
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | `uuid` | PK. |
-| `resume_id` | `uuid` | FK → `resumes.id`, `ON DELETE CASCADE`. |
-| `project_name` | `text` | Required. |
-| `url` | `text` | Optional. GitHub link, live demo, etc. |
-| `start_date` | `date` | Optional. |
-| `end_date` | `date` | Optional. |
-| `description` | `text` | Optional. What it does, tech used, your role. |
-| `created_at` | `timestamptz` | Default now. |
-| `updated_at` | `timestamptz` | Default now. |
-
-Ordering: by `end_date DESC NULLS FIRST`, same as experience/education.
-
-```sql
-CREATE TABLE resume_projects (
-    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    resume_id     uuid NOT NULL REFERENCES resumes (id) ON DELETE CASCADE,
-    project_name  text NOT NULL,
-    url           text,
-    start_date    date,
-    end_date      date,
-    description   text,
-    created_at    timestamptz NOT NULL DEFAULT now(),
-    updated_at    timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX resume_projects_resume_idx ON resume_projects (resume_id);
-```
-
-### resume_certifications
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | `uuid` | PK. |
-| `resume_id` | `uuid` | FK → `resumes.id`, `ON DELETE CASCADE`. |
-| `cert_name` | `text` | Required. e.g. "AWS Solutions Architect". |
-| `issuer` | `text` | Optional. e.g. "Amazon Web Services". |
-
-```sql
-CREATE TABLE resume_certifications (
-    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    resume_id  uuid NOT NULL REFERENCES resumes (id) ON DELETE CASCADE,
-    cert_name  text NOT NULL,
-    issuer     text
-);
-CREATE INDEX resume_certifications_resume_idx ON resume_certifications (resume_id);
-```
-
-## What was skipped
-
-- **Proficiency level on skills** (beginner/intermediate/expert). Rarely
-  trustworthy on resumes; add when matching/scoring needs it.
-- **Awards / honors / publications / languages** — separate tables. Add when
-  a UI section exists for them. Until then, they fit in
-  `resume_education.description` or `resume_experience.description`.
-- **Embeddings / vector columns** for AI matching. Belongs to a future
-  matching or hiring-system ticket, not the base schema.
-- **`resume_summary`** field. Already covered by `applicant_profiles.headline`
-  and `resumes.raw_text`. Add if the UI needs an editable summary per resume.
-
-## Notes for implementers
-
-- `resume_skills` and `resume_certifications` intentionally have no
-  `created_at`/`updated_at` — they are simple tags, not edited documents.
-  The other three tables track timestamps for audit/display purposes.
-- GPA uses `numeric(5,2)` to support international grading scales (up to
-  999.99). Validate reasonable ranges in the FastAPI endpoint, not the DB.
-- Alembic owns migrations. This doc is design rationale — do not apply SQL
-  from here directly to Supabase.
-
-## Implementation order
-
-1. `resumes` — the parent table; everything else depends on it.
-2. `resume_experience` — most universal resume section.
-3. `resume_education` — second most common.
-4. `resume_skills` — needed for matching and display.
-5. `resume_projects` — common for students/early career.
-6. `resume_certifications` — less common, lower priority.

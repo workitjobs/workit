@@ -5,8 +5,9 @@ transitions, shallow routing, reduced motion, the pointer cursor. Read it
 before adding or changing an animation, transition, hover or press state, or a
 `<ViewTransition>`.
 
-Everything that moves speaks one language, defined in `globals.css` (the
-Motion block in `@theme`, and the view-transition rules after it) and shown
+Everything that moves speaks one language, defined in
+`src/shared-ui/tokens.css` (the Motion block) and `globals.css` (the
+view-transition rules) and shown
 moving at `/design-kit/motion`. The rules:
 
 - **Three curves, picked by role.** `--ease-glide` for what travels and
@@ -37,7 +38,7 @@ moving at `/design-kit/motion`. The rules:
   its new value (`ui/animated-number.tsx`, which never counts up on load),
   and a line of words fades in again, keyed on what it says.
 - **The left panel's highlights glide.** Each menu in
-  `components/app-sidebar.tsx` draws one hover fill and one current fill
+  `shared-ui/app-sidebar.tsx` draws one hover fill and one current fill
   behind its rows and moves them by row index, with nothing measured, so
   pointing down the panel slides one fill instead of blinking a fill per row.
   GlideMenu there has the details.

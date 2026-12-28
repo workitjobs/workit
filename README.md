@@ -97,7 +97,7 @@ and "Re-run jobs" on the PR starts them again. Kill terminal to bring your mac o
 
 If mac is offline for more than 14 days, need to rerun the registration steps again.
 
-Contest: [docs/developer_mac_runners.md](docs/developer_mac_runners.md).
+Context: [docs/developer_mac_runners.md](docs/developer_mac_runners.md).
 
 ## Cross-platform notes
 **Windows only:** if `npm install` fails on long paths inside

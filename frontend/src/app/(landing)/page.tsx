@@ -42,9 +42,10 @@ export const metadata: Metadata = {
  * of the drafting grid, each product in depth, and get started
  * (closing-cta.tsx), which runs into the footer. The FAQ went on 2026-11-19 (the
  * user's call); its questions are on the Help Center's page. Every
- * animation sits in a `StudioBox`; only the product sections pin. The
- * scenes this replaced (the city hero, the bridge, the pinned tour, the 3D
- * pipeline, the applications route) and three the user took out on
+ * animation sits in a `StudioBox`; nothing pins: each product section's
+ * rows open on their own (product-accordion.tsx). The city is the hero's
+ * picture again (hero-city.tsx). The scenes this replaced (the bridge, the
+ * pinned tour, the 3D pipeline, the applications route) and three the user took out on
  * 2026-11-19 (the statement and the journey, archived; the closing call
  * to action, deleted) are off the page; the archived ones' files stay. Every call to
  * action leads into the app's own sign-up, log-in or OAuth flow.

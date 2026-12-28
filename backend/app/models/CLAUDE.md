@@ -4,10 +4,10 @@ Decisions in this folder and the failure each one prevents. Loaded on top of
 `../../CLAUDE.md` (the Python API) and the repo root's. Read this before adding
 or editing a model.
 
-`profiles.py` holds the tables; `dto.py` holds the enums. **Alembic is the
+Each model file holds its tables; `dto.py` holds the enums. **Alembic is the
 source of truth for the schema** — this file is rationale and invariants, and
 deliberately does not list columns, because a second copy of a column list
-drifts from the first. Read `profiles.py` for the columns.
+drifts from the first. Read the model file for the columns.
 
 ## The schema, and why it is shaped this way
 
@@ -936,7 +936,7 @@ Preferences (KAN-231, one set per student, `preferences.py`) on
 - **The default is what one set meant before**: Home's Top Matches and
   Excellent Matches read it (`queries/jobs/home.py`, with KAN-342's fallback
   to every job), and the legacy `GET` and `PUT /applicants/{id}/preferences`
-  read and write it, for the extension's visa pick, WorkIt Auto Apply's Find
+  read and write it, for the extension's visa pick, WorkIt for Mac's Find
   Jobs and onboarding. **Onboarding's save is finishing onboarding**: the
   PUT writes the default (`save_default_values`; a new one is named after its
   first role, else its first typed role, else "My Filters", `name_for`) and sets `onboarding_completed_at` once, in
@@ -1053,7 +1053,7 @@ so WorkIt fills forms as completely as Apply does.
   skips the writing checks. Not `written_answers`: those rows belong to an
   application, and a brought answer has none.
 - **Apply's sync is gone** (KAN-746's `PATCH .../fill-answers`, removed in
-  W11's step 5): WorkIt Auto Apply and a Developer checkout write the
+  W11's step 5): WorkIt for Mac and a Developer checkout write the
   Answer bank itself (`PATCH .../answer-bank`). An Apply checkout from
   before W11 that still sends the sync gets a 404, and its queued changes
   wait until it is updated.
@@ -1077,7 +1077,7 @@ so WorkIt fills forms as completely as Apply does.
   `save_brief` (MIN_FACTS, a higher score). Apply keeps no quote, so the
   import takes the page's sentence that names the fact's product and holds
   its numbers; a fact with none is dropped.
-- **WorkIt Auto Apply writes `fill_profile` too** (W11): its Needs you
+- **WorkIt for Mac writes `fill_profile` too** (W11): its Needs you
   answers (`answered_questions`) and the facts the Fill engine reads from
   them, through `PATCH /apply-app/profile`, since the app's profile is this
   one with WorkIt's fields over it (`GET /apply-app/profile`). The import
@@ -1090,7 +1090,7 @@ so WorkIt fills forms as completely as Apply does.
 ## The Answer bank — `answer_banks.py` (W11)
 
 The one-off questions a student or their Claude answered once, which
-WorkIt Auto Apply and the WorkIt extension fill again on any later form
+WorkIt for Mac and the WorkIt extension fill again on any later form
 (`docs/desktop_application_auto_apply.md`, W11). Not KAN-283's
 `autofill_answers` above, whose keys are WorkIt's own fixed questions.
 
@@ -1463,7 +1463,7 @@ read and mark rows read.
   as `job_alerts_enabled` above. The student sets it with Settings' Optional
   Cover Letters, through the profile PATCH.
 - **Two Settings show it, one value**: the website's (Optional Cover
-  Letters) and WorkIt Auto Apply's window (Write optional cover letters),
+  Letters) and WorkIt for Mac's window (Write optional cover letters),
   both through the profile's GET and PATCH. **It reaches the Fill engine
   only through `GET /apply-app/profile`**, as the `cover_letter` policy:
   `always` when on, `only_when_required` when off.
@@ -1516,11 +1516,10 @@ What that means for the account tables:
 
 Real, not forgotten. Do not treat their absence as a decision already made.
 
-- No index on `company_memberships.company_id` — the column every authorization
-  check filters on.
-- Only `company_profiles.id` has a UUID default (Python `uuid4` plus
-  `gen_random_uuid()`); every other insert must supply `id`. The account
-  tables must keep having none — their id is the `auth.users` id.
+- The account tables (`applicant_profiles`, `company_memberships`) have no
+  UUID default, and must keep having none: their id is the `auth.users` id,
+  so every insert supplies it. Many other tables default `id` to Python
+  `uuid4`.
 - `autofill_answers` (above) holds onboarding's nine questions and the
   Application answers (KAN-369: availability, start window, relocation,
   the home address (street, city, state, postal code and country, KAN-1057),
@@ -1528,7 +1527,7 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   EEO extras, role interests, an X link). Those joined as
   new keys in the same bank, with no migration. Dates are YYYY-MM-DD strings,
   terms "summer 2027", and an empty list is the student's own "none".
-- `applicant_profiles.location` and `company_profiles.industry` are absent.
+- `company_profiles.industry` is absent.
 - `company_profiles.contact_email` is unique, which forbids two companies sharing
   an HR inbox — plausible for subsidiaries. Probably wrong; confirm it is
   intended.
@@ -1628,7 +1627,7 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   Claude and shared by every student applying to that posting; it goes
   with the posting (ON DELETE CASCADE). Migration `d2f4a6c8e013`.
 
-## WorkIt Auto Apply's model use — `model_usage.py` (KAN-723)
+## WorkIt for Mac's model use — `model_usage.py` (KAN-723)
 
 - **One row per student and day (UTC)**, primary key
   `(applicant_id, day)`, CASCADE from `applicant_profiles`. A day, not a
@@ -1645,7 +1644,7 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   `3132c5026bf6` (RLS on, no policies), a new table, safe before or after
   the deploy; until it is applied, the Model route answers 500.
 
-## WorkIt Auto Apply's sign-in codes — `app_sign_in.py` (KAN-723)
+## WorkIt for Mac's sign-in codes — `app_sign_in.py` (KAN-723)
 
 - **One row per sign-in of the desktop app**, keyed by the sha256 of its
   one-time code: the code itself is never stored. It holds the app's
@@ -1678,7 +1677,7 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   before the deploy**, since the new code reads `app_sessions` on each
   engine download and app sign-in, which answer 500 without it.
 
-## WorkIt Auto Apply's reports — `apply_reports.py` (KAN-837)
+## WorkIt for Mac's reports — `apply_reports.py` (KAN-837)
 
 - **One row per report a student sent from the app's support form**
   (D26): its `category` (a CHECK, not an enum, so a new one is one
@@ -1731,9 +1730,6 @@ These belong to later tickets and should not be added here:
   clones model them; `../../../docs/job_posting.md` starts that work. The
   student's own stages and events (`job_applications`, `application_events`,
   above) exist now.
-- Resume storage and parsing — implemented in `resume.py` (model) and
-  `../utils/resume_parser.py` (heuristic parser). See `../../../docs/resume.md`
-  for design rationale.
 - Browser-automation or session state for the autofiller. If autofill needs it
   later, that is a separate `autofill_runs` table, not a column here.
 

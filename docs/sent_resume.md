@@ -7,9 +7,9 @@ built: the job posting page's "You sent" as a link. It changes how sent resumes 
 are kept, links each application to the resume it went out with, stops
 recording plain downloads, freezes an upload's sent resumes as JSON once
 the upload is replaced or deleted, and stops duplicate resumes at upload
-and at Generate. `resume.md`, "Sent resumes", describes what is built today; this
-file is the plan that replaces it. Every decision is final unless this file
-says otherwise; the decisions are listed at the end.
+and at Generate. `resume.md`, "Sent resumes", sums it up; this file is
+the design, built. Every decision is final unless this file says
+otherwise; the decisions are listed at the end.
 
 ## Goal
 
@@ -316,8 +316,8 @@ that is how a student swaps in a new layout. Before the row takes the new
 file, flow 9 freezes the sent resumes of the old one, and the old file is
 deleted once nothing uses it.
 
-Frontend: `apiErrorMessage` (`frontend/src/lib/auth.ts`) reads only a string
-`detail`; it learns to read `detail.message`. On the Resumes page a
+Frontend: `errorMessage` (`frontend/src/lib/auth.ts`, behind
+`extractErrorMessage`) reads a string `detail`, and `detail.message`. On the Resumes page a
 duplicate upload or Import Updated Resume opens Generate's pop-up
 ("Duplicate Resume found: <name>", OK); intake shows it as its error line,
 and onboarding goes on, since the file is already there. The Apply picker
@@ -347,8 +347,8 @@ editor.
    changes a resume's content.
 4. A match → **409**, nothing written: `{"detail": {"message": "Duplicate
    Resume found: <name>", "built_resume_id": "<id>"}}`. `<name>` is the
-   matching resume's name. The frontend shows the message in a pop-up and
-   does nothing else.
+   matching resume's name. The Resumes page asks the student (above), and
+   Confirm sends Generate again with `allow_duplicate`.
 5. No match → write the resume and its choices as today.
 
 What the hash covers: the resume's content as it would print (every shown
@@ -359,8 +359,8 @@ makes a difference.
 
 When a duplicate happens in practice: a new resume from Generate holds
 everything in the bank. An older resume holds only what was in the bank
-when it was made, minus what the student hid. So Generate is refused only
-when nothing changed since an earlier Generate: the bank gained nothing and
+when it was made, minus what the student hid. So Generate flags a
+duplicate only when nothing changed since an earlier Generate: the bank gained nothing and
 that resume was not edited.
 
 Speed: hashing one view takes 0.27 ms (measured on the sample resume), and
@@ -371,8 +371,8 @@ number of resumes. Generate already loads the bank.
 
 Tailor's own Generate (`routers/tailor.py`, when the student has no base
 resume) skips the check: it runs only when there is no other resume to
-match. Tailor's Done edits the posting's one tailored resume in place, so it
-never makes a duplicate.
+match. A Tailor run replaces the posting's one tailored resume in place,
+so it never makes a duplicate.
 
 ### 3. Download (the resume editor)
 
@@ -417,7 +417,7 @@ The dialog (`jobs/apply-button.tsx`; every Apply Now opens it since KAN-290) kee
     upload to Storage.** A repeat for the same posting and snapshot returns
     the last sent resume, as today.
 - **Your Resume Is Ready** downloads nothing (decided with step 3): resume
-  files come from Resumes & Experiences only. Its **Open in Resumes** link
+  files come from Resumes & Letters only. Its **Open in Resumes** link
   opens a built resume's editor (its Download), or the Resumes view for an
   upload, in a new tab. The missing-character warning shows as today.
 - **Did You Apply?** → Yes calls `POST /jobs/{id}/applied` with
@@ -493,10 +493,7 @@ one), so the list needs no join; the `source` column is the database's
 own record. A send that just rendered its PDF answers that PDF; a repeat
 send renders the snapshot again, so every send answers the file.
 
-No screen downloads a sent resume's file yet: the Apply dialog links to
-Resumes & Experiences instead (flow 4). `openSentResume(sid)`, the server
-action for GET .../file, comes with step 4's View Resume, which opens a
-sent resume to look at. `POST .../sent-resumes` and auto apply's resume
+`POST .../sent-resumes` and auto apply's resume
 route answer the file in the same two shapes; auto apply uses it.
 
 Where the student sees it:
@@ -512,7 +509,7 @@ Built (`applications/view-resume.tsx`): View Resume on the list, the grid
 cards and What You Sent, on the application's own `sent_resume`. It opens a dialog with the PDF in a frame (GET
 .../file?download=false; a snapshot's PDF is kept for the next open, a
 stored file's link asked for again), the rebuilt note with Show Original
-Text, and for a Word file a pointer to Resumes & Experiences. Step 4 only
+Text, and for a Word file a pointer to Resumes & Letters. Step 4 only
 swaps which sent resume each application names.
 
 ### 8. Delete
@@ -589,7 +586,7 @@ Neither changes: `text_hash` stays in the database and no response sends it.
 Each step is one PR with its migration, code, tests and docs.
 
 1. **Upload duplicates.** Migration 1, extraction before the upload, the
-   hash check in POST and PUT, `apiErrorMessage` reading `detail.message`,
+   hash check in POST and PUT, `errorMessage` reading `detail.message`,
    the message on the Resumes page.
 2. **Downloads keep nothing.** The editor's Download on `render` and
    `docx`; `useResumeDownload` without `sendBuiltResume`; `POST
@@ -689,7 +686,7 @@ Behaviour only; no test of a prompt's wording.
 | Freeze one month after the job posting closes | No: it frees no storage (the file stays while the upload exists) |
 | Upload duplicates | Text hash of `raw_text`, no byte hash; 409 "Duplicate Resume found: <name>" |
 | Old uploads | No backfill of `text_hash` |
-| Generate duplicates | Refused; pop-up "Duplicate Resume found: <name>", nothing else |
+| Generate duplicates | Flagged; the student confirms a copy or cancels (`allow_duplicate`, KAN-444; refused outright until then) |
 | Plain downloads | Keep nothing; only sends are sent resumes |
-| Where a student downloads a resume file | Resumes & Experiences only; the Apply dialog links there and downloads nothing |
+| Where a student downloads a resume file | Resumes & Letters only; the Apply dialog links there and downloads nothing |
 | Sent resumes kept before this change | No cleanup, no special handling |

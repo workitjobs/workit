@@ -16,12 +16,12 @@ that is accepted.
 
 ## Goal
 
-A student with three uploads and two built resumes opens on **All
-Experiences**, everything they hold with copies shown once (KAN-440), and
-can see one resume's facts at a time. The Experiences view's **resume
-filter** filters to one uploaded, base or tailored resume and shows only
-what the picked one holds. Each upload's entries are its own, so an edit on one upload's view
-never changes another's, and an import runs no duplicate check.
+A student with three uploads and two built resumes sees **All
+Experiences**, everything they hold with copies shown once (KAN-440).
+Each upload's entries are its own, so an edit on one upload's entry
+never changes another's, and an import runs no duplicate check. The
+**resume filter**, which showed one resume's facts at a time, is off the
+page since KAN-1129 (below, "The Experiences view").
 
 ## The rule
 
@@ -34,13 +34,15 @@ never changes another's, and an import runs no duplicate check.
 - **Two uploads that list the same job hold two entries.** Each is edited
   on its own.
 - **An entry or skill no upload owns** (`resume_id` null) was made by
-  intake, by Tailor's "Have you used X?", by Add under a built resume, or
-  before this change. The Experiences view shows it under the built
-  resumes that show it (below, "Unowned entries").
+  intake, by Tailor's "Have you used X?", by Add (since KAN-1129; before
+  it, by Add under a built resume pick), or before this change. The
+  Experiences view shows it under All Experiences (below, "Unowned
+  entries").
 - **A custom section is owned as an entry is** (KAN-498,
   `custom_sections.md`): an import's sections belong to the upload and
-  are replaced with its entries; one added under a resume pick belongs to
-  that upload, or to the student. Its entries carry their own owner, which
+  are replaced with its entries; one added on the page belongs to the
+  student (no upload; under an upload's pick, before KAN-1129, it belonged
+  to that upload). Its entries carry their own owner, which
   may differ from the section's.
 - **Built resumes still point at entries** through their choice rows
   (`built_resume_entries`, `built_resume_skills`, KAN-207). A built resume
@@ -87,15 +89,15 @@ never changes another's, and an import runs no duplicate check.
 | **Import Updated Resume** (the resume picker's replace at the limit; off the Resumes page's rows since KAN-362) | `PUT /applicants/{id}/resumes/{resume_id}` | **Replaces** the upload's entries and skills: delete what it owns, insert the new reading, which the student checked first. The picker and the review say first that the old entries and the edits to them go (KAN-895; "No warning" until then). |
 | **Import Again** (read like an upload: AI first, the parser behind it, KAN-732) | `POST /applicants/{id}/bank/import` | **Replaces**, as Import Updated Resume does. |
 | **Delete an upload** | `DELETE /applicants/{id}/resumes/{resume_id}` | Deletes its entries and skills (cascade). The confirm is unchanged. |
-| **Add an entry or skill** | the bank's create routes | Under an upload pick: owned by that upload. Under a built resume pick: unowned, and shown on that built resume (a shown choice row at the end of its section), so it stays in view. |
+| **Add an entry or skill** | the bank's create routes | The page sends no pick (KAN-1129), so the item is unowned. The routes still take `?resume_id=`: an upload's id makes it owned by that upload; a built resume's id leaves it unowned and shows it on that built resume (a shown choice row at the end of its section). |
 | **Intake, Tailor's "Have you used X?"** | their own routes | Unowned, as today. |
 
 - **A replace deletes the student's edits** to that upload's entries, and
   drops those entries from any built resume that showed them. Accepted:
   the student asked for the file to be read again.
 - **The duplicate warning on Add** (`DuplicateEntryError`, "Save as new")
-  checks only the same owner's entries: the picked upload's, or the
-  unowned ones under a built pick.
+  checks only the same owner's entries: the unowned ones when Add sends
+  no pick, else the picked upload's.
 - **Every write still goes through `services/bank.py`** and clears the
   bank embedding.
 - **Tailor's upload source must stop re-importing.** Today
@@ -108,15 +110,17 @@ never changes another's, and an import runs no duplicate check.
 ## The API
 
 `GET /applicants/{id}/bank` keeps its shape: `resume_ids` on each entry and
-skill, and `resumes` for the resume filter (kind, name, posting, primary,
-created_at, and `edited_at` for the resume list's date, KAN-361).
+skill, and `resumes` (kind, name, posting, primary, created_at, and
+`edited_at` for the resume list's date, KAN-361), which the resume filter
+read and which now names a section's owning upload.
 
 - **`resume_ids`** is the owning upload (at most one), then the built
   resumes that show the item. `load_holdings` reads the owner from the
   column and the built resumes from their choice rows; the two link-table
   queries go.
 - **Filtering stays in the browser** (`holdings.ts`): an upload pick shows
-  the items it owns; a built pick shows what it shows.
+  the items it owns; a built pick shows what it shows. The page uses no
+  pick since KAN-1129; the rules stay for the filter's return.
 
 ## The Experiences view
 
@@ -148,10 +152,9 @@ created_at, and `edited_at` for the resume list's date, KAN-361).
   was. All Experiences is a card over the list, in the dialog's radio
   group.
   The table carries no counts; the section nav shows them for the pick.
-- **All Experiences is the opening view** (KAN-440). It was removed with
-  the owner column, which left a student with a resume no view of the whole
-  bank. The filter names it while nothing is picked, and it is the list's
-  first choice.
+- **All Experiences is the only view** (KAN-440, KAN-1129). It was removed
+  with the owner column, which left a student with a resume no view of the
+  whole bank, and came back as the filter's first choice.
   - **Copies show once.** `GET /bank` gives each entry a `copy_group`, from
     `copy_key`, so the rule stays in the API and the browser only groups by
     it (`holdings.ts`, `rowsOf`). The row is the primary resume's copy, else
@@ -164,7 +167,7 @@ created_at, and `edited_at` for the resume list's date, KAN-361).
     Generated resume's bank, as the "Also on" pill did before KAN-363.
   - **An edit changes the one copy.** Deleting it leaves the next copy as
     the row. Clear All is off here, since a row stands for copies on several
-    resumes; it works under one resume.
+    resumes; it worked under one resume only, so it went with the filter.
   - **Not From an Upload is gone** (KAN-440). It was there so no item fell
     out of every view, as 96 entries of 8 students did on 2026-10-24. All
     Experiences holds them now. A copy no resume holds, with bullets the row
@@ -181,7 +184,7 @@ created_at, and `edited_at` for the resume list's date, KAN-361).
     page's far edge and Not From an Upload as a link under it; it looked
     like no resume anywhere else in the app (KAN-363, 2026-10-24).
 - **The side menu** (2026-12-03) stands beside the cards, under the held
-  toolbar: every section with its count under the pick, the one in view
+  toolbar: every section with its count, the one in view
   lit, a click gliding to its card. Where the page is too narrow for it,
   the section nav (KAN-349) takes its place: a sticky row of the same links.
 - **Every section shows under every pick, empty too** (KAN-814), in one
@@ -201,54 +204,52 @@ created_at, and `edited_at` for the resume list's date, KAN-361).
     the page's name, "Experience 14" in the section nav read as a count for
     the whole Experiences page. A printed resume keeps the heading
     "Experience"; its entries are still a "Job" ("Add Job").
-- **The page opens on the primary resume**, else the newest of any kind.
-  A `?resume=` that names no listed resume (a deleted one) opens on All
-  Experiences. With no
-  resume at all, there is no resume filter and the page shows the whole
-  bank.
-- **Unowned entries** show under All Experiences, and under any built
-  resume that shows them.
+- **The page opens on All Experiences**, always (KAN-1129). It ignores a
+  `?resume=`. Until KAN-1129 it opened on the primary resume, else the
+  newest of any kind.
+- **Unowned entries** show under All Experiences.
   - **Intake's entries**, a Tailor "Have you used X?" skill with no Done,
     and the multi-source entries the migration left unowned land there.
     Removing that pick (2026-10-23) left them under no pick: on
     2026-10-24 the shared database held 96 such entries and 242 skills
     for 8 students, which every reader still used and no student could
     see, edit or delete. The pick came back for that.
-- **Add** (each card's +) saves into the picked resume (above, "Writes"), or into no
-  upload under All Experiences, and stays in view, so the "Saved to your bank. It's under All Experiences…" notice
+- **Add** (each card's +) saves into no upload (above, "Writes") and stays
+  in view, so the "Saved to your bank. It's under All Experiences…" notice
   goes.
 - **The editor names the other built resumes a save changes** (KAN-363):
   "Saving also changes this entry on Resume #3 and The Allen Institute…"
   (no full stop), over the editor's buttons, with two names at most and
   then "and N more".
-  Each name, with a document mark, is a link that shows that resume on
-  this page (`?resume=`), as Change Resume would, with the editor still
-  open. An upload's entry is never on another upload, so uploads are never
+  Each name has a document mark and is plain words; until KAN-1129 it was
+  a link that showed that resume on this page (`?resume=`). An upload's
+  entry is never on another upload, so uploads are never
   named. The entry's view names none: it was an "Also used in …" line
   under the title, then an "Also on" pill at its foot, and Generate puts
   most entries on every base resume, so nearly every entry carried it,
   long before the student edited, when it matters.
-- **Open Resume opens the picked resume**, beside the filter, as a
-  Resumes row does: a built resume in the editor, an upload on its own page
-  (KAN-366), and the Back of either returns here. The row's other actions
-  stay on Resumes: the filter says what the page shows, and a delete from
-  here would leave the page on a resume that is gone.
-- **The old-upload prompt** ("This resume has no entries in your bank
-  yet. [Import Again]") shows for an upload that owns nothing. Import
-  Again writes that upload's own entries.
+- **Open Resume opened the picked resume, until KAN-1129**, beside the
+  filter, as a Resumes row does: a built resume in the editor, an upload
+  on its own page (KAN-366), and the Back of either returned here.
+- **The old-upload prompt, until KAN-1129** ("This resume has no entries
+  in your bank yet. [Import Again]"), showed for an upload that owned
+  nothing. Import Again on the Jobs page's Import Your Resume still writes
+  that upload's own entries.
 - **Delete** deletes that one row, from the foot of the entry's form
   (KAN-363, a dialog since KAN-740), which the entry's pencil opens in its
   section's list (the card's heading pencil opens the list). Its question, across the form's foot,
   still counts the built resumes that show it. An edit there changes the one
   copy too, so under All Experiences an edited entry with a copy on another
   resume comes back from the form as two rows.
-- **Clear All** (KAN-352), in the ⋯ of a section's list (KAN-740; a card's ⋯ from KAN-732), deletes every row the section shows under the pick, as Delete Entry
-  does each one. Under a built resume's pick those rows belong to uploads,
-  so the confirm names the uploads that lose them too.
-- **Scout's walk** (intake marking an entry) switches to a resume that
-  holds the entry when the pick hides it, else to All Experiences. Under
-  All Experiences, an entry that is a copy becomes its row while Scout is on
-  it, so the mark lands.
+- **Clear All, until KAN-1129** (KAN-352), in the ⋯ of a section's list
+  (KAN-740; a card's ⋯ from KAN-732), deleted every row the section showed
+  under the pick, as Delete Entry does each one. Under a built resume's
+  pick those rows belonged to uploads, so the confirm named the uploads
+  that lost them too.
+- **Scout's walk** (intake marking an entry) stays on All Experiences: an
+  entry that is a copy becomes its row while Scout is on it, so the mark
+  lands. Until KAN-1129 it switched to a resume that held the entry when
+  the pick hid it.
 
 ## What changes from the first design
 

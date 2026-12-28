@@ -41,9 +41,8 @@ PDF takes the HTML page's place.
   compiled PDF. The HTML page is only what the student watches while
   typing. ADR 0002 stays, except its line that the preview always shows
   the PDF.
-- **It cuts the wait the student sees, not the compiles.** Saves still
-  wait for `SAVE_AFTER_MS` with no typing, and each one still compiles
-  once. Compiling less often is a separate choice, and it can be made
+- **It cuts the wait the student sees, not the compiles.** A typed line
+  compiles once, when the student leaves it (below, "Built so far"). Compiling less often is a separate choice, and it can be made
   without the HTML page.
 - **One view, one wording.** The HTML page draws the same view the PDF
   does (`build_view`, `backend/app/services/resume_view.py`), with each

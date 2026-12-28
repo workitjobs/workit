@@ -1,4 +1,4 @@
-# Building and testing WorkIt Auto Apply
+# Building and testing WorkIt for Mac
 
 How to build the app, change what goes into it, and test the built app on a
 Mac (KAN-833, W8 of `../../docs/desktop_application_auto_apply.md`). The
@@ -68,7 +68,7 @@ the uninstall). In PowerShell, from `apply-agent\`:
 
 Tested on 2026-12-21: Setup took 4 s and opened the window; it added
 `%LocalAppData%\WorkItAutoApply\`, both shortcuts, the sign-in link's key
-and the Apps list's entry (WorkIt Auto Apply, 0.1.0, WorkIt). The
+and the Apps list's entry (WorkIt for Mac, 0.1.0, WorkIt). The
 uninstall took 2 s and removed all of them and the host key, and the data
 folder kept only those two files.
 
@@ -162,7 +162,7 @@ source instead, with `STUDENT = False` and the data folder `~/.config/apply`.
     unpacked the folder the app puts on the clipboard. It ends when a real
     Worker says hello through the app's relay.
 - **Sign-in:** Settings, Sign Out, then Connect in Browser, and Connect on
-  WorkIt's page. The browser asks to open WorkIt Auto Apply; the app comes to the front, signed in. A
+  WorkIt's page. The browser asks to open WorkIt for Mac; the app comes to the front, signed in. A
   checkout's sign-in helper also claims `workit-auto-apply://`. If the link
   goes to it, unregister it (`lsregister -u ~/.config/apply/"WorkIt Auto
   Apply Sign-In.app"`, the full `lsregister` path is in
@@ -181,7 +181,7 @@ source instead, with `STUDENT = False` and the data folder `~/.config/apply`.
   with Apple's defaults shows "WorkIt Auto Apply" and no bars. Once the app
   runs from anywhere else, it ejects the DMG. Until step 2 signs it with a
   Developer ID, another Mac blocks the downloaded app: there,
-  `xattr -dr com.apple.quarantine "/Applications/WorkIt Auto Apply.app"`
+  `xattr -dr com.apple.quarantine "/Applications/WorkIt.app"`
   lets it open for a test.
 
 ## Publish a release
