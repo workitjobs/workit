@@ -15,13 +15,18 @@
  * download button stays hidden, and the public
  * `/download` page, which stays public with the header's Download link (the
  * user's call, 2026-11-19), says "Mac coming soon" on a grey button with
- * no link, as it says of Windows today. The Auto Apply
+ * no link. The Auto Apply
  * feature page names the app either way. The beta's
  * daily model limit is not guarded here: a public link lets anyone
  * download, so a limit on who may use the app belongs at its sign-in.
  */
 export const DESKTOP_DOWNLOAD_URL: string | null =
   "https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg";
+
+/** The Windows Setup, which each run of `publish-app.yml` replaces with its newest build (first published
+ *  2026-12-25, KAN-1154). Null takes the Windows button back to "coming soon". */
+export const WINDOWS_DOWNLOAD_URL: string | null =
+  "https://downloads.workitjobs.ai/windows/WorkIt-Auto-Apply-Setup.exe";
 
 /** The page that offers the app: the marketing site's Download
  *  (app/(landing)/download/, KAN-933). */
@@ -32,6 +37,9 @@ export const DESKTOP_PAGE = "/download";
 export const DESKTOP_NEEDS = {
   /** The line under the hero's buttons ends on it; Google Chrome is the FAQ's. */
   mac: "Apple Silicon Macs on macOS 13 or later",
+  /** The same line names it. Windows 11 on a 64-bit Intel or AMD computer is what the team built and ran
+   *  (docs/windows_desktop.md), so no line claims Windows 10 or an ARM computer. */
+  windows: "Windows 11",
   /** The same line's start. */
   price: "Free during the beta, with a daily usage limit",
 } as const;

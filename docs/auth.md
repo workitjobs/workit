@@ -245,7 +245,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   can't stop a phisher who starts the sign-in with their own challenge,
   sends a signed-in student the page's link and asks for "the code to
   verify your account": the phisher holds the verifier. So the page opens
-  the app's link by itself, and its Open WorkIt for Mac button opens
+  the app's link by itself, and its Open the WorkIt App button opens
   it again with no `href`: nothing on screen to copy or send. Only for
   WorkIt's admins (`WORKIT_ADMINS`; the API answers `paste`) the page
   shows the code with Copy Code, for a Developer checkout where the
@@ -305,7 +305,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   4. Change the password in Settings: the next `apply doctor` says the
      login expired.
   5. Signed in as an account not on `WORKIT_ADMINS`, the page shows no
-     code after Connect, only Open WorkIt for Mac.
+     code after Connect, only Open the WorkIt App.
 - Against a local stack, set `APPLY_WORKIT_WEB` and `APPLY_WORKIT_API`
   (`apply-agent/docs/workit.md`) in a Developer checkout; the built app
   ignores them and is always on the live WorkIt. The local API's database

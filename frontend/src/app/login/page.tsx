@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 
 import { SecondaryButton } from "@/app/(landing)/buttons";
-import { AppleMark } from "@/app/(landing)/download/brand-marks";
+import { AppleMark, WindowsMark } from "@/app/(landing)/download/brand-marks";
 import { AccountTypeSwitcher } from "@/components/account-type-switcher";
 import { AuthAlternatives } from "@/components/auth-alternatives";
 import { AuthCard } from "@/components/auth-card";
@@ -50,7 +50,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       subtitle={
         // From the desktop app's connect page: say what this sign-in is for (KAN-934).
         typeof next === "string" && next.startsWith("/app-sign-in?")
-          ? "Sign in to connect WorkIt for Mac"
+          ? "Sign in to connect the WorkIt app"
           : "Sign in to find your next career move"
       }
       footer={
@@ -61,13 +61,14 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
               Claude's sign-in has it (the user's pick, 2026-12-24): full
               width, it read as one more way to sign in. The desktop app
               only, never the Chrome extension, whose mark here read as a
-              second download. Add Windows when its build ships. A phone
+              second download. Both systems' marks, since the page offers both. A phone
               can't run it, so it starts at sm. */}
           {offerDownload && (
             <span className="mt-8 hidden sm:block">
               <SecondaryButton href={DESKTOP_PAGE} className="font-medium">
                 <AppleMark className="size-4.5" />
-                Download desktop app<span className="sr-only"> for Mac</span>
+                <WindowsMark className="size-4" />
+                Download desktop app<span className="sr-only"> for Mac or Windows</span>
               </SecondaryButton>
             </span>
           )}
