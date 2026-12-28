@@ -273,8 +273,7 @@ has no vector. Python scoring never runs over the whole feed.
 
 `job_postings.embedding` and `experience_banks.embedding` are `vector(768)`, and
 `job_postings.fts` is a generated `tsvector`. `../../models/CLAUDE.md` has the
-details, including why their migration must reach the database **before** the
-code that maps them is deployed.
+details.
 
 Pass an embedding to pgvector's SQLAlchemy distance methods
 (`cosine_distance`) as a list or array, never as a string: the `VECTOR`

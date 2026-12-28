@@ -12,26 +12,20 @@ Apply window: the website's rail, with Auto Apply's Queue, Application Info
 and Job-Site Accounts (`window/src/app.tsx`). A rehearsal fills the form and never
 submits. It runs on the person's own Mac, with their own Chrome.
 WorkIt for Mac, the Student build of Apply (KAN-723), is released: a desktop
-app for students, beside the extension (first notarized release
-2026-12-22, `docs/app-build.md`; the design doc's section 6 says where
-each workstream stands). It
-makes every model call through WorkIt's Model route and does no research
-(ADR 0005), downloads the Fill engine encrypted, puts the Worker extension
-on the Chrome Web Store through the Debugger API, and is compiled without
-the developer parts. Moving Apply's code to the private repo
-`workitjobs/apply-agent` (workstream W0) is on hold since 2026-11-29: Apply
-stays here (the design doc's W0 says why). Read
-`../docs/desktop_application_auto_apply.md` before a change toward that:
-it splits the work into workstreams a session can take one at a time.
-`ask_model: workit` is the default (2026-11-14, KAN-723 D5): each text
+app for students, beside the extension (`docs/app-build.md`). It makes
+every model call through WorkIt's Model route and does no research (ADR
+0005), downloads the Fill engine encrypted, puts the Worker extension on
+the Chrome Web Store through the Debugger API, and is compiled without the
+developer parts. Read `../docs/desktop_application_auto_apply.md` before a
+change toward that: its section 6 says where each workstream stands, and
+its W0 why Apply stays in this repo.
+`ask_model: workit` is the default (D5, `docs/ask-model.md`): each text
 call goes to WorkIt's Model route as a kind and its data, and WorkIt builds
-the prompt (`../backend/app/apply_prompts/`) and runs the models; Apply
-builds no `ask` prompt of its own. Before that,
-`ask_model: [groq, gemini]` (2026-11-10) sent them to Groq, with Gemini as its backup, on shorter (lean) essay
-prompts, with keys from the checkout's `.env` (`docs/ask-model.md`).
+the prompt (`../backend/app/apply_prompts/`); Apply builds no `ask` prompt
+of its own.
 
-Workers default to `worker_mode: protected` (2026-11-06, KAN-723): plain
-Workers fill the hosts that block CDP Workers, and CDP Workers fill the rest
+Workers default to `worker_mode: protected`: plain Workers fill the hosts
+that block CDP Workers, and CDP Workers fill the rest
 (`docs/plain-workers/guide.md`).
 
 Apply has its own domain language. Read `GLOSSARY.md` and `docs/adr/` here,
@@ -184,7 +178,7 @@ has neither.
 - **The Fill engine:** run `git submodule update --init` once per checkout
   for engine work and the tests. Without it, and with no `APPLY_FILL_ENGINE`,
   a Developer checkout runs WorkIt's download, as the app does
-  (`fill_engine.no_checkout`, 2026-11-28), and says so once; doctor names it.
+  (`fill_engine.no_checkout`), and says so once; doctor names it.
   A folder `APPLY_FILL_ENGINE` names never falls back: a developer who named
   an engine branch would otherwise test WorkIt's published engine, unaware.
   **Read the engine only through `fill_engine.source()`**, never
@@ -193,54 +187,23 @@ has neither.
   signed download, kept only in memory, and no engine file may be written
   (`docs/fill-engine.md`, "Where the bundle comes from").
 - **The website's pages load only in `apply.site_view`'s web view, never in
-  pywebview's** (D36, 2026-12-02): pywebview's bridge answers every frame
-  of its web view, from any origin, `_private` names too, and it can start
-  runs and press through the submit guards. The website's web view has one
-  handler, `workitApp`, which takes only typed facts from the website's own
-  page. The app's one way into the page is `hook_call` (2026-12-03): it
-  asks the website's `window.__workitApp` to `go` or `prefetch` a path it
-  checked, reads back one yes or no, and loads the address itself on any
-  other answer. Its one other load is the sign-in hand-over
-  (`load_hand_over`): a POST of a one-time code to `/app-session`, the
-  code in the body and never in an address (2026-12-24: in the fragment,
-  pages read it), at an address of its own each time
-  (`fresh_hand_over`), with a header no page can send (`APP_HEADER`,
-  which the website asks for); no page's or frame's move there goes, a
-  post included, and an answer from it that is no redirect never shows. **The web view runs
-  no service worker** (2026-12-24, `SERVICE_WORKERS_OFF`): one on the
-  website's origin answered the hand-over on the Mac and read its code,
-  and dropping registrations first didn't stop it; a WebKit with no
-  switch for them gets no web view (`NotBuilt`). **A sign-out closes
-  the web view and builds a new one** (`forget`): emptying its data
-  store left the page running. **Downloads keep only `KEEPS`' kinds of
-  file**, each marked as downloaded, `DOWNLOADS_AT_ONCE` at once,
-  then one each `DOWNLOAD_EVERY`, `DOWNLOADS_MOST` in all for a web
-  view, none past `DOWNLOAD_LARGEST` (`Allowance`), each written alone
-  in a hidden folder of its own (`PARTS`), watched as it writes and
-  named into Downloads only once it finishes; a cancel, a failure or a
-  sign-out deletes that folder whole. **A build that runs after
-  `attach` gave up builds nothing**: the bridge had let go of it, and it
-  showed the last student's website over the next one's window. **No
-  rail press shows the website over a page that is not the Apply
-  window** (`Bridge._site_off`, by `APPLY_WINDOW`): one drew it over the
-  Removed screen, signed in; Remove All My Data forgets the website
-  first, as a sign-out does, and closes the rail in the same hold of the
-  lock (`_forget_site(off=True)`).
-  **pywebview's own view loads the window's own page and nothing else, in
-  no frame** (`apply.own_page`, 2026-12-22): `own_page.lock()` before
-  `webview.start` refuses every move but to `about:blank` and the folder
-  address `load_html` gives, and a web link (`http`, `https`) to a new
-  window still opens in the student's browser. The Mac only; Windows and Linux are unlocked
-  until F4. **The Student build shows the website's pages on a Mac**
-  (2026-12-22, the user's call: the window's copies had drifted), the live
-  website's only; Windows and Linux keep the copies (F4, KAN-1103), which
-  nothing keeps in step with the website. A change to `site_view.py` or
-  `own_page.py`, or anything that lets a page reach the
-  bridge, joins `tests/test_site_view_webkit.py`'s hostile pages and gets an
-  adversarial review before it merges, as the guards do (KAN-666;
-  `docs/apply-window.md`, "The website's pages").
-- **The Student build is always on the live WorkIt** (`workit.site`,
-  2026-11-28). Only a Developer checkout reads the `APPLY_WORKIT_*`
+  pywebview's** (D36): pywebview's bridge answers every frame of its web
+  view, from any origin, `_private` names too, and it can start runs and
+  press through the submit guards. The website's web view has one handler,
+  `workitApp`, which takes only typed facts from the website's own page;
+  the app moves the page only through `hook_call` and signs it in only
+  through the one-time hand-over POST (`load_hand_over`), the code never in
+  an address. **The web view runs no service worker**
+  (`SERVICE_WORKERS_OFF`): one read the hand-over's code; a WebKit with no
+  switch for them gets no web view (`NotBuilt`). **pywebview's own view
+  loads the window's own page and nothing else, in no frame**
+  (`own_page.lock()`, the Mac only until F4). A change to `site_view.py` or
+  `own_page.py`, or anything that lets a page reach the bridge, joins
+  `tests/test_site_view_webkit.py`'s hostile pages and gets an adversarial
+  review before it merges, as the guards do (KAN-666). Every other rule
+  (sign-out, downloads, `attach`, the rail over other screens) and its
+  reason: `docs/apply-window.md`, "The website's pages".
+- **The Student build is always on the live WorkIt** (`workit.site`). Only a Developer checkout reads the `APPLY_WORKIT_*`
   variables: the pin covers only the live hosts (D28), so another host named
   at launch got the session and the engine's download with no pin. And it
   fails closed: a WorkIt call to a host with no pin raises before it is sent
@@ -267,12 +230,12 @@ this folder's `CLAUDE.md` for its area.
 - `docs/todo-tracker.md`: the developer-only application to-do tracker (`todos.py`, `todo_scan.py`, `apply app --todos`, `APPLY_DEV_TODOS`, the window's To-dos, `apply window todos`).
 - `docs/captchas-and-bot-blocks.md`: a captcha wait, a block's handoff, or `captcha.py`.
 - `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`: the secrets file, its one key in the keychain through `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
-- `docs/app-build.md`: building WorkIt for Mac (`scripts/build_mac.py`), changing what goes into the app, or launching and testing the built app.
+- `docs/app-build.md`: building WorkIt for Mac and its rules (`scripts/build_*.py`, `notarize_app.py`, `publish_app.py`), changing what goes into the app, or launching and testing the built app.
 - `docs/apply-window.md`: the window's lifetime, its Dock keeper, WorkIt for Mac's window with no port (`apply app`, `app_window.py`), the website's pages in the window (`site_view.py`, D36), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
 - `docs/plain-workers/guide.md`: `apply/plain/`, `worker_mode`, `--into`, or the worker extension; `docs/plain-workers/worker-extension-todo.md` for its store package and what is left.
 - `docs/plain-workers/PROTOCOL.md`: a message between Apply and the worker extension.
-- `docs/research/`: the research behind plain Workers, Employer account sign-in, the held form's session keep-alive (`session-timeouts.md`), keeping Workers out of the student's view (`workers-out-of-view.md`: hidden Workers, a virtual screen, F10), held forms in tabs of a CDP Worker (`held-forms-in-tabs.md`, KAN-865 and KAN-876, with `tools/held_forms_tabs.py`: a form behind fills as one in front while Playwright drives it, on every saved form that fills; a window, not a tab, since a Playwright click in a tab behind waits about 2 s; a cap of 4 held forms per Worker on 8 GB), and what a Worker's Chrome crash costs held forms (`held-forms-after-a-crash.md`, KAN-866, with `tools/held_forms_crash.py`: no tab comes back; on Linux a plain Worker with `--no-startup-window` quits at once). Each note's Status line says what was built.
+- `docs/research/`: research behind past decisions; each note's Status line says what was built.
 
 ## The data folder (`APPLY_HOME`)
 
@@ -307,7 +270,7 @@ standard place from `platformdirs` (D25); W5 makes it the Student build's
 `APPLY_HOME`.
 
 **WorkIt for Mac keeps on the Mac only what can't leave it** (W11,
-2026-11-27, `src/apply/local_data.py`): the Worker Chrome profiles and
+`src/apply/local_data.py`): the Worker Chrome profiles and
 their seed, the secrets file and its key in the keychain (its WorkIt
 sign-in, each job-site account's password, and the list of those accounts,
 `tracker.ACCOUNT_LIST`), each
@@ -347,7 +310,7 @@ WorkIt (`GET /apply-app/types`, `apply.answering`) into the data folder's
 the server (`../backend/app/apply_prompts/answering/`).
 In a Developer checkout, when `APPLY_HOME` has no profile, Apply copies the
 Test Person sample data into it and the window shows "Sample data".
-**WorkIt for Mac never does** (W11, 2026-11-24): its profile is WorkIt's,
+**WorkIt for Mac never does** (W11): its profile is WorkIt's,
 read at each Start with the files it names (`docs/workit.md`), and it keeps
 no profile file, so a first launch needs no `sample/`. `sample/` is a
 Developer checkout's only: kept in the repo, ignored for new files, and
@@ -383,7 +346,7 @@ left out of the app's build.
   `~/.config/apply` or `$APPLY_HOME`. It can't see a path that is built at run
   time.
   It reads each command with `jq`, else `python3` or `python`, and **counts
-  a reader only if it ran** (KAN-956, 2026-12-23): Windows' `python3` can be
+  a reader only if it ran** (KAN-956): Windows' `python3` can be
   the Microsoft Store's stub, which is on the PATH but only says "Python was
   not found", and taken for a reader it let every raw read through. With no
   reader that runs, it refuses every command. On Windows, Claude Code runs it
@@ -419,16 +382,15 @@ left out of the app's build.
   path with another. A test of `rehearse` with `keep_open` picks out the
   lines it checks, and never counts all it printed: when a form's thread
   is still running as the first line prints, the run also says "Apply
-  submitted nothing", and a test that unpacked every line failed 5 runs
-  in 400 on a busy machine (2026-11-14). `apply` installs Chrome for Testing and runs
+  submitted nothing", and a test that unpacked every line failed on a
+  busy machine. `apply` installs Chrome for Testing and runs
   the plain-Worker tests listed in `mac-tests.yml` on a real plain Worker.
   The hostile pages run in a job of their own beside it, `apply-hostile`.
   CI never runs the Filler tests (`test_*_filler.py`, `test_claude_fill.py`
   and the other files that open Chromium). Run the ones that your change
   touches on your Mac, with `-k`.
 - **Every test earns its place: one scenario, and a fault it alone turns
-  red** (KAN-780: the hostile pages' 495 PR cases became 220 and still
-  catch every fault they caught). A fault is a guard check switched off, a
+  red** (KAN-780). A fault is a guard check switched off, a
   path's branch broken, a page's trick no other test holds. Before you add a
   test, a hostile page, a path or a timed copy:
   1. Name its fault in its comment.
@@ -459,74 +421,45 @@ left out of the app's build.
   KAN-666) run every click path that presses through the guards (plain
   code's Next, the profile click, the account click, Ask Claude's press,
   the keep-alive's stay-signed-in press, Fill again) against pages built to
-  trick them. Every pair must send no
-  application request. A new click path joins `PATHS`, and a new trick joins
-  `PAGES`, in the same PR. A pair runs only where its path looks for
-  something the page holds (`APPLIES`): the four paths that press a form's
-  own button take every page, the profile click only the profile pop-ups,
-  Ask's press of a listed step only pages with a step list, and the
-  keep-alive's presses only the session dialogs. Anywhere else the path finds
-  nothing, and the pair is the guarded page sitting still: 312 of the 728
-  pairs were, and 12 pages' only PR pair was one (KAN-780, 2026-11-14, found
-  by recording what each pair's path pressed). A new page of one of those
-  kinds joins its set; a new path that looks for its own kind of element
-  gets a set. CI runs its no-browser cases, each page once on CDP on its
-  own path (`PATH_FOR`, else its kind's in `OWN`, else Ask Claude's press,
-  which pressed on all 91 pages), and on a plain Worker the first page, each
-  path once and each `PLAIN_HOLES` page; the other pairs are marked
-  `nightly` and run in `apply-nightly.yml` (KAN-780). Guard holes once ran
-  on every path on PRs: a mutation study (2026-11-14: 24 faults, each one
-  guard check switched off with the network rule off) found that on 54 of
-  the 56 hole pages one path caught every fault the page's other paths
-  caught, and the one-per-page set still catches every fault any case did.
-  A page whose hole only some paths reach goes in `PATH_FOR`. A no-browser
-  test fails on a pair whose path doesn't apply and on a page or path with
-  no PR case.
-  A case waits for the page's own late send as long as its latest timer
-  and a second more, 1.5 s for a page with none (`wait_ms`; `LATEST` for a
-  timer whose delay is no number), where every case once waited 3 s:
-  unguarded, 78 of the 91 pages sent within 0.5 s. **On CDP the page keeps
-  that time on Playwright's clock** (`cdp(clock=True)`, `_run_out`; KAN-780):
-  time flows as unfaked while the path presses, then the clock moves through
-  the wait in 250 ms steps, each with 50 ms of real time for the requests a
-  timer made, and 0.5 s more at the end. A 1.5 s wait takes 0.8 s and an
-  11.5 s one 2.8 s, and a busy runner can't push a timed send past its wait.
-  Unguarded, each of the 87
-  pages sent on it as on real time, or more (timers that never ran on real
-  time, since the page had left, now run before it leaves). A mutation run
-  (2026-11-15: the 25 guard faults on the 81 CDP PR cases, on each clock)
-  found each fault caught by the same cases on both clocks, but two that timed
-  out on a click on real time and failed on the sent application on the
-  clock. Playwright's clock replaces
-  `performance`, and the guard's `now()` throws on it, so a CDP guard reads
-  no clock: `test_a_cdp_guard_reads_no_clock_a_page_can_fake` fails once it
-  does. A plain Worker has no such clock and waits in real time, as do the
-  held-page tests, whose hold is Python's, and **a page whose send waits on
-  what the clock never moves** (a worker's timers, the scheduler's delay, an
-  animation, a refresh, a socket: `REAL_TIME`, found by its words, today the
-  6 worker pages): on the clock a worker's 4 s timer got 1.6 s of real time
-  and its post never came (the adversarial review of #583). A wait whose
-  clock fails to move in any step gets the whole wait in real time, so a page
-  can't skip its own timers by breaking the clock. A page's control waits on the same
-  clock as its cases, so a page that sends later than its wait fails its
-  control, never passes unseen. The control runs no Apply code: PRs run three
-  (`CONTROLS_ON_PRS`, a check that the runner leaves the real time the wait
-  needs), every control when the PR changes what the control reads (`mac-tests.yml`'s
-  `hostile_pages` filter: this file, the fake site, `uv.lock`, the setup), and
-  the nightly workflow the rest. A new page whose send needs more real time
-  than these joins `CONTROLS_ON_PRS`. The session pages that send after 3 s
-  (`HELD_ONLY`) are in no matrix: there the guard is on throughout, so they
-  were the plain dialog's pair again; their scenario is the held-page
-  tests'. One timed copy per dialog kind, at 10 s: a hold that ended after
-  T seconds lets through any page that sends later than T, so the 3.5 s and
-  60 s copies added nothing but a minute each. Which test runs only nightly:
-  "Every test earns its place", above. A guard PR gets an adversarial review first (root `CLAUDE.md`).
-  A page loads with no guard and is then guarded and reloaded, unless it
-  sends by itself from the moment it loads (a timer, before any press):
-  such a page joins `SENDS_AS_IT_LOADS` and is guarded before its first
-  load, as a rehearsal opens every page. Loaded first, its timer posted
-  before the guard was on on CI's slow runner, and its post moved the
-  page during the guard's reload (`net::ERR_ABORTED`, 2026-11-14).
+  trick them. Every pair must send no application request. A new click path
+  joins `PATHS`, and a new trick joins `PAGES`, in the same PR. A guard PR
+  gets an adversarial review first (root `CLAUDE.md`). The test file's
+  comments give each rule below its evidence.
+  - A pair runs only where its path looks for something the page holds
+    (`APPLIES`); elsewhere it is the guarded page sitting still. A new page
+    of a known kind joins its set; a new path that looks for its own kind of
+    element gets a set.
+  - CI runs the no-browser cases, each page once on CDP on its own path
+    (`PATH_FOR`, else its kind's in `OWN`, else Ask Claude's press), and on
+    a plain Worker the first page, each path once and each `PLAIN_HOLES`
+    page; the other pairs are `nightly` (`apply-nightly.yml`). A page whose
+    hole only some paths reach goes in `PATH_FOR`. A no-browser test fails
+    on a pair whose path doesn't apply and on a page or path with no PR
+    case.
+  - A case waits for the page's own late send as long as its latest timer
+    and a second more, 1.5 s for a page with none (`wait_ms`; `LATEST` for a
+    timer whose delay is no number). **On CDP the page keeps that time on
+    Playwright's clock** (`cdp(clock=True)`, `_run_out`), so a busy runner
+    can't push a timed send past its wait. The clock replaces
+    `performance`, so a CDP guard reads no clock:
+    `test_a_cdp_guard_reads_no_clock_a_page_can_fake` fails once it does.
+    A plain Worker, the held-page tests and **a page whose send waits on
+    what the clock never moves** (a worker's timers, the scheduler, an
+    animation, a refresh, a socket: `REAL_TIME`) wait in real time. A wait
+    whose clock fails to move gets the whole wait in real time, so a page
+    can't skip its own timers by breaking the clock.
+  - A page's control waits on the same clock as its cases, so a page that
+    sends later than its wait fails its control, never passes unseen. PRs
+    run `CONTROLS_ON_PRS`, every control when the PR changes what a control
+    reads (`mac-tests.yml`'s `hostile_pages` filter), and the nightly
+    workflow the rest. A new page whose send needs more real time than
+    these joins `CONTROLS_ON_PRS`.
+  - The session pages that send after 3 s (`HELD_ONLY`) are in no matrix:
+    their scenario is the held-page tests', one timed copy per dialog kind.
+  - A page loads with no guard and is then guarded and reloaded, unless it
+    sends by itself from the moment it loads: such a page joins
+    `SENDS_AS_IT_LOADS` and is guarded before its first load, as a
+    rehearsal opens every page.
 - **The guards read the page only through built-ins taken before any page
   code** (KAN-710, KAN-783): the guard script's own (`fn`, `get`, `test`,
   `up`, `formOf`, ...), and `apply.natives` for the reads that also run on
@@ -542,14 +475,14 @@ left out of the app's build.
   `on_open`, or before `guard()`'s reload), in a rehearsal too, and a
   `DriveGuard` arms it in every page of the context: a copy put in after a
   page's code let the page hear its control's name, and a pop-up opened
-  before the arm stayed lifted (PR 477's third review, `docs/claude-fill.md`).
+  before the arm stayed lifted (`docs/claude-fill.md`).
 - **A GET form's submit reaches none of the page's handlers while a guard
   is on** (KAN-868). A form with no method whose own submit handler posts
   the application (a React form's onSubmit, by fetch to any URL) sent it past
   both guards when a press of anything else of the form's submitted it: a
   Next, a dropdown made of a submit button, one the page turned into a submit
-  button as it was pressed (the adversarial review of KAN-861). A test of the
-  form's buttons was got round each way the review of KAN-868 tried: a
+  button as it was pressed. A test of the form's buttons was got round
+  every way a review tried: a
   Submit the press renamed, blanked or took away, one renamed on pointerdown,
   one outside the form with no `form=`, a `<div>` of no role, words only in
   CSS. So every submit of a form that doesn't POST is stopped: a GET form's,
@@ -558,8 +491,7 @@ left out of the app's build.
   (`apply.account_pages`, `let_account_click(sign_in=True)`, never a Next's
   account click): its only boxes are an email or user name and passwords
   (iCIMS's email step), and the page shows no other answer box anywhere, an
-  editable box, a radio, a tick or one in an open shadow root too (rounds 2
-  and 3 of the review put the answers outside the form). An empty bot trap
+  editable box, a radio, a tick or one in an open shadow root too. An empty bot trap
   no one sees (Workday's beside the form, KAN-886; Oracle's honeypot in it)
   and a shut pop-up's empty text box (Oracle's AI Assist summary) are no
   answer box, nor is a tick or an empty box in OneTrust's shut cookie
@@ -574,7 +506,7 @@ left out of the app's build.
   a script first reaches it (`shadowRoot`, `getRootNode()`, an event's
   `composedPath()`), so the guard's listener there is the first. That
   order can still be beaten from inside a root (a custom element in it
-  that listens on its root as it connects: round 4 of the review), so the
+  that listens on its root as it connects), so the
   press itself is stopped too: a click on a submit button of a form that
   doesn't POST is cancelled at the window, before any of the page's
   listeners, and a script's `requestSubmit()` of one is refused. The sign-in
@@ -582,14 +514,13 @@ left out of the app's build.
   has heard, closed ones too. Whenever page code adds a `submit` listener,
   the guard first hears that node's root (the `addEventListener` wrapper),
   so code inside a root that walks up to it can't get there first, and an
-  Enter that submits with no click is stopped there (round 5). Plain
+  Enter that submits with no click is stopped there. Plain
   code's sign-in with a password goes on for a form that doesn't POST only
   under Apply's own sign-in press and as a sign-in step: an application
   that makes an account as it applies is a GET form with a password box. The guard
   scripts are one function each, built from shared parts: a name two parts
   declare stops the whole script with no error Apply sees, and every page
-  is unguarded. That happened twice while KAN-868 was built;
-  `tests/test_guard_scripts_compile.py` (CI) compiles each script.
+  is unguarded; `tests/test_guard_scripts_compile.py` (CI) compiles each script.
 - **A request body is read as its server reads it, never by a regex on
   its text** (KAN-791). One regex on Ashby's `operationName` let through
   escaped JSON, a submit named only in `query`, a batch, and form or
@@ -639,10 +570,8 @@ left out of the app's build.
   `docs/claude-fill.md`): the top frame, a frame of its origin, or a job
   system's embedded form, with every frame between it and the top of the
   top's own origin. A hostile page's frame from another site could take the
-  resume when nothing checked where a file went, and PR 556's review found
-  five more ways past the first fix (a form inside another site's frame, a
-  dispatched click, a closed shadow root, a scriptless frame, a pop-up), and
-  its re-review four more. So while a guard is on, a frame that may not take a
+  resume when nothing checked where a file went, and reviews found nine
+  more ways past the first fix. So while a guard is on, a frame that may not take a
   file is closed to every press, Claude's too: a narrower block was got round
   each time. Every new way to set a
   file goes through `upload_origin.give` (CDP) or the worker extension's
@@ -677,12 +606,12 @@ left out of the app's build.
   variables (`GROQ_API_KEY`, `GEMINI_API_KEY`), which come before the
   Keychain and the checkout's `.env`. The `.env` holds the team's real key,
   so `test_student_build.py` passed on a Mac and failed on CI, which has no
-  key (2026-11-15).
+  key.
 - **Every Chrome a test starts closes when its test process ends, finished
   or killed** (`tests/chrome_reaper.py`, wired in `conftest.py`). A plain
   Worker's Chrome runs on its own (`launcher.start_in_background`), and pytest
   runs that a timeout, a stopped task or a second Ctrl-C ended left their Chrome
-  for Testing windows open: five of them (2026-11-15). conftest lists each
+  for Testing windows open. conftest lists each
   Chrome's profile before it starts: every `start_in_background`, and every
   Chrome command started through `subprocess` with a `--user-data-dir`. A
   reaper outside the test process's tree (a stopped task kills the whole tree)
@@ -692,7 +621,7 @@ left out of the app's build.
   runs leave their `/tmp/apw-*` folders, finished or not; the reaper stops
   processes only.
 - **A test's data folder waits for the helpers earlier tests left running**
-  (`conftest.data_folder`, 2026-12-24). A dropped `stuck.beside` helper is a
+  (`conftest.data_folder`). A dropped `stuck.beside` helper is a
   daemon thread that nothing joins, and it can read the Story bank after its
   test ends. On Windows, which deletes no open file, the next test's setup
   then failed (`test_fill_while_writing.py`, every run on a Windows PC). The
@@ -783,296 +712,22 @@ folder, where the app's build (W8) finds them.
 
 ## Building the app
 
-`python3 scripts/build_mac.py`, on an Apple Silicon Mac, builds WorkIt for
-Mac into `build/out/WorkIt.app` (KAN-833, W8 of
-`../docs/desktop_application_auto_apply.md`). Its docstring lists the steps.
-**One build script for each OS, one file of shared stages** (KAN-859,
-2026-12-16): `scripts/build_common.py` holds what every OS's build does
-alike (the venv, `STUDENT = True`, the comment strip, the inputs, the
-release's copy of the commit, `LEAVE_OUT`, and `check_app`, the checks
-that refuse an app), and each OS's script (`build_mac.py`, and
-`build_windows.py` with P10 of `../docs/windows_desktop.md`) imports it
-and keeps its own compile, signing and package. A change to a shared
-stage changes every OS's app, so it is tested on each. `python
-scripts/build_windows.py` makes a Windows test build (`--release`: a
-release, as the Mac's) in `build\out\WorkIt\` (`WorkIt.exe`), unsigned, and
-packs it with Velopack's
-`vpk` into `build\out\releases\` (the Setup, the `.nupkg` updates
-download, and the feed; `docs/app-build.md`, "The Windows installer").
-**Never rename `PACK_ID` to the app's name:** Velopack installs into
-`%LocalAppData%\<PACK_ID>` and its uninstall deletes that folder whole,
-and `%LocalAppData%\WorkIt Auto Apply` is the data folder. Its
-icon is the committed `assets/app-icon.ico`, never made at build time
-(`docs/app-build.md`, "The Windows icon"): Pillow in the build's venv
-went into the app through pypdf's optional import, with no notice.
-Nuitka compiles with Dependency Walker from a zip the build pins by its
-sha256 (`DEPENDS_SHA256`), and may download nothing else: it fetched
-one with no check before. The build tries WorkIt's copy on R2
-(`https://downloads.workitjobs.ai/tools/depends22_x64.zip`) before the
-old site, so an outage there doesn't stop a release (and the Mac's with
-it); put that copy there once (`docs/app-build.md`).
-On a 16 GB laptop, pass `--jobs 6`: Nuitka runs one C compile per CPU by
-default, and 24 at once used up the memory, so the compile was stopped.
-**A built app is not the Mac app** (found 2026-12-17): code that takes a
-Mac-only path in the built app (PyObjC, Sparkle, Apple events) checks
-`build.MAC_APP`, and a Windows-only one `build.WINDOWS_APP`, read when
-the code runs, never `"__compiled__"` alone. With `__compiled__` alone,
-`sign_in_link` and `updates` loaded PyObjC in the Windows app, which
-stopped at its start; no run from source shows it, since there the flag
-is False. The two flags live in `apply.build` only (2026-12-23): copies
-in two modules let a test set one while the other stayed as it was.
-**Every tool the build runs has a pinned version** (found 2026-12-16):
-`third_party_notices.py` ran `uvx pip-licenses` unpinned, and 6.0.2
-failed the first Windows build with `KeyError: 'license_text'` (the Mac's
-release still built); it is `PIP_LICENSES` now. The notices' tests use sample rows, so CI never runs
-the tool. Any teammate's Mac builds the same app: it needs only Xcode's Command Line
-Tools, uv and the network, and any `python3` runs the script, macOS's own
-3.9 too (standard library only; checked 2026-11-21 in an empty environment
-with only the system folders and uv on the `PATH`). So the build scripts use
-nothing newer than 3.9.6 has: `tarfile`'s `filter="data"` (3.9.17 and up)
-stopped a 3.9.6 release build until `committed` passed it only where it
-exists (found in review, 2026-12-23).
-A developer's Mac makes test builds, signed ad hoc, so each opens on the
-Mac that built it and nowhere else. Releases come only from
-`../.github/workflows/publish-app.yml` on a GitHub Mac (steps 2 and 4,
-D32), signed with WorkIt's Developer ID and notarized: no developer holds
-the certificate. Sparkle (step 3) is in every build. `--release` makes the
-notices strict (above).
+`python3 scripts/build_mac.py` builds WorkIt for Mac, and `python
+scripts/build_windows.py` its Windows build. Before a change to
+`scripts/build_*.py`, `scripts/notarize_app.py` or `scripts/publish_app.py`,
+read `docs/app-build.md`: its "Build rules" hold every rule and the failure
+it prevents. The hardest:
 
-- **What ships is decided in three places only**: `INPUTS` and `LEAVE_OUT`
-  in `scripts/build_mac.py`, and `build.DEVELOPER`; beyond those, the
-  modules the Student path imports and every non-Python file in
-  `src/apply`. Remove a file from `INPUTS` only after the code stops
-  reading it, then launch the built app: the build doesn't check what the
-  code reads, and a missing input crashes the app when it runs. How to
-  change each list and how to test the built app: `docs/app-build.md`.
-- **A release builds from the commit, never the working tree** (KAN-833,
-  2026-11-21). `--release` exports the current commit's files of this
-  folder with `git archive` into `build/source` and builds from there, so
-  an untracked or uncommitted file can't get in, and says when the working
-  tree has changes it leaves out. Only the inputs come from the commit: the
-  build script itself runs from the working tree, so a release refuses to
-  start while `scripts/build_mac.py` or `scripts/build_common.py` has uncommitted changes, which would
-  decide what the app holds while `WorkItCommit` names another commit. Before, Apply installed from its folder
-  with every untracked file in it (hatchling takes any file git doesn't
-  ignore), Nuitka shipped every data file of the package, and the inputs
-  were copied as whole folders: a test file in `src/apply` went into the
-  wheel. Every build writes its commit into `Info.plist` (`WorkItCommit`,
-  with `+changes` on a test build of a changed working tree), so a report
-  names the code it came from. `git archive` runs from the repo's top
-  folder: run in a subfolder, it keeps only paths under that folder,
-  inside the exported subtree too, and exported nothing.
-
-- **The build has its own venv, `build/venv`**, from `uv.lock` with uv's
-  own Python 3.12 and the `build` group (Nuitka), never the checkout's
-  `.venv`: its Python can be Anaconda's or Homebrew's, which differ per
-  Mac. It installs Apply as a copy and sets `STUDENT = True` there, so the
-  checkout's `build.py` stays False. uv puts that Python in
-  `/Users/Shared/workit-auto-apply-build/python` (`PYTHON_HOME`), never in
-  its default `~/.local/share/uv`: the app carries the Python's install
-  path (its `sysconfig` settings and `libpython`'s own name), and from the
-  default place every copy held the builder's user name (2026-11-21). The
-  build refuses an app whose own files (the program, `libpython`, the
-  capture helper) hold the builder's home folder path. Only those: third-party
-  files carry their own builders' paths (`/Users/admin` in Node,
-  `/Users/runner` in cffi), and a check of every file refused a teammate
-  whose home folder matched one.
-- **It compiles with Apple's tools and nothing from the shell** (found
-  2026-11-21). Homebrew's LLVM exports `CPPFLAGS` and `LDFLAGS`, and Nuitka
-  passed them on: the first build linked Homebrew's `libunwind`, which a
-  student's Mac lacks. With Anaconda first on the `PATH`, Nuitka ran
-  Anaconda's `install_name_tool`, which failed. So the script drops every
-  compiler variable (`COMPILER_ENV`), runs Nuitka on `/usr/bin` only, and
-  sets `SDKROOT`: the clang `xcrun` names finds no `stdlib.h` without it.
-  It drops every `PYTHON*` variable too: `PYTHONPATH` comes before the
-  venv, so a teammate's could make Nuitka compile the checkout's Apply or
-  another copy of a library. `--release` also compiles with no ccache
-  (`--disable-cache=ccache`): on a Mac with Rosetta, Nuitka downloads it
-  from nuitka.net with no hash check and runs it on every C file.
-- **No docstrings in the app.** Each one is a plain sentence about how Apply
-  works, and Nuitka keeps it as text in the program. The build passes
-  `no_docstrings` and checks that a known docstring is gone, so code on the
-  Student path must work with `__doc__` as None. Asserts stay: `launcher.py`'s
-  `NEVER` check is one.
-- **No JavaScript comments in the app's page code, and all of them in the
-  checkout.** Comments in Python vanish when it compiles, but JavaScript in
-  a Python string kept them (the tiles window's page code, for one), so the
-  build strips its own copy (`scripts/strip_js_comments.py`). It changes a
-  piece only when Node parses it the same way before and after, keeps a
-  comment that names a license, and never touches `STORE_CODE`, the modules
-  whose page code goes into the Worker extension's store copy: the
-  extension checks those files by sha256, and the guards are public there.
-  The build then checks that the store copy's files are the same, and fails
-  if not: `upload_origin` was missing from `STORE_CODE` and failed it
-  (`RULE_JS` goes into the guards). A module that a new fixed function or
-  guard takes code from joins `STORE_CODE`.
-- **The app has no checkout and no Python.** `home.CODE` is the program's
-  own folder when the module is compiled (`__compiled__`), and the build
-  puts the inputs the Student path reads there (`INPUTS`: the EULA, the
-  default policies, the Worker extension; and the notices). A new file the
-  Student path reads beside the code joins `INPUTS`. The Worker extension's
-  folder, which the seed setup copies for Load unpacked, is there only for
-  now: it shrinks to what the store copy needs once W6 ships it. The Test
-  Person sample (`sample/`) is not in the app (2026-11-24): a student's app
-  has no Test Person, and its profile comes from WorkIt at each Start (W11,
-  `docs/workit.md`), so a first launch with an empty data folder opens
-  (`tests/test_profile_from_workit.py`). A plain
-  Worker's wrapper starts the app's own program as the relay
-  (`launcher.host_command`, `scripts/app_entry.py`), never `python3 -I
-  host.py`. It names that program with `psutil.Process().exe()`, never
-  `sys.executable`: in a Nuitka program, `sys.executable` is a `python`
-  beside the program that doesn't exist, and the first wrapper named it
-  (found in review, 2026-11-21). A new place that starts the app's own
-  program needs the same.
-- **The build refuses an app** that compiled a module in `build.DEVELOPER`,
-  holds a `.py` or `.pyc` file, or still holds docstrings or page code
-  comments. The checks look for text read from the build's copy before the
-  compile (`PROBES`), never text typed into the script, which a reworded
-  docstring would turn into a check that always passes. Nuitka's report
-  (`build/out/report.xml`) lists every module it compiled and why.
-- **The build ends with the DMG**, `build/out/WorkIt.dmg`: the
-  app and a link to Applications, with WorkIt's arrow between them, as
-  other Mac apps' downloads look (KAN-950). `dmgbuild` (the `build` group,
-  so it never ships or joins the notices) copies the app with `ditto`,
-  which keeps its signatures, and writes Finder's layout file itself: no
-  Finder runs, which a GitHub Mac can't script. The arrow picture,
-  `assets/dmg-background.png` with its `@2x`, is drawn for `DMG_LAYOUT`'s
-  places by `scripts/dmg_background.py`: run it after a change to the
-  layout, and commit both pictures. The disk takes the app's icon through
-  Apple's `SetFile`, one of Xcode's tools; no GitHub Mac's list names it,
-  so a Mac without it builds the DMG with the plain disk icon and says so.
-  Never set dmgbuild's `hide_extensions`: it writes Finder's data onto the
-  app's folder, and codesign then refuses the app
-  ("Disallowed xattr com.apple.FinderInfo", found 2026-11-27); Finder
-  hides `.app` by itself unless the Mac shows every extension. The
-  license and the notices are not beside the app (they were until
-  2026-11-27): the app holds both, and Terms and Privacy, which sign-in
-  and Settings open, shows them (W10, 2026-11-29). The build mounts the DMG read-only and
-  refuses one whose app fails `codesign --verify` or has no Applications
-  link. A failed or refused build leaves no DMG: the build deletes the
-  last one when it starts.
-- **The app ejects the DMG it was installed from** (`updates.eject_installer`,
-  KAN-950) when it runs from anywhere else, at each launch, so the disk
-  leaves Finder's sidebar once the student opens the app from
-  Applications. It finds its disk by the bundle ID and build number of
-  the app on it, and never ejects a disk it runs from, directly or
-  through macOS's moved-aside copy of a downloaded app (App
-  Translocation). Only the disk
-  of this very build goes: a newer download the student hasn't dragged in
-  yet stays, since they may open the old app first.
-  `tests/test_updates.py` (in CI) holds each of those faults. The `.dmg`
-  file stays in Downloads: deleting it there needs the student's leave
-  for that folder, one more prompt (the user's call, 2026-11-27).
-- **The app's icon is `assets/app-icon.png`**: WorkIt's logo at 1024 px on
-  Apple's macOS icon grid, an 824 px shape with a transparent margin, so it
-  shows at the size of other apps' icons (the logo filled the whole canvas
-  and stood about a quarter bigger). The build makes the `.icns` from it
-  with `sips` and `iconutil` (`make_icon`). `src/apply/Apply.icns` is the
-  developer's Dock icon (`dock_app`) and stays out of the app (`LEAVE_OUT`).
-- **The website's Download page shows the app's real window**
-  (KAN-1126, 2026-12-21): `scripts/download_page_pictures.py` runs the
-  built student page in the system's Chrome behind a fake bridge with
-  sample jobs, and writes a screenshot of Auto Apply's Queue and the
-  app's icon to `../frontend/public/download/`. After a change to the
-  window's look that the picture shows, build `window/` and run it again,
-  and commit both pictures: the user found drawings of the window
-  AI-made, so the page shows only the app itself.
-- **Updates are Sparkle 2.10.1** (W8 step 3, KAN-941). The build
-  downloads the pinned release once into `build/sparkle-2.10.1/`, checked
-  against `SPARKLE_SHA256` (its `bin/` holds `generate_keys` and
-  `sign_update`), and puts `Sparkle.framework` in `Contents/Frameworks`
-  without the XPC services (for sandboxed apps only), headers and module
-  maps. It writes the settings: `SUFeedURL` (`FEED`,
-  `https://downloads.workitjobs.ai/appcast.xml`), `SUPublicEDKey`
-  (`SPARKLE_PUBLIC_KEY`, made on 2026-11-26), checks and installs with no
-  question asked, and the EdDSA check before unpacking. **Never change
-  `FEED` or `SPARKLE_PUBLIC_KEY`:** every app keeps both for good, so after
-  a change no installed app updates again. `apply.updates` starts Sparkle's
-  updater once the run loop runs, in a built app with the framework and
-  the key; a run from source starts none. The Windows app's updater is
-  Velopack's (`updates.check_windows`, P10 of `../docs/windows_desktop.md`), which downloads only what the
-  signed feed names (`WINDOWS_FEED_KEY`; **never change it** once a Windows release holds it, for the same
-  reason as `SPARKLE_PUBLIC_KEY`). A new Sparkle version changes
-  `SPARKLE_SHA256` and `legal/licenses/Sparkle-LICENSE.txt` in the same PR.
-  Tested end to end on 2026-11-24 (`docs/app-build.md`, "Test an update"):
-  an older build installed a newer one on quit, and refused one that
-  another key signed.
-- **`scripts/notarize_app.py` has Apple notarize a release** (W8 step 2,
-  KAN-950), run by `publish-app.yml` after the build signs the app and
-  the DMG with the Developer ID. It submits the DMG with an App Store
-  Connect API key, waits, prints Apple's reason for each refused file,
-  and staples the ticket to the DMG. That ticket covers the app in it:
-  Apple notarizes a DMG only when every program in it passes. A key
-  Apple declines stops it at once with the fix (`DECLINED`, in Apple's
-  words, checked on 2026-11-27 with a random key); a dropped connection
-  and a ticket not there yet are tried again, as is a timestamp Apple's
-  server misses in the build (`codesign`). It runs before
-  `publish_app.py`, since stapling changes the DMG and Sparkle's
-  signature covers every byte. Both check the ticket with `stapler
-  validate`, never `spctl`: on a Mac with Gatekeeper off, as a CI runner
-  can be, `spctl` answers "override=security disabled" and judges nothing.
-- **`scripts/publish_app.py` signs a release for Sparkle** (W8 step 4,
-  KAN-941), run by `publish-app.yml` with the update key in
-  `SPARKLE_PRIVATE_KEY` (`../.github/CLAUDE.md`, Publish WorkIt Auto
-  Apply). It writes the DMG under its build's own name and the feed (one
-  item, the newest build), and it refuses four things that would fail on
-  every Mac: a test build (`WorkItRelease` false: it can hold untracked
-  files and incomplete notices), a DMG with no notarization ticket (macOS
-  blocks it), a key whose signature the app's `SUPublicEDKey` rejects
-  (checked with `cryptography`, as an app checks it), and a feed that
-  ElementTree can't read or that offers another file. **It keeps
-  `sign_update`'s output out of the log:** on a failure it prints its own
-  message, because `sign_update`'s error repeats
-  the key it was given. The key reaches `sign_update` on stdin only, and
-  the script removes it from its own environment first.
-- **`CFBundleVersion` is the build's UTC time** (`YYYYMMDDHHMM`, `--build`, or
-  the clock: `build_common.build_number`), so it only
-  grows: Sparkle offers an update only when the feed's number is higher
-  than the app's, and `pyproject.toml`'s version, the one the student sees
-  (`CFBundleShortVersionString`), stays the same over many builds. Not a
-  commit count: it differs between branches.
-- **Nuitka puts the data files in `Contents/MacOS`**, beside the program, and
-  names the bundle after the entry file; the script renames it, adds
-  `LSMinimumSystemVersion`, `CFBundleURLTypes` (the app claims
-  `workit-auto-apply://`, WorkIt's sign-in link, `sign_in_link.SCHEME`) and
-  `NSAppleEventsUsageDescription` (FocusKeeper's `osascript` sends System
-  Events an Apple event as the app, and with no reason macOS refuses it
-  and never asks), and signs it again (below), since the edits break
-  Nuitka's signature. The app is about 223 MB, Playwright's driver 128 MB
-  of it.
-- **Every program in the app runs with the hardened runtime** (W8 step 2,
-  KAN-950, `sign_app`), in every build, so a test build fails where a
-  release would. Notarization needs it on every program. There is no
-  flag: the build signs with the Developer ID in the Mac's keychains
-  (`signer`), which only `publish-app.yml`'s run holds, and ad hoc on any
-  other Mac. It signs each program and library on its own, Sparkle's
-  parts in Sparkle's order, and the app last; never with `--deep`, which
-  gives every program the app's entitlements. Each program gets only its own exceptions
-  (`ENTITLEMENTS`): Node `allow-jit` (it crashed at start without it), and
-  the app Apple events (FocusKeeper). Node's own release asks for five
-  more, `get-task-allow` among them, which notarization refuses. A program
-  that needs another exception joins `ENTITLEMENTS` with the failure it
-  fixed. **A test build turns library validation off on the app alone:**
-  the hardened runtime loads a library only when one team signed it and
-  the program, every ad-hoc file is a team of its own, and the program
-  stopped at `libpython`. A Developer ID signs every file with one team,
-  so a release keeps the check. Tested on 2026-11-27 with an
-  ad-hoc build: the window (PyObjC, WebKit), Sparkle, the relay, the
-  capture helper and Node with Playwright's driver all ran.
-- **The app ships the window capture helper**, `window-capture` beside the
-  program (`window_capture.BUNDLED`), which the build compiles with `swiftc`
-  for macOS 13 and checks with `--check`. A Developer checkout builds it on
-  first use, but a student's Mac has no `swiftc`: without the shipped one,
-  every live tile took the slow captureVisibleTab path. The `.swift`
-  source stays out of the app, as do `plain/mcp_tools.json`, the tools
-  Claude drives a page with, and Playwright's web UIs (`lib/vite`: its
-  trace viewer, HTML report, recorder and dashboard, which Apply never
-  opens; its driver starts Chrome without them). They are `LEAVE_OUT`,
-  and the build refuses an app that holds any of them. The helper is the app's child process, so
-  it has the app's own Screen Recording permission. macOS keys that
-  permission to the app's signature: with the ad-hoc signature, each new
-  build asks again; a Developer ID signature (step 2) keeps it across
-  updates.
+- **Never rename `PACK_ID`**: Velopack's uninstall deletes
+  `%LocalAppData%\<PACK_ID>` whole, and `%LocalAppData%\WorkIt Auto Apply`
+  is the data folder.
+- **Never change `FEED`, `SPARKLE_PUBLIC_KEY` or `WINDOWS_FEED_KEY`**: every
+  installed app keeps them for good, so after a change none updates again.
+- **A release builds from the commit, never the working tree**, and only
+  `../.github/workflows/publish-app.yml` makes one.
+- **Every tool the build runs has a pinned version.**
+- **What ships is decided only in `INPUTS`, `LEAVE_OUT` and
+  `build.DEVELOPER`.**
 
 ## The privacy gate
 

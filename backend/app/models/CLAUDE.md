@@ -254,7 +254,6 @@ here appears in every `Model(...)` insert, even when nothing sets it.
 Deploy that model to a database without the column and every such insert fails.
 For `resumes.embedding` (below) that would have meant resume upload answering
 500 "Failed to save resume record", and company job creation an unhandled 500.
-It was caught in review on 2026-10-09, before anything shipped.
 
 Adding a nullable column is harmless to the code already running, so applying
 its migration early costs nothing, but deploying the model first breaks inserts.
@@ -302,8 +301,7 @@ change here must keep:
   2019"; marked, it prints as the year. **A date the edit changes loses
   its mark** unless the edit names `year_only` (`bank.with_years`); a
   date sent again unchanged keeps it, since the edit form sends every
-  field on every save. Apply the migration before the deploy: the model
-  maps it, so every read of an entry fails without it.
+  field on every save.
 - **Section fields are plain nullable columns on `bank_entries`**, not a
   JSONB blob, so later queries (graduation date, Tailor's text search) read
   them directly. `schemas/bank.py`'s `SECTION_FIELDS` says which section
@@ -334,7 +332,6 @@ change here must keep:
   false). It stays when the link is cleared, and prints nothing without
   one (`resume_render/CLAUDE.md`). The model has `default=False` beside the
   server default, as `job_alerts_enabled` needed (notifications, below).
-  Apply the migration before the deploy: every entry INSERT names it.
 - **`organization_note` is what the resume says about the organization**
   (KAN-893, `a9d4c2e7f893`): the description written in brackets after its
   name ("Series A Fintech Startup"), nullable text. `organization` holds
@@ -344,8 +341,7 @@ change here must keep:
   that has an organization may hold one, and a resume prints it after the
   name only when the name is there (`resume_render/fields.organization`).
   An upload read before it keeps the description in its organization until
-  it is read again. Apply the migration before the deploy: the model maps
-  it, so every entry insert names it.
+  it is read again.
 - **`bank_skills.position` is the student's order of their skills**
   (KAN-816, `e6a2c8f4b015`): nullable, null for a skill never ordered (a
   reading's, and every row before the migration), which lists after the
@@ -472,9 +468,6 @@ change here must keep:
   it alone, as it commits its AI use. A confirm reads nothing, so it adds
   no row: its preview did. CASCADE from `applicant_profiles`. Kept 90
   days (`services/retention.py`). Read by `app.scripts.reading_report`.
-  Migration `74b507514e4a` (RLS on, no policies), a new table: apply it
-  before the deploy, since every reading writes a row and answers 500
-  without it.
 
 ## The AI call log — `ai_calls.py` (KAN-439)
 
@@ -505,10 +498,7 @@ change here must keep:
   and the provider's own headers. Written only by
   `queries/ai_calls.py` (`add_try`, and `fold_account` at Delete Account),
   in single upserts, in a session of its own, so a try never joins the
-  route's transaction. Migration
-  `cbc1516aedd3` (RLS on, no policies), two new tables: apply it before
-  the deploy. The recorder only logs while they are missing, but the admin
-  page's read answers 500.
+  route's transaction.
 
 ## Student documents — `documents.py` (KAN-369)
 
@@ -547,8 +537,6 @@ download kept one too until KAN-267; those rows stay, with no job posting). Rati
   (`../services/sent_resumes.py`'s `file_in_use`). `content_hash` is null on
   a row from an uploaded resume, also once it is a snapshot: a snapshot row
   with no hash is a rebuilt upload.
-- **`5a6e419367b8` goes on before the deploy that writes snapshots**: the
-  model maps `snapshot_id`, so every sent resume INSERT names it.
 
 ## Locations — countries, states, and the resolver
 
@@ -632,21 +620,17 @@ assigns later. Never use it for Remote — that is `work_style` (above). A job
 remote from anywhere ("Remote", "Work Remotely") has `work_style = remote`
 and no `job_locations` rows: the resolver reads those words as no place, and
 the job board's location filter keeps such a job under every place
-(`unplaced_remote` in `queries/jobs/filters.py`). Filing it under `ZZ` instead, as
-this said before, would have put it beside the roles in Peru and Colombia,
-hidden from a seeker picking United States all the same.
+(`unplaced_remote` in `queries/jobs/filters.py`). Filed under `ZZ`, it would sit
+beside the roles in Peru and Colombia, hidden from a seeker picking United
+States.
 The state is `ZZ-ZZ`, not `ZZ`, because the API requires a state code to be
 `<country>-<sub>` and start with its country (`schemas/company_jobs.py`).
 Anything filed under it cannot be told apart later, so the resolver should
 still return nothing on a miss rather than fall back to `ZZ`.
 
 **The countries list is incomplete on purpose.** It holds `US` and `ZZ`
-only. `cca905583de8` seeded 15 (Australia, Canada, China, Denmark, France,
-Germany, Hong Kong, Italy, Japan, New Zealand, Singapore, Spain, Taiwan, the
-United Kingdom and the United States); the rest of ISO's 249 were cut on
-2026-09-22, and `4623ff1e8bb1` removed all but the US on 2026-10-05, to keep
-the product US-only while it is young — not for storage, which was never the
-constraint (all 249 fit in about 50 KB). Any of them can be added back when
+only (`4623ff1e8bb1` removed the rest), to keep the product US-only while it
+is young — not for storage (all 249 fit in about 50 KB). Any of them can be added back when
 real postings need it. `frontend/src/app/company/jobs/new/data.ts`'s
 `COUNTRIES` mirrors this table by hand and must change with it.
 
@@ -659,19 +643,13 @@ Consequences, until someone adds them back:
   (`US-PR`), not as countries (`PR`).
 
 **Adding countries back.** Take the rows from pycountry 26.2.16 — the version
-the rest were frozen from — using `common_name` and no commas; the full list is
-in this file's git history before 2026-09-22. As of 2026-09-22 the shared
-database has not applied `cca905583de8` (it is on `dee263a84adb`), which is
-the only reason editing it in place was safe. Once it has been applied
-anywhere, add countries in a **new** seed migration instead — Alembic never
-re-runs an applied revision, so an edit would reach fresh databases only.
+the rest were frozen from — using `common_name` and no commas, in a **new**
+seed migration: Alembic never re-runs an applied revision, so an edit would
+reach fresh databases only.
 
 **Only the US has states.** A posting anywhere else stores its country with
-`state` NULL. That scope was chosen on purpose: earlier drafts seeded
-15 countries' subdivisions (310 rows), then the UK's four nations alone, and
-both were cut as more than the product needs for now. Adding a country later is
-a new seed migration, not an edit to one already applied, and follows the
-rules below.
+`state` NULL, on purpose: other countries' subdivisions are more than the
+product needs for now. A new seed follows the rules below.
 
 Rules the seeds follow, which a new one must follow too:
 
@@ -986,9 +964,8 @@ Application Questions shows and edits them (KAN-269).
   (`answers_from_bank`), so the bank outlives any one version of the questions.
 - **The resume header reads one answer:** `work_authorization_status`
   `us_citizen` prints "U.S. Citizen" (`built_resumes.load_header_identity`).
-  A profile check box for it was built and removed the same day
-  (2026-10-21): it asked the student the same question twice, and the two
-  answers could disagree. Read citizenship from the bank, never a copy.
+  Read citizenship from the bank, never a copy: a second place to answer
+  it lets the two answers disagree.
 - **The self-identification answers are sensitive** (gender, Hispanic or
   Latino, race, veteran, disability). Only their owner reads them
   (`owned_applicant`), and they never go to a model.
@@ -1002,8 +979,6 @@ Application Questions shows and edits them (KAN-269).
   holds answers to the questions forms ask that a resume does not answer. A
   fact lives in one place: a copy in the bank would go stale the first time
   the student edits My Profile, and auto apply would fill the old one in.
-- **Its migration is `a7d3e5c1b942`** (RLS on). It must be on the database
-  before the API that maps it deploys.
 
 ## The Fill engine's profile — `applicant_profiles.fill_*` (KAN-369)
 
@@ -1238,10 +1213,7 @@ searching company-posted jobs by employer needs a join or a copied name.
 - **`job_postings.embedding`** holds an embedding vector, `vector(768)` from
   pgvector, sized by `dto.EMBEDDING_DIMENSIONS`. **`resumes.embedding` is
   gone**: KAN-212 moved the applicant's embedding to `experience_banks` and
-  stopped mapping it, and the contract migration `b9e2c4d6f8a1` dropped it
-  once that code was deployed (2026-10-25), as `824f0b2e3d84` did below.
-  Before the drop, autogenerate proposed `drop_column('resumes',
-  'embedding')` in every migration, and `alembic check` failed on it.
+  stopped mapping it, and `b9e2c4d6f8a1` dropped it.
 - **`job_postings.fts`** is a generated `tsvector` of the title (weighted A)
   and description (weighted D), so anything that ranks with `ts_rank` puts a
   title match first (search itself doesn't rank: `@@` ignores weights), with
@@ -1253,10 +1225,6 @@ searching company-posted jobs by employer needs a join or a copied name.
   overlap reads it unchanged.
 - **All three are `deferred`**, so the company-jobs and resume routes' ORM loads
   never pull 768 numbers, or a few KB of search terms, per row.
-- **Their migration is `4485d7a7a712`**, which revises `b81d4e2f6c09` (visa
-  sponsorship). Until it is applied, any branch that maps these columns
-  breaks resume upload and company job creation (see "A new column reaches the database before the model that
-  maps it", above).
 
 What writes them, and why, is `../services/matching/CLAUDE.md`.
 
@@ -1344,10 +1312,6 @@ wrote it once for the jobs tailored before that (KAN-217). Rules:
   NULL, as a queued one does. Live Activity asks for the stages auto apply
   writes; the Applications Tracker asks for saved, applied and the three
   after it.
-- **`17ea74fa4573` goes on before the deploy that writes `saved`.** It only
-  adds the value, so the code running before it never meets it; deployed
-  first, every Save answers 500. Applied to the shared database on
-  2026-10-18, before the Save feature merged.
 - **`applied_at` is NULL until the applicant applies**, and the
   `job_applications_applied_dated` CHECK keeps an `applied` row dated.
 - **The defaults (`stage` `applied`, `applied_at` `now()`) are for applied
@@ -1439,12 +1403,6 @@ read and mark rows read.
   or, with no body, marks every unread row. Opening the bell marked
   everything read until then, which left the bell's Mark All Read nothing
   to do (`frontend/src/components/notifications-menu.tsx`).
-- **Its migration is `89d598a1667d`**, which also adds
-  `applicant_profiles.job_alerts_enabled` (RLS on the new table, no
-  policies). Nothing reads either before the deploy that adds the
-  notifications routes and the Settings toggle, so applying it early is
-  safe; deployed first, Settings' PATCH and the bell's GET both answer
-  with a column or table that doesn't exist yet.
 - **`job_alerts_enabled` needed a Python-side `default=False`, not only
   `server_default`** — confirmed live: an ORM-constructed
   `Applicant_Profile()` with the attribute unset read back `None`, because
@@ -1470,10 +1428,6 @@ read and mark rows read.
   It goes over every other source, `fill_policies` included, so a policy
   an import from Apply wrote never decides it. The extension's
   `engine_policies` port does not read it.
-- **Apply the migration before the deploy.** The model maps the column, so
-  every read of a profile row selects it; deployed first, sign-in, Settings
-  and the app's Start answer 500. The old code never reads it, so applying
-  it early is safe.
 
 ## Identity lives in auth.users
 
@@ -1640,9 +1594,7 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   `minute_calls`): a call in a new minute resets the count in the same
   upsert that takes it. No table of its own for a value that lives a
   minute.
-- Kept 90 days (`services/retention.py`). Its migration is
-  `3132c5026bf6` (RLS on, no policies), a new table, safe before or after
-  the deploy; until it is applied, the Model route answers 500.
+- Kept 90 days (`services/retention.py`).
 
 ## WorkIt for Mac's sign-in codes — `app_sign_in.py` (KAN-723)
 
@@ -1653,9 +1605,7 @@ Real, not forgotten. Do not treat their absence as a decision already made.
 - Only `app/services/app_sign_in.py` writes it. A code lives 5 minutes;
   rows over an hour old go at each new sign-in, the hour's rows count
   toward the 10-an-hour limit, and `services/retention.py` deletes what is
-  left after a day. Migration `696b3a46ca95` (RLS on, no policies), a new
-  table, safe before or after the deploy; until it is applied, the
-  sign-in routes answer 500.
+  left after a day.
 
 ## The sessions WorkIt made, and the web view's codes — `app_sign_in.py` (D28, D36)
 
@@ -1672,10 +1622,7 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   first trade. A code lives 60 seconds; rows over an hour old go at each
   new code, the hour's rows count toward the 30-an-hour limit, and the
   daily purge deletes what is left after a day.
-- Only `app/services/app_sign_in.py` writes either. Migration
-  `a16dd9dcd8ee` (RLS on, no policies): two new tables, but **apply it
-  before the deploy**, since the new code reads `app_sessions` on each
-  engine download and app sign-in, which answer 500 without it.
+- Only `app/services/app_sign_in.py` writes either.
 
 ## WorkIt for Mac's reports — `apply_reports.py` (KAN-837)
 
@@ -1690,37 +1637,25 @@ Real, not forgotten. Do not treat their absence as a decision already made.
 - **No retention period, on purpose**: `/privacy` says WorkIt keeps a
   report until its problem is fixed, so an admin deletes it then
   (`DELETE /admin/apply-reports/{id}`). Only `app/queries/apply_reports.py`
-  writes or deletes it. Migration `36d339a2d6b4` (RLS on, no policies), a
-  new table, safe before or after the deploy; until it is applied, `POST
-  /apply-app/reports` answers 500.
+  writes or deletes it.
 
 ## Scraper tables — `scraper.py`
 
 `Scraper_Schedule`, `Scraper_Task` and `Job_Source` (KAN-605, KAN-619,
-KAN-733). The worker's own tables, documented in `../../CLAUDE.md`'s scraper
-paragraph. Invariants for `Job_Source`:
+KAN-733): the worker's own tables, whose cycle is `../../CLAUDE.md`'s
+scraper sections. Invariants for `Job_Source`:
 
-- **One row per (schedule, apply_url)**, the unique constraint. `external_id`
-  is the posting's id on its hiring system, written by `update_sources` from
-  the provider's `Job.external_id`. Phase 2 needs it to build the description
-  page URL via `providers.job_url(ats, token, external_id)`.
-- **`description_version`** (SmallInteger, nullable): the `PAGE_VERSION` at
-  the last successful description fetch. NULL means "needs fetch" for postings
-  without inline descriptions; a value equal to `PAGE_VERSION` means current.
-  Only a success stamps it; a failure leaves it NULL so the posting is retried.
-- **`description_attempts`** (SmallInteger, NOT NULL, default 0): how many
-  times phase 2 has tried and failed to fetch this posting's description.
-  Phase 2 skips rows at `MAX_DESCRIPTION_ATTEMPTS` (3). A success resets it
-  to 0. Migration: `c5b587c8098e`.
-- **`description_fetched_at`** (DateTime with timezone, nullable): when the
-  description was last successfully fetched. NULL for postings that failed or
-  have not been fetched yet.
-- **Inline providers** (Lever, Ashby, Recruitee) stamp `description_version`
-  and `description_fetched_at` during phase 1 via `update_sources`,
-  so phase 2 skips them.
-- **Migration:** `b27f4b974d5c` adds `external_id`, `description_version` and
-  `description_fetched_at` to `job_sources`. Existing rows get NULL, which is
-  correct: NULL `description_version` means "needs fetch".
+- **One row per (schedule, apply_url)**, the unique constraint. Phase 2
+  builds a description page's URL from `external_id`
+  (`providers.job_url(ats, token, external_id)`), so `update_sources`
+  writes it from the provider's `Job.external_id`.
+- **Only a successful page read stamps `description_version`** (the
+  `PAGE_VERSION` it was read at) and `description_fetched_at`; NULL or an
+  older version means "needs fetch". A failure increments
+  `description_attempts` instead, and phase 2 skips a row at
+  `MAX_DESCRIPTION_ATTEMPTS`; a success resets it to 0. Inline providers
+  (Lever, Ashby, Recruitee) stamp both during phase 1, so phase 2 skips
+  them.
 
 ## Out of scope
 

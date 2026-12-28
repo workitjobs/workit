@@ -180,8 +180,8 @@ past `ORACLE_MAX`, so it is skipped.
 
 ## TikTok, Jibe and SuccessFactors (KAN-369)
 
-Added 2026-10-26 on the batch apply branch, so the internships on the systems
-batch apply is learning to fill reach the catalog at all. Ranked by their share of
+These readers exist so the internships on the systems batch apply fills reach
+the catalog at all. Ranked by their share of
 the SimplifyJobs Summer 2027 list's active postings: Oracle 9.4%, TikTok/ByteDance
 8.8%, iCIMS 4.3%, SmartRecruiters 2.2%, SuccessFactors 1.8%. Each reader pages
 (`Provider.paged`), and each read is whole or nothing (`Incomplete`), as Workday's
@@ -189,31 +189,17 @@ is. Modules: `systems/tiktok.py`, `systems/jibe.py`, `systems/successfactors.py`
 Tests: `tests/test_more_providers.py`, on that day's responses in
 `tests/fixtures/providers/`.
 
-**What the merge with KAN-301 kept and dropped (2026-10-27).** The branch wrote
-Oracle, TikTok, iCIMS and SuccessFactors readers into the old single
-`providers.py` while KAN-301 (PRs 237 and 238) split it into this package and
-added its own iCIMS and Oracle readers. KAN-301's are the canonical ones:
+**Jibe is not iCIMS.** `systems/icims.py` reads a tenant's own
+`{prefix}-{company}.icims.com` sitemap; a company's Jibe careers site
+(`careers.amd.com/jobs/{id}?icims=1`) is no icims.com subdomain, so its rows
+are `jibe`, never `icims`. A Jibe row's postings carry the tenant's icims.com
+form as their `apply_url`, so a company with both a `jibe` and an `icims` row
+would list each job twice; none has both today.
 
-- **Oracle**: the branch's reader was dropped, with its tests and its
-  `oracle-list.json` and `oracle-detail.json` fixtures; `systems/oracle.py` reads
-  every Oracle board. The branch's 185 Oracle rows in `boards.csv` stay: their
-  token is the same `{host}/{site}`, case kept. Two things the branch's reader did
-  that `oracle` does not, left for its owner to weigh: it filled
-  `Job.department` from the list's `JobFamily` and the job type from the record's
-  `JobSchedule`; and it stopped at an offset of 10,000, past which the search
-  served nothing (egud.fa.us2/CX_1 counted 10,757), where `ORACLE_MAX` stops at
-  5,000. Its whole-read rule differed too (a short last page with no overlap was
-  whole); `oracle`'s one-in-500 rule stands.
-- **iCIMS**: `systems/icims.py` reads a tenant's own `{prefix}-{company}.icims.com`
-  sitemap. The branch read something else: the company's Jibe careers site
-  (`careers.amd.com/jobs/{id}?icims=1`), whose host is no icims.com subdomain, so
-  `icims` never matches those links. That reader is kept under its own `ats`,
-  `jibe`, and the branch's 93 `icims` rows in `boards.csv` (every one a Jibe host,
-  none an icims.com label) became `jibe` rows. A Jibe row's postings carry the
-  tenant's icims.com form as their own `apply_url`, so a company with both a `jibe`
-  and an `icims` row would list each job twice; none has both today.
-- **TikTok** and **SuccessFactors**: nothing in KAN-301 reads them; ported as is.
-  The one shared change is `fetch._post_json`'s `headers`, for TikTok's.
+**Still open for `oracle`:** it leaves `Job.department` (the list's
+`JobFamily`) and the job type (the record's `JobSchedule`) empty, and
+`ORACLE_MAX` stops at 5,000 where the search serves up to 10,000
+(egud.fa.us2/CX_1 counted 10,757).
 
 - **TikTok** is one board, `tiktok/lifeattiktok`: the POST lifeattiktok.com's own
   search makes, which answers "invalid request" without a `website-path: tiktok`

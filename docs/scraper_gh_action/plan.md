@@ -1,8 +1,8 @@
 # Moving the scheduled scrape to our own computer
 
-KAN-726. Agreed on 2026-11-08; Decisions 1 to 4 are built. The computer's
-setup and the cutover are by hand (Setting up the computer, The cutover,
-below). Not built: the shorter PR run.
+KAN-726. Decisions 1 to 4 are built and the cutover is done. The computer's
+setup is by hand (Setting up the computer, below). Not built: the shorter PR
+run.
 
 It moves the scheduled scrape and import (`.github/workflows/scrape.yml`, KAN-160) off
 GitHub's hosted runners onto a team computer, and moves keyword extraction
@@ -432,27 +432,10 @@ semantic part; it catches up when it starts.
 
 ## The cutover
 
-In this order, because merging moves the scrape to the runner and makes
-every other machine stop embedding:
-
-1. **Before merging**: make sure the API's settings (Infisical's
-   `workit-prod/api` since 2026-11-21, `docs/secrets.md`) set no
-   `EMBEDDING_PROVIDER` (remove it if they do, then rerun the deploy so the
-   change takes), and drop `EMBEDDING_PROVIDER=gemini` from the EC2
-   crontab's environment. The computer's setup, steps 1 to 9, is done and
-   the runner is online.
-2. **Merge.** The API deploys with `none`, and the next scheduled scrape
-   runs on the computer.
-3. **Apply the migration** `e8c3f1a7b925` (`uv run alembic upgrade head`,
-   by a person): it clears every old vector. Do it right after the deploy;
-   job vectors the computer wrote in between are cleared too, and made again
-   in step 5.
-4. **Start the bank job.** Its first sweep embeds every bank.
-5. **Backfill the jobs** on the computer (The backfills, below): the jobs
-   from before the cutover, which scheduled runs never read.
-
-Done on 2026-11-08: steps 2 to 4 (15 of 16 banks embedded; the 16th has no
-entries or skills). Step 5 is next.
+Done on 2026-11-08 (migration `e8c3f1a7b925` cleared every old vector, and
+the bank job's first sweep embedded every bank). The rule it kept: the API's
+settings and the EC2 crontab's environment set no `EMBEDDING_PROVIDER`
+(`docs/secrets.md`). Left: the job backfills (below).
 
 ## The backfills
 
@@ -577,19 +560,3 @@ To make it a few minutes, with flags that exist already:
 Lost: a bug that shows only at full scale, or on a board outside the sample,
 is caught by the next scheduled run instead of before the merge. The
 mass-close guard still protects scheduled runs.
-
-## What was built
-
-- `scrape.yml`: scheduled and manual runs on the runner; keywords from
-  local `qwen3.5:9b`; jobs embedded with `EMBEDDING_PROVIDER: ollama`.
-- `EMBEDDING_PROVIDER` defaults to `none`; `job-alerts.yml` no longer sets
-  `gemini`.
-- `embeddings.py`: `qwen3-embedding:4b` by default, cut to 768; banks sent
-  with the query prefix.
-- `services/bank.py`: a change keeps the vector, moves `updated_at` and
-  sends `pg_notify('bank_dirty', <applicant id>)` in its `RETURNING`, so
-  the editor's save stays one statement.
-- `services/matching/bank_vectors.py`: the stale rule and the conditional
-  store, shared by the request path and the bank job.
-- `app/scripts/embed_banks.py`: the bank job.
-- Migration `e8c3f1a7b925`: clears every vector.

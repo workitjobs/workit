@@ -1,10 +1,10 @@
 # Tailor Resume: one click, changes in place
 
-Status: **steps 1 to 4 built 2026-10-25** (placement, the truth rule's
-known words, resume-local skills (migration `a3d7f1c9e2b4`), the run that
-saves, and the editor's review). Step 5, the clean-up, is left. It replaces Tailor's proposals
-and Done (KAN-217, `backend/CLAUDE.md`, "Tailor"). Build it in the steps at
-the end; each step ships on its own.
+Status: **built 2026-10-25** (placement, the truth rule's known words,
+resume-local skills (migration `a3d7f1c9e2b4`), the run that saves, and
+the editor's review); the clean-up is still open (the end of this file).
+It replaced Tailor's proposals and Done (KAN-217, `backend/CLAUDE.md`,
+"Tailor").
 
 ## Goal
 
@@ -18,20 +18,16 @@ posting's page opens its tailored resume's review once it has one. The
 review's Back opens Choose Keywords again on the resume the run started
 from, and a new run replaces the tailored resume in place: the same id,
 name and star, made again (2026-10-26). Step 2 says so above Tailor Resume,
-since the run asks for no confirmation. It was made once, a second run
-refused with a 409 to save model tokens, until the student wanted to go
-back and pick other keywords.
+since the run asks for no confirmation.
 
 ## The flow
 
 The screen shows three steps (`TAILOR_STEPS`), each under the same top
 row in the brand tint (`TailorBar`): Back, the step on one line ("Choose
 Keywords · Step 2 of 3"), and the step's way on (Next, Tailor
-Resume, Finish). It replaced a step timeline and the buttons at each
-card's foot. The steps: Pick a Resume (1 below),
+Resume, Finish). The steps: Pick a Resume (1 below),
 Choose Keywords (3 and 4), and Review Changes (6). The run (5) is a
-loader over Choose Keywords, not a step: until 2026-10-26 it was a fourth
-step, Tailor, a view that only waited.
+loader over Choose Keywords, not a step.
 
 1. **The student picks a resume** on the posting's Tailor screen, from the
    shared resume list every resume dialog uses (KAN-318, KAN-406): a built
@@ -243,289 +239,139 @@ response lists each change with what it replaced, by handle and id:
 
 ## Suggestions
 
-**The views beside the page open from a rail** (2026-11-23, after
-Gmail's; the user's pick of three trials). A column of icons down the
-page's right edge, on the page's own ground with no box, holds
-Suggestions (with its count), Sections, Format and Original, each named by
-its tooltip. A press opens that view beside the rail, sliding out over
-200ms (still with reduced motion), and tints the icon as a pressed bar
-button is; a press on the open one closes it. The chevron at the rail's
-foot folds it away, with any open view, to a tab at the window's right
-edge ("Show Side Panel"), kept per browser (`workit:review-rail-folded`).
-The panels are white with the desk's outline: the Suggestions panel and
-the Sections and Format panels were the brand tint, the colour every
-picked control wears, so each read as picked. Before the rail, Original
-and Suggestions were icons in the title row and Sections and Format a
-button at the toolbar's end: one kind of control in two places. The
-toolbar now holds tools for the page only, and below @4xl, where the rail
-does not show, the title row's icons open the views. Also tried: one
-panel with Suggestions, Sections and Format as tabs; a boxed card of
-icons; and tiles with names under the icons as the left sidebar's, which
-the user found heavy. The rest of this section says "the toolbar's
-Suggestions" or "the title row's icons" where the rail now does it.
-
-**The Suggestions panel was redrawn calmer** (2026-11-23, the user found
-it messy). Its top is two rows: "Suggestions" with a grey count and its
-close, then the type filter and a ⋯ holding Show or Hide Marks on the Page
-and Undo All Suggestions, in words, Undo All last and red. Six controls on
-one row, four bare icons, and Undo All drawn as each card's Undo arrow
-came first. Entries are sections under hairlines with no box, and a change
-has no box either: each row's badge sits on its entry title's edge, and
-its name and change on one edge after it. **A rewording shows Was over
-Now, both always** (`wordChanges`, a longest common run of words; the
-user's pick of three, over Docs' "Replace X with Y" sentence and one
-merged line): the student keeps or undoes it by comparing the two. When
-at most half its words are new, the gone ones are struck in grey and the
-new ones tinted the reworded blue, as the page tints the line; when more
-changed, as an AI rewording mostly does, neither line is marked, since a
-line all marked marks nothing. Its whole old line struck in red over its
-whole new line in green came first, then for a day its new words alone in
-green with Show Before: green is the added colour, and hiding the old
-words hid what the choice needs. Added and removed show as pairs: a skill as a chip, green added or grey
-struck removed; a line beside a bar, green added or red removed, its words
-plain. A removed skill in plain grey beside a green chip, and an added
-line in plain type, read as different kinds of thing. **`?sample=1` on the dev server** adds a made-up
-change of each type the run does not make yet (an added and a removed
-bullet, a rewording of most of a line, a removed and an added skill),
-drawn from the resume's own entries, to compare every type at once
-(`sampleChanges` in `tailor-suggestions.tsx`); never in production, never
-on the page, and their Undo does nothing. Three frames deep (panel, entry,
-change) and the entries' outlines, cut off by the scrolling list, went
-with this. A card's Undo is "Undo This Change" in its tooltip. The rest of
-this section describes the cards and boxes as they were.
-
 The review step (`/jobs/[jobId]/tailor?resumeId=`) shows one resume, the
-tailored one in the editor, and a Suggestions panel on its right, as a
-document's suggestions sit in its margin
-(`jobs/[jobId]/tailor/tailor-suggestions.tsx`). It replaced a before and
-after side by side (2026-10-26), which the user found showed too much at
-once, with the changes and their Revert controls hard to follow. A first
-panel with every card open and every line tinted was then made quiet
-after Quinncia's resume review (2026-10-26): everything had the same
-weight.
+tailored one in the editor, with its changes marked on the page and listed
+in a Suggestions panel beside it, as a Google Doc's suggestions sit in its
+margin (`jobs/[jobId]/tailor/tailor-suggestions.tsx`, KAN-499). A before
+and after side by side showed too much at once, and was replaced.
 
-- **The page's top row**, in the brand tint with its ring and rounded,
-  as the panel is, so the page's frame stands apart from the content
-  under it: Back at the left (`TailorBack`: Choose Keywords again on the
-  run's source, to pick other keywords and run again, which replaces this
-  resume; Pick a Resume when this tab has no record of the run; the Jobs
-  page until 2026-10-26), the step in the
-  middle on one line ("Review Changes · Step 3 of 3"; the flow's name
-  over the step, two lines, said more than the row needs), and Finish at
-  the right, which opens **Your Resume Is Ready** (`ready-to-apply.tsx`,
-  KAN-217, 2026-11-05): a status line, "Saved to your Tracker." with View,
-  then Apply Yourself, two numbered steps, Download PDF and Open
-  <Company>'s Application (the employer's form in a new tab, then "Did You
-  Apply?" on this resume). The primary button is always the next step:
-  Download PDF until the file is saved, then Open, which also takes focus.
-  Or Let Auto Apply Do It is a block of its own, only where the form can be
-  filled; its Auto Apply attaches this resume. The first version, "Ready to
-  Apply", put the three buttons in one row of equals under a paragraph that
-  mixed the status with the instructions, which the user found hard to
-  read. Closing it goes back to the page that opened Tailor, else the job
-  posting. Finish left for the job posting's page until then, which showed
-  nothing new: the student reached the employer's form with no file. Download sat beside Finish for a day; it is back on the
-  toolbar with the page's tools. Every change is saved as it is made, so
-  Finish saves nothing, and suggestions not handled stay as the run made
-  them. There was no Finish until 2026-10-26, so the review had no end.
-- **The page is laid out as a Google Doc** (KAN-499), copied row by row.
-  Under the top row comes the name's row: the resume's name over the job, as
-  a Doc's name sits over its menus, and at its right the document's actions,
-  the Original and Suggestions icons where Docs has version history and
-  comments, in WorkIt's own marks (`FileIcon`, the file every resume wears,
-  and a lightbulb, since the sparkle read as Scout's beside the top bar's),
-  then Download where Docs has Share. Each icon is tinted while its
-  column is open and closes it when pressed again, and the page alone at full
-  width is both closed. Under that, the toolbar is Docs' grey pill with no
-  outline and dark grey buttons, holding only tools for the page from the left: Undo, Redo, zoom,
-  then the page count. A three-way switch, then labelled buttons inside the
-  toolbar, held the view; the user found both unlike Docs. The name sat in
-  the top row for a moment, which pushed the step and Finish out of place.
-  **Formatting follows Docs too** (KAN-435). The pill changes with what the
-  student is doing: with a line open it holds font size, line spacing,
-  alignment and margins beside the line's own tools; with none open it holds
-  Undo, Redo, zoom and, at its end, Hide Suggestions, Sections and Format
-  Options, since all of it at once ran to two rows. Format Options opens a panel in the Suggestions column,
-  as Docs' opens beside its page (`page-format.tsx`). One column shows at a
-  time. A Format icon in the name's row was weighed and refused: the pill had
-  the room, and formatting is a tool for the page, not a view of it.
-  **The page runs to its edges:** a 16px gutter and no width cap, where
-  Home's cap and the seekers' gutter left about 50px each side. The resume
-  stops at its zoom, centred in its column. A tab with no record has no
-  icons, and the rest stays where it is.
-  Then two columns that start
-  level: the toolbar and the page, and beside them the panel,
-  "Suggestions" with its count in a filled pill at its top. The name renames in place (`ResumeTitle`): it
-  reads as text, shows a faint outline and a pencil when pointed at, and a
-  click makes it a field in the same box; Enter or a click away saves
-  (`renameBuiltResume`), Esc cancels. They were grey small capitals
-  ("RESUME · <name>", "SUGGESTIONS · 6") until the user found them muted.
-  The job's logo, title and company beside Back crowded the top row.
-- **The toolbar holds only tools for the page**: the editor's slim row
-  (`SlimBar`), one row over the page, the same bar the editor's own page
-  has since KAN-411. At the left, Undo and Redo, then Fit to One Page
-  (over one page only, a brand outline button with a scissors icon: an amber
-  "⚠ 2 pages ⌄" chip that opened a card holding this button came first);
-  Undo takes a fit back (Undo Fit, a button of its own, went on 2026-11-01).
-  Beside it, while something a fit cut is still off the page, Cut From
-  Resume opens its list in the column beside the page (KAN-524): Fit is on
-  this page too, so without it a fit cut lines and never said which.
-  At the right, Download, secondary: Finish is the page's one filled
-  button while no line is open, and a filled Download beside it competed. No Experiences picker (once "Not
-  on This Resume") on this page: putting a hidden line back is the editor's own page's work,
-  and a run's own removals have Undo. It sat under the page, below a
-  two-page resume, then for a day was a toolbar button with a modal,
-  which cluttered the review. Two
-  rows were weighed and refused: the toolbar sticks over the page, so a
-  second row hides more resume as it scrolls. Before this the toolbar
-  held View Original, Suggestions and Download as three buttons and
-  wrapped to two rows; it spanned the page and the panel for a day, which
-  put the panel under it; Download was an outlined glyph, the panel
-  folded to a rail of its own (»), and a "Click a line to edit it." hint
-  showed while the pointer was over the page, which the line's own
-  highlight already says.
-  Editing a line: its kind, Move Up and Move Down first, then Hide and the
-  line's own choices (a bullet's wordings, Education's GPA), and "Esc when
-  done" in place of a Done button. No Ask Scout, here or on the editor's
-  own page (whose top bar Scout opens its assistant, KAN-411): on this
-  page the panel holds the column beside the page, and a second AI entry
-  beside it split the page. No Download while a line is open.
-- **Changes show on the resume, as Docs shows suggestions** (KAN-499). Every
-  changed line is tinted in its type's colour, green added, blue reworded,
-  amber moved, with an outline while its card is pointed at or open. **A click
-  on one opens its line and Suggestions, on its card**: the panel opens if it
-  was closed, its list scrolls to the card, and the card takes the same outline
-  as the line, so the two read as one. **Hide Suggestions** on the toolbar
-  takes the tints off the page when so many lines changed that they get in the
-  way of reading it; a click then opens the line alone, and the changes stay.
-  A small card beside the clicked line (`SuggestionPopup`) did the panel's job
-  until 2026-11-01, when the user had it **archived**, so one place holds every
-  suggestion. Its code stays: `POPUP_LIVE` in `tailor-suggestions.tsx` says how
-  to bring it back. It closed with its X, on Esc, on leaving the line, or once
-  the student typed, and it sat under the line, or over it when the window
-  could not show all of it there: measured against the window, not the page,
-  since a rule of "over it near the page's foot" cut it off at the window's
-  foot higher up the page. An 8px dot in the margin marked each line until the
-  user found the dots apart from the words they marked; a phone keeps them,
-  since a tap there opens a sheet. Dots and cards were numbered until
-  2026-10-26: the numbers read as an order to follow, so each section counts
-  its own.
+- **The page's top row**: Back at the left (`TailorBack`: Choose Keywords
+  again on the run's source, to pick other keywords and run again, which
+  replaces this resume; Pick a Resume when this tab has no record of the
+  run), the step in the middle on one line ("Review Changes · Step 3 of
+  3"), and Finish at the right. **Finish opens Your Resume Is Ready**
+  (`ready-to-apply.tsx`, KAN-217): a status line, "Saved to your Tracker."
+  with View, then Apply Yourself, two numbered steps, Download PDF and
+  Open <Company>'s Application (the employer's form in a new tab, then
+  "Did You Apply?" on this resume). The primary button is always the next
+  step: Download PDF until the file is saved, then Open, which also takes
+  focus. Or Let Auto Apply Do It is a block of its own, only where the
+  form can be filled; its Auto Apply attaches this resume. Closing it goes
+  back to the page that opened Tailor, else the job posting. Every change
+  is saved as it is made, so Finish saves nothing, and suggestions not
+  handled stay as the run made them.
+- **The page is laid out as a Google Doc.** Under the top row, the name's
+  row: the resume's name over the job, and at its right the Original and
+  Suggestions icons (`FileIcon` and a lightbulb with the count, never the
+  sparkle, which reads as Scout's), then Download. Each icon is tinted
+  while its column is open and closes it when pressed again. The name
+  renames in place (`ResumeTitle`). Under that, the editor's one slim bar
+  (`SLIM_BAR`, the same as the editor's own page): editing tools only; its
+  layout and folding rules are in the comment on `Bar` in
+  `resumes/[resumeId]/toolbar.tsx`. No Ask Scout on this page: the panel
+  holds the column beside the page, and a second AI entry split the page.
+  The page runs to its edges: a 16px gutter and no width cap.
+- **The views beside the page open from a rail** (2026-11-23, after
+  Gmail's): a column of icons down the page's right edge, on the page's
+  own ground with no box, holds Suggestions (with its count), Sections,
+  Format and Original, each named by its tooltip. A press opens that view
+  beside the rail, sliding out over 200ms (still with reduced motion),
+  and tints the icon; a press on the open one closes it. The chevron at
+  the rail's foot folds it away, with any open view, to a tab at the
+  window's right edge ("Show Side Panel"), kept per browser
+  (`workit:review-rail-folded`). One column shows at a time. **The panels
+  are white with the desk's outline, never the brand tint**, the colour
+  every picked control wears, so a panel read as picked. Below @4xl,
+  where the rail does not show, the title row's icons open the views.
+- **The Suggestions panel's top is two rows**: "Suggestions" with a grey
+  count and its close, then the type filter and a ⋯ holding Show or Hide
+  Marks on the Page and Undo All Suggestions, in words, Undo All last and
+  red. **The top stays put and only the list scrolls**: the column caps
+  the panel's height at the window below the column's top, less 24px,
+  measured on every scroll and resize (`useFitToWindow` in the editor),
+  read no higher than where the column sticks (reading past it grew the
+  cap as the page scrolled). The list is `relative`, or the sr-only
+  labels of cards past its fold stretched the page's scroll. Neither the
+  page nor the list bounces at its end (`data-no-bounce`, y only, so the
+  trackpad's swipe back still works).
+- **A section per resume entry, top to bottom as on the page**
+  (`pageOrder`), Skills where its lines sit: the entry's title, its
+  organization, how many suggestions it holds and a caret. Only sections
+  fold. Entries sit under hairlines with no box, and a change has no box
+  either: each row's badge sits on its entry title's edge, and its name
+  and change after it. A card's Undo is "Undo This Change" in its
+  tooltip.
+- **A rewording shows Was over Now, both always** (`wordChanges`, a
+  longest common run of words; the user's pick of three): the student
+  keeps or undoes it by comparing the two. When at most half its words
+  are new, the gone ones are struck in grey and the new ones tinted the
+  reworded blue, as the page tints the line; when more changed, neither
+  line is marked, since a line all marked marks nothing. **Added and
+  removed show as pairs**: a skill as a chip, green added or grey struck
+  removed; a line beside a bar, green added or red removed, its words
+  plain.
+- **Four change types, each a colour and a glyph** (`ChangeKind`):
+  added (green, +), reworded (blue, pencil), removed (red, minus) and
+  moved (amber, up and down arrows), so the type reads without telling
+  colours apart. The run's changes map onto them (`changesOf`): a new
+  wording is reworded, an entry's new order is moved, an added skill is
+  added. **A type filter in the panel's top** (`TypeFilter`), a dropdown
+  drawn as the Resumes page's Type filter is (`facetClasses`): its button
+  names the type shown with its badge, and its menu lists All Types and
+  each type present, each with its badge and count.
+- **Changes show on the resume.** Every changed line is tinted in its
+  type's colour, with an outline while its card is pointed at or open. **A
+  click on one opens its line and Suggestions, on its card**: the panel
+  opens if it was closed, its list scrolls to the card, and the card
+  takes the same outline as the line. Hiding the marks takes the tints off
+  the page; a click then opens the line alone, and the changes stay.
+  Pointing at a row highlights its lines and turns it faint grey, never
+  brand (a purple row read as selected); a click on its name also scrolls
+  the page to them. **Hover never scrolls**: it made the page swim. The
+  panel scrolls its own list to a row shown from the page, never the
+  page: a `scrollIntoView` there cancelled the page's smooth scroll in
+  Chrome. A small card beside the clicked line (`SuggestionPopup`) is
+  **archived**, so one place holds every suggestion: `POPUP_LIVE` in
+  `tailor-suggestions.tsx` says how to bring it back.
 - **Original sets the source resume beside the tailored one**, in place
   of the panel, the two at one width, so a line reads against its twin.
   **The comparison only reads:** a plain heading over each, Tailored
-  Resume and Original Resume, with no toolbar on either, and no click
-  targets or marks on the tailored page, since a line opened with no
-  toolbar has no tools. The two scroll with the page, together, so a line
-  stays level with its twin. The toolbar goes with it, so the Original
-  Resume heading has an X, as the panel has, which is the way out. The
-  tailored page kept its toolbar, and the
-  original a toolbar-shaped card with a Read Only tag and a scroll of its
-  own, until the user found that heavy (KAN-499). The source (the
-  record's `source`) draws read-only through step 1's preview loader
-  (`OriginalResume` in `resume-preview.tsx`), kept for the page's life so
-  a second look shows at once; the record keeps the source's id, not its
-  name, so it is labelled for what it is. The switch shows one column
-  at a time or none (`side` in the editor, null for Resume Only). View Original was a link in
-  the panel's top, then a white button there, and opened the Preview
-  dialog; the user wanted the two side by side.
-- **The panel's top stays put and only its sections scroll** under it:
-  the column beside the page caps the panel's height at the window below
-  the column's top, less 24px, measured on every scroll and resize
-  (`useFitToWindow` in the editor), and
-  the section list scrolls inside. The column's top is read no higher than
-  where it sticks: at the page's end the grid pushes a sticky column up
-  past that, and reading that top grew the cap, so the panel kept growing
-  as the page scrolled (KAN-499). The list is `relative`: a card's sr-only
-  label is absolute, and with no positioned box there the list did not
-  clip it, so the labels of cards past its fold stretched the page's
-  scroll, 600 px with 16 cards. Neither the page nor the list bounces at
-  its end (`data-no-bounce`, y only, so the trackpad's swipe back still
-  works): a hard scroll stretched the page and carried the panels with it. A fixed cap, the window less 15rem,
-  ran the panel's foot below the window before the page scrolled and
-  left a gap under it once it stuck, after the title row grew. The list
-  scrolls inside, so the scroll bar starts
-  under the top and the panel keeps its corners. The column itself
-  scrolled until 2026-10-26, which carried the rounded corners off with
-  the list. The top holds the title, its count, the type filter and Undo
-  All, an icon button with a tooltip, so it stays in sight: a full-width
-  button under the list took a row from it. The top showed the run's keyword match as a thin row over a
-  meter until 2026-10-26; it repeated Choose Keywords' match, and the
-  meter read as a progress bar.
-- **A brand-tint panel of white sections.** The panel is the brand tint
-  with its pale ring, the editor's bar's colour, so the two read as one
-  review and its white sections stand apart; it was grey (`app`) until
-  the user found it muted. On a phone the sheet is white and the sections
-  grey.
-- **The toolbar shows and hides the panel, and its X closes it**, as Docs'
-  comments panel does (Suggestions, `side` in
-  the editor, which owns the grid). Hidden, the page takes the whole
-  width and no line stays highlighted. A phone opens the panel as a sheet
-  from its own button.
-- **Four change types, each a colour and a glyph** (`ChangeKind`):
-  added (green, +), reworded (blue, pencil), removed (red, minus) and
-  moved (amber, up and down arrows). A glyph as well as a colour, so the
-  type reads without telling colours apart. The run's changes map onto
-  them (`changesOf`): a new wording is reworded, an entry's new order is
-  moved, an added skill is added. The run makes no added bullet and no
-  removed line yet; the types are ready for when it does.
-- **A section per resume entry, top to bottom as on the page** (the
-  entry's title box's place, `pageOrder`), Skills where its lines sit: a
-  heading with the entry's title, its organization, how many suggestions
-  it holds and a caret. Under a hairline, each suggestion is always open:
-  its type's round badge and name ("Removed bullet", "Added skill ·
-  Languages"), Undo at its end, and under them a white card with an
-  outline holding the words, one row for each thing that changed under a
-  hairline (`ChangeCard`): each moved bullet with its place before and
-  after as an amber tag ("3 → 1"), a rewording's Before and After lines or
-  one line with the changed words marked (the old struck, the new
-  highlighted), an added or removed line in plain type (its badge and name
-  say which; a highlight or a strike over a whole line only made it harder
-  to read). Only sections fold: each row folded too, with a plus and a
-  minus, until 2026-10-26, and a fold inside a folding section read as
-  nested and odd. The card was one grey box, which read as a chat message
-  and ran three moves together as one. Pointing at a row highlights its lines and
-  turns it faint grey, never brand (a purple row read as selected); a click
-  on its name also scrolls the page to them (on a phone, closing the
-  sheet). Hover never scrolls: it made the page swim as the pointer
-  crossed the panel. The panel scrolls its own list to a row shown from
-  the page, never the page: a `scrollIntoView` there cancelled the page's
-  smooth scroll in Chrome. Sections were by type (Reworded Bullets,
-  Reordered Bullets, Added Skills) until 2026-10-26: with every type in
-  play, a student reads the panel against the page, and sections by type
-  sent them up and down it. Each suggestion was a numbered card before
-  that.
-- **A type filter in the panel's heading row** (`TypeFilter`), a
-  dropdown drawn as the Resumes page's Type filter is (`facetClasses`,
-  brand-tinted while it holds a pick): its button names the type shown
-  with that type's badge, and its menu lists All Types and each type
-  present, each with its badge and count. The types were a two-by-two
-  legend of coloured pills, which took four rows' height.
+  Resume and Original Resume, no toolbar on either, and no click targets
+  or marks on the tailored page. The two scroll together, and the
+  Original Resume heading has an X, the way out. The source (the record's
+  `source`) draws read-only through the preview loader (`OriginalResume`
+  in `resume-preview.tsx`), kept for the page's life.
 - **Added bullets and removed lines are drawn but not yet made.** The
-  run makes rewordings, moves and added skills only; the panel's added
-  and removed types were designed against sample changes, which stay
-  for the dev server (`?sample=1`, `sampleChanges` in
-  `tailor-suggestions.tsx`). A run that adds or drops a line needs its `TailorEdit`
-  kind, its `changesOf` mapping and its revert (`revertOf`).
+  run makes rewordings, moves and added skills only. **`?sample=1` on the
+  dev server** adds a made-up change of each type, drawn from the
+  resume's own entries (`sampleChanges` in `tailor-suggestions.tsx`);
+  never in production, and their Undo does nothing. A run that adds or
+  drops a line needs its `TailorEdit` kind, its `changesOf` mapping and
+  its revert (`revertOf`).
 - **Undo reverts a change** through the choices PATCH (`revertOf`, above)
-  and drops it, so its card and dots go at the click (KAN-524), not after
-  the compile, and no Undo waits for one: on the deployed API a page with a
-  compile took 5 to 7 s to load (`live_page.md`). A reworded line's old words are drawn over the page
-  until the PDF lands (`wordsBack`); a move back or a skill shows then. A
-  change the render refuses gets its card back. Undo All is one PATCH
-  (`revertAll`), each bullet's parts merged into one row. **There is no
-  Accept** (KAN-499): every change is saved before the review opens, so
-  Accept did nothing to the resume and two buttons asked for a choice with
-  one action behind it. A change stays marked until it is undone or its
-  line is edited.
+  and drops it, so its card and marks go at the click (KAN-524), not
+  after the compile, and no Undo waits for one (`live_page.md`). A
+  reworded line's old words are drawn over the page until the PDF lands
+  (`wordsBack`); a move back or a skill shows then. A change the render
+  refuses gets its card back. Undo All is one PATCH (`revertAll`), each
+  bullet's parts merged into one row. **There is no Accept** (KAN-499):
+  every change is saved before the review opens, so Accept did nothing. A
+  change stays marked until it is undone or its line is edited.
+- **Reverting a move.** An order is read against the current choices:
+  every bullet at another place than in `before_ids` is marked moved,
+  even one a sibling's move pushed there. Each reverts on its own to its
+  before place, its siblings shifting around it; the order change goes
+  once no bullet is out of place. `untouched` drops a change the
+  student's own PATCH touches, and `reverted` a reverted one.
 - **Only Tailor's page reviews.** The editor takes the panel as a prop
-  (`suggestions`); without it, as on `/resumes/[id]`, it shows no dots or
-  tints, and the top bar's Scout opens its assistant. On this page Scout
-  stays the job chat, and the panel holds the column beside the page.
+  (`suggestions`); without it, as on `/resumes/[id]`, it shows no marks,
+  and the top bar's Scout opens its assistant.
 - **On a phone** the panel is a sheet opened by "Suggestions (5)" in the
   bottom bar, with the same cards; an open card's Show on Resume closes
-  the sheet and tints its line, and a dot opens the sheet on its card.
-  The phone editor covers the step's row, so its header carries the job,
-  the step and Finish, and its arrow goes to the step before (KAN-574).
+  the sheet and tints its line, and a dot in the margin opens the sheet
+  on its card. The phone editor covers the step's row, so its header
+  carries the job, the step and Finish, and its arrow goes to the step
+  before (KAN-574).
 - **When every card is handled**, the panel says so in one line under the
   score.
 
@@ -578,38 +424,8 @@ them:
   one commit after the model answers; a model failure answers 503 with the
   message from `services/ai_messages.py`.
 
-## Build order
+## Still open
 
-1. **Placement, alone. Built.** The run takes `skills` (the picked
-   missing keywords; any other name is ignored), prints the resume's skills
-   numbered by group with "Place these skills", and counts the picked
-   skills for the truth rule. The reply has `placements`, and
-   `place_skills` turns them into the tailored resume's skill order (the
-   checks above). Nothing saves that order yet: step 3 writes it. Tests:
-   each row of the placement table (`tests/test_tailor.py`).
-2. **Resume-local skills. Built.** Migration `a3d7f1c9e2b4`,
-   `load_bank(..., local_to=)` (left out by default), `add_local_skill`,
-   and every reader of one built resume naming it (`backend/CLAUDE.md`).
-   Nothing writes one yet: step 3 does.
-3. **The run saves. Built.** `POST .../tailor/match` reads the source's
-   match; a run on a posting that has a tailored resume replaces it in
-   place (it refused one with a 409 until 2026-10-26), applies rewords, order and placed skills, writes the
-   tailored resume in one commit and answers with `edits`
-   (`TailorEdit`). Done, the proposal cards and "Have you used X?" are
-   gone. The screen picks skills before the run, stores the edits in
-   sessionStorage and opens the editor.
-4. **The editor marks and reverts. Built.** `resumes/[resumeId]/
-   tailor-review.tsx`: `marksOf` tints the lines (green a new wording or
-   skill, amber a moved bullet) on Tailor's page; the Suggestions panel
-   offers each change's Undo; `revertOf` builds the choices
-   PATCH; `untouched` drops a
-   change the student's own PATCH touches, and `reverted` drops a reverted
-   one. An order is read against the current choices: every bullet at
-   another place than in `before_ids` is marked moved, even one a
-   sibling's move pushed there. Each one reverts on its own to its before
-   place, its siblings shifting around it, so a revert can put another
-   bullet out of place again; the order change goes once no bullet is out
-   of place. The screen stores `{edits}` in
-   sessionStorage.
-5. **Clean up.** Remove the questions, `show_skill`, `TailorChange` and the
-   proposal schemas; update `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
+**Clean up**: remove the questions, `show_skill`, `TailorChange` and the
+proposal schemas left from the old flow, and update `backend/CLAUDE.md`
+and `frontend/CLAUDE.md`. Everything else in this file is built.

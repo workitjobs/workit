@@ -4,13 +4,9 @@ KAN-899. Every secret the team shares lives in Infisical (Infisical Cloud,
 US region, Free plan). GitHub and Cloudflare hold copies that Infisical or a
 workflow writes. A copy can be lost; the value in Infisical cannot.
 
-**Status (2026-11-21): the `/api` sync is on and checked, and `deploy.yml`
-and `publish-engine.yml` read its `API_*` secrets, as do the scrape, the
-purge and the job alerts. The `/github` sync is on and holds all 8 of its
-keys (2026-11-28)** (Syncs). Developers pull their `.env` files with `npm run env`. The
-`/web` sync is on since 2026-12-19 (KAN-1105). The five Apple keys of
-the `auto-apply-desktop` environment are in since 2026-12-22 (KAN-1045),
-and the first notarized release ran on them.
+**Status: the `/api`, `/github` and `/web` syncs are on and checked**
+(Syncs), and the five Apple keys of the `auto-apply-desktop` environment are
+in. Developers pull their `.env` files with `npm run env`.
 A key that no folder holds yet is still set with `gh secret set`.
 
 ## Rules

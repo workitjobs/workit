@@ -24,7 +24,6 @@ current when a route changes.
   `jobs.py` is the model: its routes call `queries/jobs/`. A test stands in a
   query where the route uses it (`app.routers.jobs.fetch_listings`), and one
   a query calls where that query lives (`app.queries.jobs.search.role_resolver`).
-- **Database access is `Depends(get_session)`**, one session per request.
 - **Blocking work uses `asyncio.to_thread`**: the Supabase Storage SDK is
   synchronous, and Pillow image decoding is CPU-heavy. Pass the callable and
   its arguments separately:

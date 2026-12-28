@@ -4,10 +4,6 @@ Decisions made in this folder and the failures each one prevents. Loaded on top
 of `../CLAUDE.md` (the Python API) and the repo root's. Read this before editing
 `env.py`, `alembic.ini`, or any migration.
 
-Alembic is the **single source of truth for the schema**. The schema notes in
-`../../docs/` are design rationale; the database is whatever the migrations
-here say it is.
-
 ## Never run `alembic init` again
 
 It overwrites `env.py` with the stock template. That discards every filter
@@ -198,8 +194,8 @@ order and what "head" means.
 ## Commit the migration in the same PR that applies it
 
 **Applying a migration to the shared database without pushing its file is what
-breaks everyone else's Alembic.** This is not hypothetical; it happened on
-2026-09-21 and cost the team a day.
+breaks everyone else's Alembic.** It happened on 2026-09-21 and cost the team
+a day.
 
 The database remembers a revision id in `alembic_version`. If no file in
 `versions/` defines that id, every command that has to resolve the chain —
@@ -209,38 +205,30 @@ The database remembers a revision id in `alembic_version`. If no file in
 Can't locate revision identified by '0002'
 ```
 
-for *every* teammate, on every clone, forever. Git is not the problem and
-pulling is not the fix, because the file was never committed in the first
-place. Recovery meant `alembic stamp base --purge` to clear the dangling
-pointer, then dropping and rebuilding the database — the scraped job data in it
-was not recoverable.
+for *every* teammate, on every clone, until the file reaches main. Pulling is
+not the fix, because the file was never committed. Recovery meant `alembic
+stamp base --purge` to clear the dangling pointer, then dropping and
+rebuilding the database, scraped job data and all.
 
-**It happened again on 2026-10-27**, from a pushed branch this time:
-KAN-298's `89d598a1667d` (notifications) was applied from its open PR's
-branch, and KAN-413's `a7d3e5f1c2b4` merged to main off the same parent,
-so every `upgrade` from main failed with "Can't locate revision". A
-pushed branch is still a working copy to everyone on main. The fix was
-his file, unchanged, on main beside a merge revision (`c4e8a2f6d1b3`)
-with both as parents: the shared database then upgrades through the one
-it lacks. **Never re-parent an applied migration** to clear two heads:
-Alembic would take its new parent as applied too and skip it.
-**And on 2026-11-15**, from two merged PRs: KAN-723's `696b3a46ca95` and
-KAN-722's `c3a7f2e5b148` were each moved onto `e6a2c8f4b015` before merging,
-so main had two heads; the merge revision `076111eab7cb` joins them. Before
-merging a PR that adds a migration, run `uv run alembic heads` on it with
-main merged in: it must print one.
-**The same day, the other way round:** the shared database had the
-`app_sign_ins` table, but its `alembic_version` did not hold
-`696b3a46ca95`, the migration that makes it. So `upgrade head` ran that
-migration again and failed with `DuplicateTableError: relation
-"app_sign_ins" already exists`. The table went in from the branch, and a
-later `stamp` took its revision out of the version table. The fix was to
-check that the table matched the migration (columns, indexes, constraints,
-`relrowsecurity`), then `alembic stamp 696b3a46ca95`, then `upgrade head`.
-On a chain with branches, a stamp onto a branch the version table doesn't
-hold adds a row beside the other head and changes no schema. A failed
-upgrade changes nothing: `env.py` runs the whole upgrade in one
-transaction, and Postgres rolls DDL back.
+**A pushed branch is still a working copy to everyone on main** (2026-10-27):
+a migration applied from an open PR, with another merged to main off the same
+parent, failed every `upgrade` from main. The fix was its file, unchanged, on
+main beside a merge revision with both as parents (`c4e8a2f6d1b3`): the shared
+database then upgrades through the one it lacks. **Never re-parent an applied
+migration** to clear two heads: Alembic would take its new parent as applied
+too and skip it. **Two PRs that each re-parent onto the same revision leave
+main with two heads** (2026-11-15, merge revision `076111eab7cb`): before
+merging a PR that adds a migration, run `uv run alembic heads` on it with main
+merged in; it must print one.
+
+**A table can exist while its revision is missing from `alembic_version`**
+(a later `stamp` took it out): `upgrade head` then runs the migration again
+and fails with `DuplicateTableError`. The fix is to check that the table
+matches the migration (columns, indexes, constraints, `relrowsecurity`), then
+`alembic stamp <rev>`, then `upgrade head`. On a chain with branches, a stamp
+onto a branch the version table doesn't hold adds a row beside the other head
+and changes no schema. A failed upgrade changes nothing: `env.py` runs the
+whole upgrade in one transaction, and Postgres rolls DDL back.
 
 Two habits follow:
 
@@ -250,7 +238,7 @@ Two habits follow:
 - Prefer applying to your own database first. A free Supabase project or local
   Postgres costs nothing and keeps DDL experiments off the shared one.
 
-**A throwaway local Postgres runs the whole chain** (done for `7c2e9a41d5b3`):
+**A throwaway local Postgres runs the whole chain**:
 
 ```sh
 docker run -d --name workit-local-db -e POSTGRES_PASSWORD=local -p 54329:5432 pgvector/pgvector:pg15
@@ -262,16 +250,16 @@ uv run python -c "from app.config import get_settings as s; print(s().migration_
 uv run alembic upgrade head
 ```
 
-The image is `pgvector/pgvector`, not the plain `postgres:15` this used to
-say. The official image doesn't ship pgvector, so the chain stopped at
-`4485d7a7a712` with `could not open extension control file`.
+The image is `pgvector/pgvector`: the official `postgres` image doesn't ship
+pgvector, so the chain stops at `4485d7a7a712` with `could not open extension
+control file`.
 
 **Put the local URL on every Alembic command itself**
 (`DIRECT_URL=postgresql://...localhost... uv run alembic upgrade head`),
 never in an `export` earlier in a chain. On 2026-10-21 the chain's first
 command failed, `&&` skipped the export, and the Alembic commands after a
-`;` ran anyway with the root `.env`'s `DIRECT_URL`: they upgraded the
-shared database to a migration no commit held yet.
+`;` ran with the root `.env`'s `DIRECT_URL`, upgrading the shared database
+to a migration no commit held.
 
 Supabase owns `auth.users`; `197cfcdecdb8` points a foreign key at it, so the
 stub has to exist first. Exported variables beat the root `.env`
@@ -286,7 +274,7 @@ which is the lookup that fails. It rewrites only that bookkeeping table and
 touches no schema — but you are then responsible for making the database match
 whatever you stamped. Stamp the revision the tables match, never one below
 it: a stamp below a table's migration makes the next `upgrade` run that
-migration again (the 2026-11-15 `DuplicateTableError` above).
+migration again (the `DuplicateTableError` above).
 
 **Never delete an applied migration.** If the database's `alembic_version`
 table points at a revision whose file is gone, `alembic upgrade head` fails

@@ -1,18 +1,3 @@
-# Human TLDR 
-- each job is mapped to a specific job role that's hard-coded in a list. This supports future filtering, onboarding form and recommendation 
-- to match a job title to role: 
-  - first clean up the title, strip away punctuations and other info 
-  - construct a look up dict that contains key words for each of the job role from hard coded list 
-  - resolve similar meaning titles such as "developer" vs. "engineer" and match all slugs 
-
-- During search: 
-  - run the same resolver to get the roles 
-  - change common words such as Intern, Internship into job categories, Remote to work_style, start_term etc. 
-  - on top of these, search for titles that contain these. (go through description would help but adds too much noise and time)
-
-- Company Resolution: 
-  - each query, builds and stores a cached all company-names list. For the query, first scan through the company using the same kind of resolution as job_role, and search for posts under the company. Then returns everything with the remaining text for job search
-
 # Search and Role Resolution — Design
 
 Status: agreed 2026-10-10 (KAN-155). Built so far: the `job_roles` and
@@ -69,8 +54,8 @@ board of about 1,000 jobs needs, and it is too long to show in an onboarding
 picker. Reconsider it when the list passes about 50 roles, or when the
 import's unresolved report fills with fields we don't cover.
 
-**Why not a tree.** The plan in `job_posting.md` (`job_roles` with
-`parent_id`, an `ltree` path and a `role_aliases` table) is superseded. A short,
+**Why not a tree.** An earlier plan (`job_roles` with `parent_id`, an
+`ltree` path and a `role_aliases` table) is superseded. A short,
 flat list needs no hierarchy, and storing both `parent_id` and `path` held the
 same tree twice. If grouping is ever needed for the UI ("Engineering",
 "Design"), add a plain `family` column.
@@ -228,36 +213,15 @@ titles take milliseconds. Speed isn't why it's a dict, though: looping over
 every alias with `in` would also be fast at this size, but it matches
 substrings, which is wrong.
 
-### Measured on the feed (2026-10-11)
+### Measured on the feed
 
-A rough first alias list for the tech roles (about 80 phrases), run on the
-1,096-job `backend/data/feed.json` three ways, in a throwaway prototype:
-
-| Strategy | Tagged |
-|---|---|
-| Exact phrase as written | 813 (74%) |
-| + normalizing word forms (step 2) | 955 (87%) |
-| + the words anywhere in the title, any order | 983 (90%) |
-
-- **Normalizing word forms is the step that matters.** About 140 titles say
-  "Software **Engineering** Intern" where the alias said "engineer"; eight
-  table entries covered most of the 13-point gain.
-- **Any-order matching was rejected.** It gained 3 points and made wrong tags
-  by pairing words from different parts of the title: "AI & Management
-  Consulting Intern (Value **Engineering**)" became ML Engineer, and
-  "Deployment Engineer - **Data** & AI" became Data Engineer. The reordered
-  titles it did catch ("Engineer, Software") are covered by reversed aliases.
-- **What stayed untagged (106 titles) was mostly missing aliases:**
-  `developer` and `software` alone, `programmer`, database, network and cloud
-  administrator titles, `business developer` (sales) and `talent partner`
-  (recruiter). Some correctly match nothing ("AI Data Rater").
-
-**The built resolver** (first alias draft, about 300 phrases across the 32
-roles) tags **1,050 of 1,096 (95.8%)**. Reading every multi-tagged title for
-wrong tags is what found the word-form and `NOT_ROLES` rules above. The 46
-untagged are mostly generic AI internships that rightly match nothing ("AI
-Labs Intern", "AI Data Rater"). `tests/test_role_resolver.py` holds the cases
-and a 90% floor on this snapshot.
+On the 1,096-job `backend/data/feed.json` (2026-10-11), normalizing word
+forms (step 2) was the step that mattered (74% tagged to 87%). Matching
+the words anywhere in the title, in any order, gained 3 more points but
+paired words from different parts of the title into wrong tags, so it was
+rejected. The built resolver tags 95.8%; the untagged are mostly generic
+AI internships that rightly match nothing. `tests/test_role_resolver.py`
+holds the cases and a 90% floor on this snapshot.
 
 **Precision over recall.** A wrong tag puts a job in a filter where it doesn't
 belong, which the user sees. A missing tag only means the job is found by
@@ -275,10 +239,6 @@ delete the stale ones, leave a job already right alone), shaped like
   alias for a slug that isn't there (the seed not applied, or a typo) makes
   the import refuse before writing anything, instead of failing a foreign
   key halfway.
-- **Measured on a local Postgres with the 1,096-job feed (2026-10-11):** 1,050
-  jobs tagged with 1,201 tags; a second run on the same feed changed nothing;
-  a missing tag, a stale tag and a retitled job were each put right.
-
 - **Every listed job is re-resolved on every run.** That's about 1,000 titles
   of pure Python, so an alias added today is applied on the next scheduled run
   (every three hours) with no backfill script.

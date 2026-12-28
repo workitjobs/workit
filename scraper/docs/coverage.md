@@ -149,8 +149,9 @@ or more new early-career postings in the last two weeks every 30 minutes on
 weekdays, 13:00 to 02:00 UTC. Tested on the lists: the 219 companies that rule
 picked made 47% of the next two weeks' postings; with two or more, 382 made 55%.
 It needs a delta import first: the import takes 80 to 133 seconds today because
-it re-checks every job's places and roles. Change 4 under "Proposed next" would
-replace this tier with a rule that finds each board's pace by itself.
+it re-checks every job's places and roles. Change 4 under "Proposed next" (built:
+`Store.fingerprint_resting`) finds each board's pace by itself and stands in
+for this tier.
 
 ## More roles: measured before taken
 

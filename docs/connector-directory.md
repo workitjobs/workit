@@ -174,20 +174,7 @@ to check each quote. If the reviewer asks, this is the reason.
 
 ## 8. Test & launch
 
-Make a reviewer account before sending (not the shared team test account):
-
-1. Sign up at `https://workitjobs.ai/signup` as a student with an email the
-   team controls, e.g. `workit.reviewer+claude@<team domain>`. Finish
-   onboarding with a sample resume, so the experience bank has entries and
-   skills.
-2. Install the WorkIt extension, open Auto Apply, and start a batch (or the
-   onboarding practice batch) so at least two open applications hold written
-   questions. Leave them unsubmitted. Run "Write my WorkIt answers" once
-   so each of their companies has a saved brief: until then
-   `get_next_application` answers `research_first` instead of the
-   application.
-3. Check `get_next_application` returns an application through Claude, then
-   remove your own connection.
+Make the reviewer account before sending ("Reviewer test account", below).
 
 Text for the form (fill the bracketed parts):
 

@@ -1,8 +1,9 @@
 # Sign-in on the Next side
 
 How password sign-in, signup and Google/LinkedIn OAuth run through this app.
-The rules (token handling, cookies, what never goes here) stay in
-`frontend/CLAUDE.md`; the flow and its rules on the API side are in
+The rules (token handling, cookies and their 7-day idle life, the proxy's
+session refresh, request keys the API drops) stay in `frontend/CLAUDE.md`,
+"Auth and the API"; the flow and its rules on the API side are in
 `backend/CLAUDE.md`'s Auth section. Read both before changing a sign-in,
 signup or OAuth path.
 
@@ -15,9 +16,8 @@ signup or OAuth path.
   applicant, KAN-573) always starts on onboarding; a returning one (login, or a returning OAuth sign-in in
   `auth/callback/route.ts`) goes there until `onboarding_completed`, then to
   `/home`. Saving onboarding's answers (`PUT
-  /applicants/{id}/preferences`, which writes the student's default saved
-  filter since KAN-1104) is what sets it (KAN-231, which ended
-  KAN-141's skip). The onboarding page lets a finished applicant back in,
+  /applicants/{id}/preferences`, which also writes the student's default
+  saved filter) is what sets it (KAN-231). The onboarding page lets a finished applicant back in,
   with their saved answers filled in. Companies skip the onboarding check because
   nothing sets their `onboarding_completed_at` yet, so it would send every
   company login to the `/onboarding/company` stub — restore it when company
@@ -37,27 +37,19 @@ signup or OAuth path.
   sizeRange — a `company_size_range` value from `backend/app/models/dto.py`),
   sent only when `accountType` is `company`. The API creates the company and
   the owner's membership. Join a Company has no form yet.
-- **A key the API's Pydantic schema doesn't declare is dropped silently**
-  (the default `extra="ignore"`), not rejected. A field added to a request
-  body here does nothing until `backend/app/schemas/` declares it too.
-- `src/proxy.ts` refreshes the session on every request. @supabase/ssr
-  requires it: Server Components cannot write cookies, so without it sessions
-  die when the hour-long access token does. It does nothing when the Supabase
-  variables are unset, which keeps a clone with no env file booting.
 - **Google and LinkedIn sign-in** go through Supabase's native OAuth
   providers (`google`, `linkedin_oidc` — the root `docs/auth.md`, "Supabase
   dashboard settings", has the dashboard setup). `src/lib/oauth-actions.ts`'s `signInWithOAuth` server
   action, bound to each provider, backs the Google button on both
   `/login` and `/signup` (one shared row, `components/auth-alternatives.tsx`,
   so the two cards cannot drift apart).
-  **No screen offers LinkedIn since 2026-12-24** (the user's call): three
-  accounts had used it, the last on 2026-11-16, and none had it as their
-  only way in. The provider stays on in Supabase and the code below still
-  handles it, so bringing it back is a button in `auth-alternatives.tsx`
-  and `(landing)/closing-cta.tsx`, the words on `/login`'s error and
-  `/extension-setup`, and Settings' row, which until then shows only to an
-  account that has LinkedIn, to disconnect it. The privacy page still names
-  it, which is true of those accounts.
+  **No screen offers LinkedIn** (the user's call): almost no account used
+  it and none had it as its only way in. The provider stays on in Supabase
+  and the code below still handles it, so bringing it back is a button in
+  `auth-alternatives.tsx` and `(landing)/closing-cta.tsx`, the words on
+  `/login`'s error and `/extension-setup`, and Settings' row, which until
+  then shows only to an account that has LinkedIn, to disconnect it. The
+  privacy page still names it, which is true of those accounts.
   `signInWithOAuth` calls Supabase's own `signInWithOAuth()` with
   `skipBrowserRedirect: true` and redirects to the URL it returns, since a
   Server Action can't navigate the browser itself. The provider sends the
@@ -85,15 +77,11 @@ signup or OAuth path.
   prompt forces the account chooser open every attempt, so a blocked try can
   retry with a different account instead of repeating the same dead end.
   LinkedIn's OIDC prompt support isn't the same, so this stays Google-only.
-- **Google skips Supabase's callback** (2026-11-03). Through Supabase's
-  OAuth, Google redirects to `<ref>.supabase.co/auth/v1/callback`, so its
-  account chooser read "to continue to zhdrvdrojipkluhzgsea.supabase.co":
-  Google names the redirect's domain until the brand is verified, and a
-  brand verifies only on a domain WorkIt owns. The brand is verified and
-  published since 2026-12-19 (KAN-1105): workitjobs.team@gmail.com owns
-  `workitjobs.ai` in Search Console through its own `google-site-verification`
-  TXT record in Cloudflare (keep that record), so the chooser names "WorkIt".
-  Now the Google button (and
+- **Google skips Supabase's callback**, so Google's account chooser names
+  "WorkIt", not `<ref>.supabase.co`: Google names the redirect's domain, and
+  the brand verifies only on a domain WorkIt owns. The brand is verified
+  (KAN-1105) through the team Gmail's `google-site-verification` TXT record
+  for `workitjobs.ai` in Cloudflare (keep that record). The Google button (and
   Settings' Connect Google) calls `startGoogleFlow` (`lib/google-oauth-start.ts`):
   a state and a nonce go into a 10-minute httpOnly cookie, and Google
   redirects to `/auth/google/callback`. That route checks the state, trades
@@ -104,14 +92,10 @@ signup or OAuth path.
   because its audience is the client ID already set on Supabase's Google
   provider. With `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` unset (a local
   clone), the button falls back to Supabase's OAuth. LinkedIn still goes
-  through Supabase and its screen still names supabase.co. The other fix,
-  Supabase's Custom Domain add-on (`auth.workitjobs.ai`), needs a paid plan
-  and was not taken.
+  through Supabase and its screen still names supabase.co. Supabase's
+  Custom Domain add-on would fix that too, but needs a paid plan.
 
-**Cookie lifetime.** The `sb-*` cookies are httpOnly and live 7 days
-(`lib/supabase/cookies.ts`, since 2026-10-08; the @supabase/ssr default is
-readable by page scripts and 400 days). The 7 days count from the last token
-refresh, so they are an idle limit, not a cap on how long a session lasts; a
-hard cap is Supabase's session time-box (dashboard → Authentication →
-Sessions). `lib/supabase/server.ts` is the per-request Supabase client, for
-auth only, never data.
+The 7-day cookie is an idle limit, not a cap on a session's length; a hard
+cap is Supabase's session time-box (dashboard → Authentication → Sessions).
+`lib/supabase/server.ts` is the per-request Supabase client, for auth only,
+never data.

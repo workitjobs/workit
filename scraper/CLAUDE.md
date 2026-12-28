@@ -684,10 +684,8 @@ scraper standard-library-only.
   and rows, and preserves reviewers' corrections to proposed company names.
 - API credentials belong only in request headers, not logs or reports. The HTTP
   client retains its identifying User-Agent and rejects cross-origin redirects.
-- Common Crawl's CDX index is a board discovery source (`harvest_commoncrawl.py`,
-  the `commoncrawl` channel); the harvest script makes its own HTTP calls outside
-  the scraper's `Robots` system (see below, "Common Crawl's CDX index").
-  Unsupported ATS URLs are reported; adding readers is a separate provider change.
+- Unsupported ATS URLs are reported; adding readers is a separate provider change.
+  Common Crawl's CDX index is one source (below, "Common Crawl's CDX index").
 
 Usage and credentials: `docs/discovery.md`. How open-jobs and freehire find
 their boards, what WorkIt took from them and the 500-board pool sample:
@@ -905,10 +903,9 @@ the design they serve and its next steps):
   KAN-502). Compare it run against run to see what the rest saves.
 
 `build_boards.py` prints the unread apply links by cause, with their top hosts
-(`unread_cause`, `unread_hosts`). That table is where a new reader pays off:
-iCIMS and Oracle topped it before KAN-301.
+(`unread_cause`, `unread_hosts`). That table is where a new reader pays off.
 
-**Common Crawl's CDX index is now a board discovery source**
+**Common Crawl's CDX index is a board discovery source**
 (`harvest_commoncrawl.py`, the `commoncrawl` channel). The CDX API's
 `robots.txt` disallows query endpoints, but it is a public query service, not a
 website to crawl; open-jobs and freehire both queried it. The harvest script

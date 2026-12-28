@@ -37,16 +37,9 @@ venv, and Python skips any `.pth` that macOS has flagged hidden, which happens
 to files under `.venv` on some machines. The import then fails with no error at
 install time.
 
-| file | owns |
-|---|---|
-| `settings.py` | `SCOUT_*`: the endpoint chains, the default and one per size |
-| `llm.py` | the one place `openai` is imported; the endpoint chain, streamed and structured calls, identity-data removal on every call |
-| `prompt.py` | the frozen system prompt and the facts block after it |
-| `agent.py` | one turn: prompt + conversation in, events out |
-| `schemas.py` | the wire format (`ChatRequest`, `ScoutEvent`) and the facts types |
-| `facts.py` | the experience bank and a `feed.json` row as Scout's facts; the privacy boundary |
-| `identity.py` | identity-data removal: `remove_identity`, run on all text bound for a model |
-| `testing.py` | `ScriptedLLM`, the fake model both test suites use |
+Each module owns one concern, named by its file; the rules below say which
+file holds each boundary (`llm.py` the model, `facts.py` and `identity.py`
+privacy, `testing.py` the fake model both test suites use).
 
 ## Scout is free for every user — that decides the design
 

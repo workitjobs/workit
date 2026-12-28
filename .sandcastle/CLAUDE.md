@@ -49,13 +49,9 @@ fail, and the agent says so in its hand-off.
 - Jira comments and label changes appear under the name of whoever owns the
   `JIRA_API_TOKEN`, not as a bot.
 
-## Files
+## Prompts and Jira
 
-- `main.mts` — the loop: sandbox, hooks, models, iteration count.
-- `implement-prompt.md`, `review-prompt.md` — what each agent is told.
-  `` !`cmd` `` lines run before the prompt is sent and inline their output.
-- `CODING_STANDARDS.md` — the reviewer's checklist; it points at the
-  `CLAUDE.md` files rather than copying them.
-- `jira.mjs` — the only bridge to Jira (`list`, `view`, `done`, `block`), over
-  the REST API with the token above. The Atlassian MCP server is not
-  available inside the sandbox.
+- In `implement-prompt.md` and `review-prompt.md`, `` !`cmd` `` lines run
+  before the prompt is sent and inline their output.
+- `jira.mjs` is the only bridge to Jira, over the REST API with the token
+  above: the Atlassian MCP server is not available inside the sandbox.

@@ -42,10 +42,10 @@ reviews and merges the resulting PR to update the file on main.
 
 **The repository must let GitHub Actions open pull requests** (Settings →
 Actions → General → Workflow permissions → "Allow GitHub Actions to create and
-approve pull requests"). With it off, the first scheduled run (2026-10-29)
-pushed `codex/board-discovery-after-0` and then failed at `gh pr create` with
-"GitHub Actions is not permitted to create or approve pull requests", so no PR
-appeared. A PR opened with `github.token` also starts no other workflow, so CI
+approve pull requests"): with it off, a run pushes its branch and then fails
+at `gh pr create`, so no PR appears. Despite the setting's name, the workflow
+(`contents: write`, `pull-requests: write`) only creates or updates a PR,
+never approves one. A PR opened with `github.token` also starts no other workflow, so CI
 does not run on it until a person pushes to the branch or closes and reopens it.
 
 The workflow maintains **one rolling PR**. Validated candidates become proposed
@@ -90,18 +90,14 @@ The three-hour workflow reads only the catalog already committed on main and no
 longer calls `build_boards.py`. Adding commits to a rolling PR may dismiss previous
 approvals according to the repository's review settings.
 
-Enable **Allow GitHub Actions to create and approve pull requests** under the
-repository's Actions workflow permissions. The workflow requests `contents:
-write` and `pull-requests: write`; despite the setting's name, it only creates or
-updates a PR, never approves one. Scheduled and manual publishing use trusted
-main code; proposal-branch code is never executed, and only proposal data is read.
+Scheduled and manual publishing use trusted main code; proposal-branch code
+is never executed, and only proposal data is read.
 
-The setting is on (checked 2026-12-28). The first proposal, PR #270
-(`codex/board-discovery-after-0`), was opened 2026-10-29 and closed without
-merging on 2026-10-30. Since then every scheduled run fails at once with "Last
-discovery PR was closed without merging; reopen it to resume review" (each
-daily run from 2026-12-21 to 2026-12-28 failed so), so discovery proposes
-nothing until that PR is reopened. PR events created with
+**Still open: discovery proposes nothing.** The setting is on (checked
+2026-12-28), but the first proposal, PR #270
+(`codex/board-discovery-after-0`), was closed without merging, and every
+scheduled run since fails at once with "Last discovery PR was closed without
+merging; reopen it to resume review". Reopen that PR to resume. PR events created with
 `GITHUB_TOKEN` create approval-required workflow runs: a developer must choose
 **Approve workflows**, then wait for the checks to pass before merging. See
 [GitHub's workflow-trigger documentation](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).

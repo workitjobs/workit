@@ -465,16 +465,9 @@ still uses its categories to decide what to keep. `docs/search.md` has the desig
 
 Alembic owns the schema. A new column is a migration, which must be **merged to
 `main` before anyone applies it** to the shared database, and only a person
-runs `uv run alembic upgrade head`. The role categories' and location labels' migrations
-(`aa41fdc1ba80`, `5c8d6ee05a0c`) went to `main` first (#94) and were applied
-on 2026-10-10.
-
-`roles` (`98ab19cfe840`, merged to `main` on its own in #97 and applied on
-2026-10-11) was added the safe way round, **expand then contract**: the
-migration added `roles` beside `role_category` and dropped nothing, because
-the code running when it was applied still read `role_category`. KAN-155
-finished the contract: its code reads `job_role_tags` instead, and
-`824f0b2e3d84` drops both columns, applied only **after** that code is
+runs `uv run alembic upgrade head`. A change that removes what running code
+reads goes **expand then contract**: add the new column beside the old one
+first, and drop the old one only after the code that stops reading it is
 deployed (`backend/CLAUDE.md`, Commands).
 
 ### 5.5 `job_applications`, one row per job posting an applicant saved or applied to (KAN-232, KAN-261)

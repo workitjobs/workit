@@ -189,7 +189,7 @@ _Avoid_: origin, provenance (in copy), confidence
 ## Tracking
 
 **Application Tracker**:
-The page that holds every job posting a student is following, from saved to offer. One name everywhere: the rail, the page's title and every link to it (KAN-1113, 2026-12-19; it was the Tracker from 2026-11-05).
+The page that holds every job posting a student is following, from saved to offer. One name everywhere: the rail, the page's title and every link to it (KAN-1113).
 _Avoid_: Applications Tracker (its name until 2026-11-05), Tracker (its name until 2026-12-19), Applications (alone, for the page), My Applications, board
 
 **Stage**:

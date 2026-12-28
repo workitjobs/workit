@@ -657,45 +657,10 @@ Every action is in `frontend/src/lib/account-actions.ts`.
   user; the Next action then clears the cookies with a local sign-out (a
   global one would fail on the revoked session).
 
-## Turnstile bot protection (KAN-293)
+## Turnstile, password reset, Secure cookies and accepted risks (KAN-293)
 
-Cloudflare Turnstile (Managed mode) on password signup and password sign-in.
-Not on OAuth, which has its own challenge.
-
-- **Signup**: the frontend sends `captchaToken` in the request body. The API
-  verifies it server-side against `TURNSTILE_SECRET_KEY` before creating the
-  user. When the secret is unset (local dev), verification is skipped.
-- **Sign-in**: the Next server action verifies the token server-side (POST to
-  Turnstile `/siteverify`) before calling `signInWithPassword`. The secret
-  is `TURNSTILE_SECRET_KEY` in the frontend's env.
-- **The widget** (`frontend/src/components/turnstile.tsx`) loads the Turnstile
-  script via `next/script` with `render=explicit`, renders a `<div>`, and
-  Turnstile fills its hidden `cf-turnstile-response` input. When
-  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is unset, the component renders nothing.
-
-## Password reset (KAN-293)
-
-- `/login/reset-password`: email input, calls `resetPasswordForEmail` with a
-  redirect to `/auth/confirm`. Always shows "Check your email" — never
-  reveals whether the address is registered.
-- `/auth/confirm?type=recovery`: verifies the OTP, sets a session, redirects
-  to `/login/new-password`.
-- `/login/new-password`: new password form, calls `updateUser({ password })`,
-  redirects to Home (`/home`).
-
-## Secure cookie flag (KAN-293)
-
-`sessionCookieOptions` in `frontend/src/lib/supabase/cookies.ts` sets
-`secure: process.env.NODE_ENV === "production"`, so sb-* cookies are
-Secure in production and plain HTTP in local dev.
-
-## Accepted risks (KAN-293)
-
-- **Per-IP rate limiting**: not implemented. Turnstile is the bot protection
-  for now. The Cloudflare cutover is done (ADR 0004), so Cloudflare's own
-  rate limiting can add per-IP limiting; none is set up yet.
-- **OAuth account linking with email identity**: Supabase's "Automatic linking"
-  is on. A password signup for an email that later uses Google sign-in links
-  both. With email verification on, an attacker cannot register someone
-  else's email first, because the real owner's address is never confirmed
-  for the attacker.
+These live beside the code: `backend/CLAUDE.md`, "Auth" (email
+verification, Turnstile on signup, the company gate, accepted risks) and
+`frontend/CLAUDE.md`, "Auth and the API" (Turnstile on sign-in and its
+widget, `/auth/confirm`, password reset, the Secure cookie flag). Per-IP
+rate limiting is still not set up; Cloudflare's own can add it (ADR 0004).

@@ -226,7 +226,7 @@ them. `apply.plain.tile.PortFrames` is their frame source for the same
 - **Frames: filmed (KAN-635).** With Screen Recording permission, Apply films
   each Worker's own window with ScreenCaptureKit (`apply.plain.window_capture`):
   `window_capture.swift`, built once by swiftc into `~/Library/Caches/apply/`
-  (the built app ships it built, `window-capture`: `../../CLAUDE.md`, "Building the app"),
+  (the built app ships it built, `window-capture`: `../app-build.md`, "Build rules"),
   finds the window of the Worker Chrome's PID (the browser above the native host) nearest
   the bounds the extension sends (`tile.shown`), crops it to the tab's viewport,
   and streams 30 fps JPEGs (quality 0.85) at the screen's pixel scale (2560 x
