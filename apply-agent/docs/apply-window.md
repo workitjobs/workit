@@ -18,7 +18,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   and the window close. Ctrl-C does not reach Apply when it runs in the
   background, so use SIGTERM there.
 
-## WorkIt for Mac's window (`uv run apply app`, KAN-858)
+## The WorkIt app's window (`uv run apply app`, KAN-858)
 
 `src/apply/app_window.py`, started by `apply.student.app`: a native window
 (pywebview, WKWebView on a Mac) with no port (D11). Read the module's
@@ -261,7 +261,7 @@ docstring first.
   own: a `load_html` would stop the sign-in's poll for its link. The
   Privacy Notice's words are `PRIVACY_NOTICE`, the one copy, from
   `Bridge.legal`. `Bridge.open_legal` opens only those pages. The Privacy
-  Notice sums up `/privacy`'s WorkIt for Mac section and never promises
+  Notice sums up `/privacy`'s the WorkIt app section and never promises
   more than it: the first-run screen it replaced said AI calls hold no
   self-identification answers and that the app never presses Submit, and
   neither was true.
@@ -1052,7 +1052,7 @@ screenshot of the page it stopped on.
 
 ## The student page (`window/`, KAN-867)
 
-The page WorkIt for Mac's window shows (design doc, W5). It is built
+The page the WorkIt app's window shows (design doc, W5). It is built
 for a student, not from `dashboard_page.py`.
 
 - **One screen, one pile.** Everything that waits on the student is a

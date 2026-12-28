@@ -206,7 +206,7 @@ only; and no test could run it, since the tests' throwaway database has
 no Supabase Auth. API keys pasted into Claude were also dropped:
 Anthropic's connector directory takes OAuth only.
 
-## WorkIt for Mac's sign-in (the desktop app, KAN-723)
+## The WorkIt app's sign-in (the desktop app, KAN-723)
 
 The desktop app gets a Supabase session of its own through the student's
 own browser, with no port (D12 of `desktop_application_auto_apply.md`,

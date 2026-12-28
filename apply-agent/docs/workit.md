@@ -51,7 +51,7 @@ call WorkIt from another module; add a method to `WorkIt` that uses `call`.
   `apply-workit`, its name the Supabase URL it belongs to, so a local
   stack's login is its own. The file's key is the one item in the system's
   keychain. Each data folder has its own file, so a Developer checkout and
-  WorkIt for Mac each have their own login (they shared one keychain
+  the WorkIt app each have their own login (they shared one keychain
   item before KAN-1005; a checkout's read moves that item into its file).
   The access token lives only in memory (`workit._ACCESS`), shared by
   every client in the process, so a new process refreshes once: an access
@@ -228,7 +228,7 @@ sends a `workit.Write` through a `workit.WaitingWrites`.
   PDF named resume) kept as the Sent resume. This is
   `WorkIt.record_applied`, the import's write sequence. A job that is
   applied or later on WorkIt already stays as it is ("already
-  interviewing"). **WorkIt for Mac's applied write** (W11, 2026-11-27)
+  interviewing"). **The WorkIt app's applied write** (W11, 2026-11-27)
   names the Sent resume by its id on WorkIt instead (`Write.resume_ref`:
   the tailored resume the form was given, `tailored.GIVEN`, else the
   profile's, `student.RESUME_REF`; `POST .../sent-resumes`), since it keeps
@@ -320,7 +320,7 @@ in the other. KAN-746's opt-in sync (`answer_sync.py`, `apply sync-answers`,
 
 - **Read once, into memory.** `GET /applicants/{id}/answer-bank`
   (`WorkIt.answer_bank`) gives the whole bank and its version (the ETag).
-  WorkIt for Mac reads it at startup in the background
+  The WorkIt app reads it at startup in the background
   (`load_in_background`): the window opens at once, the Answers tab says
   why while it waits, and Start waits for it, trying again at once on a
   press (`wake`). A Developer command reads it before it starts, and stops
@@ -401,11 +401,11 @@ in the other. KAN-746's opt-in sync (`answer_sync.py`, `apply sync-answers`,
   holds a model's draft (theirs wins, as at any save). Once the bank is
   read again, the file becomes `answer-bank.before-workit.yaml`. A failed
   upload says so in one line, keeps the file, and the next command sends
-  what WorkIt still lacks. WorkIt for Mac never
+  what WorkIt still lacks. The WorkIt app never
   uploads, and shows nothing for it: no student has the file.
   `sample/answer-bank.yaml` went with it.
 
-**WorkIt for Mac's profile is WorkIt's too** (W11, 2026-11-24,
+**The WorkIt app's profile is WorkIt's too** (W11, 2026-11-24,
 `student.profile_from_workit`). The app keeps no Applicant profile file
 and never copies Test Person. Each Start reads `GET /apply-app/profile`
 (`WorkIt.applicant_profile`): the student's Fill engine profile and
@@ -528,7 +528,7 @@ WorkIt one time per run or rehearsal, through `WorkIt.applications`.
     job site never confirmed (the open-forms list, `sent` with `let_go`):
     it may have gone in;
   - an applied write for the same job still waits for WorkIt
-    (`workit-queue.json`). WorkIt for Mac keeps no `tracker.json` and no
+    (`workit-queue.json`). The WorkIt app keeps no `tracker.json` and no
     Record past a submit (W11), so this is what knows a submit made while
     WorkIt was down; each Start sends the waiting writes first.
 - In the Student build the applications it reads also become the

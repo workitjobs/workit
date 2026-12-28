@@ -1,4 +1,4 @@
-# Building and testing WorkIt for Mac
+# Building and testing the WorkIt app
 
 How to build the app, change what goes into it, and test the built app on a
 Mac (KAN-833, W8 of `../../docs/desktop_application_auto_apply.md`). The

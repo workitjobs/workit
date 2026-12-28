@@ -1208,7 +1208,7 @@ on Windows each one stops Apply:
   admin's page shows the code** (found in review, 2026-11-15): a phisher
   who starts a sign-in with their own challenge could talk a student into
   sending a code they can see. The flow and its
-  cases are in `docs/auth.md`, "WorkIt for Mac's sign-in".
+  cases are in `docs/auth.md`, "The WorkIt app's sign-in".
 - **First run:** the Chrome check (D21), the seed (W6), then Ready.
 - **A run:** the Auto Apply queue from WorkIt (the batch routes in
   `backend/app/routers/auto_apply.py`), the paste box, Start, tiles,
@@ -1530,7 +1530,7 @@ plain Worker. The tile's screencast is built.
 
 **If the spike passes:** list "WorkIt Auto Apply Worker", unlisted, from
 WorkIt's existing developer account: a privacy policy link, one stated
-purpose ("lets WorkIt for Mac control its own Chrome windows"), a
+purpose ("lets WorkIt Auto Apply control its own Chrome windows"), a
 reason for each permission, and a license header in each file (W10).
 The native host's manifest names the store's extension ID beside the
 Developer checkout's unpacked one. The extension updates from the store
@@ -2087,8 +2087,8 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
      through the same code as the Student build. A Developer command sends
      the file's entries once as it starts (an own, reviewed entry as the
      student's, the rest flagged, each through rule 4), then renames it
-     `answer-bank.before-workit.yaml` and never reads it again. WorkIt for
-     Mac never does: no student has the file, so the app shows nothing
+     `answer-bank.before-workit.yaml` and never reads it again. The WorkIt
+     app never does: no student has the file, so the app shows nothing
      for it (decided 2026-11-21).
      `sample/answer-bank.yaml` goes too. **Test Person's bank is in memory
      only and never sent**, so a sample run never puts a made-up person's
@@ -2127,7 +2127,7 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
       Regenerate a flagged draft, Ask Claude's saved offer the student's
       own answer.
     - **Where the student sees and edits the bank** (decided
-      2026-11-24): both on WorkIt's website and in WorkIt for Mac's
+      2026-11-24): both on WorkIt's website and in the WorkIt app's
       window, with one design. The website comes first, as Application
       Info's Answer Bank (built 2026-11-24: `frontend/docs/screens.md`,
       Answer Bank), since a student with only the extension has no app;
@@ -2212,7 +2212,7 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
     - **`unreviewed_answers: hold`** makes an Application that takes a
       flagged answer a Hold, its reason naming those questions.
     - **The one-time upload** runs as a Developer command starts, never
-      in WorkIt for Mac (decided and built 2026-11-21), and says
+      in the WorkIt app (decided and built 2026-11-21), and says
       nothing: only the questions WorkIt doesn't hold yet, and the
       student's own answers where it holds only a model's draft, in
       PATCHes of 100, then the file is renamed. What WorkIt's rule keeps out is
@@ -2668,7 +2668,7 @@ Electron apps ship their JavaScript in an `app.asar` archive (a file
 list and the files' bytes, not encrypted); on one team Mac, Slack's held
 954 files, 518 of them minified but readable JavaScript. Electron's docs
 say it hides code "from cursory inspection" only. Those companies keep
-their value on their servers; WorkIt for Mac does the same.
+their value on their servers; the WorkIt app does the same.
 
 ## 9. Costs
 

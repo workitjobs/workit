@@ -1374,7 +1374,7 @@ title comes from the posting's own read.
       question asks for a letter; the page never guesses from its words.
       WorkIt keeps a letter as text, so its page is drawn here and opens
       read-only with Copy and the letter page's own Download
-      (`useLetterDownload`, `cover-letters/letter-title.tsx`). One that WorkIt for Mac sent says "Sent with your
+      (`useLetterDownload`, `cover-letters/letter-title.tsx`). One that the WorkIt app sent says "Sent with your
       application"; one only saved for the form says "Written for this
       application", since the student may have changed it. **A letter the
       student attached as their own file is kept by its name alone**, so it
@@ -1388,7 +1388,7 @@ title comes from the posting's own read.
       (`sentWith` in `[jobId]/steps.ts`): it shows only while the
       application names it, and is no timeline step, so no "Sent a Resume"
       lands after the applied day. Change beside View opens the list again,
-      but not where WorkIt for Mac filled the form: what it attached is a
+      but not where the WorkIt app filled the form: what it attached is a
       fact.
     - **Questions and Answers** (`[jobId]/sent-answers.tsx`, W11,
       `GET .../applications/{job_id}/sent`): every question the form asked,
@@ -1399,7 +1399,7 @@ title comes from the posting's own read.
       twelve words or more is written), since most answers are a name, an
       email or a Yes, and one to a row they took three screens. A multi-select's options
       are joined by "; ", and Written by AI stands under one AI wrote. Only
-      WorkIt for Mac keeps answers, at the student's Submit: an application
+      the WorkIt app keeps answers, at the student's Submit: an application
       sent another way has none, and the page says nothing of them. Only a
       404 is "none kept"; any other failed read is `LoadFailed compact`.
   - **Overview** (`[jobId]/job-details.tsx`) and **Company**
@@ -1538,7 +1538,7 @@ in Settings.
 **Written Answers** (`/auto-apply/answers`, KAN-385) is batch apply
 without Claude, for the forms the WorkIt Chrome extension fills: a quiet
 line under Back says so, with the extension's puzzle-piece glyph, since
-WorkIt for Mac keeps its answers on each application's page instead.
+the WorkIt app keeps its answers on each application's page instead.
 Application Info's Written Answers card (in the Answer Bank part) always
 links here. The extension fills every factual field itself and leaves
 the written questions (why this company, a project you're proud of) to the
@@ -2412,8 +2412,8 @@ with the other self-identification, and the extension never asks them.
 **Answer Bank (W11)** (`answer-bank.tsx`,
 `lib/answer-bank-actions.ts`, `lib/answer-bank.ts`) is the student's
 Answer bank: one answer to each one-off question a form asks, which the
-extension and WorkIt for Mac fill into every later form that asks it.
-It is the one screen for it on the website, and WorkIt for Mac's window
+extension and the WorkIt app fill into every later form that asks it.
+It is the one screen for it on the website, and the WorkIt app's window
 has the same design (`apply-agent/window/src/answers.tsx`): a change to one
 goes into the other.
 
@@ -2449,7 +2449,7 @@ Remove with Undo and no edit.
 
 **Answers From the WorkIt App (W11)** (`app-answers.tsx`,
 `lib/app-answers-actions.ts`, `lib/app-answers.ts`) is the second card of
-the Answer Bank part: what WorkIt for Mac's Needs You kept in the
+the Answer Bank part: what the WorkIt app's Needs You kept in the
 student's Fill engine profile on WorkIt (`fill_profile`), which the
 extension and the app fill into every later form. The rule it keeps: every
 answer WorkIt stores has a page where the student sees and edits it.
@@ -2475,7 +2475,7 @@ answer WorkIt stores has a page where the student sees and edits it.
 **Writing Samples (KAN-384, KAN-387)** is the last card
 (`writing-samples.tsx`, at `#writing-samples`): up to three
 pieces of the student's own writing (a class essay, a cover letter), so the
-answers written for them read the way they write: WorkIt for Mac's essays
+answers written for them read the way they write: the WorkIt app's essays
 read them through WorkIt's AI, and the student's own Claude builds a style
 card from them through the connector. Optional. The card promises only that
 the student's name and contact details are hidden before an AI reads them
@@ -2497,7 +2497,7 @@ the student's name and contact details are hidden before an AI reads them
   Remove deletes at once; its toast's Undo adds the same text again, last.
 - **The style card is under the samples, while there are any**
   (`style-card.tsx`, W11): the short description of how the student writes
-  that every answer their Claude writes and every essay WorkIt for Mac
+  that every answer their Claude writes and every essay the WorkIt app
   writes follows. Their Claude builds it from the samples; here the
   student reads it, writes it in their own words (`PUT
   /applicants/{id}/style-card`) or deletes it with Undo. A change to the
@@ -2537,7 +2537,7 @@ not a tab, because it is the source, not a kind of document.
 
 **Cover Letters** (`cover-letters/cover-letters.tsx`, step 1 of
 `docs/cover_letters.md`) lists every cover letter WorkIt wrote as a written
-answer or WorkIt for Mac sent. **It is the Resumes tab's table**
+answer or the WorkIt app sent. **It is the Resumes tab's table**
 (`ResumeList`), since two tables on one page have no reason to differ:
 Name ("<company> Cover Letter"), Target Job, Type and Date Modified, under
 a search over the name and the job and a sort kept in the address
@@ -2652,7 +2652,7 @@ Resumes (below), so the page never reads as two pages in one.
 included, so old links and `?import=1` land. The API's route stays `/bank`.
 
 **The page's own icon is a folder with a person** (Phosphor `FolderUser`,
-KAN-1164), the student's own file: in the sidebar, WorkIt for Mac's rail and
+KAN-1164), the student's own file: in the sidebar, the WorkIt app's rail and
 the editor's Add Experiences. `Stack` reads as layers in a design tool.
 
 **Each experience group wears one icon** (`section-icons.tsx`, KAN-440) in
@@ -5002,14 +5002,14 @@ not it scrolls.
   several named saved filters and changes them in the Jobs page's Saved
   Filters menu, so `/settings/preferences` redirects to `/jobs`
   (`next.config.ts`) and the nav has no row for it.
-- **Auto Apply** (`/settings/auto-apply`, KAN-1075): how WorkIt for
-  Mac fills forms. One row, **Optional Cover Letters**,
+- **Auto Apply** (`/settings/auto-apply`, KAN-1075): how the WorkIt
+  app fills forms. One row, **Optional Cover Letters**,
   with a switch (`settings/profile-switch.tsx`, the one New Matches uses:
   it saves at once through the profile PATCH and rolls back on failure),
   off for every account. On, the app writes a cover letter where a form
   only offers one; off, only where a form requires one, which it always
   does. The API sends it to the app as the Fill engine's `cover_letter`
-  policy (`backend/CLAUDE.md`, "WorkIt for Mac's profile is
+  policy (`backend/CLAUDE.md`, "The WorkIt app's profile is
   WorkIt's"). **Off by default because of cost** (KAN-774): one optional
   letter used about three quarters of a day's 80,000-token Usage cap, so
   the row's line says a letter uses a large part of today's AI, the

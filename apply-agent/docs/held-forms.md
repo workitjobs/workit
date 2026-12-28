@@ -878,7 +878,7 @@ ends on another step, the run says which one, so Lisul goes back to it.
 
 ## The Student build: what Apply can't do is the student's, in the Apply window (KAN-855)
 
-WorkIt for Mac has no Claude fill and no Rescue (`apply.build`). Where a
+The WorkIt app has no Claude fill and no Rescue (`apply.build`). Where a
 Developer checkout would let a model drive the page, the student does it
 from the Apply window: Fix here gives them the form's live view, where their
 clicks, keys, picks and files go to the page, and its own Submit is theirs to

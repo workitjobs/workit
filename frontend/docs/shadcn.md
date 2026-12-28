@@ -424,10 +424,10 @@ hand first (decision e above); the lint names each one.
    every component benefits.
 5. **Don't hand-edit `src/components/shadcn/*`** unless you accept that the file
    is now forked and `add` will clobber it. A two-line file there is a
-   re-export of `src/shared-ui/` (KAN-944, which WorkIt for Mac's window
+   re-export of `src/shared-ui/` (KAN-944, which the WorkIt app's window
    draws too): never `add` it again; change the shared copy.
 6. **Adding a design token?** Add it to `src/shared-ui/tokens.css` (the
-   website and WorkIt for Mac's window both import it, KAN-944) _and_ to
+   website and the WorkIt app's window both import it, KAN-944) _and_ to
    the lists in `src/shared-ui/cn.ts`.
 
 ## 5. When something looks wrong

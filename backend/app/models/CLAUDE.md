@@ -914,7 +914,7 @@ Preferences (KAN-231, one set per student, `preferences.py`) on
 - **The default is what one set meant before**: Home's Top Matches and
   Excellent Matches read it (`queries/jobs/home.py`, with KAN-342's fallback
   to every job), and the legacy `GET` and `PUT /applicants/{id}/preferences`
-  read and write it, for the extension's visa pick, WorkIt for Mac's Find
+  read and write it, for the extension's visa pick, the WorkIt app's Find
   Jobs and onboarding. **Onboarding's save is finishing onboarding**: the
   PUT writes the default (`save_default_values`; a new one is named after its
   first role, else its first typed role, else "My Filters", `name_for`) and sets `onboarding_completed_at` once, in
@@ -1028,7 +1028,7 @@ so WorkIt fills forms as completely as Apply does.
   skips the writing checks. Not `written_answers`: those rows belong to an
   application, and a brought answer has none.
 - **Apply's sync is gone** (KAN-746's `PATCH .../fill-answers`, removed in
-  W11's step 5): WorkIt for Mac and a Developer checkout write the
+  W11's step 5): the WorkIt app and a Developer checkout write the
   Answer bank itself (`PATCH .../answer-bank`). An Apply checkout from
   before W11 that still sends the sync gets a 404, and its queued changes
   wait until it is updated.
@@ -1052,7 +1052,7 @@ so WorkIt fills forms as completely as Apply does.
   `save_brief` (MIN_FACTS, a higher score). Apply keeps no quote, so the
   import takes the page's sentence that names the fact's product and holds
   its numbers; a fact with none is dropped.
-- **WorkIt for Mac writes `fill_profile` too** (W11): its Needs you
+- **The WorkIt app writes `fill_profile` too** (W11): its Needs you
   answers (`answered_questions`) and the facts the Fill engine reads from
   them, through `PATCH /apply-app/profile`, since the app's profile is this
   one with WorkIt's fields over it (`GET /apply-app/profile`). The import
@@ -1065,7 +1065,7 @@ so WorkIt fills forms as completely as Apply does.
 ## The Answer bank — `answer_banks.py` (W11)
 
 The one-off questions a student or their Claude answered once, which
-WorkIt for Mac and the WorkIt extension fill again on any later form
+the WorkIt app and the WorkIt extension fill again on any later form
 (`docs/desktop_application_auto_apply.md`, W11). Not KAN-283's
 `autofill_answers` above, whose keys are WorkIt's own fixed questions.
 
@@ -1421,7 +1421,7 @@ read and mark rows read.
   as `job_alerts_enabled` above. The student sets it with Settings' Optional
   Cover Letters, through the profile PATCH.
 - **Two Settings show it, one value**: the website's (Optional Cover
-  Letters) and WorkIt for Mac's window (Write optional cover letters),
+  Letters) and the WorkIt app's window (Write optional cover letters),
   both through the profile's GET and PATCH. **It reaches the Fill engine
   only through `GET /apply-app/profile`**, as the `cover_letter` policy:
   `always` when on, `only_when_required` when off.
@@ -1581,7 +1581,7 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   Claude and shared by every student applying to that posting; it goes
   with the posting (ON DELETE CASCADE). Migration `d2f4a6c8e013`.
 
-## WorkIt for Mac's model use — `model_usage.py` (KAN-723)
+## The WorkIt app's model use — `model_usage.py` (KAN-723)
 
 - **One row per student and day (UTC)**, primary key
   `(applicant_id, day)`, CASCADE from `applicant_profiles`. A day, not a
@@ -1596,7 +1596,7 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   minute.
 - Kept 90 days (`services/retention.py`).
 
-## WorkIt for Mac's sign-in codes — `app_sign_in.py` (KAN-723)
+## The WorkIt app's sign-in codes — `app_sign_in.py` (KAN-723)
 
 - **One row per sign-in of the desktop app**, keyed by the sha256 of its
   one-time code: the code itself is never stored. It holds the app's
@@ -1624,7 +1624,7 @@ Real, not forgotten. Do not treat their absence as a decision already made.
   daily purge deletes what is left after a day.
 - Only `app/services/app_sign_in.py` writes either.
 
-## WorkIt for Mac's reports — `apply_reports.py` (KAN-837)
+## The WorkIt app's reports — `apply_reports.py` (KAN-837)
 
 - **One row per report a student sent from the app's support form**
   (D26): its `category` (a CHECK, not an enum, so a new one is one

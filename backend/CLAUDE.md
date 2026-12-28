@@ -313,7 +313,7 @@ uv run python -m app.scripts.purge_old_data  delete rows past app/services/reten
 uv run python -m app.scripts.clock_check     how far production's API clock is from this computer's, from /health's server_time, KAN-1027 (--url for another API, --samples; reads only)
 uv run python -m app.scripts.scrape_worker   one scraper worker cycle: sync catalog, take lease, read boards, batch-write results (--dry-run reads every due board and rolls back every write; --full bypasses quiet board stagger and fingerprint rest; --workers N overrides the 4 readers per hiring system; --metrics FILE, --report FILE; exits 1 only when the cycle failed as a whole; writes the shared database: scrape.yml or the user runs it, never Claude)
 uv run python -m app.scripts.backfill_worker_store ../scraper/jobs.json  copy the scrape's store into the worker's empty postings and sites, once, at the switch to the worker, KAN-1066 (--dry-run rolls back; refuses, exit 2, once the worker keeps postings; scrape.yml's `backfill` input runs it; never Claude)
-uv run python -m app.scripts.publish_engine publish --key <file> [--min-app <version>]  minify a Fill engine build (needs `npm ci --prefix autofiller_extension/store` once), put its copyright notice first, sign it and put it last in the ApplyEngine bucket for WorkIt for Mac, KAN-836 (`publish-engine.yml` runs it on each merge that moves the engine pointer; --min-app defaults to app/scripts/engine_min_app.txt; --dry-run uploads nothing; `make-key <file>` makes the signing key once; writes Storage: CI or the user runs it, never Claude)
+uv run python -m app.scripts.publish_engine publish --key <file> [--min-app <version>]  minify a Fill engine build (needs `npm ci --prefix autofiller_extension/store` once), put its copyright notice first, sign it and put it last in the ApplyEngine bucket for the WorkIt app, KAN-836 (`publish-engine.yml` runs it on each merge that moves the engine pointer; --min-app defaults to app/scripts/engine_min_app.txt; --dry-run uploads nothing; `make-key <file>` makes the signing key once; writes Storage: CI or the user runs it, never Claude)
 uv run python -m app.scripts.embed_banks     the bank job, KAN-726: listen and embed stale banks until stopped (--once sweeps once); the team computer only, with EMBEDDING_PROVIDER=ollama (app/services/matching/CLAUDE.md); it runs from its own checkout there, so a merge reaches it only after "After a merge to main" in docs/scraper_gh_action/plan.md
 python3 scripts/fetch_tectonic.py              Tectonic + warm, trimmed cache into vendor/ (resume PDFs; once per checkout, again for KAN-1061's faster compile)
 uv run python scripts/build_education.py       data/schools.tsv and data/fields_of_study.tsv from IPEDS, Hipo and CIP (yearly; --src DIR builds from files)
@@ -536,14 +536,14 @@ Find files with a directory listing; these are the rules for where code goes.
   feature picks a size there; it never builds an `LLM` itself, so the
   `SCOUT_*` settings stay the one place a model is named
   (`../scout/CLAUDE.md`, "Which model, where").
-- **WorkIt for Mac's Send report** (`routers/apply_reports.py`, D26,
+- **The WorkIt app's Send report** (`routers/apply_reports.py`, D26,
   KAN-837): `POST /apply-app/reports` keeps a report from the app's
   support form (a category, the student's words, whether WorkIt may email
   them, and an Application's Record and masked Trace if they include
   one); admins read them, with the student's email, under
   `/admin/apply-reports` and `DELETE` one once its problem is fixed, so the
   table has no retention period (`services/retention.py` says why).
-- **WorkIt for Mac's Model route** (`routers/apply_app.py`, KAN-723,
+- **The WorkIt app's Model route** (`routers/apply_app.py`, KAN-723,
   `../docs/desktop_application_auto_apply.md`, W1) runs the desktop app's
   `ask`s. **`POST /apply-app/ask` builds each prompt on the server** (D5):
   the app sends a kind and its data, and `app/apply_prompts/` holds each
@@ -627,7 +627,7 @@ Find files with a directory listing; these are the rules for where code goes.
   that moves the engine pointer (`.github/CLAUDE.md`, "Publish the Fill
   engine"). The server never checks a signature: the app does, with the
   public key compiled in, so a bucket someone else wrote to still runs
-  nothing. **WorkIt for Mac's profile is WorkIt's** (W11):
+  nothing. **The WorkIt app's profile is WorkIt's** (W11):
   `GET /apply-app/profile` answers the student's Fill engine profile and
   policies, built from what WorkIt holds exactly as the extension builds
   them (`queries/engine_student.py` reads the rows its routes answer,
@@ -985,7 +985,7 @@ Find files with a directory listing; these are the rules for where code goes.
   which reached `_cost` as a `Decimal` and failed against a float. The
   answer is kept 10 minutes per `days` (`KEEP_SECONDS`, `forget()`), as
   every admin read since Scrape Health. **Not recorded:** embeddings (no
-  chat model) and WorkIt for Mac's own calls from a Developer checkout
+  chat model) and the WorkIt app's own calls from a Developer checkout
   with `ask_model: claude`. The Model route's cap still counts in
   `model_usage`; `ai_calls` only shows its calls as `mac`. Tests:
   `tests/test_ai_usage_admin.py`, `tests/test_ai_calls.py`.
@@ -1031,7 +1031,7 @@ Find files with a directory listing; these are the rules for where code goes.
   no Store release. **The list lives in the database, not in config**: a
   setting change needs a redeploy, and an admin must flip this in minutes.
   `link_pattern` (`hosts.py`) is for a client with a link and no engine
-  (WorkIt for Mac's Find jobs). The queue reads the same list: the matches
+  (the WorkIt app's Find jobs). The queue reads the same list: the matches
   (`JobFilters.disabled_job_systems`, by `FORM_URL`, so a job board's
   posting naming a Workday form counts as Workday's) and
   `queue_applications` leave those postings out, and an Auto Apply click
@@ -1153,7 +1153,7 @@ Find files with a directory listing; these are the rules for where code goes.
   back. Tests: `tests/test_tracker.py`.
 - **What each application sent** (W11, `routers/sent_applications.py`,
   table `sent_applications`, `models/applications.py`'s
-  `Sent_Application`): WorkIt for Mac's applied write keeps each
+  `Sent_Application`): the WorkIt app's applied write keeps each
   question and the answer it filled and read back (`ai` on one AI wrote;
   never a password, PIN or SSN answer), so no Record of it stays on the
   student's Mac, and the application's page shows it under What You Sent.
@@ -1303,7 +1303,7 @@ Find files with a directory listing; these are the rules for where code goes.
   (`answer_bank._unsupported`: `checks.problems` and the truth check,
   plain code), and names no company WorkIt knows
   (`answer_bank.companies_named`), flagged `review` for the student.
-  WorkIt for Mac's PATCH names its form by `job_id` (a WorkIt job, whose
+  The WorkIt app's PATCH names its form by `job_id` (a WorkIt job, whose
   company the server reads itself), else by the `company` it holds for the
   posting, and learns the bank's version from `GET
   /apply-app/usage`, which it asks before each Application. The companies WorkIt knows (`queries.fetch_company_names`)
@@ -2269,7 +2269,7 @@ Workers Paid. A change needs to work on Cloudflare only: `vercel.json` and
   each size runs on the default chain. The
   `AI_*` usage limits are optional (defaults in `app/config.py`).
   `WORKIT_ADMINS` names who reads fill reports; unset, no one can.
-  `DESKTOP_APP_DEVELOPERS` names who gets WorkIt for Mac's prompts
+  `DESKTOP_APP_DEVELOPERS` names who gets the WorkIt app's prompts
   (`/apply-app/prompt`) and who has no Usage cap (KAN-1048); unset, no one
   does.
   `TURNSTILE_SECRET_KEY` turns on signup's CAPTCHA check, and goes in only
@@ -2382,8 +2382,8 @@ Supabase Auth dashboard setting: it has the flow, the dashboard settings and
 why each rule exists.
 
 - **The desktop app's session is a new Supabase session, made by
-  `app/services/app_sign_in.py`** (KAN-723, W5; `../docs/auth.md`, "WorkIt
-  for Mac's sign-in"): the website's `/app-sign-in` gets a one-time code
+  `app/services/app_sign_in.py`** (KAN-723, W5; `../docs/auth.md`, "The WorkIt
+  app's sign-in"): the website's `/app-sign-in` gets a one-time code
   bound to the app's PKCE challenge, and the app trades it with its
   verifier at `POST /apply-app/session`. The service-role key makes a magic
   link's token (`generate_link`, no email), and Auth's `/verify` trades it,

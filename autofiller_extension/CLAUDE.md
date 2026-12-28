@@ -309,7 +309,7 @@ builds it: `dist/engine.js` is committed in the engine repo.
   start dates) stays the student's: the Plan lists it as a Missing fact and
   the overlay says "WorkIt has no answer for this". `POLICIES` holds no
   student's choice but `tick`, the kinds of box the engine may tick
-  (KAN-1037): WorkIt for Mac's defaults, every kind but marketing and
+  (KAN-1037): the WorkIt app's defaults, every kind but marketing and
   background checks, so a privacy consent or a truth statement is ticked
   and a box naming anything else stays the student's; "How did you hear?" is WorkIt in a text box; a list
   takes WorkIt, else LinkedIn in its own wording ("LinkedIn.com", "Job
@@ -357,7 +357,7 @@ builds it: `dist/engine.js` is committed in the engine repo.
 
 The pointer (`fill-engine/`, a gitlink: the one engine commit this repo
 records) picks the engine for three things at once: this extension, Apply
-in a Developer checkout, and WorkIt for Mac, which downloads the build
+in a Developer checkout, and the WorkIt app, which downloads the build
 that `publish-engine.yml` signs on each merge to `main` that moves it. One
 PR moves it for all three. Nothing moves it for you: a merge in
 `workitjobs/fill-engine` changes nothing here.
@@ -389,7 +389,7 @@ PR moves it for all three. Nothing moves it for you: a merge in
    pointer.
 4. **Decide three things in the same PR.**
    - **Can the apps that students have run it?** When the engine needs
-     something that only a newer WorkIt for Mac has, raise
+     something that only a newer WorkIt app has, raise
      `backend/app/scripts/engine_min_app.txt` to that app version. Older
      apps then keep the build before it. Otherwise leave the file alone.
    - **Must Store users get it now?** A pointer move alone publishes no
@@ -435,7 +435,7 @@ PR moves it for all three. Nothing moves it for you: a merge in
      "Published". A failed run leaves students on the last build. Fix the
      cause, then run `gh workflow run publish-engine.yml --ref main`
      (`../.github/CLAUDE.md`, "Publish the Fill engine").
-   - WorkIt for Mac gets the build at its next launch, within 60 s of
+   - The WorkIt app gets the build at its next launch, within 60 s of
      the publish. An app that is running keeps its engine until it
      restarts.
    - Each teammate runs `git submodule update` after the pull. `git pull`
@@ -1726,7 +1726,7 @@ the row names the signed-in sender, who alone can read it back. The popup's Requ
 the host alone, no account in the row. The off switch (KAN-467) reads `GET
 /extension/config` (`routers/extension_config.py`), public and sent with no
 token: it names only the job systems turned off (its `link_pattern` is for
-WorkIt for Mac; the extension knows a system by the engine's `jobOf`). The Rules table (KAN-756's
+the WorkIt app; the extension knows a system by the engine's `jobOf`). The Rules table (KAN-756's
 contract, KAN-773; `src/background/rules.js`) is `POST /extension/rules/token`
 with the posting's link, then `GET /extension/rules` with that site token
 (`routers/extension_rules.py`): the account's watermarked copy of the
@@ -1935,7 +1935,7 @@ the bank, with no new input: `experience_facts.prior_internships_count`
   and country (`address_line1`, `address_city`, `address_state`,
   `postal_code`, `address_country`). `engine.js`'s `homeAddress` gives
   them as `identity.home_address`, and the backend's `engine_profile.py`
-  builds the same for WorkIt for Mac: change the two together
+  builds the same for the WorkIt app: change the two together
   (`backend/tests/test_engine_profile.py` compares them, student by
   student). **The city, state and country are one place.** With any of the
   three given, none comes from the Profile's location, which may be

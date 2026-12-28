@@ -416,7 +416,7 @@ general job-site password.
   Lisul types one password and presses Save (`POST /accounts/password
   {password}`, `AccountsTab.choose`). It is saved in the secrets file
   under the name `keychain.CHOSEN` ("all job sites"), a name that no site
-  has. In WorkIt for Mac it is in Auto Apply, under Job-Site Accounts,
+  has. In the WorkIt app it is in Auto Apply, under Job-Site Accounts,
   in Job-Site Sign-Up at the top of the tab (`window/src/sign-up.tsx`), not
   in Settings, under the email for new accounts: the two are what each new
   account is made with. It was under Application Info from 2026-12-09 to
@@ -499,7 +499,7 @@ general job-site password.
 - With no saved password (an account made with Google), Show password
   and Copy password say so (404).
 
-### In WorkIt for Mac: the Job-Site Accounts tab (KAN-1005)
+### In the WorkIt app: the Job-Site Accounts tab (KAN-1005)
 
 The app's window has no port, so the tab reaches its page through the
 bridge (`app_window.Bridge.accounts`, `account_password`,
@@ -568,7 +568,7 @@ never a broken call.
   never a made-up address per site).
   - **Your email for new accounts** (`AccountsTab.choose_email`,
     `keychain.NEW_EMAIL` in the Employer accounts section): Apply makes
-    each new account with it. In WorkIt for Mac it is in Job-Site
+    each new account with it. In the WorkIt app it is in Job-Site
     Sign-Up, at the top of Job-Site Accounts, above the general job-site
     password (2026-12-09, moved from Settings; there since 2026-12-22). With none, it uses the profile's email.
     `Accounts.login` reads it once for each Application, so the account

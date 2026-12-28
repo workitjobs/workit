@@ -208,7 +208,7 @@ Which tests to run, and which never to: `CLAUDE.md`, Testing.
 
 ## More setup
 
-- [docs/app-build.md](docs/app-build.md): build WorkIt for Mac and test
+- [docs/app-build.md](docs/app-build.md): build the WorkIt app and test
   the built app.
 - [docs/accounts-setup.md](docs/accounts-setup.md): Gmail, Keychain, Google
   sign-in.

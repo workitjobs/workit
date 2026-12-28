@@ -22,7 +22,7 @@ Apply process                                   Worker k (plain Chrome)
 
 - **Extension:** `apply-agent/worker-extension/` in WorkIt. A Developer checkout loads it
   unpacked, with its ID fixed by `manifest.json`'s `key` (`apply.plain.extension.EXTENSION_ID`);
-  WorkIt for Mac's students add the Chrome Web Store copy, which `apply plain package` builds
+  the WorkIt app's students add the Chrome Web Store copy, which `apply plain package` builds
   (below) and whose ID the store gives (`extension.STORE_ID`, empty until the first upload). It asks
   for no user scripts (KAN-839).
   Workers load a copy of it, `APPLY_PROFILES/worker-extension/` (KAN-645), which Apply replaces

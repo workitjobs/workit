@@ -148,7 +148,7 @@ permission):
 
 ## Plain Workers: page code through the debugger (KAN-839, a spike)
 
-WorkIt for Mac puts the worker extension on the Chrome Web Store
+The WorkIt app puts the worker extension on the Chrome Web Store
 (`../../../docs/desktop_application_auto_apply.md`, D4 and W6). A store copy may run code that
 isn't in its package only through the Debugger API or the User Scripts API, and the User Scripts
 API is for the user's own code. Until KAN-839 the extension ran Apply's page code (`eval`) through

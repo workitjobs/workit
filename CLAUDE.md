@@ -25,8 +25,8 @@ none.
 
 - `frontend/` — the Next.js app and the whole JS build. `npm install` runs
   here, never at the root (`frontend/CLAUDE.md`, Commands). Its
-  `src/shared-ui/` is the one folder another half reads: WorkIt for
-  Mac's window imports the UI both draw from it (KAN-944,
+  `src/shared-ui/` is the one folder another half reads: the WorkIt
+  app's window imports the UI both draw from it (KAN-944,
   `docs/shared_ui.md`).
 - `backend/` — the Python API (FastAPI, SQLAlchemy, Alembic). Owns the
   database. Driven by `uv run ...` from inside `backend/`.

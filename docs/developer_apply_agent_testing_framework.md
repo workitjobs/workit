@@ -6,7 +6,7 @@ points at, `POST /apply-app/prompt` (KAN-928, below), which builds it as
 `POST /apply-app/ask` does. So a checkout needs no `backend/` beside it,
 which still holds if W0 (on hold since 2026-11-29) moves Apply to
 `workitjobs/apply-agent`. This doc records how
-developers test Apply and WorkIt for Mac now that its prompts live on
+developers test Apply and the WorkIt app now that its prompts live on
 WorkIt's server (D5).
 
 ## The workflow, step by step

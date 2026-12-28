@@ -900,8 +900,8 @@ under one of those folders, or its folder gets the same one-line layout.
 | `/uninstalled`, `/coming-soon` | `GridFrame` alone (`components/grid-frame.tsx`): the same rows and rails with no scene and no entrance, the page in the middle two columns between two dividers | The product's pictures beside "why did you remove WorkIt?" would be noise. It loads no marketing stylesheet, so its button is the app's `Button` |
 | The 404 (`app/not-found.tsx`) | One cell: a white box edged by a hairline, an ink square at each corner | Next draws it inside the layout the 404 happened under, so a page frame put a second logo row inside the marketing page. Its imports load with every route, so it is plain utilities |
 
-`AuthFrame` is `GridFrame` with a scene and `auth-enter`. WorkIt for
-Mac's Connect page (`/app-sign-in`, KAN-934) is a sign-in step with
+`AuthFrame` is `GridFrame` with a scene and `auth-enter`. The WorkIt
+app's Connect page (`/app-sign-in`, KAN-934) is a sign-in step with
 `AuthFrame scene={false}`: the step in the middle cell, with the entrance,
 since the app's window beside it draws the same four cells. Connected is a
 `Notice` in its `done` tone, with the open-app button under it.
@@ -1069,7 +1069,7 @@ column panel, never the cards inside it. **The same holds wherever a status
 or a match band is offered or named**: a dropdown's option
 (`FacetOption.iconClassName`), an All Filters chip (`OptionChip`'s
 `iconClassName`, `shared-ui/filter-controls.tsx`) and a group heading (`GroupHeadingRow`'s `Icon`), on the
-Tracker, the website's Auto Apply and WorkIt for Mac alike. The glyph
+Tracker, the website's Auto Apply and the WorkIt app alike. The glyph
 carries the colour and the label stays ink: amber or green words at 13px
 fail 4.5:1, and colour is never the only cue. A picked chip takes the
 brand's tint as every chip does; its glyph keeps its colour. Auto Apply's
@@ -1832,7 +1832,7 @@ that adds or alters a state edits the kit row in the same change.
 
 Tailwind v4 is configured entirely in `src/app/globals.css` via `@theme static`
 — there is no `tailwind.config.js`. The design tokens are in
-`src/shared-ui/tokens.css`, which `globals.css` imports and WorkIt for Mac's
+`src/shared-ui/tokens.css`, which `globals.css` imports and the WorkIt app's
 window imports too (KAN-944): add design tokens there. The file also
 records two open questions for whoever owns the mockups: the login and app
 screens disagree about which hex is a page and which is a card, and the board's

@@ -110,7 +110,7 @@ copied from those values (the retired `CF_API_SECRETS_JSON`). A laptop needs its
 Training on prompts is acceptable to the team (2026-10-14), since identity
 data is removed on every call, so Gemini's and Z.ai's free tiers are open
 choices.
-**The Model route does not meet that condition yet** (WorkIt for Mac,
+**The Model route does not meet that condition yet** (the WorkIt app,
 `LLM.complete_schema`, 2026-11-15): the server masks only the email, the
 phone and the student's own links there, and the app replaces the rest
 before a call: every exact private value the student gave, theirs and
@@ -174,7 +174,7 @@ readings agreed and Gemini's varied as much as at its default (the numbers
 are in that section).
 
 `LLM.complete_schema(messages, schema, identity=...)` is the same call for
-a schema given as JSON data, not a Pydantic class: WorkIt for Mac's
+a schema given as JSON data, not a Pydantic class: the WorkIt app's
 Model route (`backend/app/routers/apply_app.py`, KAN-723) passes each of
 the desktop app's kinds through it, with a schema the server builds
 (`backend/app/apply_prompts/`). Two differences, both because that

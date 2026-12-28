@@ -403,7 +403,7 @@ Read `docs/marketing-design-system.md` before styling anything in `app/(landing)
 - **The legal pages, `/privacy` and `/terms`**, render signed out with no
   redirect (Google's OAuth check), and say only what the code does. A change
   to what WorkIt collects, shares or sends to a model updates `/privacy` and
-  `LEGAL_UPDATED`. **The WorkIt for Mac sections are the exception**
+  `LEGAL_UPDATED`. **The WorkIt app sections are the exception**
   (KAN-848): they describe the app as it ships, and the `/terms` one pairs
   with `../apply-agent/legal/EULA.txt`.
 
@@ -857,7 +857,7 @@ Read `docs/marketing-design-system.md` before styling anything in `app/(landing)
   weight draws nothing. `icon-weights.test.ts` fails on an unlisted or
   unused `weight=`; a weight set through a variable joins its
   `INDIRECT`. The loader stops the build if Phosphor's table changes, so
-  check it on a Phosphor update. WorkIt for Mac's window keeps every
+  check it on a Phosphor update. The WorkIt app's window keeps every
   weight. **The bundler takes `icons.tsx` whole**, so a client component
   the root layout or a marketing page mounts draws Phosphor's glyph
   itself or `sparkle-icon.tsx`.
@@ -1553,7 +1553,7 @@ Behaviour: `docs/screens.md`, Experiences.
   line at the foot, where students missed them. "Work Experience" on every
   screen (`SECTIONS`); a printed resume keeps "Experience"
   (`SECTION_LABELS`, mirroring the API's `fields.py`). Section marks change
-  together in `section-icons.tsx`, `intake-steps.tsx` and WorkIt for Mac's
+  together in `section-icons.tsx`, `intake-steps.tsx` and the WorkIt app's
   `HEADS` (`../apply-agent/window/src/profile.tsx`); a name added to
   `SUGGESTED_SECTIONS` needs a `customMark`.
 - **The toolbar's height is `--bank-bar`**, which places the side menu and
@@ -1608,7 +1608,7 @@ Screen: `docs/screens.md`, Applicant onboarding.
   (`answer-bank.tsx`). WorkIt's rule decides what enters, so a save can
   come back kept out with a reason; show it and keep the text. The list
   changes from each PATCH's reply: never read the bank again after a save.
-  WorkIt for Mac's `answers.tsx` has the same design: change both.
+  The WorkIt app's `answers.tsx` has the same design: change both.
 - **Writing samples are edited in Application Info only**: keep the
   `/auto-apply/info#writing-samples` anchor the extension links to, and
   `(seeker)/profile/page.tsx`'s full-load forward while older versions
