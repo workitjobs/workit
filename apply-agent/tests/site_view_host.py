@@ -22,7 +22,7 @@ from urllib.parse import quote
 import webview
 from webview.platforms import cocoa
 
-from apply import site_view
+from apply import own_page, site_view
 
 # A hook that says yes and moves nothing gets its address loaded after MOVE_WAIT: 1 s here, not 5, so the run stays
 # short. The rule is the same.
@@ -70,7 +70,11 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--downloads", type=Path, required=True)
     parser.add_argument("--seconds", type=float, default=60)
+    parser.add_argument("--keep-workers", action="store_true",
+                        help="the control run: the web view keeps WebKit's service workers on (site_view.SERVICE_WORKERS_OFF)")
     args = parser.parse_args()
+    if args.keep_workers:
+        site_view.SERVICE_WORKERS_OFF = False
 
     seen: dict = {"messages": [], "signed_out": [], "outside": [], "events": [], "sheets": 0, "app_typed": None,
                   "clicked_in": None, "keyboard": []}
@@ -78,6 +82,7 @@ def main() -> int:
         site_view.Site.of(args.site), downloads=args.downloads,
         on_message=seen["messages"].append, on_signed_out=seen["signed_out"].append,
         open_outside=seen["outside"].append, on_event=lambda kind, detail: seen["events"].append([kind, detail]))
+    own_page.lock()  # as the app does (app_window.run): the window's own page loads nothing else
     window = webview.create_window("site view test", html=APP_PAGE, js_api=Canary(), width=900, height=700)
     started = threading.Event()
     site = args.done.rsplit("/", 1)[0]
@@ -221,6 +226,8 @@ def main() -> int:
             view.load_hand_over(args.site + todo["path"])
         elif kind == "keys":
             threading.Thread(target=keys, daemon=True).start()
+        elif kind == "forget":  # the window's sign-out, or another student's sign-in (Bridge._forget_site)
+            view.forget()
 
     def watch() -> None:
         end = time.monotonic() + args.seconds

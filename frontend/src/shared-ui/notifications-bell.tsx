@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type ElementType } from "react";
+import { useCallback, useEffect, useState, type ElementType } from "react";
 
+import type { BellRows } from "./notification-items.ts";
 import { NotificationsMenu, type NotificationItem } from "./notifications-menu.tsx";
 
 /**
@@ -13,8 +14,11 @@ import { NotificationsMenu, type NotificationItem } from "./notifications-menu.t
  * without the student opening the bell first, or it could never earn the
  * click that would reveal it. Opening a row marks it read, with its
  * group's repeats, and Mark All Read marks the rest (KAN-829); opening the
- * popover marked everything read until then. The badge and the rows' tint
+ * popover marked everything read until then. The bell's dot and the rows'
  * change at once rather than waiting on the round trip.
+ *
+ * Until the rows arrive the menu says it is loading, and a failed read says
+ * so with Try Again (KAN-1161): both read "You're All Caught Up" until then.
  */
 export function NotificationsBell({
   load,
@@ -22,8 +26,8 @@ export function NotificationsBell({
   className,
   linkAs,
 }: {
-  /** The rows and the unread count; a failed read gives none. */
-  load: () => Promise<{ items: NotificationItem[]; unreadCount: number }>;
+  /** The rows and the unread count, or `failed`. */
+  load: () => Promise<BellRows>;
   /** Marks these ids read, or every one with none. */
   markRead: (ids?: string[]) => unknown;
   className?: string;
@@ -33,18 +37,34 @@ export function NotificationsBell({
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
+  const [status, setStatus] = useState<"loading" | "failed" | "ready">("loading");
+
+  const show = useCallback((rows: BellRows) => {
+    setItems(rows.items);
+    setUnreadCount(rows.unreadCount);
+    setStatus(rows.failed ? "failed" : "ready");
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    load().then(({ items, unreadCount }) => {
-      if (!cancelled) {
-        setItems(items);
-        setUnreadCount(unreadCount);
-      }
-    });
+    load().then(
+      (rows) => {
+        if (!cancelled) show(rows);
+      },
+      // The website's server action rejects when the browser is offline.
+      () => {
+        if (!cancelled) setStatus("failed");
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [load]);
+  }, [load, show]);
+
+  function retry() {
+    setStatus("loading");
+    load().then(show, () => setStatus("failed"));
+  }
 
   function read(ids: string[]) {
     const opened = new Set(ids);
@@ -69,9 +89,11 @@ export function NotificationsBell({
       unreadCount={unreadCount}
       onRead={read}
       onMarkAllRead={readAll}
+      status={status}
+      onRetry={retry}
       linkAs={linkAs}
     >
-      New matches and replies from employers will show up here.
+      New job matches will show up here.
     </NotificationsMenu>
   );
 }

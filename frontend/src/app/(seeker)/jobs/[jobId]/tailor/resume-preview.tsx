@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/shadcn/dialog";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
 import { getResumeFileUrl } from "@/lib/resume-actions";
 import { openDownload } from "@/lib/save-file";
 import type { TailorSource } from "@/lib/tailor-actions";
@@ -43,10 +44,16 @@ import { THUMBNAIL_RATIO } from "../../../resumes/view";
 
 type Preview = { pdf: string | null; error: string | null };
 
-const keyOf = (source: TailorSource) =>
-  "built_resume_id" in source
-    ? `built=${encodeURIComponent(source.built_resume_id)}`
-    : `uploaded=${encodeURIComponent(source.uploaded_resume_id)}`;
+/** What a picture can show: a resume, or the copy of one an application went
+ *  out with, which never changes. */
+export type PreviewSource = TailorSource | { sent_resume_id: string };
+
+const keyOf = (source: PreviewSource) =>
+  "sent_resume_id" in source
+    ? `sent=${encodeURIComponent(source.sent_resume_id)}`
+    : "built_resume_id" in source
+      ? `built=${encodeURIComponent(source.built_resume_id)}`
+      : `uploaded=${encodeURIComponent(source.uploaded_resume_id)}`;
 
 /** Answers that drew, kept across the dialog's and the pane's mounts. */
 const answered = new Map<string, Preview>();
@@ -72,7 +79,7 @@ async function inTurn<T>(work: () => Promise<T>): Promise<T> {
 
 /** The source's preview, asked for once `enabled`, and a retry for a
  *  failed one. */
-function useResumePreview(source: TailorSource, enabled: boolean, version?: string) {
+function useResumePreview(source: PreviewSource, enabled: boolean, version?: string) {
   const [previews, setPreviews] = useState<Record<string, Preview>>({});
   // Sources asked for and not yet answered, so one opened away and back
   // is not asked for twice.
@@ -263,31 +270,44 @@ export function ResumeFirstPage({
  * Read-only and deaf to the pointer, so a press opens the card. A file
  * pdf.js cannot draw (a DOCX) shows `fallback`, its type, not the preview's
  * Download note; a failed one shows "No Preview".
+ *
+ * `whole` draws the first page to its foot, at its own shape, for a place
+ * wide enough to read it (../../../applications/[jobId]/sent-resume-row.tsx),
+ * and says so when there are more.
  */
 export function ResumeThumbnail({
   source,
   version,
   fallback,
+  whole = false,
 }: {
-  source: TailorSource;
+  source: PreviewSource;
   version?: string;
-  fallback: ReactNode;
+  /** None: a file that can't be drawn, or read, leaves no box. */
+  fallback?: ReactNode;
+  whole?: boolean;
 }) {
   const [near, ref] = useNear();
   const { key, preview } = useResumePreview(source, near, version);
+  if (preview && !preview.pdf && !fallback) return null;
   return (
     <div
       ref={ref}
       aria-hidden
-      className="bg-panel pointer-events-none relative w-full overflow-hidden"
-      style={{ aspectRatio: THUMBNAIL_RATIO }}
+      className={cn(
+        "pointer-events-none relative w-full",
+        whole
+          ? "group/pages [&_[data-page-frame]:not(:first-child)]:hidden"
+          : "bg-panel overflow-hidden",
+      )}
+      style={whole ? undefined : { aspectRatio: THUMBNAIL_RATIO }}
     >
       {preview && !preview.pdf ? (
         <div className="flex h-full items-center justify-center">
           {preview.error ? <span className="text-note text-ink-meta">No Preview</span> : fallback}
         </div>
       ) : (
-        <div className="w-full" style={{ aspectRatio: "8.5 / 11" }}>
+        <div className="w-full" style={whole ? undefined : { aspectRatio: "8.5 / 11" }}>
           {preview?.pdf ? (
             <PdfPages
               key={key}
@@ -301,6 +321,11 @@ export function ResumeThumbnail({
             <PageSkeleton />
           )}
         </div>
+      )}
+      {whole && (
+        <p className="text-note text-ink-meta mt-3 hidden text-center group-has-[[data-page-frame]:nth-child(2)]/pages:block">
+          Page 1. View opens every page.
+        </p>
       )}
     </div>
   );

@@ -6,7 +6,17 @@ import { cn } from "@/lib/cn";
 import { BackLink } from "../../back-link";
 import { SEEKER_GUTTER } from "../../gutter";
 import { JobActionBar } from "../../jobs/[jobId]/action-bar";
-import { JOB_PAGE_WIDTH, JobViewHeaderSkeleton } from "../../jobs/[jobId]/job-view";
+import { JobCard } from "../../jobs/[jobId]/job-card";
+import { JobHeaderSkeleton } from "../../jobs/[jobId]/job-view";
+import {
+  APPLICATION_COLUMNS,
+  APPLICATION_HEADER,
+  APPLICATION_PAGE_WIDTH,
+  APPLICATION_REST,
+  APPLICATION_SIDE,
+  APPLICATION_STATUS,
+  APPLICATION_VIEW,
+} from "./page-width";
 
 /**
  * One application while the tracker and the job's reads land (KAN-368):
@@ -21,15 +31,15 @@ import { JOB_PAGE_WIDTH, JobViewHeaderSkeleton } from "../../jobs/[jobId]/job-vi
  * the route's head, so generateMetadata reads the job posting alone, never
  * the scored tracker (./page.tsx).
  *
- * The page's own frame: the job page's width, the action bar with Back to
- * the tracker (live), the job's header card (JobViewHeaderSkeleton, the job
- * page's), the tabs as a bar on their rule under it, where the page draws
- * them for every stage, then Your Application's card, the tab that opens
- * first, with its rail, and What You Sent.
+ * The page's own frame (./views.tsx): the action bar with Back to the
+ * tracker (live), the job's header card as its own page's skeleton draws it,
+ * the tabs as one bar on their rule and the open tab's first card, beside the
+ * status card and the timeline. More Jobs is left out: it comes after the
+ * page, and a quarter of applications have none.
  */
 export default function ApplicationLoading() {
   return (
-    <div className={cn(JOB_PAGE_WIDTH, SEEKER_GUTTER)}>
+    <div className={cn(APPLICATION_PAGE_WIDTH, SEEKER_GUTTER)}>
       <JobActionBar
         back={
           <BackLink
@@ -42,38 +52,59 @@ export default function ApplicationLoading() {
 
       <div role="status">
         <span className="sr-only">Loading the application</span>
-        <JobViewHeaderSkeleton />
-
-        {/* The tabs (./tab-panes.tsx), ruled, as the job page's skeleton
-            draws its own. */}
-        <div aria-hidden="true" className="border-border-subtle mt-6 border-b pb-3">
-          <Skeleton className="h-9 w-60 rounded-full" />
-        </div>
-
-        <Card aria-hidden="true" className="@container mt-4">
-          <div className="flex flex-col gap-4 @xl:flex-row">
-            <div className="flex min-w-0 flex-1 flex-col">
-              <Skeleton className="h-6 w-24 rounded-full" />
-              <Skeleton className="mt-3 h-6 w-2/3" />
-              <Skeleton className="mt-1 h-4 w-1/3" />
-              <Skeleton className="mt-5 h-12 w-full" />
-              <div className="mt-5 grid grid-cols-1 gap-3 @md:grid-cols-2">
-                <Skeleton className="h-16" />
-                <Skeleton className="h-16" />
-              </div>
+        <div className={APPLICATION_COLUMNS} aria-hidden="true">
+          <div className={APPLICATION_HEADER}>
+            <JobCard as="div">
+              <JobHeaderSkeleton />
+            </JobCard>
+          </div>
+          <div className={APPLICATION_VIEW}>
+            {/* Three tabs, over their rule (ui/tabs.tsx, `ruled`). */}
+            <div className="border-border-subtle mb-4 border-b pb-3">
+              <Skeleton className="h-9 w-80 max-w-full rounded-full" />
             </div>
-            <div className="bg-panel border-border-subtle rounded-card flex shrink-0 flex-col items-center gap-2 border p-4 @xl:w-52">
-              <Skeleton className="size-16 rounded-full" />
-              <Skeleton className="h-3 w-24" />
+            <JobCard as="div">
+              <SkeletonSection rows={8} />
+            </JobCard>
+          </div>
+          <div className={APPLICATION_SIDE}>
+            <div className={APPLICATION_STATUS}>
+              <Card padding="lg">
+                <div className="flex h-8 items-center justify-between gap-4">
+                  <SectionHeadingSkeleton />
+                  <Skeleton className="h-7 w-28 rounded-full" />
+                </div>
+                <div className="mt-4 flex items-center gap-4">
+                  <Skeleton className="rounded-card size-16 shrink-0" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <Skeleton className="h-6 w-2/3" />
+                    <Skeleton className="h-4 w-full" />
+                  </div>
+                </div>
+              </Card>
+            </div>
+            <div className={APPLICATION_REST}>
+              <Card padding="lg">
+                <SkeletonSection rows={3} />
+              </Card>
             </div>
           </div>
-        </Card>
-
-        <div className="mt-5">
-          <SectionHeadingSkeleton />
-          <Skeleton aria-hidden="true" className="mt-3 h-12 w-full" />
         </div>
       </div>
     </div>
+  );
+}
+
+/** A title and its lines. */
+function SkeletonSection({ rows }: { rows: number }) {
+  return (
+    <>
+      <SectionHeadingSkeleton />
+      <div className="mt-4 flex flex-col gap-4">
+        {Array.from({ length: rows }, (_, n) => (
+          <Skeleton key={n} className="h-4 w-full" />
+        ))}
+      </div>
+    </>
   );
 }

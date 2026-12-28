@@ -3,7 +3,7 @@
 import { ListChecksIcon } from "@phosphor-icons/react/ssr";
 import { addMinutes, format, parse } from "date-fns";
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent, type ReactElement } from "react";
 
 import { DateField } from "@/components/date-field";
 import type { FacetOption } from "@/components/field-facet";
@@ -43,9 +43,11 @@ import { Tip } from "@/components/ui/tip";
  * on the Calendar that is not one of the tracker's own dates (Applied,
  * Apply By, Closes) came from here, or later from an email.
  *
- * Two places open it, drawn alike: an application's page (Interviews &
- * Dates, given its `jobId`) and the Calendar's toolbar, which has no
- * application in hand, so the form asks which one (`applications`).
+ * Two places open it: an application's page, given its `jobId`, from its
+ * Timeline's Create Event and from its reply buttons, which each open it on
+ * their own type (`defaultKind` and `trigger`, KAN-1162); and the
+ * Calendar's toolbar, which has no application in hand, so the form asks
+ * which one (`applications`).
  *
  * EVERY CONTROL IS ONE OF WORKIT'S OWN, never the browser's: the date is
  * <DateField> (WorkIt's calendar), the times are <SelectField>s of
@@ -138,6 +140,9 @@ export function CreateEventDialog({
   jobId,
   applications,
   defaultDay,
+  defaultKind,
+  defaultTitle,
+  trigger,
   variant = "secondary",
   iconOnly = false,
 }: {
@@ -147,6 +152,12 @@ export function CreateEventDialog({
   applications?: EventTarget[];
   /** The date field's first value, "YYYY-MM-DD". */
   defaultDay?: string;
+  /** The type it opens on: an application's reply buttons (KAN-1162). */
+  defaultKind?: NewEventKind;
+  /** The title it opens with: an offer's Add a Deadline. */
+  defaultTitle?: string;
+  /** The control that opens it, in place of its own button. */
+  trigger?: ReactElement;
   variant?: "default" | "secondary";
   /** The narrow Calendar's toolbar (KAN-578): the plus alone, named for a
    *  screen reader and in its tooltip. */
@@ -160,7 +171,8 @@ export function CreateEventDialog({
       <Tip label="Create Event" disabled={!iconOnly}>
         <DialogTrigger
           render={
-            iconOnly ? (
+            trigger ??
+            (iconOnly ? (
               <Button variant={variant} size="icon-lg" aria-label="Create Event">
                 <PlusIcon />
               </Button>
@@ -169,7 +181,7 @@ export function CreateEventDialog({
                 <PlusIcon />
                 Create Event
               </Button>
-            )
+            ))
           }
         />
       </Tip>
@@ -180,6 +192,8 @@ export function CreateEventDialog({
             jobId={jobId}
             applications={applications}
             defaultDay={defaultDay}
+            defaultKind={defaultKind}
+            defaultTitle={defaultTitle}
             onDone={() => setOpen(false)}
           />
         )}
@@ -192,18 +206,30 @@ function CreateEventForm({
   jobId,
   applications,
   defaultDay,
+  defaultKind = "interview",
+  defaultTitle,
   onDone,
 }: {
   jobId?: string;
   applications?: EventTarget[];
   defaultDay?: string;
+  defaultKind?: NewEventKind;
+  defaultTitle?: string;
   onDone: () => void;
 }) {
   const router = useRouter();
-  const [kind, setKind] = useState<NewEventKind>("interview");
+  const [kind, setKind] = useState<NewEventKind>(defaultKind);
   const [target, setTarget] = useState(jobId ?? "");
-  const [day, setDay] = useState(defaultDay ?? "");
-  const [allDay, setAllDay] = useState(false);
+  // Opened on a type, it starts as that type is dated: an offer or a
+  // rejection came today, and only an interview has an hour.
+  const [day, setDay] = useState(
+    () =>
+      defaultDay ??
+      (defaultKind === "offer" || defaultKind === "rejection"
+        ? format(new Date(), "yyyy-MM-dd")
+        : ""),
+  );
+  const [allDay, setAllDay] = useState(defaultKind !== "interview");
   const [startTime, setStartTime] = useState(DEFAULT_START);
   const [endTime, setEndTime] = useState(endFor(DEFAULT_START));
   // A field's error sits under it and takes the focus there; `error` is
@@ -317,6 +343,7 @@ function CreateEventForm({
             <TextField
               id="event-title"
               name="title"
+              defaultValue={defaultTitle}
               label="Title"
               placeholder={label}
               maxLength={120}

@@ -67,8 +67,8 @@ a mailbox:
 | One email in the list | The sender's logo and name, the received time, the subject, one line of its text, its kind's pill; unread white and bold, read grey and regular, as in Gmail (`read_at`, KAN-427); an empty dashed logo with a broken link when it matched no job (KAN-427) |
 | One email, read | The reading pane, as Gmail lays out an open message: the subject and its pill, View Application and Add to Calendar; only when it needs review, a status banner (KAN-427): the application, its stage now → the stage the email moves it to, Cancel and Confirm, with the interview's or due date's line (Choose Application first for an email that matched none: a view of the Applications Tracker in a modal); the sender's line ("to me", received time, Reply); the text. Reply opens Gmail on the subject; Add to Calendar opens Google Calendar's own new-event page, filled in |
 | The emails waiting, on the tracker | One line above the Applications Tracker's filters, only while some wait: "3 emails need a look · Open Inbox" |
-| Every email about one job | An **Emails** tab on the application's page, beside Your Application and Job Description, the Inbox's rows for that job; a row opens it in the Inbox |
-| What an accepted email changes | The stage, the application's timeline and Interviews & Dates, the Calendar, and Home's Next Up, Up Next and Waiting |
+| Every email about one job | An **Emails** tab on the application's page, beside Overview and Job Details, the Inbox's rows for that job; a row opens it in the Inbox |
+| What an accepted email changes | The stage, the application's timeline, the Calendar, and Home's Next Up, Up Next and Waiting |
 
 **Most emails ask nothing** (open question 2, decided 2026-10-27): an
 email that changes no stage (Application Received, Assessment, Update, or
@@ -451,7 +451,7 @@ Under the $200 a month budget.
 
 1. **Built: the stages and events by hand.** Migration `a7d3e5f1c2b4`
    (the three stages, `application_events`); the stage menu and
-   Interviews & Dates with Create Event and Delete on an application's page;
+   the timeline's Create Event and Delete on an application's page;
    the timeline, the Calendar (back in the sidebar) and Home's
    Interviewing number read them. Useful without Gmail. The migration is
    merged to `main` in its own PR and applied by the user before the

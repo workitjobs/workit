@@ -85,8 +85,9 @@ class JobListing(BaseModel):
     # page draws the logo from (Brandfetch); None when the scraper found no
     # website. Defaulted so a feed.json from before KAN-442 still parses.
     company_domain: str | None = None
-    # Plain text, capped by the scraper. Scout reads it; GET /jobs leaves it out
-    # (the cards never show it). Defaulted so a feed.json written before the
+    # Plain text, capped by the scraper. Scout reads it, and so do the job's own
+    # page and one application's (GET .../applications/{job_id}, closed ones
+    # too); a list leaves it out (the cards never show it). Defaulted so a feed.json written before the
     # scraper captured descriptions still parses.
     description: str | None = None
     # The rest of the card, named after job_postings' columns. Each is None when

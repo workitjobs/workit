@@ -14,6 +14,7 @@ from pydantic import (
 
 from app.models.dto import application_stage
 from app.schemas.jobs import Highlight, JobListing
+from app.schemas.requirements import JobRequirement
 from app.schemas.sent_resume import SentResumeResponse
 
 
@@ -133,6 +134,15 @@ class Application(BaseModel):
     # Up to 3 reasons behind `match`, as the Jobs page card lists them; empty
     # whenever `match` is null.
     highlights: list[Highlight] = []
+
+
+class ApplicationDetail(Application):
+    """GET .../applications/{job_id}: one application, with what its posting
+    asks for, read from the description as GET /jobs/{id}/requirements reads
+    an open one's (services/requirements.py). Empty when there is no
+    description, or it states nothing the rules know."""
+
+    requirements: list[JobRequirement] = []
 
 
 class BatchRequest(BaseModel):
@@ -414,11 +424,13 @@ class PostingAnswers(BaseModel):
 
 
 class CoverLetter(BaseModel):
-    """A cover letter WorkIt wrote, as the Cover Letters tab lists it
-    (KAN-766): a saved written answer whose Question type is
-    `cover-letter`. `name` and `job_id` are the answer's key; `closed` when
-    the Jobs page no longer lists the posting, so its page is a 404;
-    `own` when the student wrote it."""
+    """A cover letter on an application, as the Cover Letters tab lists it
+    (KAN-766): a saved written answer whose Question type is `cover-letter`,
+    or the letter WorkIt Auto Apply sent. `job_id` and `name` tell it apart:
+    a written answer's own `name`, or `sent-<place on the form>`.
+    `answered_at` is when it was saved, or sent; `closed` when the Jobs page
+    no longer lists the posting, so its page is a 404; `own` when the
+    student wrote it."""
 
     job_id: uuid.UUID
     name: str
@@ -432,6 +444,15 @@ class CoverLetter(BaseModel):
     company_domain: str | None
     closed: bool
     stage: application_stage
+
+
+class CoverLetterFile(BaseModel):
+    """A cover letter as a PDF, made for this download and kept nowhere.
+    `missing_characters`: each character its font could not draw, once."""
+
+    pdf: str  # base64
+    file_name: str
+    missing_characters: list[str]
 
 
 class PastedAnswer(BaseModel):

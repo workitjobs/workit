@@ -155,6 +155,30 @@ export async function getFeedPage(query: string, offset: number): Promise<FeedPa
 }
 
 /**
+ * A company's open jobs but this one, newest first: the application page's
+ * More Jobs (applications/[jobId]/more-jobs.tsx). It asks the search for the
+ * company by its whole name, which reads every company the Jobs page lists
+ * (backend company_resolver.py), and drops a job of any other: a name the
+ * search does not know is read as words. With the viewer's token, so the jobs
+ * on their tracker are left out. Empty when it can't be read.
+ */
+export async function getCompanyJobs(
+  company: string,
+  exceptId: string,
+  limit: number,
+): Promise<JobListing[]> {
+  try {
+    const params = new URLSearchParams({ q: company, limit: String(limit) });
+    const res = await apiGet(`/jobs?${params}`, (await viewerToken()) ?? undefined);
+    if (!res.ok) return [];
+    const jobs = (await res.json()) as JobListing[];
+    return jobs.filter((job) => job.company === company && job.id !== exceptId);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * One page of the Best Match order (KAN-231, KAN-288): the jobs these filters keep,
  * scored against the seeker's experience bank and best first, from GET
  * /jobs/recommended/{id}, which takes the same filters as GET /jobs.

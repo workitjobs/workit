@@ -1,5 +1,6 @@
 "use client";
 
+import { removeAllLabel } from "@/components/closed-postings-row";
 import { PlusIcon, SearchIcon, TrashIcon } from "@/components/icons";
 import { SelectionAction, SelectionBar } from "@/components/selection-bar";
 import { PencilLineIcon, ProhibitIcon } from "@phosphor-icons/react/ssr";
@@ -18,6 +19,7 @@ import {
   useBrowserTabs,
   useClosedTabs,
 } from "@/lib/autofill-extension";
+import { useKeepFocus } from "@/lib/keep-focus";
 
 import { dequeueJob, queueJob, skipJob } from "./actions";
 import { REMOVE_FROM_QUEUE } from "./auto-apply-button";
@@ -27,6 +29,7 @@ import { askForExtension } from "./extension-dialog";
 import { openedNote } from "./opened-note";
 import {
   filterQueue,
+  isFiltered,
   NO_QUEUE_FILTERS,
   QueueToolbar,
   sortQueue,
@@ -102,9 +105,12 @@ export function UpNext({ items, saved }: { items: ActivityItem[]; saved: SavedJo
   const [filters, setFilters] = useState<QueueFilters>(NO_QUEUE_FILTERS);
   const [sort, setSort] = useState<QueueSort>("queue");
   const groupBy = useQueueGroupBy();
+  const [reviewing, setReviewing] = useState(false);
   const [pending, start] = useTransition();
   // One action at a time: `pending` lands a render late, and a fast double press sent two requests.
   const busy = useRef(false);
+  const region = useRef<HTMLElement>(null);
+  useKeepFocus(region);
 
   const rows: QueueRow[] = items.map((item) => {
     const tab = tabs.get(item.id) ?? null;
@@ -114,7 +120,13 @@ export function UpNext({ items, saved }: { items: ActivityItem[]; saved: SavedJo
   // What the filter row lets through. A pick counts only while its row
   // shows, so Remove and Auto Apply never act on a hidden job.
   const shown = filterQueue(rows, filters);
-  const checked = shown.filter((row) => picked.has(row.id));
+  // By Status, the closed postings are one row until Review
+  // (components/closed-postings-row.tsx). A search or a filter shows them.
+  const narrowed = isFiltered(filters);
+  const closedHidden = groupBy === "status" && !reviewing && !narrowed;
+  const checked = shown.filter(
+    (row) => picked.has(row.id) && !(closedHidden && row.group === "closed"),
+  );
   const closed = rows.filter((row) => row.group === "closed");
   const openable = checked.filter(canOpen);
 
@@ -208,7 +220,7 @@ export function UpNext({ items, saved }: { items: ActivityItem[]; saved: SavedJo
     // No heading (2026-11-11): the Tracker and Documents open on their
     // toolbar, and "Up Next" over a page that holds only the queue said
     // nothing. The name stays for a screen reader.
-    <section aria-label="Up Next">
+    <section ref={region} tabIndex={-1} aria-label="Up Next" className="outline-none">
       <QueueToolbar
         rows={rows}
         filters={filters}
@@ -294,6 +306,8 @@ export function UpNext({ items, saved }: { items: ActivityItem[]; saved: SavedJo
           onResume={setResumeFor}
           onRemove={(row) => remove([row])}
           onRemoveAll={remove}
+          closedHidden={closedHidden}
+          onReview={narrowed ? undefined : () => setReviewing(!reviewing)}
         />
       ) : (
         <EmptyState Icon={LightningRoundedIcon} title="Nothing Queued Yet" className="mt-4">
@@ -320,7 +334,7 @@ export function UpNext({ items, saved }: { items: ActivityItem[]; saved: SavedJo
 /**
  * Up Next's closed postings, in the shared notice (components/ui/notice.tsx)
  * with the Tracker's words and actions (applications/closed-saved.tsx,
- * `ClosedNotice`): Show Them (the Status filter set to Posting Closed; Show
+ * `ClosedNotice`): Review (the Status filter set to Posting Closed; Show
  * All clears it) and Remove All, which has Undo, as Remove does.
  */
 function ClosedQueueNotice({
@@ -342,10 +356,10 @@ function ClosedQueueNotice({
       actions={
         <>
           <Button variant="ghost" onClick={() => onShow(!showing)}>
-            {showing ? "Show All" : "Show Them"}
+            {showing ? "Show All" : "Review"}
           </Button>
           <Button variant="ghost" onClick={onRemoveAll} className="hover:text-danger">
-            Remove All
+            {removeAllLabel(count)}
           </Button>
         </>
       }
@@ -353,8 +367,8 @@ function ClosedQueueNotice({
       {showing
         ? `Showing the ${count} queued ${jobs} whose posting closed.`
         : count === 1
-          ? "The posting closed for 1 queued job. It can't go out."
-          : `Postings closed for ${count} queued jobs. They can't go out.`}
+          ? "The posting closed for 1 queued job. You can no longer apply to it."
+          : `Postings closed for ${count} queued jobs. You can no longer apply to them.`}
     </Notice>
   );
 }

@@ -203,7 +203,42 @@ has neither.
   page. The app's one way into the page is `hook_call` (2026-12-03): it
   asks the website's `window.__workitApp` to `go` or `prefetch` a path it
   checked, reads back one yes or no, and loads the address itself on any
-  other answer. A change to `site_view.py`, or anything that lets a page reach the
+  other answer. Its one other load is the sign-in hand-over
+  (`load_hand_over`): a POST of a one-time code to `/app-session`, the
+  code in the body and never in an address (2026-12-24: in the fragment,
+  pages read it), at an address of its own each time
+  (`fresh_hand_over`), with a header no page can send (`APP_HEADER`,
+  which the website asks for); no page's or frame's move there goes, a
+  post included, and an answer from it that is no redirect never shows. **The web view runs
+  no service worker** (2026-12-24, `SERVICE_WORKERS_OFF`): one on the
+  website's origin answered the hand-over on the Mac and read its code,
+  and dropping registrations first didn't stop it; a WebKit with no
+  switch for them gets no web view (`NotBuilt`). **A sign-out closes
+  the web view and builds a new one** (`forget`): emptying its data
+  store left the page running. **Downloads keep only `KEEPS`' kinds of
+  file**, each marked as downloaded, `DOWNLOADS_AT_ONCE` at once,
+  then one each `DOWNLOAD_EVERY`, `DOWNLOADS_MOST` in all for a web
+  view, none past `DOWNLOAD_LARGEST` (`Allowance`), each written alone
+  in a hidden folder of its own (`PARTS`), watched as it writes and
+  named into Downloads only once it finishes; a cancel, a failure or a
+  sign-out deletes that folder whole. **A build that runs after
+  `attach` gave up builds nothing**: the bridge had let go of it, and it
+  showed the last student's website over the next one's window. **No
+  rail press shows the website over a page that is not the Apply
+  window** (`Bridge._site_off`, by `APPLY_WINDOW`): one drew it over the
+  Removed screen, signed in; Remove All My Data forgets the website
+  first, as a sign-out does, and closes the rail in the same hold of the
+  lock (`_forget_site(off=True)`).
+  **pywebview's own view loads the window's own page and nothing else, in
+  no frame** (`apply.own_page`, 2026-12-22): `own_page.lock()` before
+  `webview.start` refuses every move but to `about:blank` and the folder
+  address `load_html` gives, and a web link (`http`, `https`) to a new
+  window still opens in the student's browser. The Mac only; Windows and Linux are unlocked
+  until F4. **The Student build shows the website's pages on a Mac**
+  (2026-12-22, the user's call: the window's copies had drifted), the live
+  website's only; Windows and Linux keep the copies (F4, KAN-1103), which
+  nothing keeps in step with the website. A change to `site_view.py` or
+  `own_page.py`, or anything that lets a page reach the
   bridge, joins `tests/test_site_view_webkit.py`'s hostile pages and gets an
   adversarial review before it merges, as the guards do (KAN-666;
   `docs/apply-window.md`, "The website's pages").
@@ -379,15 +414,16 @@ left out of the app's build.
   runs ruff and only a fixed list of fast test files: the files that need
   no browser, no network and no `claude` CLI. When you add a test file that
   needs none of them, add it to that list. Only the browser tests run on
-  macOS (`apply`, `apply-hostile`), since the organization has few macOS
-  runners (`../.github/CLAUDE.md`), and a change to only the student page
+  a Mac (`apply`, `apply-hostile` in `../.github/workflows/mac-tests.yml`): your
+  own if you set it up (`../docs/developer_mac_runners.md`). The web view's window tests run
+  on GitHub's Mac (`web-view` in `ci.yml`). For the first two, a change to only the student page
   or the docs starts neither. Its test steps run in parallel
   (`pytest -n auto`), so a new test there can't share a fixed port or
   path with another. A test of `rehearse` with `keep_open` picks out the
   lines it checks, and never counts all it printed: when a form's thread
   is still running as the first line prints, the run also says "Apply
   submitted nothing", and a test that unpacked every line failed 5 runs
-  in 400 on a busy machine (2026-11-14). CI also installs Chrome for Testing and runs
+  in 400 on a busy machine (2026-11-14). `apply` installs Chrome for Testing and runs
   `test_plain_guards.py` and `test_plain_routing.py` on a real plain Worker.
   The hostile pages run in a job of their own beside it, `apply-hostile`.
   CI never runs the Filler tests (`test_*_filler.py`, `test_claude_fill.py`
@@ -478,7 +514,7 @@ left out of the app's build.
   clock as its cases, so a page that sends later than its wait fails its
   control, never passes unseen. The control runs no Apply code: PRs run three
   (`CONTROLS_ON_PRS`, a check that the runner leaves the real time the wait
-  needs), every control when the PR changes what the control reads (`ci.yml`'s
+  needs), every control when the PR changes what the control reads (`mac-tests.yml`'s
   `hostile_pages` filter: this file, the fake site, `uv.lock`, the setup), and
   the nightly workflow the rest. A new page whose send needs more real time
   than these joins `CONTROLS_ON_PRS`. The session pages that send after 3 s

@@ -290,6 +290,15 @@ def test_off_the_mac_the_window_keeps_its_own_title_bar(system):
 
 
 @pytest.mark.parametrize("system", ["win32", "linux"])
+def test_off_the_mac_the_windows_own_page_has_no_lock_yet(system):
+    """Fault: the lock on the window's own page (apply.own_page) asks for pywebview's Cocoa view on another OS, where
+    the import fails and the window never opens. There the lock is still open (F4)."""
+    from apply import own_page
+
+    assert own_page.lock(system) is False
+
+
+@pytest.mark.parametrize("system", ["win32", "linux"])
 def test_off_the_mac_the_websites_view_says_it_is_the_macs_only(system):
     """Fault: a Mac's WebKit asked for on another OS (apply.site_view, D36), where the import fails with no reason."""
     from apply import site_view

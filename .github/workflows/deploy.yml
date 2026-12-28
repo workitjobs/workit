@@ -5,8 +5,23 @@ name: Deploy to Cloudflare
 # behind a Worker at api.workitjobs.ai. This is production; Vercel is retired
 # (its projects still build until KAN-296 deletes them).
 on:
+  # Only a push that changes what one of the two halves is built from (KAN-1168): 134 of 299 pushes changed neither.
+  # Both halves always deploy, never the changed one alone: a newer run cancels the one waiting in the group below,
+  # so it has to carry that run's change too, whichever half it was in.
   push:
     branches: [main]
+    paths:
+      # The API's image (backend/Dockerfile) and its Worker
+      - backend/**
+      - scout/**
+      - scraper/**
+      - autofiller_extension/fill-engine
+      # The website
+      - frontend/**
+      # Both
+      - .nvmrc
+      - .github/scripts/ensure-worker.sh
+      - .github/workflows/deploy.yml
   workflow_dispatch:
 
 # One group for every ref: a branch run by hand and a push to main deploy the

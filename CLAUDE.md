@@ -122,7 +122,7 @@ scheduled scrape and its gotchas are in `.github/CLAUDE.md`.
 `docs/adr/0004-host-on-cloudflare.md`): production is the app on Workers
 through OpenNext at https://workitjobs.ai and the API in a Container at
 https://api.workitjobs.ai, both deployed by `.github/workflows/deploy.yml` on
-every merge to `main`, with no Cloudflare login on anyone's machine. The
+every merge to `main` that changes either half, with no Cloudflare login on anyone's machine. The
 Cloudflare account is owned by the team Gmail, never one person's login;
 teammates are members with Developer Platform Admin on the account and
 Administrator on the `workitjobs.ai` zone only. Migrations stay a manual,
@@ -217,8 +217,9 @@ with the failure it prevents.
   any entry. Read it before changing the bank's sections, a resume's
   section order or import's headings.
 - `docs/cover_letters.md` — KAN-766's cover letters design, step 1 built:
-  the Documents page's Cover Letters tab lists the letters WorkIt wrote
-  as written answers (`GET /applicants/{id}/cover-letters`). The rest is
+  the Resumes & Letters page's Cover Letters tab lists the letters WorkIt wrote
+  as written answers, and those WorkIt for Mac sent
+  (`GET /applicants/{id}/cover-letters`). The rest is
   a draft for review: uploads (a new `cover_letters` table), then the
   letter each application sent (`sent_cover_letter_id`), then writing one
   in WorkIt. Read it before building any of it.
@@ -304,6 +305,10 @@ with the failure it prevents.
   clearing it. Holds the computer's setup and the cutover order. Read it
   before changing the scrape workflow, the embedding provider or how a
   bank is embedded.
+- `docs/developer_mac_runners.md` — KAN-1150, built: the PR tests that need a
+  Mac run on developers' own Macs, and PR labels choose which. Read it before
+  you change `mac-tests.yml`, answer where a PR's Mac tests run or why they
+  wait, or help someone set up a Mac.
 - `docs/auto_apply_in_jobs.md` — a plan, superseded the same day
   (2026-11-09) by a 1024px Cards column and a queue count on the sidebar's
   Auto Apply row, which stays; kept for its reasons. A right column came
@@ -378,19 +383,44 @@ with the failure it prevents.
   page of open jobs), which list **job postings**. A hiring system is never
   a "job board", and WorkIt's own `/jobs` is "the Jobs page". The scraper's
   code keeps its older names (`board`, `provider`); leave them as they are.
+- **Every PR opened with Claude is chosen to be a draft or open (ready for
+  review)** (KAN-1035). Before Claude opens one, it asks the user which,
+  unless the user already said, and recommends one: **draft** while work or
+  local tests remain (no CI job runs, so it costs nothing), **open** when
+  the PR is finished and needs its CI run (`gh pr create --draft`, or
+  without the flag). Claude marks a draft ready (`gh pr ready`) only when
+  the user says so, since that starts a full run. Why:
+  `.github/CLAUDE.md`, "The cost goal".
+- **Mac tests queue one job at a time on the pusher's own Mac** (KAN-1150), about
+  15 minutes for each PR, and all of that person's PRs share the queue. Before
+  Claude opens, marks ready or pushes to a PR whose change starts them, it checks
+  the queue (`gh run list --workflow mac-tests.yml`), tells the user what is
+  ahead, and puts finished commits in one push: each push cancels that PR's run
+  and starts it again. With several PRs, it recommends which goes first and
+  keeps the others as drafts.
+- **Where Mac tests run is the user's choice, never Claude's.** Claude leaves a PR
+  on its default, and adds or removes `mac-<username>`, `run-on-any-mac` or
+  `run-on-github-mac` only when the user asks for that place on that PR: the
+  first two take a teammate's Mac, the last spends the team's $12. On a
+  teammate's PR it changes no label and starts, reruns or cancels no run unless
+  the user asks. When no Mac is online, it says so and waits for the user.
 - Pre-PR review and bug hunts use the `pr-review` skill
   (`.claude/skills/pr-review/`).
 - **A PR that touches the submit or drive guards gets an adversarial review
   before it merges** (KAN-666). The guards are `apply-agent/src/apply/submit_guard.py`,
   `plain/guards.py`, `send_click.py`, and any code that sets a guard flag or
   presses through one (the keep-alive's stay press, `keepalive.press`). A second reviewer tries to make the change send an
-  application, and the PR merges only once each way they find is fixed. A
+  application, and the PR merges only once each way they find is fixed **and
+  `apply-hostile` has passed on its last commit** (2026-12-26). GitHub does not
+  enforce that, and the job can wait a day for a Mac: if none is online, ask
+  the user about `run-on-github-mac` (`docs/developer_mac_runners.md`). A
   new click path, or a new way a page can trick the guard, joins
   `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
   holds for the website's web view in WorkIt Auto Apply's window
-  (`apply-agent/src/apply/site_view.py`, D36): the reviewer tries to make a
-  page reach the app's bridge, and a new way joins
-  `apply-agent/tests/test_site_view_webkit.py`.
+  (`apply-agent/src/apply/site_view.py`, D36) and for the lock on the
+  window's own page (`apply-agent/src/apply/own_page.py`): the reviewer
+  tries to make a page reach the app's bridge, a new way joins
+  `apply-agent/tests/test_site_view_webkit.py`, and CI's `web-view` job has passed.
 
 ## Agent skills
 

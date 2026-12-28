@@ -83,7 +83,7 @@ export function EventEntry({
         >
           <PopoverPrimitive.Popup
             className={cn(
-              "bg-panel rounded-card shadow-lift ring-border-subtle flex max-h-(--available-height) w-80 max-w-[calc(100vw-2rem)] origin-(--transform-origin) flex-col overflow-y-auto ring-1 outline-hidden",
+              "bg-panel shadow-lift ring-border-subtle flex max-h-(--available-height) w-80 max-w-[calc(100vw-2rem)] origin-(--transform-origin) flex-col overflow-y-auto rounded-xl ring-1 outline-hidden",
               "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 duration-100",
             )}
           >

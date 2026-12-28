@@ -27,12 +27,18 @@ PUT  /applicants/{id}/applications/{job_id}/written-answers
      application, 409 when its form is no longer open.
 
 GET  /applicants/{id}/cover-letters
-     Every cover letter WorkIt wrote (KAN-766, Documents' Cover Letters
-     tab): each saved written answer whose Question type is `cover-letter`
-     (its plan's type, or else its label's class), at any stage, last saved
-     first, as [{"job_id", "name", "label", "text", "own", "answered_at",
+     Every cover letter on the student's applications (KAN-766, Documents'
+     Cover Letters tab): each saved written answer whose Question type is
+     `cover-letter` (its plan's type, or else its label's class), and each
+     letter WorkIt Auto Apply sent (`sent_applications`, in place of an
+     answer saved for that job), at any stage, newest first, as [{"job_id", "name", "label", "text", "own", "answered_at",
      "company", "title", "logo_url", "company_domain", "closed", "stage"}].
      Read-only.
+GET  /applicants/{id}/cover-letters/{job_id}/pdf?name=
+     One of those letters as a PDF (services/resume_render/letter.py), kept
+     nowhere, as {"pdf" (base64), "file_name", "missing_characters"}. `name`
+     is the letter's own, in the query since a form's question key can hold
+     any character. 404 with no such letter; 503 when the PDF can't be made.
 
 PUT  /applicants/{id}/applications/{job_id}/essay-facts
      {"name", "answer"}
@@ -53,6 +59,9 @@ stops their Claude parroting the samples). Saved not own, as Claude's.
 Applicant accounts only, and only their own id (assert_applicant_owns).
 """
 
+import asyncio
+import base64
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -63,6 +72,7 @@ from app.db import get_session
 from app.deps import assert_applicant_owns, get_current_account
 from app.schemas.applications import (
     CoverLetter,
+    CoverLetterFile,
     FactAnswer,
     PastedAnswers,
     PostingAnswers,
@@ -71,6 +81,12 @@ from app.schemas.applications import (
     SavedFact,
 )
 from app.schemas.auth import AuthenticatedAccount
+from app.services import built_resumes
+from app.services.bank import NotFound
+from app.services.resume_render import TectonicUnavailable
+from app.services.resume_render.letter import render_letter
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/applicants/{applicant_id}", tags=["auto-apply"])
 
@@ -103,9 +119,41 @@ async def cover_letters(
     account: AuthenticatedAccount = Depends(get_current_account),
     db: AsyncSession = Depends(get_session),
 ) -> list[CoverLetter]:
-    """Every cover letter WorkIt wrote, as a written answer, last saved first."""
+    """Every cover letter saved for or sent with an application, newest first."""
     assert_applicant_owns(account, applicant_id)
     return await pipeline.cover_letters(db, applicant_id)
+
+
+@router.get("/cover-letters/{job_id}/pdf", response_model=CoverLetterFile)
+async def cover_letter_pdf(
+    applicant_id: uuid.UUID,
+    job_id: uuid.UUID,
+    name: str,
+    account: AuthenticatedAccount = Depends(get_current_account),
+    db: AsyncSession = Depends(get_session),
+) -> CoverLetterFile:
+    """One cover letter as a PDF, for its page's Download."""
+    assert_applicant_owns(account, applicant_id)
+    letters = await pipeline.cover_letters(db, applicant_id)
+    letter = next((c for c in letters if c.job_id == job_id and c.name == name), None)
+    if letter is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cover letter not found")
+    try:
+        identity = await built_resumes.load_header_identity(db, applicant_id)
+    except NotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Applicant profile not found")
+    try:
+        made = await asyncio.to_thread(render_letter, letter.text, identity)
+    except TectonicUnavailable as exc:
+        logger.error("cover letter render failed: %s", exc)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The PDF could not be made. Try again.") from exc
+    of = letter.company or letter.title
+    return CoverLetterFile(
+        pdf=base64.b64encode(made.pdf).decode("ascii"),
+        # The name the tab gives it (frontend cover-letters/letter.ts, letterName)
+        file_name=built_resumes.file_name(f"{of} Cover Letter" if of else "Cover Letter", "pdf"),
+        missing_characters=list(made.missing_characters),
+    )
 
 
 @router.put("/applications/{job_id}/written-answers", response_model=SavedAnswers)

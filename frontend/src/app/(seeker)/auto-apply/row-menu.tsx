@@ -74,7 +74,7 @@ export function RowMenu<T extends ActivityItem>({
             </IconButton>
           }
         />
-        <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuItem onClick={() => onResume(item)}>
             <FileTextIcon aria-hidden className="text-ink size-4" />
             Change Resume
