@@ -1319,10 +1319,14 @@ for a student, not from `dashboard_page.py`.
     the website's `border-surface` edge. While the queue is read, two row
     skeletons hold the place.
   - **Notices** over the toolbar are the website's amber notice
-    (`ui.Notice`): today's use at the Usage cap (`AI_UP`), why a run couldn't
-    start (`status.said`; Chrome missing is `ChromeNotice`, the same look
-    with Download Chrome), "N applications didn't go through." with See Why
-    (the to-do page's list), and a queue WorkIt didn't answer.
+    (`ui.Notice`): today's use at the Usage cap (`AI_UP`), "N applications
+    didn't go through." with See Why (the to-do page's list), and a queue
+    WorkIt didn't answer. Why a run couldn't start (`status.said`, such as
+    no general job-site password yet) is the notice's red `blocked` tone
+    (KAN-1172), here and over the Jobs page's list: in amber, and as a
+    grey line on Jobs, students pressed Auto Apply again without reading
+    it. Chrome missing is `ChromeNotice`, amber, with
+    Download Chrome.
   - **No Paste a Link and no how-it-works strip** (2026-12-01, the user's
     call): the website's page has neither, and each broke the match. A
     link pasted in belongs on the Jobs page, for a job it doesn't list,

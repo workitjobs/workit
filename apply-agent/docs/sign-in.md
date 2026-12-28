@@ -513,7 +513,9 @@ password and the email for new accounts, is set in Application Info
 Change beside it: the email in use (the profile's, read from WorkIt's
 answers, until another is chosen), and the password as dots until the
 student presses them or the eye (`general_password`,
-`AccountsTab.general`), as a row of the tab does. Only the window's own
+`AccountsTab.general`), as a row of the tab does. The password's Clear
+(KAN-1172; `choose_password("")`, as `choose_email("")` does) unsets it,
+so Start runs nothing until a new one is set; each account keeps its own. Only the window's own
 page reaches the bridge (D36), as for Show password, and the student
 typed the password. No account need hold a copy of it: a student may set
 it before any account is made, or change it after. The part

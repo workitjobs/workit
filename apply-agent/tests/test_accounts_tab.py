@@ -195,6 +195,15 @@ def test_changing_the_chosen_password_keeps_each_accounts_own():
     assert keychain.password(CHOSEN) == "Fake@Changed9yR" and keychain.password(ASML.site) == "Fake!Chosen7xQ"
 
 
+def test_clearing_the_chosen_password_keeps_each_accounts_own_and_stops_the_next_run():
+    keychain = InMemoryKeychain({CHOSEN: "Fake!Chosen7xQ", ASML.site: "Fake!Chosen7xQ"})
+    tab = AccountsTab(lambda: [ASML], keychain)
+
+    assert "Cleared" in tab.choose("")
+    assert keychain.password(CHOSEN) is None and keychain.password(ASML.site) == "Fake!Chosen7xQ"
+    assert tab.view()["chosen"] is False and tab.unready()
+
+
 @pytest.mark.parametrize("password", ["short1!A", "no-dash-allowed-1A", 12345678901234])
 def test_a_chosen_password_that_breaks_the_rule_is_refused_and_not_saved(password):
     keychain = InMemoryKeychain()

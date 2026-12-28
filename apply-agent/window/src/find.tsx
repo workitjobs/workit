@@ -2,9 +2,10 @@
 // two views (Card View's cards with the match rail, and Split View's list beside the open job, job-view.tsx), and Load
 // More through every job, to pick from and start applying in one go.
 // app_window.Bridge.matches reads each page; a pick starts a run of its link, as a ticked queued job does.
-import { ArrowSquareOutIcon, FileArrowUpIcon, LightningIcon, ListBulletsIcon, MagnifyingGlassIcon, PlusIcon, RowsIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, FileArrowUpIcon, LightningIcon, ListBulletsIcon, MagnifyingGlassIcon, PlusIcon, RowsIcon, SidebarSimpleIcon, WarningIcon } from "@phosphor-icons/react";
 import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 
+import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
 import type { App, Filters, JobDetail, Match, MatchPage, Sort } from "./bridge.ts";
 import { FilterRow, Segmented } from "./find-filters.tsx";
 import { ago, freshList, fromSaved, inRun, keptLists, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, readView, saveView, stageMark, topPicks, type JobsView, type List, type RunStage } from "./find-view.ts";
@@ -258,19 +259,28 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     let timer = setTimeout(function look() {
       app.status!().then(notStarted, (e: Error) => notStarted(e)).then((line) => {
         if (!live) return;
-        if (line) setStarting(false), setSent(new Set()), setWhy(line);
+        if (line) refused(line);
         else timer = setTimeout(look, 5_000);
       });
     }, STARTING_WAIT);
     return () => ((live = false), clearTimeout(timer));
   }, [starting, app]);
+  // A start refused (no general job-site password yet, KAN-1172) scrolls up to its red notice, where it can be read.
+  const whyAt = useRef<HTMLDivElement>(null);
+  const refused = (line: string) => {
+    setStarting(false);
+    setSent(new Set());
+    setWhy(line);
+    requestAnimationFrame(() => whyAt.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  };
   const start = () => {
     const links = new Set(ready.map((j) => j.url));
     setStarting(true);
-    setSent(links);
     setWhy("");
     app.start!([...links]).then(
       (got) => {
+        // Marked "Starting" only once the run took them: marked at the press, a refused start flashed every card.
+        setSent(links);
         if (!joined) return; // the run's own board comes, with the window's page loaded again
         const left = (was: Map<string, Match>) => new Map([...was].filter(([url]) => !links.has(url))); // a job picked meanwhile stays
         kept.picked = left(kept.picked); // and when the student left the page meanwhile
@@ -279,7 +289,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
         joined(got);
         setTimeout(() => setSent((now) => (now === links ? new Set() : now)), STAGE_COMES);
       },
-      (e: Error) => (setStarting(false), setSent(new Set()), setWhy(e.message)),
+      (e: Error) => refused(e.message),
     );
   };
 
@@ -403,9 +413,12 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
         (chromeMissing(why) ? (
           <ChromeNotice line={why} className="mb-3" />
         ) : (
-          <p role="alert" className="mb-3 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
-            {why}
-          </p>
+          // Red, as the queue's (KAN-1172): a grey line here, such as no general job-site password yet, went unread.
+          <div ref={whyAt} className="mb-3 scroll-mt-4">
+            <Notice Icon={WarningIcon} tone="blocked">
+              {why}
+            </Notice>
+          </div>
         ))}
       {list?.emptyBank && <BankPrompt app={app} />}
       {saveNote && (
