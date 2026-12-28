@@ -321,7 +321,7 @@ with the failure it prevents.
   the user about `run-on-github-mac` (`docs/developer_mac_runners.md`). A
   new click path, or a new way a page can trick the guard, joins
   `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
-  holds for the website's web view in the WorkIt app's window
+  holds for the website's web view in WorkIt for Mac's window
   (`apply-agent/src/apply/site_view.py`, D36) and for the lock on the
   window's own page (`apply-agent/src/apply/own_page.py`): the reviewer
   tries to make a page reach the app's bridge, a new way joins

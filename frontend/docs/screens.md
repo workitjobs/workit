@@ -3893,8 +3893,8 @@ layout's back arrow goes the same way.
   all go while the field shows, or they draw extra lines under the ring. It
   opens with the caret where the press landed (`caretPositionFromPoint`,
   measured from the pages' top left, because the bar can change height in
-  the same render). It saves after a 700 ms pause, on blur, on Enter, or
-  when another line is selected; then the PDF renders again. Every save
+  the same render). It saves on blur, on Enter, or when another line is
+  selected, never while the student types (KAN-391); then the PDF renders again. Every save
   bumps one request counter and a response older than the latest is
   dropped, so a slow render never paints over a newer edit. A bullet's text
   becomes this resume's local variant; an entry's title, organization,
@@ -5019,8 +5019,8 @@ not it scrolls.
   routes (`apply-agent/docs/apply-window.md`), so the two always show one
   choice. The Chrome extension does not read it: its written answers come
   from the student's own Claude, which spends no Usage. So the section's
-  line names the Mac app ("Choose what WorkIt for Mac, the desktop app,
-  writes for you."): on the website, "Auto Apply" also names the queue the
+  line names the desktop app ("Choose what the WorkIt app writes for
+  you."): on the website, "Auto Apply" also names the queue the
   extension fills, and a student who uses only the extension would turn
   the switch on and get no letters.
 

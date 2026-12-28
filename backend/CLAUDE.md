@@ -2331,7 +2331,10 @@ Workers Paid. A change needs to work on Cloudflare only: `vercel.json` and
   column, an enum value, an index) goes on before the deploy: the running
   code never meets it, and deployed first, every route that maps it
   answers 500. One that drops what the running code reads goes on after
-  the deploy, alone. A change that needs both is two migrations around one
+  the deploy, alone. One that moves data the old and new code read
+  differently goes on right before the deploy (as `0e7b3c9d5a21` does,
+  `models/CLAUDE.md`): long before or after it, a save is lost or a read
+  fails. A change that needs both is two migrations around one
   deploy, applied by revision (`uv run alembic upgrade <rev>`, deploy, then
   `upgrade head`), as KAN-834 and ADR 0005 did. A migration goes to `main`
   in its own PR before it is applied, never from its branch, and

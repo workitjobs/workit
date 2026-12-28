@@ -572,7 +572,7 @@ Mac would show it.
   window, and check that its web view lands on Home signed in, that a
   reload keeps it signed in, that the app's next run still downloads the
   engine, and that `/app-session` opened in Safari or Chrome shows "Open
-  WorkIt from WorkIt for Mac." (405).
+  WorkIt from the WorkIt app." (405).
 
 ### What an adversarial review should try
 

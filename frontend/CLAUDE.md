@@ -74,7 +74,8 @@ them). Notes the scripts don't say:
     the count, not only the exit code.
   - **`node --test` reads its paths as globs**, so a test under a dynamic
     route's folder (`[jobId]`) runs nothing when named as it is: write
-    `[[]jobId[]]` in a quoted path, or the run passes with "tests 0".
+    `[[]jobId[]]` in a quoted path, or the run passes with "tests 0". A
+    `$(find ...)` list skips those files the same way (44 of 74 tests ran).
 - **To test a resume upload**, use a file from `frontend/public/resumes/`.
   The folder is git-ignored because it holds real people's resumes, so put
   your own there once, in the primary checkout: `npm run worktree` and every
@@ -166,7 +167,10 @@ CI with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Vercel is retired
   - **A prerendered page reads no runtime value** (`API_URL`, a Worker var
     or secret): it is served as CI's build drew it, with none of them, so a
     link built from `API_URL` would point at `localhost`. Link to a route
-    handler that builds it per request (`/connect/claude/add`).
+    handler that builds it per request (`/connect/claude/add`). The clock
+    too: the footer's copyright year (`new Date().getFullYear()`) is frozen
+    at build time and rolls over with the first deploy after 1 January
+    (KAN-368).
   - After a deploy, `curl -sI https://workitjobs.ai/` must show
     `x-nextjs-cache: HIT`, with a first byte well under 0.2 s.
   - **Still open:** a cold isolate still loads the Next server before it
@@ -388,7 +392,12 @@ Read `docs/marketing-design-system.md` before styling anything in `app/(landing)
   `hold-offscreen.tsx`). A `data-*` mark on `<html>` is written only when
   it changes. Reduced motion: a first render never reads it (`useMounted`
   first), and `FeatureMotion`'s `MotionConfig reducedMotion="user"` covers
-  the feature pictures.
+  the feature pictures. **Keep every scroll-linked range inside 0 to 1**:
+  Motion hands scroll-linked opacity and filters to the browser's own
+  animations, which throw on a keyframe offset past 1, and one range
+  ending at 1.01 crashed the whole page. An `AnimatePresence` in a scene
+  never takes `initial={false}` (it blocks every first animation inside
+  it), and a `popLayout` child takes the `ref` it passes.
 - **What a shell pulls into the browser, every page under it loads**: after a
   layout, header, footer or content change, `/privacy` stays near 215 KB.
 - **Type on the marketing pages**: headlines are Plus Jakarta Sans
@@ -493,7 +502,7 @@ Read `docs/marketing-design-system.md` before styling anything in `app/(landing)
     with its verdict. Both read the cookie in development only
     (`lib/workit-app-server.ts`): loosened, a cookie would make the shell
     write a stand-in handler before the page's scripts in production.
-    The shell then writes a stand-in handler before the page's scripts
+    In development the shell writes that handler before the page's scripts
     (`getFakeAppShim`), as WebKit does; one added on load missed `ready`.
 - **The company sidebar is pinned or opens on hover** (KAN-300,
   `components/hover-sidebar.tsx`): size by `useSidebarPin().pinned` and
@@ -921,7 +930,9 @@ Read `docs/marketing-design-system.md` before styling anything in `app/(landing)
   `quiet`, not `blue`, `green`, `plain`.
 - **`components/company-logo.tsx` hosts are allow-listed** in
   `next.config.ts` and must match `scraper/workit_scraper/logos.py`: with
-  the optimizer on, an unlisted host fails the whole page. The logo stays
+  the optimizer on, an unlisted host fails the whole page. Where
+  `images.unoptimized` holds (Cloudflare) nothing checks the list, so keep
+  it current anyway. The logo stays
   hidden until measured; next/image reports a load only once decoded,
   which a hidden tab holds back, so test with the page visible.
 - **A job's logo is a list of sources, best first** (KAN-442,
@@ -1610,7 +1621,8 @@ Screen: `docs/screens.md`, Applicant onboarding.
   changes from each PATCH's reply: never read the bank again after a save.
   The WorkIt app's `answers.tsx` has the same design: change both.
 - **Writing samples are edited in Application Info only**: keep the
-  `/auto-apply/info#writing-samples` anchor the extension links to, and
+  `/auto-apply/info#writing-samples` anchor the extension links to (every
+  `/auto-apply` address an installed extension opens keeps forwarding), and
   `(seeker)/profile/page.tsx`'s full-load forward while older versions
   link `/profile#writing-samples`. The samples go to the student's own
   Claude only, never to a WorkIt AI route.

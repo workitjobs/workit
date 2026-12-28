@@ -29,7 +29,7 @@ const written = (letter: CoverLetter) => (letter.answered_at ? Date.parse(letter
 /**
  * Documents' Cover Letters tab (KAN-766, `docs/cover_letters.md`): every
  * cover letter on an application whose form asked for one, saved as a
- * written answer or sent by WorkIt for Mac. **It is the Resumes tab's table**
+ * written answer or sent by the WorkIt app. **It is the Resumes tab's table**
  * (`ResumeList`, the user's call, 2026-12-25), so the two tabs read as one
  * page, and a click opens the letter's own page (./[jobId]/page.tsx).
  *

@@ -8,7 +8,8 @@ GET /admin/ai-usage  ?days=1..90 (default 14)
     minutes per `days`, as /admin/scrape-health, so `read_at` says when it
     was read. A call is one model asked once (services/ai_calls.py), so a
     refusal and the next model's answer are two.
-    `upload`: Resume Upload's AI readings today against their share of the
+    `upload`: Resume Upload's AI readings today (the students' UTC limit day,
+    admin_days.limit_day) against their share of the
     daily pool, and a student's cap a day.
     `mac_cap`: the tokens a student may use a day in the Mac app.
     `days`: per Eastern day and feature with a call, the calls.

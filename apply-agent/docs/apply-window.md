@@ -261,7 +261,7 @@ docstring first.
   own: a `load_html` would stop the sign-in's poll for its link. The
   Privacy Notice's words are `PRIVACY_NOTICE`, the one copy, from
   `Bridge.legal`. `Bridge.open_legal` opens only those pages. The Privacy
-  Notice sums up `/privacy`'s the WorkIt app section and never promises
+  Notice sums up the WorkIt App section of `/privacy` and never promises
   more than it: the first-run screen it replaced said AI calls hold no
   self-identification answers and that the app never presses Submit, and
   neither was true.

@@ -551,5 +551,6 @@ Tectonic inside the API (ADR 0002), which runs in the Cloudflare Container
   A sent resume from a built resume is a snapshot that renders again too
   (KAN-267, `docs/sent_resume.md`). Stored files are an upload's own and
   the PDF Apply sends (`send_file`, `<applicant_id>/sent/<sha256>.pdf`);
-  a repeat send of the same content returns the last sent resume.
+  the same content sent again to the same job posting returns the last
+  sent resume (`services/sent_resumes.py`).
 - **No Cyrillic or CJK.** The template's font covers accented Latin only.

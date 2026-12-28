@@ -9,7 +9,8 @@ It reads a job posting, fills the application form in Chrome through the
 Fill engine, writes the answers and essays through WorkIt's Model route
 (`claude -p` for a developer who sets `ask_model: claude`), and shows a
 window. `rehearse` and `run` open the developer's Apply window
-(`dashboard.py`: Start, Needs you, Live, History, Answers, Accounts);
+(`dashboard.py`: tabs Needs you, Live, History, Answers and Accounts,
+and Start in its run bar);
 `apply app` and the Student build show the website's rail with Auto Apply
 (`window/src/app.tsx`). A rehearsal fills the form and never submits. It runs on the person's own Mac, with their own Chrome.
 The WorkIt app, the Student build of Apply (KAN-723), is released: a desktop
@@ -68,8 +69,8 @@ has neither.
     release an app that needs it only once the store publishes it
     (`docs/plain-workers/worker-extension-todo.md`, Releases).
 - **Code that differs by OS** (W4 of `../docs/desktop_application_auto_apply.md`,
-  KAN-850): Apply runs on the Mac today, and the app ports to Windows
-  and Linux later (F4). A general library comes first: Python's standard
+  KAN-850): the app ships for Mac and Windows (`../docs/windows_desktop.md`
+  lists what the Windows port still lacks), and Linux comes later (F4). A general library comes first: Python's standard
   library, `psutil` (a process's arguments; `pid_exists`), `platformdirs`
   (each OS's data and cache folders), `portalocker` (file locks, only through
   `apply.locks`),
@@ -270,7 +271,7 @@ The WorkIt app's own data folder is `home.APP_FOLDER`, each OS's
 standard place from `platformdirs` (D25); W5 makes it the Student build's
 `APPLY_HOME`.
 
-**The WorkIt app keeps on the Mac only what can't leave it** (W11,
+**The WorkIt app keeps on the computer only what can't leave it** (W11,
 `src/apply/local_data.py`): the Worker Chrome profiles and
 their seed, the secrets file and its key in the keychain (its WorkIt
 sign-in, each job-site account's password, and the list of those accounts,

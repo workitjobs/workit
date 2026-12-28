@@ -559,10 +559,9 @@ an installer, updates, pywebview on WebView2, and a signature.
    Setup saves as "WorkIt Setup.exe". The identifiers keep the old name:
    the pack ID `WorkItAutoApply` (so its install folder), the data
    folder, the link scheme and the Setup's address on R2.
-6. The download page: a Windows link beside the Mac's. **Moved to a
-   later PR** (2026-12-23): KAN-1126 removed the signed-in Desktop App
-   tab, so the link goes on the public `/download` page once the first
-   publish has put a Setup on R2.
+6. The download page: a Windows link beside the Mac's. **Built**
+   (KAN-1154): the public `/download` page links the Setup on R2
+   (`WINDOWS_DOWNLOAD_URL`).
 
 **Left before the first Windows release** (2026-12-23):
 `WINDOWS_FEED_SIGNING_KEY` is in Infisical and synced to the

@@ -3,8 +3,8 @@
 Apply fills job applications in its own Chrome windows. WorkIt's models
 write the answers and essays, or Claude does for a developer who asks for
 it. A rehearsal fills the form and stops. **A rehearsal never submits.**
-Apply runs on macOS. A Windows port is being built
-(`../docs/windows_desktop.md`). Before you change code here, read `CLAUDE.md`.
+Apply runs on macOS, and the WorkIt app ships for Windows too; what the
+Windows port still lacks is in `../docs/windows_desktop.md`. Before you change code here, read `CLAUDE.md`.
 How to test the app, and what only a Developer checkout has:
 `../docs/developer_apply_agent_testing_framework.md`.
 

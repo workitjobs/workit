@@ -462,7 +462,8 @@ depends on it.
 to load a manifest with a prefix fused to a wildcard
 (`https://workit-web*.vercel.app/*`: "Invalid host wildcard"), so each
 webapp origin is listed by hand, and a new one needs adding before the
-bridge answers it.
+bridge answers it. Never `https://*.vercel.app/*`: it loads, but it lets any
+site on Vercel message the extension.
 
 ## Why it's user-triggered, not automatic
 
@@ -2999,6 +3000,9 @@ overlay uses the system font.
 
 ## Conventions
 
+- **When a fill stops,** the background service worker's console
+  (`chrome://extensions`, this extension, "service worker") shows the
+  error first.
 - **Plain scripts, shared globals, explicit load order** in `src/content/`:
   Chrome's static `content_scripts` declaration (and `chrome.scripting
   .executeScript`'s `files` array) don't support ES modules, so these files

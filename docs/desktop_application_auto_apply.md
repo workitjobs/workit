@@ -131,9 +131,9 @@ builds it.
 | D27 | **Engine signing:** each build is signed with WorkIt's Ed25519 engine key by WorkIt's own CI on each merge that moves the engine pointer (`.github/workflows/publish-engine.yml` runs `backend/app/scripts/publish_engine.py`, with the key a secret of an environment that takes `main` only; 2026-11-15, it was the Fill engine's CI, then a person's hand run); WorkIt serves the build made for the nearest app version at or below the app's; the app holds only the public key | An unsigned download would let an attacker run code on every student's computer. A step in the engine's CI would need write access to WorkIt's Storage from another repo. WorkIt's CI signs only the engine a merged pointer names, which its PR's checks built, and no person's computer holds the key after setup | W7 |
 | D28 | **Certificate pinning** to the certificate authorities Cloudflare uses for `api.workitjobs.ai` and for the live Supabase Auth, which refreshes the session (2026-11-15: pinning the API alone left the refresh token readable, and with it the download), with backups. Sparkle's feed is on another host without pinning, so an update can fix the set. The website's web view (D36) is not pinned either: WKWebView offers no pin, and its session opens nothing the app's does (accepted 2026-12-22, the user's call, `docs/auth.md`) | A proxy on the student's computer can't read the engine download | W7 |
 | D29 | **Apply moves to the private repo `workitjobs/apply-agent`**, with its history. On hold since 2026-11-29 (KAN-928): Apply stays in the WorkIt repo for now | The WorkIt repo is public; compiling protects nothing while the source is public | W0 |
-| D30 | **The Developer checkout uses the local API** (`ask_model: workit` against localhost by default after W0). `claude` stays a developer choice. There is no staging server | Simple; keys stay only in WorkIt's `backend/.env` | W0, W1 |
+| D30 | **The Developer checkout uses the local API** (revised: `ask_model: workit` is the default and calls the live API, `https://api.workitjobs.ai`, unless `APPLY_WORKIT_API` names a local one). `claude` stays a developer choice. There is no staging server | Simple; keys stay only in WorkIt's `backend/.env` | W0, W1 |
 | D31 | **Developer setup is `git clone --recurse-submodules`, `uv sync`, `uv run apply app`.** The window's first run does the rest, as for a student | One path for everyone | W5, W0 |
-| D32 | **CI is small:** GitHub-hosted Linux runners, on PRs only, ruff and a short list of fast tests; no builds and no tags on PRs. The PR tests that need a Mac run on the developers' own Macs (`mac-tests.yml`, KAN-1150, `docs/developer_mac_runners.md`); only the web view's hostile-page job (`ci.yml`'s `web-view`) runs on a GitHub-hosted Mac. **A release is the one build in CI** (revised 2026-11-26, KAN-941): `publish-app.yml` builds, signs and publishes it on a GitHub-hosted Mac, by hand from `main` | GitHub Actions minutes are limited. A release built on a person's Mac needs the signing keys on that Mac, and holds whatever that checkout holds | W0, W8 |
+| D32 | **CI is small:** GitHub-hosted runners (Linux, and a `windows-2025` matrix job), on PRs only, ruff and a short list of fast tests; no builds and no tags on PRs. The PR tests that need a Mac run on the developers' own Macs (`mac-tests.yml`, KAN-1150, `docs/developer_mac_runners.md`); only the web view's hostile-page job (`ci.yml`'s `web-view`) runs on a GitHub-hosted Mac. **A release is the one build in CI** (revised 2026-11-26, KAN-941): `publish-app.yml` builds, signs and publishes it on a GitHub-hosted Mac, by hand from `main` | GitHub Actions minutes are limited. A release built on a person's Mac needs the signing keys on that Mac, and holds whatever that checkout holds | W0, W8 |
 | D33 | **One mode:** Rehearsals and `live_runs` go. Apply presses Submit only on a form the student approved, or on a form that needs nobody once the student turns on Auto-submit (ADR 0006 in `apply-agent/docs/adr/`, KAN-1037). Not a v1 blocker | Simpler: one path, with no rehearsal | W12 |
 | D34 | **The Answer bank lives on WorkIt** (2026-11-18; it was "the student's data comes through the Fill engine's code as it does now"): one row for each student, which the app and the extension read whole and the student edits in the app. The model's one-off drafts go in flagged for review and fill at once; essays, follow-ups and company answers never go in, and the WorkIt server alone decides what does. The rest of the student's data still comes as it does now | The two banks differed, and Apply never saw an answer typed in the extension. With nothing in the bank tied to one form, the whole bank fills any form | W11 |
 | D35 | **Keeping a job-site password from the student is not a requirement** (2026-11-14). The passwords Apply makes are the student's. Copy password writes through the window's own clipboard function, as the window's other copy buttons do, with no secret marks and no clear after a minute | It works on every OS with no clipboard code in Apply; the student can already see each password with Show password | W4 |
@@ -531,7 +531,8 @@ test account.
 
 ### 5.5 CI (D32)
 
-GitHub-hosted Linux runners, on PRs only: `uv run ruff check .` and a
+GitHub-hosted runners (Linux, and a `windows-2025` matrix job in
+`ci.yml`), on PRs only: `uv run ruff check .` and a
 short list of fast tests (no browser, no network, no `claude`), a few
 minutes in all. No builds or version tags on PRs. The PR tests that need
 a Mac run on the developers' own Macs (`mac-tests.yml`, KAN-1150,
@@ -617,8 +618,10 @@ WorkIt's side from #792's commits, and fix the hostile job's filter
 dropped 6 cases that need no plain Worker). #792 predates `mac-tests.yml`
 (KAN-1150): also remove Apply's jobs from it, `ci.yml` and
 `apply-nightly.yml`, and replace the root `CLAUDE.md`'s Apply section with
-a pointer. Ask teammates to merge or hold their open `apply-agent/` PRs
-for a day, and get the user's yes to the force push.
+a pointer. `apply-agent/window` imports `../../../frontend/src/shared-ui/`,
+so the shared UI needs its own repo or package first (`docs/shared_ui.md`).
+Ask teammates to merge or hold their open `apply-agent/` PRs for a day, and
+get the user's yes to the force push.
 
 ### W1. Model route and Usage cap
 
@@ -2340,7 +2343,7 @@ rules are in `apply-agent/docs/apply-window.md`.
   local website's pages (`APPLY_SITE_VIEW`).
 - **The Student build shows the website's pages** (2026-12-22, the user's
   call, KAN-944): on a Mac, the live website's, in place of the window's
-  copies of Jobs, Tracker and Application Info. Job-Site Sign-Up (the
+  copies of Jobs, Application Tracker and Application Info. Job-Site Sign-Up (the
   general job-site password Start needs, and the email for new accounts)
   is at the top of the Job-Site Accounts tab, which the website draws in
   the app only. The window's own page loads no other page

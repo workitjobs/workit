@@ -11,7 +11,8 @@ GET /admin/scrape-health  ?days=1..90 (default 14)
     `boards`: enabled boards now, how many are failing (a failed read since
     their last good one), resting (rest_until ahead) and stale (unread for
     2 days or never read), and the backlog: tasks
-    pending and claimed, and when the oldest pending one was made.
+    pending and claimed, and when the oldest pending one was made (a worker
+    that stopped leaves its tasks pending, which no finished read shows).
     `systems`: per hiring system, the enabled boards, how many were ever
     read, and the newest read.
     `days`: per day (Eastern) per hiring system, board reads done and failed,

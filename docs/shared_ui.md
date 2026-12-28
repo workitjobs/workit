@@ -17,7 +17,7 @@ is built and what remains.
 ## Decided 2026-12-01: a folder in this repo, `frontend/src/shared-ui/`
 
 **Why we stopped copying.** By 2026-12-01 the window held hand copies of
-the Jobs page, Up Next, the Tracker, Application Info and the shell,
+the Jobs page, Up Next, the Application Tracker, Application Info and the shell,
 made by several sessions at once, each from its own base. The user found
 the window plainly unlike the website, page after page. A port of Up
 Next's table class for class, checked by measuring both pages, matched; a
@@ -65,7 +65,7 @@ resolves React and every package from its own `node_modules`.
   (`apply-agent/docs/apply-window.md`, "The window's frame is the
   website's own").
 
-**Next.** The other window screens onto the shared parts (the Tracker,
+**Next.** The other window screens onto the shared parts (the Application Tracker,
 the Jobs page, Application Info, the to-do page, Settings), then the
 composites as shared parts that take their data as props (Up Next's
 table first, which the window now ports). The `redesign/*` branches

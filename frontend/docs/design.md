@@ -599,6 +599,7 @@ change one only with the user.
 Breaks found on 2026-11-02, while these rules were written. The design
 audits (`design-audit/`, one report per area) add to this list.
 
+- `ui/choice-tile.tsx` keeps off-grid values (`size-4.5`, `rounded-[5px]`).
 - `ink-faint` carries words: the Calendar's Month prints the days outside
   the month in it (`calendar/month.tsx`). It needs `ink-meta`.
 - `ink-subtle` (2.95:1, under 3:1) on a glyph that informs: the company

@@ -398,7 +398,8 @@ raises `EmptyBank`, which the route answers as a 404.
   whose tokens drop the `++` and `#`, and a skill of several words needs
   all its words, not the phrase.
 - **Scoring weights and the freshness boost** are guesses until there is real
-  data to tune them on.
+  data to tune them on: tune them on human-labelled resume and job pairs,
+  and judge them on held-out pairs before claiming better quality.
 - **Grad date vs start term** is not compared yet. The bank's expected
   graduation date reaches `eligibility()`, which only checks years of
   experience; comparing it is a scoring change, out of KAN-212's scope.

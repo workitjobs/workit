@@ -228,8 +228,9 @@ gitlink with `git ls-tree HEAD`, then `git -C autofiller_extension/fill-engine
 fetch --depth 1 origin <that SHA>` and `checkout --detach <that SHA>`.
 `actions/checkout`'s own submodule step can land the engine on a newer commit
 with no error, even with `fetch-depth: 0`, and a publish could then ship an
-unreviewed engine. A new job that needs the engine copies the step. **The step
-sets `working-directory: .`**: its paths are repo-root-relative, and in a job
+unreviewed engine. A new job that needs the engine copies the step. **In a job
+with a default working directory, the step sets `working-directory: .`**:
+its paths are repo-root-relative, and in a job
 with a `defaults.run.working-directory` they fail with "cannot change to
 'autofiller_extension/fill-engine'". Remove the step only once a real run's
 build log prints the version `git ls-tree HEAD` names without it.
