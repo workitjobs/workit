@@ -6,8 +6,8 @@ P6 was measured and fixed there (KAN-973), and section 7's check list goes on.
 P10, the package, is built (KAN-859, PR #935): Velopack, decided 2026-12-16; its
 steps 1 to 5 are in (merged 2026-12-24). The first joint publish, Mac and
 Windows, passed on 2026-12-25 (`publish-app.yml`, run 51733848530) and
-put the Windows feed on R2. Step 6, the download page's link, is not
-built: `/download` still says "Windows coming soon". This note takes F4 and W4's "Found on the way" list
+put the Windows feed on R2. Step 6 is built too: `/download` links the
+Windows Setup (KAN-1154, `WINDOWS_DOWNLOAD_URL`). This note takes F4 and W4's "Found on the way" list
 (`desktop_application_auto_apply.md`) one problem at a time. Paths
 without a folder are under `apply-agent/src/apply/`.
 

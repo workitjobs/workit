@@ -51,8 +51,9 @@ none.
 - `apply-agent/` — Apply (KAN-534): a Python command-line agent (uv,
   Playwright) that fills job applications in its own Chrome workers, writes
   answers with Claude and never submits in a rehearsal. A developer tool
-  today; KAN-723 designs WorkIt for Mac, its downloadable student app
-  (`docs/desktop_application_auto_apply.md`; named WorkIt Auto Apply until
+  today; its Student build is the WorkIt app, the desktop app students
+  download for Mac and Windows (KAN-723,
+  `docs/desktop_application_auto_apply.md`; named WorkIt Auto Apply until
   2026-12-21, the name older docs and its identifiers still use). **Apply stays here for now**
   (decided 2026-11-29): moving it to its own private repo (W0) is on hold,
   and the design doc's W0 says why and how to redo it.
@@ -60,7 +61,7 @@ none.
   submodule, keeps personal data only in `APPLY_HOME`, never in the repo,
   and has its own glossary and ADRs (`GLOSSARY-MAP.md`). Read
   `apply-agent/CLAUDE.md` before any change there. To read or drive a
-  running WorkIt for Mac window, use `uv run apply window ...` (from
+  running WorkIt app window, use `uv run apply window ...` (from
   `apply-agent/`) before any screen automation.
 - `.github/` — CI and the scheduled scrape-and-import (KAN-160).
 - `.sandcastle/` — Sandcastle, an unattended agent loop that works through
@@ -211,16 +212,17 @@ with the failure it prevents.
   workstream stands); its decisions D1 to D36. Read it before changing
   Apply toward a download, the Model route, or where Apply's data comes
   from.
-- `docs/windows_desktop.md` (KAN-929, being built) and
+- `docs/windows_desktop.md` (KAN-929; WorkIt for Windows is offered on
+  `/download` since KAN-1154, and the port goes on) and
   `docs/linux_desktop.md` (KAN-1090, a draft) — what stops Apply on each
   system. Read the one for a system before porting any part of Apply to
   it.
 - `docs/shared_ui.md` — KAN-944, being built: the UI the website and
-  WorkIt for Mac's window both draw, in `frontend/src/shared-ui/`. Read it
+  the WorkIt app's window both draw, in `frontend/src/shared-ui/`. Read it
   before copying website code into `apply-agent/window/` or moving a `ui/`
   component.
 - `docs/developer_apply_agent_testing_framework.md` — partly built: how
-  developers test Apply and WorkIt for Mac. Read it before changing how a
+  developers test Apply and the WorkIt app. Read it before changing how a
   Developer checkout reaches a model or how developers test the app.
 - `docs/scraper_gh_action/plan.md` — KAN-726, built: the scheduled scrape
   and every embedding run on a team computer. Read it before changing the
@@ -319,7 +321,7 @@ with the failure it prevents.
   the user about `run-on-github-mac` (`docs/developer_mac_runners.md`). A
   new click path, or a new way a page can trick the guard, joins
   `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
-  holds for the website's web view in WorkIt for Mac's window
+  holds for the website's web view in the WorkIt app's window
   (`apply-agent/src/apply/site_view.py`, D36) and for the lock on the
   window's own page (`apply-agent/src/apply/own_page.py`): the reviewer
   tries to make a page reach the app's bridge, a new way joins

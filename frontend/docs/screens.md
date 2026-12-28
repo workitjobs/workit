@@ -1914,7 +1914,7 @@ the student approves it, and gives a button for each system, then the
 browser link, then one quiet line on the price and the Macs it needs.
 Under it stands the app's real window on Auto Apply's Queue, in a
 `StudioBox` on WorkIt's violet. **A system with no build has a grey button
-that says "Windows coming soon", with no link** (`DownloadButton` with a
+that says "coming soon", with no link** (`DownloadButton` with a
 null `href`), so nothing offers a file that does not exist, the layout does not
 move at a launch, and the one violet button is the one a student can
 press. Both systems have a build since 2026-12-25 (`WINDOWS_DOWNLOAD_URL`),
