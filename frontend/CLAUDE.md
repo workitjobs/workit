@@ -330,6 +330,15 @@ Read `docs/marketing-design-system.md` before styling anything in `app/(landing)
   (`floating-header.tsx`). **`.landing:has()` is banned**: it blocked a slow
   phone for 1.2 s. Its fill is a layer behind the nav, or a menu's blur sees
   nothing. Google's button always has `EmailSignUpLink` under it.
+- **The desktop app is offered for Mac and Windows** (KAN-1154):
+  `/download` draws a button for each system. The Windows one links to the
+  Setup (`WINDOWS_DOWNLOAD_URL` in `lib/auto-apply-desktop.ts`, which each
+  run of `publish-app.yml` points at its newest build); null says coming
+  soon again. The line under the buttons says Windows 11, the one version
+  the team ran the app on. A signed-in or legal page for both systems says
+  "the WorkIt app" (Application Info, Settings, the Connect page, Privacy,
+  Terms), and the marketing pages say "the desktop app"; no page for both
+  says "WorkIt for Mac" (`GLOSSARY.md`, The WorkIt app).
 - **The Mac app's offers wait for its build**: `DESKTOP_DOWNLOAD_URL`
   (`lib/auto-apply-desktop.ts`) is set; null takes the app off the site.
   `/download` is the one download page; the site offers the app, never the

@@ -34,7 +34,7 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export function GET() {
-  return new NextResponse("Open WorkIt from WorkIt for Mac.", {
+  return new NextResponse("Open WorkIt from the WorkIt app.", {
     status: 405,
     headers: { ...NO_STORE, Allow: "POST", "Content-Type": "text/plain; charset=utf-8" },
   });
