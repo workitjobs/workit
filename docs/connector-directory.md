@@ -213,9 +213,13 @@ Lisul makes the account and sends the form; nobody else creates it.
 4. Install the WorkIt extension, open Auto Apply, and start a batch (or the
    onboarding practice batch) until at least three open applications hold
    written questions. Leave every one unsubmitted.
-5. Write down the email, password and the number of open applications for
+5. Run "Write my WorkIt answers" once, so each of their companies has a
+   saved brief: until then `get_next_application` answers `research_first`
+   instead of the application. Check it returns an application through
+   Claude.
+6. Write down the email, password and the number of open applications for
    the form's bracketed parts.
-6. After your own test, disconnect Claude in Settings > Integrations, so
+7. After your own test, disconnect Claude in Settings > Integrations, so
    the reviewer starts from a clean connection. Answers you saved stay on
    the applications; start a fresh batch if fewer than three are left
    unanswered.

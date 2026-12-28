@@ -4,7 +4,7 @@ reading log (queries/resume_readings.py), for the page at
 /admin/resume-reading.
 
 GET /admin/resume-reading  ?days=1..90 (default 14)
-    The last `days` days (UTC), today included.
+    The last `days` days (Eastern, queries/admin_days.py), today included.
     `today`: the AI readings every student used today, and the day's limit
     (the daily pool's share for reading uploads).
     `days`: per day with a reading, how many the model read (`ai`) and how

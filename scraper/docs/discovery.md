@@ -87,7 +87,8 @@ or merge the rejection ledger before closing the cycle.
 
 The workflow does not approve or merge PRs, or push catalog changes to main.
 The three-hour workflow reads only the catalog already committed on main and no
-longer calls `build_boards.py`. Adding commits to a rolling PR may dismiss previous
+longer calls `build_boards.py`. The "Protect main" ruleset needs no
+approval, so a human review of a discovery PR is a team convention. Adding commits to a rolling PR may dismiss previous
 approvals according to the repository's review settings.
 
 Scheduled and manual publishing use trusted main code; proposal-branch code

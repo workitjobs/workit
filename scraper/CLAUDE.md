@@ -148,6 +148,8 @@ Workday's, and how its boards are read over several runs: `docs/workday.md`.
 (Rippling, iCIMS and Oracle since KAN-301, and others since) are read but
 not on the landing page's `hiringSystems` yet: each needs its logo file in
 `frontend/public/hiring-systems/` and a stream of real postings in `data.ts`.
+The count is behind: it says 8, and its comment leaves out Jibe,
+SuccessFactors and TikTok, which make 11.
 
 - **A 404 means the board does not exist; a 200 with an empty list means a
   real board with nothing open.** Raise `BoardNotFound` for the first, return

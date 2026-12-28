@@ -478,8 +478,8 @@ one's code and the API on the other's.
   step in the PR that adds it to `FORWARDED`**; CI's `api-worker` job fails
   when the two differ (`scripts/check-deploy-secrets.mjs`). A new `/web`
   key gets its `WEB_<NAME>` line in the web step by hand, with no check.
-  **Still open:** the old single secret, `CF_API_SECRETS_JSON`, is no longer
-  read; delete it after the first good deploy from the `API_*` secrets.
+  The old single secret, `CF_API_SECRETS_JSON`, is no longer read (deleted
+  2026-11-21, `docs/secrets.md`).
 - **The website's `NEXT_PUBLIC_*` values are repo secrets from Infisical's
   `workit-prod/github`** (`../docs/secrets.md` lists them). Next inlines
   them at build time and all are public by design, but Infisical syncs only
@@ -569,7 +569,7 @@ provider's share of the run) as an artifact for a week.
 **Two ways to scrape, one setting** (KAN-1066). The repo
 variable `SCRAPER` picks the way (Settings → Secrets and variables →
 Actions → Variables): `worker` runs the backend's scraper worker
-(`app.scripts.scrape_worker`; `backend/CLAUDE.md`, "Scraper worker"),
+(`app.scripts.scrape_worker`; `backend/CLAUDE.md`, "Scraper cycle phases"),
 which reads the due boards, writes them batch by batch, reads pages and
 closes jobs in one step; `scrape`, or no variable, runs the scraper
 package and then the import, as before. Any other value fails the run. A manual run's `scraper` input
@@ -1076,7 +1076,7 @@ give each step's mechanism; these are its rules.
   A DMG with no notarization ticket (`publish_app.py`): macOS would block
   it on every student's Mac. A build number that isn't higher than the
   live feed's, on either OS: every app would ignore it while the run
-  passed (numbering: `apply-agent/CLAUDE.md`, `CFBundleVersion`). A
+  passed (numbering: `apply-agent/docs/app-build.md`, "Build rules", `CFBundleVersion`). A
   Windows build whose `build-info.json` isn't this commit's release, or
   whose `releases.win.json` names another file, size or sha256 than the
   `.nupkg` it uploads: every app checks those, so each update would fail.
@@ -1138,7 +1138,7 @@ give each step's mechanism; these are its rules.
 - **Time and cost.** The job's timeout is 90 minutes, the notarize step's
   45; Apple's notarization alone can take over 20 minutes and varies from
   run to run. The run takes one of the organization's 5 GitHub macOS jobs
-  (CI's `web-view`, `apply-nightly.yml`) and can queue behind them. Free
+  (CI's `web-view`, `apply-nightly.yml`, `extension-nightly.yml`) and can queue behind them. Free
   while the repo is public; once private, a Mac minute costs about ten
   Linux minutes.
 - **Setup, once, done** (the user's steps): the bucket `auto-apply-desktop`,

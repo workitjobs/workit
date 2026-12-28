@@ -993,10 +993,7 @@ Find files with a directory listing; these are the rules for where code goes.
   over `queries/scrape_health.py`; the router's docstring lists the
   answer). **Group failed reads by the reason, never the whole error**:
   the text after the first ": " holds one board's values ("oversized: 5123
-  listings"), so each board would be its own group. **The reasons list
-  holds boards the failing list lacks**: a failed publish marks its task
-  failed but never counts a board failure (`worker.py`'s
-  `bulk_record_failure`). **The page prints `scraper_tasks.error` as it is
+  listings"), so each board would be its own group. **The page prints `scraper_tasks.error` as it is
   stored**, so `_sanitize_error` (`scraper/tasks.py`) is the only guard: it
   masks credential-like `key=value` pairs (quoted too, and the token after
   `Bearer`) and a URL's password. A new shape of secret gets a case in
@@ -1039,9 +1036,11 @@ Find files with a directory listing; these are the rules for where code goes.
   posting naming a Workday form counts as Workday's) and
   `queue_applications` leave those postings out, and an Auto Apply click
   on one is a 404 whose sentence the student reads. Applications already
-  queued stay; the Jobs page's Auto Apply button still shows. Each
+  queued stay, and the extension's tab for one needs the student; the Jobs
+  page's Auto Apply button still shows. Each
   system's link pattern is `hosts.py` `SYSTEM_URL_PATTERNS`, written for
-  Python's re and Postgres's `~*` alike. Tests:
+  Python's re and Postgres's `~*` alike (the Greenhouse one uses a negative
+  lookahead, which both take). Tests:
   `tests/test_job_system_off.py`.
 - **The Rules table, one job system at a time** (KAN-756,
   `routers/extension_rules.py` over `queries/rules.py`,
@@ -2339,6 +2338,11 @@ Workers Paid. A change needs to work on Cloudflare only: `vercel.json` and
   `uv run alembic heads` prints one before it merges. A migration on a
   table `models/bank.py` maps, or a change to what the bank job imports,
   also needs the bank job pulled and restarted (above).
+- **KAN-834's two migrations** (applied) are the pattern: `uv run alembic
+  upgrade d6a2f8c41e07` (adds `sent_applications`, `form_questions`), the
+  deploy, a one-time hand-run save of `applicant_profiles.fill_answers`
+  into each student's Answer bank (skipped, those answers are lost with
+  the column), then `upgrade head` for `c3f9a1d27b6e`, which drops it.
 - **`GET /jobs` reads `job_postings`**, filled by the import on a schedule
   (`../.github/CLAUDE.md`). A deploy changes no jobs, and an empty table is an
   empty feed, not an error.
@@ -2379,7 +2383,7 @@ why each rule exists.
 
 - **The desktop app's session is a new Supabase session, made by
   `app/services/app_sign_in.py`** (KAN-723, W5; `../docs/auth.md`, "WorkIt
-  Auto Apply's sign-in"): the website's `/app-sign-in` gets a one-time code
+  for Mac's sign-in"): the website's `/app-sign-in` gets a one-time code
   bound to the app's PKCE challenge, and the app trades it with its
   verifier at `POST /apply-app/session`. The service-role key makes a magic
   link's token (`generate_link`, no email), and Auth's `/verify` trades it,
@@ -2493,7 +2497,8 @@ Still open:
 
 Accepted risks (KAN-293):
 
-- Per-IP rate limiting: Turnstile is the only bot protection for now. Per-IP
-  limiting is a follow-up after the Cloudflare cutover.
+- Per-IP rate limiting: Turnstile is the only bot protection for now. The
+  Cloudflare cutover is done, so Cloudflare's rate limiting can add it; none
+  is set up yet.
 - OAuth account linking: with email verification on, an attacker cannot
   confirm someone else's email, so automatic linking is safe.

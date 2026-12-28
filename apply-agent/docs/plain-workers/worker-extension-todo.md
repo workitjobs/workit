@@ -49,7 +49,7 @@ fixed values, so the release rule (below) holds whatever the fix.
    account (the one that publishes the WorkIt extension), add a new item and
    upload the zip. Visibility: unlisted.
 3. The listing: name and description from `worker-extension/store.json`; one
-   stated purpose ("lets WorkIt for Mac control its own Chrome windows");
+   stated purpose ("lets WorkIt Auto Apply control its own Chrome windows");
    WorkIt's privacy policy link (`https://workitjobs.ai/privacy`); and a reason
    for each permission: `nativeMessaging` (talks to the app),
    `debugger` (runs the app's page code and trusted typing), `scripting`,

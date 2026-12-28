@@ -57,6 +57,12 @@ window reaches in here instead.
 
 ## Rules
 
+- **Public by design**: this folder ships in the website, so it never holds
+  Apply's code, the Bridge contract or a prompt.
+- **`"use client"` stays at the top of each file with hooks or handlers**,
+  and only erasable syntax with `import type` for types: the window's
+  `tsconfig.json` (`erasableSyntaxOnly`, `verbatimModuleSyntax`) type-checks
+  every file here.
 - **Nothing here imports Next** (`next/*`, `server-only`, `"use server"`,
   `@/lib/api`), nor anything only the website has. The window bundles
   these files and has no Next. **What is Next's comes in as a prop**:
@@ -71,8 +77,11 @@ window reaches in here instead.
 - **Each part's old place keeps a one-line re-export** (`@/lib/cn`,
   `@/components/ui/notice` and the rest), so the website's imports never
   change. A part moved here leaves the same.
-- **shadcn's files moved here are still vendored**: the lint's vendored
-  rules cover them (`eslint.config.mjs`). **Never `npx shadcn add` one of
+- **shadcn's files moved here are still vendored**: `sidebar.tsx`,
+  `sheet.tsx`, `popover.tsx`, `separator.tsx`, `switch.tsx` and
+  `use-mobile.ts` keep shadcn's code, and the lint's vendored rules cover
+  them (`eslint.config.mjs`); the forked ones (`table.tsx`, `dialog.tsx`)
+  are WorkIt's. **Never `npx shadcn add` one of
   them**: it writes shadcn's copy over the one-line re-export at its old
   path in `components/shadcn/`. For `table` it would also lose the rule
   that takes the right padding off any cell holding a checkbox (its

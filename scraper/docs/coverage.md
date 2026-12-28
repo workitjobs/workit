@@ -80,7 +80,7 @@ The rules that keep it safe:
 | Step | What | Status | Decided by |
 |---|---|---|---|
 | Measure | The board report, the widening steps, list order, boards missed once, why boards went unread | Built | Itself |
-| Fix the doors | Lever EU; `--resolve` for short links, Greenhouse and iCIMS behind company sites | Built; daily discovery runs `--resolve` (`discovery_pr.py`) | The `boards.csv` diff it makes |
+| Fix the doors | Lever EU; `--resolve` for short links, Greenhouse and iCIMS behind company sites | Built; daily discovery passes `--resolve` (`discovery_pr.py`), but discovery is stopped since PR #270 closed (`discovery.md`), so it has not run yet | The `boards.csv` diff it makes |
 | Close on two reads | Below | Built | `boards_missed_once` in metrics.json |
 | Discovery | Daily discovery proposes new boards in one rolling PR a person reviews and merges; for the open-jobs pool the person checks a sample; rejection ledger and `validate_catalog` stay as gates | Built | Itself |
 | Workday arrival scan | Read every board's newest pages each run; read whole the boards with the most shown roles; daily full sweep for closings | Not built | `newest_first` in metrics.json |

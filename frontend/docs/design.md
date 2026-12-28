@@ -258,8 +258,8 @@ choices are settled (Settled choices, near the end).
   modal is the named exception (`frontend/CLAUDE.md`: a `loading.tsx` under
   `@modal` drew a second modal).
 - **A skeleton shows no real text.** One finished line among the bars reads
-  as the only thing done: "A skeleton shows no heading or line of text the
-  page replaces" (`frontend/CLAUDE.md`). Skeletons are `bg-ink/6` at the
+  as the only thing done: "A skeleton shows no text the page replaces"
+  (`frontend/CLAUDE.md`). Skeletons are `bg-ink/6` at the
   height of what replaces them, and copy the real layout: a list loads as
   skeleton rows, never as a "Loading…" line. A dialog that reads its
   content draws the content's frame as a bar (View Resume's page).
@@ -1148,7 +1148,7 @@ fails `text-meta` on a `<p>`, and on any element with an `id` (an
 `aria-describedby` target needs one) or `role="alert"` or `"status"`. It reads
 string classes, inside `cn()` too, never template strings or variables. Meta
 on its own line is a `div` or a `span`. The marketing pages keep their own
-sizes (`frontend/CLAUDE.md`, the landing page).
+sizes (`marketing-design-system.md`, Type).
 
 ## Type weights
 

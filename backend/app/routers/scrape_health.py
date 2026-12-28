@@ -14,7 +14,7 @@ GET /admin/scrape-health  ?days=1..90 (default 14)
     pending and claimed, and when the oldest pending one was made.
     `systems`: per hiring system, the enabled boards, how many were ever
     read, and the newest read.
-    `days`: per day (UTC) per hiring system, board reads done and failed,
+    `days`: per day (Eastern) per hiring system, board reads done and failed,
     their mean seconds, and the jobs first seen on its boards.
     `failing`: up to 25 failing boards, most failures first, each with its
     last error (credentials already stripped by scraper/tasks.py).

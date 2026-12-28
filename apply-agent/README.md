@@ -163,8 +163,10 @@ Developer checkout's only. They need more setup than the window.
      codes ([docs/accounts-setup.md](docs/accounts-setup.md)).
    - `apply-ntfy`: an ntfy topic for phone notifications
      (`./scripts/setup-wizard.sh` sets it up).
-   - `apply-groq` and `apply-gemini`: your own model keys, only for
-     `ask_model: groq` or `gemini` ([docs/ask-model.md](docs/ask-model.md)).
+   - `apply-groq` (account `api.groq.com`) and `apply-gemini` (account
+     `generativelanguage.googleapis.com`): your own model keys, only for
+     `ask_model: groq` or `gemini`, used before the `.env`'s; doctor's "Ask
+     model" line checks them ([docs/ask-model.md](docs/ask-model.md)).
 
 7. Optional: if you used a Tracker Sheet before, run `uv run apply
    import-sheet`, then `uv run apply clean-tracker`. Each lists what it

@@ -1533,7 +1533,8 @@ what storage looks like across versions.
   the extension. The popup's "Set Up WorkIt" button opens the same page
   on demand. **That page's own "I Already Have One" button is what keeps
   a finished student's route to onboarding's Practice step alive**
-  (`frontend/CLAUDE.md`'s Architecture section, `EXTENSION_STEP_PATH`):
+  (`frontend/docs/screens.md`, Applicant onboarding, and
+  `frontend/src/app/extension-setup/page.tsx`):
   `install.js` opens only `/extension-setup`, so if that page ever sends a
   signed-in visitor to plain `/login` instead of that path, a student who
   already finished onboarding lands on `/home` with no way back to
@@ -1620,6 +1621,9 @@ the webapp's Application Info (in Settings, `/settings/<part>`) instead.
 
 `src/background/webapp-session.js` reads the signed-in session straight out
 of the WorkIt webapp's own `sb-*` cookie, via the `cookies` permission.
+If that stops holding (Open items: a `@supabase/ssr` upgrade), the fallback
+is the extension's own sign-in it had before: Supabase's REST token
+endpoint, and Google through `chrome.identity.launchWebAuthFlow`.
 
 **Why `httpOnly` doesn't block this.** `frontend/src/lib/supabase/
 cookies.ts` sets `httpOnly: true` on every session cookie specifically so
@@ -3100,6 +3104,10 @@ set a key again (a person's step, with the Developer Dashboard):
 
 ## Open items
 
+- **The Store item moves to the WorkIt publisher** (KAN-1087,
+  `../docs/secrets.md`, Still open): the new item has its own ID, so the
+  manifest's `key` and every place that names the old item's ID change
+  with it.
 - **No session at all if `@supabase/ssr` or `@supabase/supabase-js` get
   upgraded.** The cookie name, the `base64-` prefix, and the chunking
   threshold are that package's internal implementation, not a published

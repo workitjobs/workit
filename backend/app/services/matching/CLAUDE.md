@@ -393,6 +393,10 @@ raises `EmptyBank`, which the route answers as a 404.
 - **Overlapping Experience dates count twice** in the bank's years of
   experience (`bank_input.years_of_experience`). `scoring.experience_years()`
   merges overlaps but reads a parsed resume, so the bank does not use it yet.
+- **C, C++ and C# match alike.** Each skill matches through
+  `plainto_tsquery("english", skill)` (`queries/jobs/recommendations.py`),
+  whose tokens drop the `++` and `#`, and a skill of several words needs
+  all its words, not the phrase.
 - **Scoring weights and the freshness boost** are guesses until there is real
   data to tune them on.
 - **Grad date vs start term** is not compared yet. The bank's expected

@@ -506,3 +506,6 @@ an MCP tool for updates, Gmail push, Outlook and forwarding.
 - `GLOSSARY.md`: **Update** (a proposed change from one email) and
   **Application event** (one dated thing on an application).
 - The Privacy page: the Gmail section and the Limited Use sentence.
+- Still wrong since step 1: the headers of `frontend/src/app/(seeker)/tracker.ts`
+  and `applications/data.ts` say interviewing, offer and dated events "are
+  not stored yet"; step 1 stores them.

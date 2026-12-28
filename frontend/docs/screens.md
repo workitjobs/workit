@@ -753,8 +753,8 @@ every title short, and from three columns of facts each
 fact is one line, cut at its column's edge (`JobFacts oneLine`), so every
 card in the list is one height; in two columns a fact wraps. On a card wider
 than about 1190px the six facts stand in one row and the match tile is a
-320px row beside them (`frontend/CLAUDE.md`, "The Cards view fills the
-page's column").
+320px row beside them (the rules and why the column starts at 102rem:
+`jobs/feed-columns.tsx`'s header comment).
 Below 576px of card the match tile is a row, the 48px ring beside the tier
 and the reasons, since the 88px ring stacked over them makes a phone's card
 about 650px tall. A title is whole on hover; a fact isn't, on a card that opens
@@ -3973,7 +3973,7 @@ layout's back arrow goes the same way.
   the pointer's own highlight say both. **No Ask Scout**: the top bar's
   Scout opens the assistant (below). **One row at every width**, idle and
   with any line open: words fold first, then controls move into More (⋯),
-  which lists only what left (`../../CLAUDE.md`, "One row, never two").
+  which lists only what left (`../CLAUDE.md`, "One row, never two").
 - **Tailor's review opens its views from a rail** (`ReviewRail` in
   `[resumeId]/toolbar.tsx`): icons down the page's right edge for
   Suggestions, Sections, Format and Original, which fold away to a tab at

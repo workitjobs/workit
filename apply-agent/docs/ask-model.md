@@ -94,8 +94,8 @@ route, and behind it is `student.NoClaude`, never `claude -p`, so
 
 | `ask_model` | `ask` goes to | Essay prompts | Claude fill, Rescue, company briefs |
 |---|---|---|---|
-| `workit` (being built, KAN-723 D5) | WorkIt's Model route, `POST /apply-app/ask`, as a kind and its data; WorkIt builds the prompt and runs its own chain | lean, on the server | `claude -p`, still |
-| `[groq, gemini]` (default) | Groq, and Gemini for each call Groq can't take | lean | `claude -p`, still |
+| `workit` (default, KAN-723 D5) | WorkIt's Model route, `POST /apply-app/ask`, as a kind and its data; WorkIt builds the prompt and runs its own chain | lean, on the server | `claude -p`, still |
+| `[groq, gemini]` | Groq, and Gemini for each call Groq can't take | lean | `claude -p`, still |
 | `groq` | Groq: `openai/gpt-oss-120b`, `gpt-oss-20b` for Haiku's calls | lean | `claude -p`, still |
 | `gemini` | Gemini: `gemini-3.5-flash-lite` | lean | `claude -p`, still |
 | `claude` (developers) | `claude -p` on your own login (`claude_cli.py`) | full | `claude -p` |

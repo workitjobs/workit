@@ -362,10 +362,24 @@ Read `docs/marketing-design-system.md` before styling anything in `app/(landing)
   rest**: one kept the main thread 96% busy. Script scrolls use
   `scrollPageTo`. **Each page keeps its place under its own key**
   (`workit:landing-scroll`, never `workit:scroll`, or the Jobs feed loses it).
+  A scroll area inside a page takes `data-lenis-prevent`; never import
+  `lenis/dist/lenis.css` (its `html.lenis { height: auto }` undid `h-full`)
+  or set `scroll-behavior: smooth`; Lenis ticks in `frame.setup`.
 - **Scroll-driven motion stays cheap, or the page lags**: **animate
   transforms**, never `top`, `left`, `width` or `height` (a bar that fills
   grows by `scaleX` from its left end), and opacity; end a blur on `none`, keep scroll-linked things out of SVG
-  and loops in CSS, and measure on a production build at 4x CPU.
+  and loops in CSS, and measure on a production build at 4x CPU. Motion
+  runs a scroll-linked value off the main thread only for `opacity`,
+  `filter`, `clipPath`, `transform` and `backgroundColor`, through an
+  array-range `useTransform` on an HTML element, so a scale or rise is a
+  `transform` string, never `scale`, `x` or `y` (those always run as
+  script). One pose per element per frame, `will-change-transform` on one
+  script moves; never fade a `preserve-3d` root; never a motion
+  `repeat: Infinity`. **Loops stop off screen** (`data-paused`,
+  `hold-offscreen.tsx`). A `data-*` mark on `<html>` is written only when
+  it changes. Reduced motion: a first render never reads it (`useMounted`
+  first), and `FeatureMotion`'s `MotionConfig reducedMotion="user"` covers
+  the feature pictures.
 - **What a shell pulls into the browser, every page under it loads**: after a
   layout, header, footer or content change, `/privacy` stays near 215 KB.
 - **Type on the marketing pages**: headlines are Plus Jakarta Sans
@@ -465,8 +479,11 @@ Read `docs/marketing-design-system.md` before styling anything in `app/(landing)
     `prefetch(path)` Next's own `router.prefetch` ("No copy of a page",
     below), each for a path `isAppPath` takes. `site_view.py`'s `HOOK`
     holds the name in a test. It is the app's way in only.
-  - **To try it**, open `/dev/app-host` under `npm run dev`: a fake app
-    (the `workit-dev-app` cookie) that logs each message with its verdict.
+  - **To try it**, open `/dev/app-host` under `npm run dev` (a 404 in any
+    build): a fake app (the `workit-dev-app` cookie) that logs each message
+    with its verdict. Both read the cookie in development only
+    (`lib/workit-app-server.ts`): loosened, a cookie would make the shell
+    write a stand-in handler before the page's scripts in production.
     The shell then writes a stand-in handler before the page's scripts
     (`getFakeAppShim`), as WebKit does; one added on load missed `ready`.
 - **The company sidebar is pinned or opens on hover** (KAN-300,
@@ -500,7 +517,7 @@ Read `docs/marketing-design-system.md` before styling anything in `app/(landing)
   so a fast page lands up to 300 ms later; the real spread is unmeasured.
 - **The seeker pages stand on a white ground**: ground, edges, fills,
   joins and skeleton colour are `docs/design.md`, "White ground, white
-  cards, soft edges, dark controls" and Components. One rule it lacks: a
+  cards, soft edges, dark field edges" and Components. One rule it lacks: a
   hand-drawn button uses `border-surface`, never `border-subtle`.
 - **Every signed-in link prefetches on intent only, never in view**
   (`components/intent-link.tsx`). Seeker pages and shared components
@@ -658,7 +675,7 @@ Read `docs/marketing-design-system.md` before styling anything in `app/(landing)
   Every card has one head in every state (`card-head.tsx`).
 - **A screener fact's `note` is a claim about the Fill engine**
   (`SCREENERS` in `lib/autofill-answers.ts`, KAN-1037): change it with
-  the engine's rule (fill-engine `src/tick.ts`).
+  the engine's rule (fill-engine `src/rules.ts`).
 - **Written Answers saves through the connector's own save**
   (`PUT .../written-answers`, KAN-385, which runs WorkIt's answer checks):
   never give pasted text a save of its own, since it may come from any
@@ -752,8 +769,8 @@ Read `docs/marketing-design-system.md` before styling anything in `app/(landing)
   list short.
 - **The Card View is archived; the split view is the only view**
   (`CARD_VIEW_LIVE` in `jobs/view.ts`); set it true to bring the view
-  back. Its card rules ("The Cards view fills the page's column") are in
-  `docs/screens.md`, Jobs page.
+  back. Its column rules and why the column starts at 102rem are in
+  `jobs/feed-columns.tsx`'s header comment.
 - **The Jobs page's Split view is the job page's frame** (KAN-519,
   `docs/screens.md`): the layout draws the header and rail, /jobs draws
   only the first job, and a click opens that job's page, so Best Match is
@@ -1280,7 +1297,8 @@ are in `docs/auth.md`.
   one left out still works, with one proxy call more. Every session-reading
   path and every path with a proxy redirect (`/company*`,
   `/onboarding/company`, `/dashboard`) must stay matched, and so must
-  `/go-home`, which reads the session, and `/api/session`, which the
+  `/go-home`, which reads the session, and `/api/session` (it answers
+  whether an `sb-*-auth-token` cookie exists, never its value), which the
   marketing header asks after each load (KAN-581): through it the proxy
   extends the 7-day idle cookie for time spent only on marketing pages, and
   clears a dead one, so the header then reads signed out. It is a
@@ -1611,7 +1629,10 @@ Screen: `docs/screens.md`, Applicant onboarding.
 
 The admin pages (`/admin/...`: fill reports, fill health, resume reading,
 AI usage, scrape health) are the team's tool, outside both shells. Fix
-reports, their brief and fixture: `../docs/fill-reports.md`.
+reports, their brief and fixture: `../docs/fill-reports.md`. The fixture
+and the brief are route handlers that forward the token and answer a
+download; the fixture is `text/plain`, never rendered: it is an employer
+page's markup.
 
 - **The API decides who is an admin** (`WORKIT_ADMINS`). It answers 403 to
   anyone else, and the page turns that into the root 404, so a student

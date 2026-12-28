@@ -9,6 +9,18 @@ git clone --recurse-submodules https://github.com/workitjobs/workit.git
 The Fill engine is a private submodule. You need read access to
 `workitjobs/fill-engine`.
 
+A clone from before the 2026-11-05 rename moves with:
+
+```bash
+git remote set-url origin https://github.com/workitjobs/workit.git
+git submodule sync --recursive
+git submodule update --init --recursive
+```
+
+Never create an org named `WorkIt-CSE-416` or a repo named `WorkIt-CSE416`:
+GitHub redirects the old URLs, and a new org or repo with an old name
+breaks every old clone and link.
+
 ## Requirements
 Frontend:  
 

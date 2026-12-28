@@ -87,7 +87,7 @@ it.
 | Name | What it is |
 |---|---|
 | **WorkIt for Mac** | The released desktop app: the **Student build** of Apply. Bundle id `ai.workitjobs.autoapply` |
-| **Developer checkout** | Apply run from a clone of `workitjobs/apply-agent`. It keeps every developer part, Claude included |
+| **Developer checkout** | Apply run from `apply-agent/` in a clone of `workitjobs/workit`. It keeps every developer part, Claude included |
 | **WorkIt Auto Apply Worker** | The **Worker extension** as it is listed on the Chrome Web Store (unlisted) |
 | **Seed** | The Worker profile that gets the Worker extension once; each plain Worker's profile starts as a copy of it |
 | **Model route** | WorkIt's API routes that make each model call for a Student build and count it |
@@ -159,7 +159,7 @@ builds it.
    Apply needs Google Chrome" with a Download button (google.com/chrome
    in the default browser), and goes on when Chrome appears.
 4. **The seed.** The app makes a Chrome profile folder in its data folder
-   and opens Chrome on it at the store listing of WorkIt for Mac
+   and opens Chrome on it at the store listing of WorkIt Auto Apply
    Worker. The student clicks "Add to Chrome" and confirms Chrome's
    dialog ("Access the page debugger backend", "Communicate with
    cooperating native applications"). The app sees the extension in the
@@ -497,7 +497,7 @@ and the store's.
 | `ask_model` | Calls go to | Keys |
 |---|---|---|
 | `workit` (the default since 2026-11-14) | The Model route of the WorkIt API the checkout points at: the live API, `https://api.workitjobs.ai`, unless `APPLY_WORKIT_API` is set | Only in WorkIt's `backend/.env` |
-| `[groq, gemini]` | Groq and Gemini directly (`ask_model.py`) | The new repo's own `.env`, or `GROQ_API_KEY` and `GEMINI_API_KEY` |
+| `[groq, gemini]` | Groq and Gemini directly (`ask_model.py`) | The checkout's `.env`, or `GROQ_API_KEY` and `GEMINI_API_KEY` |
 | `claude` | `claude -p` on the developer's own login, full prompts; `drive` and `research` too | The developer's Claude Code login |
 
 The Student build has none of these choices: it always uses `workit`
@@ -614,7 +614,11 @@ give Infisical's GitHub App access to it again, and sync its secrets
 `main`, replay the snapshot repo's commits after its history, take
 WorkIt's side from #792's commits, and fix the hostile job's filter
 (`-k "not on_a_plain_worker and not held_plain_page"`: `not plain` also
-dropped 6 cases that need no plain Worker).
+dropped 6 cases that need no plain Worker). #792 predates `mac-tests.yml`
+(KAN-1150): also remove Apply's jobs from it, `ci.yml` and
+`apply-nightly.yml`, and replace the root `CLAUDE.md`'s Apply section with
+a pointer. Ask teammates to merge or hold their open `apply-agent/` PRs
+for a day, and get the user's yes to the force push.
 
 ### W1. Model route and Usage cap
 
@@ -1674,7 +1678,7 @@ itself (D17, D18, D20).
   step 2 the Developer ID signature and notarizing, Sparkle's signature
   (`scripts/publish_app.py`), the upload. Its keys are secrets of the
   `auto-apply-desktop` environment only (`.github/CLAUDE.md`, Publish
-  WorkIt for Mac). A release builds from the commit's own files (`git
+  WorkIt Auto Apply). A release builds from the commit's own files (`git
   archive`), never the working tree, and writes the commit into
   `Info.plist` (`WorkItCommit`).
 
@@ -1686,7 +1690,7 @@ itself (D17, D18, D20).
    Mac that built it. It compiles in a venv of its own with uv's Python
    3.12, with Apple's tools only, with no docstrings, and refuses an app
    that holds a developer module, Python source or a docstring
-   (`apply-agent/CLAUDE.md`, "Building the app"). The built app opened its
+   (`apply-agent/docs/app-build.md`, "Build rules"). The built app opened its
    window and ran the relay. On 2026-11-21 it passed the sign-in round trip
    in the browser and the Worker setup, which ends on a real plain Worker's
    hello through the app's own relay. It claims `workit-auto-apply://` and takes
@@ -1699,7 +1703,7 @@ itself (D17, D18, D20).
    build ad hoc; `publish-app.yml` signs with the Developer ID from a
    keychain it makes, `scripts/notarize_app.py` notarizes the DMG and
    staples its ticket, and a publish refuses a DMG with none
-   (`apply-agent/CLAUDE.md`, "Building the app"). An ad-hoc build under
+   (`apply-agent/docs/app-build.md`, "Build rules"). An ad-hoc build under
    the hardened runtime ran its window, Sparkle, the relay and Node.
    Left: the first notarized build opened on a Mac that never built the
    app.

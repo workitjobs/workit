@@ -32,10 +32,10 @@ Changing your Google password revokes every app password. If that happens, make 
 
 ## 2. Employer account passwords
 
-Nothing to set up. Apply keeps every password it made in its secrets file, in the section `apply-ats`, one per site (a Workday tenant's host, such as `caci.wd1.myworkdayjobs.com`). You see them in Auto Apply's Job-Site Accounts tab. Apply's Tracker (`tracker.json`) lists the same sites with the login and the date it was made.
+Nothing to set up. Apply keeps every password it made in its secrets file, in the section `apply-ats`, one per site (a Workday tenant's host, such as `caci.wd1.myworkdayjobs.com`). You see them in the window's Accounts tab (Job-Site Accounts in WorkIt for Mac). Apply's Tracker (`tracker.json`) lists the same sites with the login and the date it was made.
 
-- To sign in yourself, copy the password from Job-Site Accounts.
-- If you change a password on the site, save it there too (or `uv run keyring set apply-ats <site>`, which Apply moves into the secrets file at its next read), or Apply's next sign-in there fails.
+- To sign in yourself, copy the password from that tab.
+- If you change a password on the site, save it there too (or `uv run keyring set apply-ats <site>`, which a Developer checkout moves into the secrets file the next time a launch looks that site up), or Apply's next sign-in there fails.
 
 ## 3. Each Worker profile signed in to Google, by hand
 

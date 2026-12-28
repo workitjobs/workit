@@ -664,3 +664,7 @@ verification, Turnstile on signup, the company gate, accepted risks) and
 `frontend/CLAUDE.md`, "Auth and the API" (Turnstile on sign-in and its
 widget, `/auth/confirm`, password reset, the Secure cookie flag). Per-IP
 rate limiting is still not set up; Cloudflare's own can add it (ADR 0004).
+Turnstile is not on OAuth, which has its own challenge. Supabase's
+"Automatic linking" is on: a password signup for an email that later uses
+Google links both, and email verification keeps an attacker from claiming
+someone else's address first.

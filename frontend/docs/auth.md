@@ -27,7 +27,7 @@ signup or OAuth path.
   `supabase.auth.signUp()`, which can only write `user_metadata`, a field the
   user can edit, so it cannot be trusted with the account type — and then
   redirects to `/signup/check-email`, since email verification is required
-  (`docs/auth.md`). **The Company tab is hidden with the business side**
+  (the root `docs/auth.md`). **The Company tab is hidden with the business side**
   (KAN-239): `components/account-type-switcher.tsx` shows no switcher and
   always submits `applicant`; its commented-out block brings it back. When
   shown, the Company tab opens on Create Company; Join a Company is shown

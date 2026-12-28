@@ -68,7 +68,7 @@ the uninstall). In PowerShell, from `apply-agent\`:
 
 Tested on 2026-12-21: Setup took 4 s and opened the window; it added
 `%LocalAppData%\WorkItAutoApply\`, both shortcuts, the sign-in link's key
-and the Apps list's entry (WorkIt for Mac, 0.1.0, WorkIt). The
+and the Apps list's entry (WorkIt Auto Apply, 0.1.0, WorkIt; now WorkIt). The
 uninstall took 2 s and removed all of them and the host key, and the data
 folder kept only those two files.
 
@@ -417,7 +417,7 @@ source instead, with `STUDENT = False` and the data folder `~/.config/apply`.
     unpacked the folder the app puts on the clipboard. It ends when a real
     Worker says hello through the app's relay.
 - **Sign-in:** Settings, Sign Out, then Connect in Browser, and Connect on
-  WorkIt's page. The browser asks to open WorkIt for Mac; the app comes to the front, signed in. A
+  WorkIt's page. The browser asks to open WorkIt; the app comes to the front, signed in. A
   checkout's sign-in helper also claims `workit-auto-apply://`. If the link
   goes to it, unregister it (`lsregister -u ~/.config/apply/"WorkIt Auto
   Apply Sign-In.app"`, the full `lsregister` path is in

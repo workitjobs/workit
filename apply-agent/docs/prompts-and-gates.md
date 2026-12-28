@@ -142,3 +142,23 @@ rehearsal's Record keeps them in `usage.json`, its summary line names the
 four biggest stages after its tokens ("351,014 tokens (research 290k, edit
 61k ×2)"), and each call's Trace line carries its own row. Measure a change
 to a prompt, a cap or a model by these rows, before and after.
+
+## Tried and dropped
+
+The essay writer's first plan (2026-10-22) tried these. Each comes back
+only if a test shows it helps.
+
+- **A Claude Code skill.** Skills don't load under
+  `--disable-slash-commands`, a skill cost 13x the input tokens, and the
+  model ignored its instructions. The guides are plain files instead.
+- **The 1-10 reader review** (`writing._review`). It raised unsupported
+  claims from 8 to 13.
+- **Two candidates, the pairwise pick, the 3x checklist critic and its
+  repair loop.** In the eval the new writer made 11 unsupported claims to
+  the old writer's 3, each one a slot a guide asked for with nothing in the
+  Story bank to back it. So evidence comes first, and a slot with no fact
+  becomes an Essay fact question.
+- **The paired judge.** One model played every reader, it favoured length,
+  and it used no per-type criteria. Lisul's blind picks decide instead.
+- **Automatic prompt tuning (DSPy, GEPA).** Not before about 100 labels.
+  A prompt is never tested on the set it was tuned on.

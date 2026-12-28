@@ -129,7 +129,7 @@ export function ApplyButton({
     <>
       {/* sm, as every action in the bar it sits in (./action-bar.tsx): lg
           stood 12px over Ask Scout and Tailor My Resume (frontend/docs/
-          design.md, "Pick a button's size by where it sits"). */}
+          design.md, "Components", the Button's sizes). */}
       {/* PICK A RESUME IS HIDDEN FOR NOW: Apply Now is a plain link to the
           employer's posting, in a new tab. A signed-in applicant who has
           not marked the job gets "Did You Apply?" behind that tab, from the

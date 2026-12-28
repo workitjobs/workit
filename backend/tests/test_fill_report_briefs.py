@@ -3,7 +3,7 @@ Fix reports (KAN-369): a report a coding agent can act on. A student's report
 carries the form's structure, the fill's timeline and the form's HTML with
 values taken out; it names its sender, who alone (and the admins) may read
 it. Admins (WORKIT_ADMINS) list, triage and export it as a Markdown fix
-brief. backend/CLAUDE.md's "Fix reports" has the rules.
+brief. backend/CLAUDE.md's "Problem reports from the extension's panel" has the rules.
 """
 
 import uuid

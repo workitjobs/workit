@@ -289,7 +289,7 @@ as the real kind of app it stands for, in that app's own kind of colour
 PDF icons, amber for what has gone stale), never WorkIt's violet and
 never a real product's logo or name. One picture moves for good: the browser's four tabs take turns,
 each a company's job board on the hiring system that company is on
-(`frontend/CLAUDE.md`, the problems). **Mock UI in a picture follows
+(`scraper/boards.csv` names it). **Mock UI in a picture follows
 four rules**: one type system for
 the whole set (`T` in problem-scenes.tsx: five roles, two weights, one
 case), so things that take turns in one place differ by layout and

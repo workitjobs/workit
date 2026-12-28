@@ -431,8 +431,8 @@ function Pill({
 /** The scroll's cues, in progress from the section's top meeting the
  * screen's foot to the end of its short pin: the flood rises as the stage
  * comes up, the fit three sort a third into the pin, the steps light near
- * its end. Each phase then plays in time ("Scroll cues, time plays",
- * frontend/CLAUDE.md), and scrolling back plays it back. */
+ * its end. Each phase then plays in time (scene-time.ts says how a cue
+ * holds), and scrolling back plays it back. */
 const PHONE_CUES: Cue[] = [
   { at: 0.3, to: 0 },
   { at: 0.7, to: 1 },

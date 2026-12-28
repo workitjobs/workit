@@ -7,10 +7,11 @@ Loaded on top of the root `../CLAUDE.md` when you work in `apply-agent/`.
 Apply is a command-line agent that applies to job postings for one person.
 It reads a job posting, fills the application form in Chrome through the
 Fill engine, writes the answers and essays through WorkIt's Model route
-(`claude -p` for a developer who sets `ask_model: claude`), and shows the
-Apply window: the website's rail, with Auto Apply's Queue, Application Info
-and Job-Site Accounts (`window/src/app.tsx`). A rehearsal fills the form and never
-submits. It runs on the person's own Mac, with their own Chrome.
+(`claude -p` for a developer who sets `ask_model: claude`), and shows a
+window. `rehearse` and `run` open the developer's Apply window
+(`dashboard.py`: Start, Needs you, Live, History, Answers, Accounts);
+`apply app` and the Student build show the website's rail with Auto Apply
+(`window/src/app.tsx`). A rehearsal fills the form and never submits. It runs on the person's own Mac, with their own Chrome.
 WorkIt for Mac, the Student build of Apply (KAN-723), is released: a desktop
 app for students, beside the extension (`docs/app-build.md`). It makes
 every model call through WorkIt's Model route and does no research (ADR
@@ -235,7 +236,7 @@ this folder's `CLAUDE.md` for its area.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
 - `docs/plain-workers/guide.md`: `apply/plain/`, `worker_mode`, `--into`, or the worker extension; `docs/plain-workers/worker-extension-todo.md` for its store package and what is left.
 - `docs/plain-workers/PROTOCOL.md`: a message between Apply and the worker extension.
-- `docs/research/`: research behind past decisions; each note's Status line says what was built.
+- `docs/research/`: research behind past decisions; each note's Status line says what was built. Read the note before changing its area: plain Workers, Employer account sign-in, a held form's session keep-alive (`session-timeouts.md`), Workers out of the student's view (`workers-out-of-view.md`, F10), held forms in a Worker's windows (`held-forms-in-tabs.md`: a window, not a tab, and at most 4 held forms per Worker on 8 GB), and a Worker's Chrome crash (`held-forms-after-a-crash.md`: no tab comes back).
 
 ## The data folder (`APPLY_HOME`)
 
