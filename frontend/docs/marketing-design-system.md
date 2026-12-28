@@ -4,7 +4,7 @@ The rules for every page in `app/(landing)/`: the home page, the feature
 pages, Pricing, the Resources pages and the legal pages. Set 2026-11-19,
 after the user found the site still looked AI-made (the violet glass
 buttons, the bordered sign-up buttons, the lavender gradient on cards).
-`home-page-review.md` has the Calendly review behind it. The app's own
+The app's own
 screens follow `design.md`, not this file.
 
 ## The makeover narrowed to the hero (2026-11-21)
@@ -16,7 +16,7 @@ A hero in that look was built, and in the page, above sections still in
 this system, the user found it off. The user then kept everything from
 the logo strip down and had only the hero redrawn in this system. **So
 every rule below is in force**, and the lifted four were never used.
-`home-page-makeover-brief.md` has the record and what it taught: a new
+What it taught: a new
 look needs the whole page, and one section in it reads as a mistake.
 
 ## Principles

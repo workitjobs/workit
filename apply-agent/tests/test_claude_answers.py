@@ -1815,7 +1815,7 @@ def test_the_review_is_told_which_answers_are_lisuls_own_from_the_bank(monkeypat
     assert any(row.get("his_own_answer") for row in reviewed["data"]["rows"])
 
 
-# The plan stage (apply/docs/essay-writer-plan.md, decision 3): one call plans
+# The plan stage: one call plans
 # the whole form, code checks it, and the draft follows it.
 FIGMA = Posting("p", "Figma", "Software Engineer Intern", "https://jobs.example.com/1")
 HITACHI = "Intern project: computer-vision depot bus tracker (lead, 13-intern team)"

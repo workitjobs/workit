@@ -34,9 +34,8 @@ export const metadata: Metadata = {
 };
 
 /**
- * The page at /, redesigned in KAN-923 after Calendly's home page
- * (frontend/docs/home-page-review.md) and being redrawn section by section
- * since (frontend/docs/home-page-makeover-brief.md says what was tried):
+ * The page at /, redesigned in KAN-923 after Calendly's home page and
+ * redrawn section by section since:
  * the hero says what WorkIt is, then each section leads into the next:
  * proof the jobs are real (the logo strip), where applications get lost
  * (the problems), why WorkIt exists over the whole pipeline as four cells

@@ -521,7 +521,6 @@ an MCP tool for updates, Gmail push, Outlook and forwarding.
 - `frontend/CLAUDE.md` and `frontend/docs/screens.md`: Connect Gmail, the
   Updates list, the callback route.
 - `tracker.ts`'s header: dated events are now stored.
-- `docs/architecture.md`: Gmail as a new outside service.
 - The root `CLAUDE.md`'s pointer to this file: from "draft" to "built", and
   what was built.
 - `GLOSSARY.md`: **Update** (a proposed change from one email) and

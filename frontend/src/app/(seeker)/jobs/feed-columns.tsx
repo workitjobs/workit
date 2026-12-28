@@ -14,7 +14,7 @@ import type { ReactNode } from "react";
  * column, so their six facts stay on one row and every card is 241px tall
  * (`ONE_ROW_FACTS`, from about a 1190px card). A narrower page would squeeze
  * them to two rows (295px), which is why the right column tried on
- * 2026-11-09 came out (../../../../../docs/auto_apply_in_jobs.md): from xl
+ * 2026-11-09 came out: from xl
  * it narrowed the cards on a 1280px window. Below 102rem there is no column
  * and the cards fill the page, as they have since 2026-12-16, so no bare
  * ground shows beside them.

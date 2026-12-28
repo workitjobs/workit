@@ -249,8 +249,6 @@ with the failure it prevents.
   applications by hand. Read it before changing
   application stages, the tracker's dated events or anything that reads a
   student's email.
-- `docs/whats-new-2026-11-05.md` — what a teammate must do after the rename to
-  `workitjobs`, and the new Apply settings and commands.
 - `docs/desktop_application_auto_apply.md` — KAN-723's design for WorkIt
   Auto Apply, decided 2026-11-13, being built (its section 6 says where
   each workstream stands): Apply as a downloadable Mac
@@ -309,25 +307,12 @@ with the failure it prevents.
   Mac run on developers' own Macs, and PR labels choose which. Read it before
   you change `mac-tests.yml`, answer where a PR's Mac tests run or why they
   wait, or help someone set up a Mac.
-- `docs/auto_apply_in_jobs.md` — a plan, superseded the same day
-  (2026-11-09) by a 1024px Cards column and a queue count on the sidebar's
-  Auto Apply row, which stays; kept for its reasons. A right column came
-  back from 102rem of page (KAN-1132, 2026-12-21). It proposed: the
-  Auto Apply queue becomes a tab of the Jobs page (`/jobs/queue`, with a
-  redirect from `/auto-apply`), the Jobs page gets a 960px column and a
-  right column, and the sidebar loses its Auto Apply row. Application
-  Info never went back to Profile (KAN-550); since 2026-12-21 it is in
-  Settings (`/settings/<part>`), and `/auto-apply/info` forwards there.
-  Read it before changing the seeker sidebar, the Jobs page's layout or
-  any `/auto-apply` address.
 - `docs/secrets.md` — KAN-899, being set up: every shared secret lives in
   Infisical (`workit-dev`, `workit-prod` and `workit-logins`, every team
   member an Admin of all three), and GitHub and Cloudflare hold copies a sync or a workflow
   writes; how to pull a `.env`, change a value and load the first values.
   Read it before adding, changing or sharing any secret.
 - `docs/search.md` — how the Jobs page's search reads a query.
-- `docs/architecture.md` — how the halves fit together, for a reader new to
-  the repo.
 - `docs/job-pipeline.md` — the job pipeline end to end, in plain terms. A
   change to how jobs are scraped, imported, stored, served or filtered updates
   it alongside the `CLAUDE.md` beside the code.

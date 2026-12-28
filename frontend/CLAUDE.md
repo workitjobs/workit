@@ -405,8 +405,7 @@ PR until KAN-296 deletes it, and nothing is set or checked there (root
   motion (no `useScroll`), pins nothing, and holds its loops off screen
   (`hold-offscreen.tsx`). **Still open:** it has a few single pauses of
   50 to 130 ms while scrolling, spent in Lenis's scroll handler.
-- **The home page since KAN-923** (2026-11-19, after Calendly's home page;
-  the review and the agreed direction are in `docs/home-page-review.md`).
+- **The home page since KAN-923** (2026-11-19, after Calendly's home page).
   The user found the old page AI-made: a rolling gradient headline, one
   heading size, and scenes that pinned whole screens. The order, each
   section leading into the next, is `page.tsx`: the hero (a fixed
@@ -2578,7 +2577,7 @@ selling line that says what the product does** and "See how", a
   app's own violet, since that is how the app looks, and Auto Apply's
   keep the app's green for a filled field and its amber for "Needs You".
 - **A makeover of the home page narrowed to its hero** (2026-11-20 to
-  21; `docs/home-page-makeover-brief.md`). After Loopsii the user lifted
+  21). After Loopsii the user lifted
   four of these rules for a day and picked, from five live directions, a
   look of flat pastel tiles. Its hero was built, and in the page, above
   sections still in this system, the user found it off; everything from

@@ -276,6 +276,10 @@ has no vector. Python scoring never runs over the whole feed.
 details, including why their migration must reach the database **before** the
 code that maps them is deployed.
 
+Pass an embedding to pgvector's SQLAlchemy distance methods
+(`cosine_distance`) as a list or array, never as a string: the `VECTOR`
+bind processor rejects a string, and recommendations answered 500.
+
 ## Configuration
 
 Only the team computer sets `EMBEDDING_PROVIDER=ollama`, with Ollama at
