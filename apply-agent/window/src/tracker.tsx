@@ -289,7 +289,8 @@ function Menu({ label, open, setOpen, children }: { label: string; open: boolean
   };
   return (
     <div ref={root} className="relative inline-block" onKeyDown={keys}>
-      <button ref={button} aria-label={label} aria-haspopup="menu" aria-expanded={open} className={GLYPH} onClick={() => setOpen(!open)}>
+      {/* Two steps darker than the row's hover grey (KAN-1174): in GLYPH's own, the ⋯ had no fill a hovered row could show, and one step (--color-selected) was too faint. The card edge's grey is the next neutral the tokens have. */}
+      <button ref={button} aria-label={label} aria-haspopup="menu" aria-expanded={open} className={cx(GLYPH, "hover:bg-border-surface aria-expanded:bg-border-surface aria-expanded:text-ink")} onClick={() => setOpen(!open)}>
         <DotsThreeIcon weight="bold" className="size-5" />
       </button>
       {open && (
