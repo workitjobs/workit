@@ -8,6 +8,7 @@ import re
 import uuid
 
 import httpx
+import jwt
 import pytest
 
 from app.deps import get_current_account, token_applicant
@@ -867,15 +868,32 @@ async def test_a_render_of_an_unknown_template_answers_422(student):
     assert res.status_code == 422
 
 
-async def test_a_render_takes_the_token_of_the_paths_applicant_only(student, database):
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    copy = await _copy(client, me, resume_id)
-    other = f"/applicants/{uuid.uuid4()}"
-    res = await client.post(f"{other}/built-resumes/{resume_id}/render", json={
-        "changes": {"bullets": []}, "source": copy})
-    assert res.status_code == 403
+async def test_a_render_takes_the_token_of_the_paths_applicant_only(monkeypatch):
+    # The real `token_applicant`: only the signature check below it is stood
+    # in for, since it needs Supabase's keys. The body is empty, so a token
+    # that passes answers 422 and nothing compiles
+    me = uuid.uuid4()
+    tokens = {
+        "mine": {"sub": str(me), "app_metadata": {"account_type": "applicant"}},
+        "another student's": {"sub": str(uuid.uuid4()), "app_metadata": {"account_type": "applicant"}},
+        "a company's": {"sub": str(me), "app_metadata": {"account_type": "company"}},
+        "no account type": {"sub": str(me), "app_metadata": {}},
+    }
+
+    async def decode(token):
+        if token not in tokens:
+            raise jwt.InvalidTokenError("bad or expired")
+        return tokens[token]
+
+    monkeypatch.setattr("app.deps.decode_access_token", decode)
+    answers = {}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        for token in (*tokens, "bad", None):
+            headers = {"Authorization": f"Bearer {token}"} if token else {}
+            res = await client.post(f"/applicants/{me}/built-resumes/{uuid.uuid4()}/render", json={}, headers=headers)
+            answers[token] = res.status_code
+    assert answers == {"mine": 422, "another student's": 403, "a company's": 403,
+                       "no account type": 401, "bad": 401, None: 401}
 
 
 # Page settings (KAN-435): the render and the save go side by side
