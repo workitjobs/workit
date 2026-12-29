@@ -30,6 +30,7 @@ from apply import (
     asking,
     essays,
     home,
+    plan_sources,
     presubmit,
     probe,
     regenerate,
@@ -1430,6 +1431,88 @@ def test_an_essays_question_for_lisul_is_a_missing_fact_and_his_answer_writes_th
     assert PICKED in plans(second)[0]["prompt"]  # the plan quotes it from this form's answers
     assert row.status == "submitted", row.reason
     assert [a for label, a in form.submitted[0].items() if label.startswith(PROJECT)] == [quoted]
+
+
+def test_dynamic_plan_keeps_requested_gap_without_inheriting_unasked_guide_slots(monkeypatch):
+    monkeypatch.setattr(plan_sources, "VERSION", 3)
+    posting = Posting("local", "Example", "Farm assistant", "https://example.com/apply")
+    q = Question("a", "Describe a time you changed irrigation. How much water did you save?", "textarea", True)
+    fact = "- I installed drip irrigation in the community garden."
+    bank = "# Story bank: Example\n" + fact + "\n"
+    monkeypatch.setattr(essays, "story_bank", lambda company: bank)
+
+    def ask_kind(kind, data):
+        assert kind == "essays.plan"
+        source = re.search(r"\[(\d+)\] - I installed", data["sources"])[1]
+        return {"plan": {"q1": {"story": source, "parts": [
+            {"request": "irrigation change", "source_ids": [source], "employer": False, "ask": ""},
+            {"request": "water saved", "source_ids": [], "employer": False, "ask": "How much water did you save?"},
+        ]}}}
+
+    plan = essays.plan(SimpleNamespace(ask_kind=ask_kind), posting, [q], ApplicantProfile({}, home.HOME))[q]
+    assert plan.parts == ("irrigation change", "water saved")
+    assert plan.story == fact and plan.slots[0].quotes == (fact,)
+    assert plan.missing == ("Essay fact: How much water did you save?",)
+    assert plan.closest and not plan.asks
+    assert not plan.shown()["angle"] and "water saved" in plan.shown()["parts"]
+
+
+def test_a_short_line_cited_by_its_id_is_evidence_and_a_short_copied_quote_is_not():
+    # The 20 characters a copied quote needs made v3 ask for a language the Story bank states.
+    bank = "# Story bank: Kim\n## Shop\n- Ran the till.\n## Radio\n- Edited interviews for the campus station.\n"
+    question = Question("a", "What was your first job?", "textarea", True)
+    evidence = plan_sources.Evidence()
+    evidence.number(bank, "story")
+    entry = evidence.requests({"story": "2", "parts": [
+        {"request": "first job", "employer": False, "source_ids": ["2"], "ask": ""}]}, question.label, "general")
+    cited = replace(essays._plan(entry, "general", question), question_driven=True)
+    held = f"<story_bank>\n{bank}</story_bank>"
+    assert not essays.check_plan({"q1": cited}, "", bank, held=held)
+    backed = essays._backed(cited, held)
+    assert backed.slots[0].quotes == ("- Ran the till.",) and not backed.asks and not backed.missing
+    assert essays.picked([replace(backed, story="")], bank, "")[0] == "## Shop\n- Ran the till.\n"
+    assert not essays._holds(essays._quotable(held), "Ran the till.")
+
+
+def test_an_applicants_line_counts_when_the_model_calls_the_request_the_employers():
+    # Local Qwen read "a mistake you made at work" as about the employer, cited the right line, and lost it.
+    evidence = plan_sources.Evidence()
+    evidence.number("- I burned a tray of bacon and told the head cook straight away.", "story")
+    evidence.number("Cooks report mistakes at once.", "employer")
+    asked = lambda ids: evidence.requests({"story": "1", "parts": [
+        {"request": "a mistake at work", "employer": True, "source_ids": ids, "ask": ""}]}, "A mistake?", "general")
+    alone = asked(["1"])
+    assert alone["story"].startswith("- I burned")
+    assert [(s["slot"], len(s["quotes"])) for s in alone["slots"]] == [("1. Applicant: a mistake at work", 1)]
+    # Each side keeps its own name, so the writer never tells the employer's fact as the applicant's.
+    assert [(s["slot"], s["quotes"][0][:8]) for s in asked(["2", "1"])["slots"]] == [
+        ("1. Applicant: a mistake at work", "- I burn"), ("1. Employer: a mistake at work", "Cooks re")]
+    assert [s["slot"] for s in asked([])["slots"]] == ["1. Employer: a mistake at work"]
+    both = {"request": "a mistake at work", "employer": True, "source_ids": ["1", "2"], "ask": ""}
+    assert len(evidence.requests({"story": "1", "parts": [both] * 20}, "", "general")["slots"]) == 20  # the writer's most
+
+
+def test_request_evidence_rejects_document_titles_and_cross_source_citations():
+    evidence = plan_sources.Evidence()
+    assert evidence.number("# Story bank: Example", "story") == "# Story bank: Example"
+    evidence.number("The employer requires an active license.", "employer")
+    assert not evidence.stories
+    expanded = evidence.requests({"story": "1", "parts": [
+        {"request": "your license", "employer": False, "source_ids": ["1", "999"]},
+        {"request": "their requirement", "employer": True, "source_ids": ["1"]},
+    ]}, "License?", "general")
+    assert not expanded["story"] and not expanded["slots"][0]["quotes"]
+    assert expanded["slots"][1]["quotes"] == ["The employer requires an active license."]
+    evidence.number("I attended a training seminar.", "story")
+    unsupported = evidence.requests({"story": "2", "parts": [
+        {"request": "license", "employer": False, "source_ids": [], "ask": "Which license do you hold?"},
+    ]}, "License?", "general")
+    assert not unsupported["story"]
+    question = Question("license", "Which license do you hold?", "textarea", True)
+    raw = replace(essays._plan(unsupported, "general", question), question_driven=True)
+    checked = essays._backed(raw, "I attended a training seminar.")
+    assert checked.asks == checked.missing == ("Essay fact: Which license do you hold?",)
+    assert not checked.closest
 
 
 def test_an_essay_the_story_bank_tells_in_part_is_written_from_it_never_held(monkeypatch):

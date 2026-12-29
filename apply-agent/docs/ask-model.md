@@ -124,8 +124,9 @@ route, and behind it is `student.NoClaude`, never `claude -p`, so
   on: it is a setup error, not a busy provider.
 - **Schemas.** Each call tries up to three modes, the next one after a 400:
   Groq's strict mode (`strict` rewrites the schema: every property required,
-  every object closed, a property the schema didn't require nullable, its
-  null dropped from the answer, so callers get `claude -p`'s shape); the
+  every object closed, those in `$defs` too, a property the schema didn't
+  require nullable, its null dropped from the answer, so callers get
+  `claude -p`'s shape); the
   schema as given; then plain JSON with the schema in the system prompt.
   Every answer is checked against the schema (`_misfit`: types, required
   properties, enums, items). A reply in a code fence is read.
