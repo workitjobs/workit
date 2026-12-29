@@ -26,6 +26,8 @@ pytestmark = pytest.mark.anyio
 WHY = {"name": "question_7", "label": "Why do you want to work here?", "required": True, "max_length": 300}
 CLEAN = "At Acme I cut page load time by 30%, and I want to keep making pages fast on your team."
 SAMPLE = "Nothing teaches you a codebase like the night it breaks in production."
+PROUD = {"name": "question_8", "label": "Tell us about a project you are proud of.", "required": False, "max_length": None}
+PROUD_ANSWER = "At Acme I cut page load time by 30%."
 
 CHECKS = {
     "machine-made words": ("I am passionate about this journey and eager to join!", "machine-written"),
@@ -45,58 +47,59 @@ async def _company(database, job: str, name: str) -> None:
         await session.commit()
 
 
-@pytest.mark.parametrize("check", CHECKS)
-async def test_each_check_refuses_a_failing_answer_and_passes_a_clean_one(running, applicant, database, monkeypatch, check):  # noqa: F811
-    failing, reason = CHECKS[check]
+def _saver(client, job):
+    async def save(*answers):
+        return await client.call_tool("save_answers", {"job_id": job, "answers": list(answers)})
+    return save
 
+
+def _why(answer=CLEAN, **more):
+    return {"name": "question_7", "answer": answer, **more}
+
+
+async def _review(database, job):
+    async with database() as session:
+        return (await session.execute(text(
+            "SELECT review FROM written_answers WHERE job_id = :j AND name = 'question_7'"), {"j": job})).scalar_one()
+
+
+async def test_each_check_refuses_a_failing_answer_and_a_clean_one_passes(running, applicant, database, monkeypatch):  # noqa: F811
     async def samples(db, applicant_id):
         return [SAMPLE]
 
-    monkeypatch.setattr(written, "writing_samples", samples)  # stands in for the samples KAN-384 keeps
+    monkeypatch.setattr(written, "writing_samples", samples)
     me, (job, other) = await _student_queues(database, applicant, 2)
     await _company(database, other, "Globex")
     await _tab_asks(me, job, WHY)
-
+    wrong = {}  # every failing check, by name: one does not hide the next
     async with claude(applicant) as client:
-        refused = await client.call_tool("save_answers", {"job_id": job, "answers": [{"name": "question_7", "answer": failing, **WRITTEN}]})
-        # Nothing reached the tab.
-        assert (await _tab_asks(me, job))[0]["answer"] is None
-        saved = await client.call_tool("save_answers", {"job_id": job, "answers": [{"name": "question_7", "answer": CLEAN, **WRITTEN}]})
-
-    assert refused.is_error, check
-    message = refused.content[0].text
-    assert "question_7" in message and reason in message, message
+        save = _saver(client, job)
+        for check, (failing, reason) in CHECKS.items():
+            refused = await save(_why(failing, **WRITTEN))
+            message = refused.content[0].text if refused.content else ""
+            tab = (await _tab_asks(me, job))[0]["answer"]
+            if not (refused.is_error and "question_7" in message and reason in message and tab is None):
+                wrong[check] = (message, tab)
+        saved = await save(_why(**WRITTEN))
+    assert wrong == {}
     assert saved.is_error is False, saved.content
     assert (await _tab_asks(me, job))[0]["answer"] == CLEAN
 
 
-async def test_an_answer_the_student_reads_first_is_saved_and_named_back(running, applicant, database):  # noqa: F811
+async def test_one_failing_answer_keeps_the_others_from_saving_and_a_saved_one_is_named_to_read_first(running, applicant, database):  # noqa: F811
     me, (job,) = await _student_queues(database, applicant, 1)
-    proud = {"name": "question_8", "label": "Tell us about a project you are proud of.", "required": False, "max_length": None}
-    await _tab_asks(me, job, WHY, proud)
-
+    await _tab_asks(me, job, WHY, PROUD)
     async with claude(applicant) as client:
-        saved = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": CLEAN, **WRITTEN}, {"name": "question_8", "answer": "At Acme I cut page load time by 30%.", **WRITTEN}]})
-
-    assert saved.is_error is False, saved.content
-    # Saved and filled like any answer, but "why here" is named for the student to read before Submit.
-    assert saved.structured_content["read_first"] == ["question_7"]
-    assert [q["answer"] for q in await _tab_asks(me, job)] == [CLEAN, "At Acme I cut page load time by 30%."]
-
-
-async def test_one_failing_answer_keeps_the_others_from_saving(running, applicant, database):  # noqa: F811
-    me, (job,) = await _student_queues(database, applicant, 1)
-    proud = {"name": "question_8", "label": "Tell us about a project you are proud of.", "required": False, "max_length": None}
-    await _tab_asks(me, job, WHY, proud)
-
-    async with claude(applicant) as client:
-        refused = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": CLEAN, **WRITTEN}, {"name": "question_8", "answer": "A robust tool!", **WRITTEN}]})
-
+        save = _saver(client, job)
+        refused = await save(_why(**WRITTEN), {"name": "question_8", "answer": "A robust tool!", **WRITTEN})
+        assert [q["answer"] for q in await _tab_asks(me, job)] == [None, None]
+        saved = await save(_why(**WRITTEN), {"name": "question_8", "answer": PROUD_ANSWER, **WRITTEN})
     assert refused.is_error
     assert "question_8" in refused.content[0].text and "question_7" not in refused.content[0].text
-    assert [q["answer"] for q in await _tab_asks(me, job)] == [None, None]
+    assert saved.is_error is False, saved.content
+    # Saved like any answer, but "why here" is named for the student to read before Submit
+    assert saved.structured_content["read_first"] == ["question_7"]
+    assert [q["answer"] for q in await _tab_asks(me, job)] == [CLEAN, PROUD_ANSWER]
 
 
 async def test_an_answer_about_one_company_never_enters_the_answer_bank(running, applicant, database):  # noqa: F811
@@ -126,91 +129,54 @@ async def test_an_answer_about_one_company_never_enters_the_answer_bank(running,
     assert [q["answer"] for q in await _tab_asks(me, acme)] == ["No", "Nights"]
 
 
-async def test_a_written_answer_needs_its_claim_check_and_keeps_only_its_plan(running, applicant, database):  # noqa: F811
-    me, (job,) = await _student_queues(database, applicant, 1)
-    await _tab_asks(me, job, WHY)
-    cut = ["I led the whole team"]
-
-    async with claude(applicant) as client:
-        unchecked = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": CLEAN}]})
-        saved = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": CLEAN, **WRITTEN, "unsupported": cut}]})
-
-    assert unchecked.is_error and "claim check" in unchecked.content[0].text
-    assert saved.is_error is False, saved.content
-    async with database() as session:
-        stored = (await session.execute(text(
-            "SELECT review FROM written_answers WHERE job_id = :j AND name = 'question_7'"), {"j": job})).scalar_one()
-    assert list(stored) == ["plan"]
-
-
-async def test_a_claim_the_check_cut_must_be_gone_from_the_answer(running, applicant, database):  # noqa: F811
-    me, (job,) = await _student_queues(database, applicant, 1)
-    await _tab_asks(me, job, WHY)
-
-    async with claude(applicant) as client:
-        kept = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": CLEAN, **WRITTEN, "unsupported": ["cut page load time by 30%"]}]})
-
-    assert kept.is_error and "still" in kept.content[0].text
-    assert (await _tab_asks(me, job))[0]["answer"] is None
-
-
-async def test_a_number_from_the_companys_checked_brief_is_allowed_and_an_invented_one_refused(running, applicant, database):  # noqa: F811
+async def test_the_company_brief_backs_a_number_and_the_answers_named_fact(running, applicant, database):  # noqa: F811
     me, (job,) = await _student_queues(database, applicant, 1)
     await _company(database, job, "Initech")
+    fact = "Initech launched Ledger in 37 countries."
     async with database() as session:
         session.add(Company_Brief(company_key=briefs.company_key("Initech"), company="Initech", saved_at=text("now()"), facts=[{
-            "category": "launches", "fact": "Initech launched Ledger in 37 countries.",
-            "url": "https://initech.example/news", "quote": "Ledger is now live in 37 countries", "published": "2026-03",
-        }]))
+            "category": "launches", "fact": fact, "url": "https://initech.example/news",
+            "quote": "Ledger is now live in 37 countries", "published": "2026-03"}]))
         await session.commit()
     await _tab_asks(me, job, WHY)
-
+    answer = "Ledger reaching {} countries is why I want in; at Acme I cut page load time by 30%."
+    plan = {"type": "why-company", "company_fact": fact, "slots": [
+        {"slot": "company-fact", "quotes": [fact]}, {"slot": "own-match", "quotes": ["Cut page load time by 30%"]}]}
     async with claude(applicant) as client:
-        invented = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": "Ledger reaching 90 countries is why I want in; at Acme I cut page load time by 30%.", **WRITTEN}]})
-        from_brief = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": "Ledger reaching 37 countries is why I want in; at Acme I cut page load time by 30%.", **WRITTEN}]})
-
+        save = _saver(client, job)
+        invented = await save(_why(answer.format(90), **WRITTEN))
+        from_brief = await save(_why(answer.format(37), **WRITTEN))
+        planned = await save(_why(answer.format(37), plan=plan, unsupported=[]))
     assert invented.is_error and "90" in invented.content[0].text, invented.content
     assert from_brief.is_error is False, from_brief.content
+    assert planned.is_error is False, planned.content
+    async with database() as session:
+        named = (await session.execute(text(
+            "SELECT named_fact FROM written_answers WHERE job_id = :j AND name = 'question_7'"), {"j": job})).scalar_one()
+    assert named == {"fact": fact, "url": "https://initech.example/news"}
 
 
-async def test_a_company_named_only_in_skills_or_bullets_is_still_another_applications(running, applicant, database):  # noqa: F811
-    me, (job, other) = await _student_queues(database, applicant, 2)
-    await _company(database, other, "Globex")
-    async with database() as session:  # Globex as a tool and in a bullet, never where the student worked
-        await session.execute(text("UPDATE bank_skills SET name = 'Globex' WHERE applicant_id = :a AND name = 'Docker'"),
-                              {"a": applicant})
-        await session.execute(text("UPDATE bank_bullets SET text = 'Wrote the Globex plugin''s tests' "
-                                   "WHERE text = 'Wrote the billing service''s tests'"))
+async def test_where_the_student_worked_or_studied_is_theirs_to_name_but_not_a_company_in_skills_or_bullets(running, applicant, database):  # noqa: F811
+    me, (job, globex, acme, school) = await _student_queues(database, applicant, 4)
+    for posting, company in ((job, "Initech"), (globex, "Globex"), (acme, "Acme"), (school, "Stony Brook University")):
+        await _company(database, posting, company)
+    # The school only as the education entry's title, not an award's issuer. The
+    # answered job is at a company no answer names: its own is always allowed
+    async with database() as session:
+        await session.execute(text("UPDATE bank_entries SET organization = NULL WHERE applicant_id = :a AND section = 'awards'"), {"a": applicant})
         await session.commit()
     await _tab_asks(me, job, WHY)
-
     async with claude(applicant) as client:
-        refused = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": "At Acme I cut page load time by 30%, and I want that at Globex.", **WRITTEN}]})
-
+        save = _saver(client, job)
+        for where in ("Acme", "Stony Brook University"):
+            saved = await save(_why(f"At {where} I learned to cut page load time by 30%, and I want to keep making pages fast.", **WRITTEN))
+            assert saved.is_error is False, (where, saved.content)
+        async with database() as session:
+            await session.execute(text("UPDATE bank_skills SET name = 'Globex' WHERE applicant_id = :a AND name = 'Docker'"), {"a": applicant})
+            await session.execute(text("UPDATE bank_bullets SET text = 'Wrote the Globex plugin''s tests' WHERE text = 'Wrote the billing service''s tests'"))
+            await session.commit()
+        refused = await save(_why("At Acme I cut page load time by 30%, and I want that at Globex.", **WRITTEN))
     assert refused.is_error and "Globex" in refused.content[0].text, refused.content
-
-
-@pytest.mark.parametrize("where", ["Acme", "Stony Brook University"])
-async def test_where_the_student_worked_or_studied_is_theirs_to_name(running, applicant, database, where):  # noqa: F811
-    me, (job, other) = await _student_queues(database, applicant, 2)
-    await _company(database, other, where)
-    async with database() as session:  # the school only as the education entry's title, not an award's issuer
-        await session.execute(text("UPDATE bank_entries SET organization = NULL WHERE applicant_id = :a AND section = 'awards'"),
-                              {"a": applicant})
-        await session.commit()
-    await _tab_asks(me, job, WHY)
-    answer = f"At {where} I learned to cut page load time by 30%, and I want to keep making pages fast."
-
-    async with claude(applicant) as client:
-        saved = await client.call_tool("save_answers", {"job_id": job, "answers": [{"name": "question_7", "answer": answer, **WRITTEN}]})
-
-    assert saved.is_error is False, saved.content
 
 
 # --- The Essay plan (KAN-369) ---
@@ -219,77 +185,36 @@ def _with(plan_changes: dict) -> dict:
     return {**WRITTEN, "plan": {**WRITTEN["plan"], **plan_changes}}
 
 
-async def test_a_written_answer_needs_its_plan_and_keeps_it(running, applicant, database):  # noqa: F811
+async def test_a_written_answer_needs_its_claim_check_its_plan_and_its_own_story(running, applicant, database):  # noqa: F811
     me, (job,) = await _student_queues(database, applicant, 1)
-    await _tab_asks(me, job, WHY)
-    invented = {"slots": [{"slot": "answer", "quotes": ["Cut page load time by 45%"]},
-                          {"slot": "episode", "quotes": ["Wrote the billing service's tests"]}]}
+    await _tab_asks(me, job, WHY, PROUD)
+    tests = {"slot": "episode", "quotes": ["Wrote the billing service's tests"]}
+    invented = {"slots": [{"slot": "answer", "quotes": ["Cut page load time by 45%"]}, tests]}
     unbacked = {"slots": [{"slot": "answer", "quotes": ["Cut page load time by 30%"]}]}
-
-    async with claude(applicant) as client:
-        unplanned = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": CLEAN, "unsupported": []}]})
-        made_up = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": CLEAN, **_with(invented)}]})
-        bare = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": CLEAN, **_with(unbacked)}]})
-        assert (await _tab_asks(me, job))[0]["answer"] is None
-        saved = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": CLEAN, **_with({"story": "Cut page load time by 30%"})}]})
-
-    assert unplanned.is_error and "no plan" in unplanned.content[0].text
-    assert made_up.is_error and "45%" in made_up.content[0].text
-    assert bare.is_error and "episode" in bare.content[0].text
-    assert saved.is_error is False, saved.content
-    async with database() as session:
-        stored = (await session.execute(text(
-            "SELECT review FROM written_answers WHERE job_id = :j AND name = 'question_7'"), {"j": job})).scalar_one()
-    assert stored["plan"]["story"] == "Cut page load time by 30%"
-    assert stored["plan"]["slots"]["episode"] == ["Wrote the billing service's tests"]
-
-
-async def test_no_story_leads_two_answers_on_one_application(running, applicant, database):  # noqa: F811
-    me, (job,) = await _student_queues(database, applicant, 1)
-    proud = {"name": "question_8", "label": "Tell us about a project you are proud of.", "required": False, "max_length": None}
-    await _tab_asks(me, job, WHY, proud)
     led = _with({"story": "Cut page load time by 30%"})
-
     async with claude(applicant) as client:
-        together = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": CLEAN, **led}, {"name": "question_8", "answer": "At Acme I cut page load time by 30%.", **led}]})
-        first = await client.call_tool("save_answers", {"job_id": job, "answers": [{"name": "question_7", "answer": CLEAN, **led}]})
-        again = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_8", "answer": "At Acme I cut page load time by 30%.", **led}]})
-
-    assert together.is_error and "question_7" in together.content[0].text
-    assert first.is_error is False, first.content
-    assert again.is_error and "already leads" in again.content[0].text
-
-
-async def test_the_plans_company_fact_is_the_answers_named_fact(running, applicant, database):  # noqa: F811
-    me, (job,) = await _student_queues(database, applicant, 1)
-    await _company(database, job, "Initech")
-    fact = "Initech launched Ledger in 37 countries."
-    async with database() as session:
-        session.add(Company_Brief(company_key=briefs.company_key("Initech"), company="Initech", saved_at=text("now()"), facts=[{
-            "category": "launches", "fact": fact, "url": "https://initech.example/news",
-            "quote": "Ledger is now live in 37 countries", "published": "2026-03",
-        }]))
-        await session.commit()
-    await _tab_asks(me, job, WHY)
-    plan = {"type": "why-company", "company_fact": fact, "slots": [
-        {"slot": "company-fact", "quotes": [fact]}, {"slot": "own-match", "quotes": ["Cut page load time by 30%"]}]}
-
-    async with claude(applicant) as client:
-        saved = await client.call_tool("save_answers", {"job_id": job, "answers": [
-            {"name": "question_7", "answer": "Ledger reaching 37 countries is why I want in; at Acme I cut page load time by 30%.",
-             "plan": plan, "unsupported": []}]})
-
-    assert saved.is_error is False, saved.content
-    async with database() as session:
-        named = (await session.execute(text(
-            "SELECT named_fact FROM written_answers WHERE job_id = :j AND name = 'question_7'"), {"j": job})).scalar_one()
-    assert named == {"fact": fact, "url": "https://initech.example/news"}
+        save = _saver(client, job)
+        for reason, answers in {
+            "claim check": [_why()],
+            "still": [_why(**WRITTEN | {"unsupported": ["cut page load time by 30%"]})],
+            "no plan": [_why(unsupported=[])],
+            "45%": [_why(**_with(invented))],
+            "episode": [_why(**_with(unbacked))],
+            "question_7": [_why(**led), {"name": "question_8", "answer": PROUD_ANSWER, **led}],
+        }.items():
+            refused = await save(*answers)
+            assert refused.is_error and reason in refused.content[0].text, (reason, refused.content)
+            assert [q["answer"] for q in await _tab_asks(me, job)] == [None, None], reason
+        saved = await save(_why(**WRITTEN | {"unsupported": ["I led the whole team"]}))
+        assert saved.is_error is False, saved.content
+        # The claims it cut are not kept
+        assert list(await _review(database, job)) == ["plan"]
+        saved = await save(_why(**led))
+        assert saved.is_error is False, saved.content
+        plan = (await _review(database, job))["plan"]
+        assert plan["story"] == "Cut page load time by 30%" and plan["slots"]["episode"] == tests["quotes"]
+        again = await save({"name": "question_8", "answer": PROUD_ANSWER, **led})
+        assert again.is_error and "already leads" in again.content[0].text
 
 
 async def test_the_plan_is_told_the_stories_sent_answers_led_with_at_other_companies(running, applicant, database):  # noqa: F811
