@@ -70,7 +70,15 @@ request  Browser ──sb-* cookie──▶ Next (src/proxy.ts refreshes the ses
 - **A taken email returns 201 silently** (KAN-293). Signup for an address
   that already has an account returns the same 201 response with a dummy id
   and no profile row. The frontend always redirects to check-email, so an
-  attacker cannot tell whether the address is registered.
+  attacker cannot tell whether the address is registered. A confirmed
+  account gets no email from this, so **the check-email page never
+  promises one** (KAN-1175): it says a link was sent "if this email is new
+  to WorkIt" and points an account's owner to Sign In, with Google and
+  LinkedIn named. It said "We sent a confirmation link", and a student who
+  had signed up with Google, then tried the form, waited for an email that
+  never came. Emailing that owner was built and dropped: it needed two
+  more Supabase calls and a dashboard template, and let anyone make WorkIt
+  email an address once a minute.
 - **Company signup is gated** (KAN-293). Both `signup()` and
   `complete_oauth_account_type()` reject `AccountType.COMPANY` with 403
   until the business side ships.
