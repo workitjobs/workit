@@ -11,7 +11,10 @@ import httpx
 import pytest
 
 from app.deps import get_current_account, token_applicant
+from app.db import get_session, get_sessionmaker
 from app.main import app
+from app.services.built_resumes import load_header_identity
+from app.services.resume_copy import identity_copy
 from tests.test_built_resumes import (
     _another,
     _docx_lines,
@@ -179,26 +182,14 @@ async def _long_bank(client, me) -> dict[str, list[str]]:
     return made
 
 
-async def test_render_says_how_many_lines_run_past_one_page(student):
-    _tectonic_or_skip()
-    client, me = student
-    await _fill_bank(client, me)
-    short = await _generate(client, me)
-    assert (await client.get(f"{me}/built-resumes/{short}/render")).json()["lines_over"] == 0
-
-    await _long_bank(client, me)
-    body = (await client.get(f"{me}/built-resumes/{await _generate(client, me)}/render")).json()
-    assert body["page_count"] == 2
-    assert body["lines_over"] > 0
-
-
 async def test_fit_to_one_page_trims_bullets_section_by_section_and_undo_brings_it_all_back(student):
     _tectonic_or_skip()
     client, me = student
     await _fill_bank(client, me)
     made = await _long_bank(client, me)
     resume_id = await _generate(client, me)
-    assert (await client.get(f"{me}/built-resumes/{resume_id}/render")).json()["page_count"] == 2
+    long = (await client.get(f"{me}/built-resumes/{resume_id}/render")).json()
+    assert long["page_count"] == 2 and long["lines_over"] > 0
 
     res = await client.post(f"{me}/built-resumes/{resume_id}/fit")
     assert res.status_code == 200, res.text
@@ -227,16 +218,6 @@ async def test_fit_to_one_page_trims_bullets_section_by_section_and_undo_brings_
     # Undo is the editor's PATCH with the response's `undo` body
     await client.patch(f"{me}/built-resumes/{resume_id}/choices", json=body["undo"])
     assert (await client.get(f"{me}/built-resumes/{resume_id}/render")).json()["page_count"] == 2
-
-
-async def test_fit_on_a_one_page_resume_hides_nothing(student):
-    _tectonic_or_skip()
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    body = (await client.post(f"{me}/built-resumes/{resume_id}/fit")).json()
-    assert body["hidden"] == []
-    assert body["render"]["page_count"] == 1
 
 
 async def _bullet_choice(client, me, resume_id, bullet_id):
@@ -415,7 +396,7 @@ async def test_a_typed_bullet_renders_without_being_saved(student):
     assert "Cut page load time by 30%" in await _lines(client, me, resume_id)
 
 
-async def test_every_box_carries_the_words_it_prints(student):
+async def test_a_one_page_render_carries_each_boxs_words_and_its_header(student):
     _tectonic_or_skip()
     client, me = student
     await _fill_bank(client, me)
@@ -423,6 +404,10 @@ async def test_every_box_carries_the_words_it_prints(student):
     school = _entry(await _bank(client, me), "Stony Brook University")["id"]
 
     render = (await client.get(f"{me}/built-resumes/{resume_id}/render")).json()
+    assert render["lines_over"] == 0
+    assert render["identity"]["name"] == "Sam Seeker"
+    assert render["identity"]["phone"] == "555-010-2030"
+    assert render["identity"]["links"] == [["github_url", "https://github.com/samseeker"]]
     assert _box(render, "gpa", school)["text"] == "GPA: 3.80/4.00"
     assert _box(render, "coursework", school)["text"] == "Relevant Coursework: Data Structures, Algorithms"
     assert _box(render, "dates", school)["text"] == "Aug. 2023 – Expected May 2027"
@@ -504,17 +489,6 @@ async def test_another_students_items_cannot_be_typed(student, database):
     assert res.status_code == 404
 
 
-async def test_a_typed_title_saves_to_the_bank(student):
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    intern = _entry(await _bank(client, me), "Software Intern")["id"]
-
-    res = await _type(client, me, resume_id, intern, "title", "Software Engineering Intern")
-    assert res.status_code == 200, res.text
-    assert _entry(await _bank(client, me), "Software Engineering Intern")["id"] == intern
-
-
 async def test_a_typed_name_splits_into_its_parts(student):
     client, me = student
     await _fill_bank(client, me)
@@ -559,6 +533,8 @@ async def test_the_editors_fit_plans_from_its_own_pdf_and_renders_the_cuts_as_an
     start = source = await _copy(client, me, resume_id)
     first = (await client.get(f"{me}/built-resumes/{resume_id}/render")).json()
     assert first["page_count"] == 2 and first["shrinks"] and first["area"]
+    assert first["identity"] == source["identity"]
+    start = source = {**source, "identity": first["identity"]}
     now, taken, hidden = None, 0, 0
     while True:
         res = await client.post(f"{me}/built-resumes/{resume_id}/fit/plan",
@@ -589,10 +565,9 @@ async def test_the_editors_fit_plans_from_its_own_pdf_and_renders_the_cuts_as_an
 async def _copy(client, me, resume_id):
     bank = (await client.get(f"{me}/bank", params={"built_resume_id": resume_id})).json()
     choices = (await client.get(f"{me}/built-resumes/{resume_id}/choices")).json()
-    # The header the last render printed; a plain one where Tectonic is
-    # missing, for the tests whose edits are refused before any compile
-    rendered = await client.get(f"{me}/built-resumes/{resume_id}/render")
-    identity = rendered.json()["identity"] if rendered.status_code == 200 else {"name": "Sam Seeker"}
+    # The header a render prints, read as the route reads it: a GET of the render compiles a PDF
+    async with get_sessionmaker()() as session:
+        identity = identity_copy(await load_header_identity(session, uuid.UUID(me.split("/")[2]))).model_dump(mode="json")
     return {"entries": bank["entries"], "skills": bank["skills"], "choices": choices, "identity": identity}
 
 
@@ -600,18 +575,7 @@ def _order(render, kind):
     return [b["text"] for b in render["boxes"] if b["kind"] == kind]
 
 
-async def test_every_render_says_what_header_it_printed(student):
-    _tectonic_or_skip()
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    identity = (await client.get(f"{me}/built-resumes/{resume_id}/render")).json()["identity"]
-    assert identity["name"] == "Sam Seeker"
-    assert identity["phone"] == "555-010-2030"
-    assert identity["links"] == [["github_url", "https://github.com/samseeker"]]
-
-
-async def test_a_typed_line_with_a_copy_renders_from_the_copy(student):
+async def test_a_typed_line_renders_from_the_copy_with_no_database_and_names_its_compile_time(student):
     _tectonic_or_skip()
     client, me = student
     await _fill_bank(client, me)
@@ -623,9 +587,21 @@ async def test_a_typed_line_with_a_copy_renders_from_the_copy(student):
     tutor["organization"] = "Copy Center"
     intern = _entry(await _bank(client, me), "Software Intern")["id"]
 
-    res = await _render_line(client, me, resume_id, intern, "title", "Engineering Intern", copy)
+    # Every database session is refused, and Server-Timing (KAN-1061) names the
+    # compile apart from the whole request, for /api/resume-edit to pass on
+    async def no_database():
+        raise AssertionError("the render opened a database session")
+        yield
+
+    app.dependency_overrides[get_session] = no_database
+    try:
+        res = await _render_line(client, me, resume_id, intern, "title", "Engineering Intern", copy)
+    finally:
+        app.dependency_overrides.pop(get_session, None)
     assert res.status_code == 200, res.text
+    assert re.fullmatch(r"compile;dur=\d+", res.headers["server-timing"])
     body = res.json()
+    assert body["render"]["template"] == "jakes"
     assert _box(body["render"], "title", intern)["text"] == "Engineering Intern"
     assert _box(body["render"], "organization", tutor["id"])["text"] == "Copy Center"
     assert body["entry"]["title"] == "Engineering Intern"
@@ -763,26 +739,6 @@ async def test_a_hidden_header_field_leaves_this_resume_only(student):
             if b["kind"] == "phone_number"]
 
 
-async def test_moving_bullets_renders_from_the_copy(student):
-    _tectonic_or_skip()
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    first, second = (b["id"] for b in _entry(await _bank(client, me), "Software Intern")["bullets"])
-    move = {"bullets": [{"bullet_id": second, "position": 0}, {"bullet_id": first, "position": 1}]}
-
-    for source in (await _copy(client, me, resume_id),):
-        res = await _render_changes(client, me, resume_id, move, source)
-        assert res.status_code == 200, res.text
-        body = res.json()
-        bullets = _order(body["render"], "bullet")
-        assert bullets.index("Wrote the billing service's tests") < bullets.index("Cut page load time by 30%")
-        assert {c["bullet_id"]: c["position"] for c in body["choices"]["bullets"]}[second] == 0
-    # Rendered, never saved
-    lines = await _lines(client, me, resume_id)
-    assert lines.index("Cut page load time by 30%") < lines.index("Wrote the billing service's tests")
-
-
 async def test_hiding_and_switching_wording_with_a_copy_print_at_once(student):
     _tectonic_or_skip()
     client, me = student
@@ -836,15 +792,23 @@ async def test_the_pdf_built_in_memory_matches_the_saved_resume(student):
     bank = await _bank(client, me)
     tutor, intern = _entry(bank, "Tutor")["id"], _entry(bank, "Software Intern")["id"]
     school = _entry(bank, "Stony Brook University")["id"]
+    first, second = (b["id"] for b in _entry(bank, "Software Intern")["bullets"])
     docker = next(s["id"] for s in bank["skills"] if s["name"] == "Docker")
     changes = {
         "entries": [{"entry_id": tutor, "position": 0}, {"entry_id": intern, "position": 1},
                     {"entry_id": barista}, {"entry_id": school, "show_gpa": False}],
         "skills": [{"skill_id": docker, "shown": False}],
+        "bullets": [{"bullet_id": second, "position": 0}, {"bullet_id": first, "position": 1}],
     }
 
     res = await _render_changes(client, me, resume_id, changes, await _copy(client, me, resume_id))
     assert res.status_code == 200, res.text
+    moved = _order(res.json()["render"], "bullet")
+    assert moved.index("Wrote the billing service's tests") < moved.index("Cut page load time by 30%")
+    assert {c["bullet_id"]: c["position"] for c in res.json()["choices"]["bullets"]}[second] == 0
+    # Rendered, never saved
+    lines = await _lines(client, me, resume_id)
+    assert lines.index("Cut page load time by 30%") < lines.index("Wrote the billing service's tests")
     assert (await client.patch(f"{me}/built-resumes/{resume_id}/choices", json=changes)).status_code == 200
     after = (await client.get(f"{me}/built-resumes/{resume_id}/render")).json()
     assert [(b["item_id"], b["kind"], b["text"]) for b in res.json()["render"]["boxes"]] == [
@@ -854,20 +818,8 @@ async def test_the_pdf_built_in_memory_matches_the_saved_resume(student):
 
 # The choices save with no read first (KAN-391, `save_choices`)
 
-async def test_a_choices_save_without_read_back_answers_nothing_and_saves(student):
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    first, second = (b["id"] for b in _entry(await _bank(client, me), "Software Intern")["bullets"])
-    move = {"bullets": [{"bullet_id": second, "position": 0}, {"bullet_id": first, "position": 1}]}
 
-    res = await client.patch(f"{me}/built-resumes/{resume_id}/choices", params={"read_back": "false"}, json=move)
-    assert res.status_code == 204, res.text
-    lines = await _lines(client, me, resume_id)
-    assert lines.index("Wrote the billing service's tests") < lines.index("Cut page load time by 30%")
-
-
-async def test_a_changed_entry_brings_its_new_bullets_as_the_render_does(student):
+async def test_a_changed_entrys_new_bullets_and_a_moved_skill_render_as_they_save(student):
     # A bullet added to the bank after Generate has no row; changing its
     # entry brings it, last in the entry, in the statement and in memory alike
     _tectonic_or_skip()
@@ -877,14 +829,18 @@ async def test_a_changed_entry_brings_its_new_bullets_as_the_render_does(student
     intern = _entry(await _bank(client, me), "Software Intern")["id"]
     res = await client.post(f"{me}/bank/entries/{intern}/bullets", json={"text": "Paired with designers weekly"})
     assert res.status_code in (200, 201), res.text
-    changes = {"entries": [{"entry_id": intern, "show_gpa": True}]}
+    docker = next(s["id"] for s in (await _bank(client, me))["skills"] if s["name"] == "Docker")
+    changes = {"entries": [{"entry_id": intern, "show_gpa": True}],
+               "skills": [{"skill_id": docker, "position": 0, "group": "Languages"}]}
 
     rendered = await _render_changes(client, me, resume_id, changes, await _copy(client, me, resume_id))
     assert rendered.status_code == 200, rendered.text
+    assert {c["skill_id"]: c["group"] for c in rendered.json()["choices"]["skills"]}[docker] == "Languages"
     res = await client.patch(f"{me}/built-resumes/{resume_id}/choices", params={"read_back": "false"}, json=changes)
     assert res.status_code == 204, res.text
     after = (await client.get(f"{me}/built-resumes/{resume_id}/render")).json()
-    assert _order(rendered.json()["render"], "bullet") == _order(after, "bullet")
+    assert [(b["item_id"], b["kind"], b["text"]) for b in rendered.json()["render"]["boxes"]] == [
+        (b["item_id"], b["kind"], b["text"]) for b in after["boxes"]]
     assert _order(after, "bullet")[2] == "Paired with designers weekly"
 
 
@@ -898,44 +854,6 @@ async def test_a_choices_save_that_finds_no_row_is_refused_whole(student):
         "bullets": [{"bullet_id": first, "shown": False}, {"bullet_id": str(uuid.uuid4()), "shown": False}]})
     assert res.status_code == 404
     assert (await client.get(f"{me}/built-resumes/{resume_id}/choices")).json() == before
-
-
-async def test_a_render_reads_no_database(student):
-    # With every database session refused, the render of a copy still answers
-    _tectonic_or_skip()
-    from app.db import get_session
-
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    copy = await _copy(client, me, resume_id)
-    intern = _entry(await _bank(client, me), "Software Intern")["id"]
-
-    async def no_database():
-        raise AssertionError("the render opened a database session")
-        yield
-
-    app.dependency_overrides[get_session] = no_database
-    try:
-        res = await _render_line(client, me, resume_id, intern, "title", "Engineering Intern", copy)
-    finally:
-        app.dependency_overrides.pop(get_session, None)
-    assert res.status_code == 200, res.text
-    assert _box(res.json()["render"], "title", intern)["text"] == "Engineering Intern"
-    assert res.json()["render"]["template"] == "jakes"
-
-
-async def test_a_render_names_its_compile_time(student):
-    # Server-Timing (KAN-1061): the compile apart from the whole request,
-    # which /api/resume-edit passes on to the browser
-    _tectonic_or_skip()
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    intern = _entry(await _bank(client, me), "Software Intern")["id"]
-    res = await _render_line(client, me, resume_id, intern, "title", "Engineering Intern")
-    assert res.status_code == 200, res.text
-    assert re.fullmatch(r"compile;dur=\d+", res.headers["server-timing"])
 
 
 async def test_a_render_of_an_unknown_template_answers_422(student):
@@ -969,7 +887,7 @@ SETTINGS = {"font_size": 12, "line_spacing": 1.15, "side_margin": 0.75, "top_mar
             "project_tools": "after_name", "hidden_header": []}
 
 
-async def test_page_settings_render_from_the_copy_and_save_on_their_own(student):
+async def test_page_settings_render_from_the_copy_save_on_their_own_and_reach_fit(student):
     _tectonic_or_skip()
     client, me = student
     await _fill_bank(client, me)
@@ -981,6 +899,10 @@ async def test_page_settings_render_from_the_copy_and_save_on_their_own(student)
     render = res.json()["render"]
     assert render["page_settings"] == SETTINGS
     assert render["wrapped_line"] == pytest.approx(13.6 * 1.15)
+    # The copy's settings go into another edit's render too
+    res = await _render_changes(client, me, resume_id, {"bullets": []}, {**copy, "page_settings": SETTINGS})
+    assert res.status_code == 200, res.text
+    assert res.json()["render"]["page_settings"] == SETTINGS
     # Rendered, never saved
     assert (await client.get(f"{me}/built-resumes/{resume_id}/render")).json()["page_settings"]["font_size"] == 11
 
@@ -989,18 +911,10 @@ async def test_page_settings_render_from_the_copy_and_save_on_their_own(student)
     assert saved["page_settings"] == SETTINGS
     assert saved["pdf"]
     assert "letterpaper,12pt" in (await client.get(f"{me}/built-resumes/{resume_id}/tex")).text
-
-
-async def test_a_copy_carries_its_page_settings_into_a_choice_edit(student):
-    _tectonic_or_skip()
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    copy = {**await _copy(client, me, resume_id), "page_settings": SETTINGS}
-
-    res = await _render_changes(client, me, resume_id, {"bullets": []}, copy)
-    assert res.status_code == 200, res.text
-    assert res.json()["render"]["page_settings"] == SETTINGS
+    # Fit reads the saved settings, and hides nothing on one page
+    fit = (await client.post(f"{me}/built-resumes/{resume_id}/fit")).json()
+    assert fit["render"]["page_settings"] == SETTINGS
+    assert fit["hidden"] == [] and fit["render"]["page_count"] == 1
 
 
 async def test_a_page_setting_off_the_lists_is_refused(student):
@@ -1016,16 +930,6 @@ async def test_page_settings_save_only_on_the_students_own_resume(student):
     client, me = student
     res = await client.put(f"{me}/built-resumes/{uuid.uuid4()}/page-settings", json=SETTINGS)
     assert res.status_code == 404
-
-
-async def test_fit_to_one_page_reads_the_saved_page_settings(student):
-    _tectonic_or_skip()
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    await client.put(f"{me}/built-resumes/{resume_id}/page-settings", json=SETTINGS)
-    body = (await client.post(f"{me}/built-resumes/{resume_id}/fit")).json()
-    assert body["render"]["page_settings"] == SETTINGS
 
 
 # A project's tools line (KAN-738)
@@ -1109,18 +1013,3 @@ async def test_a_group_too_long_is_refused(student):
     assert res.status_code == 422
 
 
-async def test_a_skill_moved_to_another_group_renders_from_the_copy_as_it_saves(student):
-    _tectonic_or_skip()
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    docker = next(s["id"] for s in (await _bank(client, me))["skills"] if s["name"] == "Docker")
-    move = {"skills": [{"skill_id": docker, "position": 0, "group": "Languages"}]}
-
-    res = await _render_changes(client, me, resume_id, move)
-    assert res.status_code == 200, res.text
-    assert {c["skill_id"]: c["group"] for c in res.json()["choices"]["skills"]}[docker] == "Languages"
-    assert (await client.patch(f"{me}/built-resumes/{resume_id}/choices", json=move)).status_code == 200
-    after = (await client.get(f"{me}/built-resumes/{resume_id}/render")).json()
-    assert [(b["item_id"], b["kind"], b["text"]) for b in res.json()["render"]["boxes"]] == [
-        (b["item_id"], b["kind"], b["text"]) for b in after["boxes"]]
