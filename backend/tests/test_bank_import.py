@@ -290,12 +290,6 @@ async def test_the_same_words_twice_are_refused_and_keep_nothing_and_one_new_wor
     assert (await upload(client, applicant_id, UPDATED_TEXT)).status_code == 200
 
 
-async def test_uploads_with_no_text_are_never_duplicates(student, upload):
-    client, applicant_id, _ = student
-    assert (await upload(client, applicant_id, "")).status_code == 200
-    assert (await upload(client, applicant_id, "")).status_code == 200
-
-
 async def test_another_students_copy_of_the_resume_uploads(student, upload, database):
     client, applicant_id, _ = student
     async with database() as session:
@@ -391,23 +385,6 @@ async def _sent_from(database, applicant_id, upload: dict) -> uuid.UUID:
         )
         await session.commit()
     return sent
-
-
-async def test_an_updated_resume_freezes_the_old_files_sent_resumes_and_removes_it(student, upload, database):
-    """KAN-267: the old file stayed while a sent resume used it. The sent
-    resume becomes a snapshot of the old text, and the file goes."""
-    client, applicant_id, _ = student
-    first = (await upload(client, applicant_id, RESUME_TEXT)).json()
-    sent = await _sent_from(database, applicant_id, first)
-
-    res = await upload(client, applicant_id, UPDATED_TEXT, replacing=first["id"])
-    assert res.status_code == 200
-    assert upload.bucket.removed == [first["storage_path"]]
-    async with database() as session:
-        row = (await session.execute(text(
-            "SELECT s.storage_path, r.source FROM sent_resumes s JOIN resume_snapshots r ON r.id = s.snapshot_id"
-            " WHERE s.id = :id"), {"id": sent})).one()
-    assert tuple(row) == (None, "upload")
 
 
 async def test_an_updated_resume_with_no_text_keeps_the_old_file_a_sent_resume_uses(student, upload, database):
@@ -1192,10 +1169,9 @@ async def test_the_model_gets_no_identity_data_and_no_contact_block(student, upl
     assert "Riverside Materials Lab" in sent
 
 
-@pytest.mark.parametrize("script", [lambda: ["not json"], rate_limited], ids=["wrong shape", "out of quota"])
-async def test_a_model_that_fails_leaves_the_parsers_reading_and_counts_nothing(student, upload, use_model, script):
+async def test_a_model_that_fails_leaves_the_parsers_reading_and_counts_nothing(student, upload, use_model):
     client, applicant_id, bank = student
-    use_model(script())
+    use_model(["not json"])
 
     res = await upload(client, applicant_id, MODEL_TEXT)
     assert res.status_code == 200

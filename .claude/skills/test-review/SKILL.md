@@ -82,8 +82,8 @@ If either fails, or the run hangs, the verdict becomes Keep.
 
 Open the proof of each Cut yourself. Write out the results after every 4 batches,
 then go on to the next 4. Name every test in full each time, as `file:line` and
-test name, such as `test_bank_import.py:298`
-`test_uploads_with_no_text_are_never_duplicates`; for one case of a test, add its
+test name, such as `test_sent_resumes.py:317`
+`test_replacing_an_upload_freezes_the_old_files_sent_resumes`; for one case of a test, add its
 case name. The user has not read the files, so a line number alone means nothing
 to them. Keep it short:
 

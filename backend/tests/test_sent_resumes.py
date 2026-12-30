@@ -329,7 +329,8 @@ async def test_replacing_an_upload_freezes_the_old_files_sent_resumes(
     assert (await client.put(f"{me}/resumes/{uploaded['id']}", files=files)).status_code == 200
 
     assert storage.removed == [uploaded["storage_path"]]
-    [(_, snapshot)] = await _snapshots(database)
+    [(source, snapshot)] = await _snapshots(database)
+    assert source == "upload"
     assert snapshot["raw_text"] == RESUME_TEXT  # the old file's text, not the new
     [kept] = (await client.get(f"{me}/sent-resumes")).json()
     assert (kept["id"], kept["rebuilt"], kept["uploaded_resume_id"]) == (sent["id"], True, uploaded["id"])
