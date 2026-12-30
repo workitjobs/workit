@@ -904,6 +904,10 @@ def test_the_attach_s_window_lets_no_button_that_sends_post_the_form():
         frame.get_by_role("button", name="Submit Profile").click()
         page.wait_for_timeout(500)
         assert posts == []  # the window is open, but a button that sends posts nothing
+        # Nor when the page's own script presses it, which no click guard sees.
+        frame.locator("#profile").evaluate("form => form.requestSubmit(form.querySelector('button'))")
+        page.wait_for_timeout(500)
+        assert posts == []
         browser.close()
 
 
