@@ -81,7 +81,11 @@ If either fails, or the run hangs, the verdict becomes Keep.
 ### 4. Report
 
 Open the proof of each Cut yourself. Write out the results after every 4 batches,
-then go on to the next 4. Keep it short:
+then go on to the next 4. Name every test in full each time, as `file:line` and
+test name, such as `test_bank_import.py:298`
+`test_uploads_with_no_text_are_never_duplicates`; for one case of a test, add its
+case name. The user has not read the files, so a line number alone means nothing
+to them. Keep it short:
 
 - the number of tests to keep, cut and group;
 - one table of the Cuts and Groups: test, reason, proof;
