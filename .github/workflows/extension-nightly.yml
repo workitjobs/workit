@@ -1,7 +1,7 @@
 name: Extension nightly
 
 # The extension's whole Playwright suite, the speed harness too. The
-# `extension` job in ci.yml runs only test/ci-smoke.txt on PRs, for time
+# `extension` job in mac-tests.yml runs only test/ci-smoke.txt on PRs, for time
 # (KAN-464, KAN-736).
 on:
   schedule:

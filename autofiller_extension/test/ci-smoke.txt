@@ -1,4 +1,4 @@
-# The specs ci.yml's extension job runs on a PR: what would really hurt, about
+# The specs mac-tests.yml's extension job runs on a PR: what would really hurt, about
 # 3 minutes on the macOS runner. Install and the toolbar popup, the panel, the
 # fill on Greenhouse, Ashby, SmartRecruiters and Workday, sign-out and the
 # session's refresh, the Rules table's fetch and its fallback to the bundled

@@ -1,81 +1,119 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { VideoCameraIcon } from "@phosphor-icons/react/ssr";
 
 import { ButtonLink, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import type { CoverLetter } from "@/lib/cover-letter-actions";
 import type { SentResume } from "@/lib/sent-resume-actions";
 
-import type { JobMatch } from "../../jobs/[jobId]/job-view";
-import type { JobListing } from "../../jobs/listings";
+import { STAGE_LABEL } from "../../stage-colors";
 import type { Application } from "../../tracker";
 import { ClosedSavedControl } from "../closed-saved";
 import { ApplicationTimeline } from "./application-timeline";
 import { ApplyBy } from "./apply-by";
-import { Headline } from "./headline";
-import { MatchSection, PostingSection } from "./posting-sections";
+import { MoreJobs } from "./more-jobs";
 import { AddDeadline, ReplyButtons } from "./reply-buttons";
+import { StatusCard } from "./status-card";
 import { headlineOf, sentWith, stepsOf } from "./steps";
+import { StageMenu } from "./tracker-controls";
+import { ApplicationViews, type View } from "./views";
 import { WhatYouSent, type SentAnswers } from "./what-you-sent";
 
 /**
- * The application itself, the page's Overview tab (KAN-1162): one question answered
- * per card, in the order a student asks them. What is next, and what can I
- * do (Headline); what happened so far (Timeline); then, to look up rather
- * than to act on, what I sent and what the posting says, in one 21rem box
- * from 1024px of page and under the timeline below that.
+ * The application (KAN-1162): the job as its own page draws it, its header
+ * card (`header`) over Overview and Company, with What You Sent as a third
+ * tab (./views.tsx). Beside it what is the student's own: the status card,
+ * the timeline, then the company's other jobs.
  *
- * THE BOXES LINE UP WHATEVER THEY HOLD. The right column is one box with its
- * parts ruled apart, and the two columns are one height: the timeline grows
- * to the box's foot, or the box to the timeline's. As a box per part, each
- * as tall as its own words, the gaps and the feet of the two columns never
- * met and the page read as a broken grid (2026-12-25).
+ * WHICH TAB OPENS CHANGES WHEN THE STUDENT APPLIES (2026-12-25). A saved job
+ * is a choice to make, so it opens on the job, and has no What You Sent until
+ * something was sent. After that the job is chosen, and what a student comes
+ * back for is what the company has of theirs. Where WorkIt keeps nothing of
+ * it (about a quarter of the applications sent), the page opens on the
+ * posting: What You Sent then holds one question, over a blank screen.
  *
- * EACH FACT SHOWS ONCE. The page said the stage four times (the tinted
- * card, the menu, the heading, a badge), the applied day three times and
- * "no resume" twice, all at one weight, so nothing led. The stage is the
- * header's pill now, a day is on the timeline, and the headline is the one
- * large line. It replaces the two fact tiles of KAN-286, the tinted card,
- * the horizontal timeline and Interviews & Dates.
- *
- * WHAT THE HEADLINE OFFERS CHANGES WITH THE STAGE: a saved job, the apply
- * buttons; one in progress, Join Meeting when the next event has a link,
- * and the four replies; an offer, a deadline to answer it by
- * (another reply is Create Event's); a rejection, the Jobs page. Only Apply
- * and Join Meeting are filled.
+ * WHAT THE STATUS CARD OFFERS CHANGES WITH THE STAGE: a saved job, I Already
+ * Applied (its Apply is the job's, in the header card); one in progress, Join
+ * Meeting when the next event has a link, and the four replies; an offer, a
+ * deadline to answer it by (another reply is Create Event's); a rejection,
+ * the Jobs page.
  */
 export function YourApplication({
   app,
-  job,
-  match,
+  header,
   sent,
+  letters,
   answers,
   now,
-  apply,
+  applied: markApplied,
+  overview,
+  company,
+  emails,
 }: {
   app: Application;
-  job: JobListing | null;
-  match: JobMatch;
+  /** The job's header card (./application-header.tsx). */
+  header: ReactNode;
   sent: SentResume[];
+  /** The cover letters WorkIt has for this job. */
+  letters: CoverLetter[];
   answers: SentAnswers;
   now: Date;
-  /** A saved, open job's buttons: Apply, Tailor and I Already Applied. */
-  apply?: ReactNode;
+  /** A saved, open job's I Already Applied. */
+  applied?: ReactNode;
+  /** The posting's requirements and description (./job-details.tsx), and
+   *  whether they run past a screen. */
+  overview: { pane: ReactNode; long: boolean };
+  /** The job page's Company tab. */
+  company: ReactNode;
+  /** The application's emails, once the Inbox is live (../../inbox/live.ts). */
+  emails?: ReactNode;
 }) {
   const { upcoming, past } = stepsOf(app, sent, now);
   const facts = headlineOf(app, now);
   const next = facts.kind === "event" ? upcoming.find((step) => step.id === facts.id) : undefined;
-  const saved = app.stage === "saved";
-  // Why it fits helps a student choose to apply, so only while they can.
-  const choosing = saved && facts.kind !== "closed";
+  const applied = app.stage !== "saved";
+  const kept = sentWith(app, sent);
+  // A saved job's letter is a draft: nothing went out yet.
+  const written = applied ? letters : [];
+  const answered = Array.isArray(answers) ? answers.length : 0;
+  const hasSent = kept.length + written.length + answered > 0;
+
+  const views: View[] = [
+    { value: "overview", label: "Overview", ...overview },
+    { value: "company", label: "Company", long: false, pane: company },
+  ];
+  if (applied || hasSent) {
+    views.push({
+      value: "sent",
+      label: "What You Sent",
+      // A lone resume's page stands a screen tall, and so do ten questions.
+      long: answered >= 10 || (kept.some((resume) => resume.format === "pdf") && !answered),
+      pane: <WhatYouSent app={app} sent={kept} letters={written} answers={answers} />,
+    });
+  }
+  if (emails) views.push({ value: "emails", label: "Emails", long: false, pane: emails });
 
   return (
-    <div className="mt-4 grid gap-5 @5xl/main:grid-cols-[minmax(0,1fr)_21rem] @5xl/main:gap-6">
-      <div className="flex min-w-0 flex-col gap-5">
-        <Headline
+    <ApplicationViews
+      base={`/applications/${encodeURIComponent(app.id)}`}
+      lead={applied && hasSent ? "sent" : "overview"}
+      views={views}
+      header={header}
+      status={
+        <StatusCard
           facts={facts}
           stage={app.stage}
           now={now.toISOString()}
+          menu={
+            <StageMenu
+              jobId={app.id}
+              stage={app.stage}
+              placeholder={STAGE_LABEL.saved}
+              className="w-fit"
+              compact
+            />
+          }
           change={
             facts.kind === "apply" && <ApplyBy jobId={app.id} applyBy={app.applyBy ?? null} />
           }
@@ -101,7 +139,7 @@ export function YourApplication({
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : (
-              apply
+              markApplied
             )
           }
         >
@@ -115,25 +153,25 @@ export function YourApplication({
               }
             />
           )}
-        </Headline>
-        <ApplicationTimeline
-          jobId={app.id}
-          stage={app.stage}
-          upcoming={upcoming}
-          past={past}
-          headlined={next?.id}
-        />
-      </div>
-
-      <aside aria-label="About This Application" className="flex min-w-0 flex-col">
-        <Card padding="none" className="divide-border-subtle flex-1 divide-y">
-          {(!saved || sent.length > 0) && (
-            <WhatYouSent app={app} sent={sentWith(app, sent)} answers={answers} />
-          )}
-          {choosing && match && <MatchSection match={match} />}
-          <PostingSection app={app} job={job} match={choosing ? null : match} />
-        </Card>
-      </aside>
-    </div>
+        </StatusCard>
+      }
+      rest={
+        <>
+          <Card as="div" padding="none">
+            <ApplicationTimeline
+              jobId={app.id}
+              stage={app.stage}
+              upcoming={upcoming}
+              past={past}
+              headlined={next?.id}
+            />
+          </Card>
+          {/* Its own read, after the page: a quarter of applications have none. */}
+          <Suspense>
+            <MoreJobs company={app.company} jobId={app.id} />
+          </Suspense>
+        </>
+      }
+    />
   );
 }

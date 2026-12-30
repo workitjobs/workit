@@ -213,6 +213,22 @@ async def _seed_postings(database) -> dict[str, str]:
     return ids
 
 
+async def test_a_bank_with_no_vector_still_gets_recommendations(student, database, monkeypatch):
+    # The deployed API makes no vector itself: until the bank job makes one
+    # (KAN-726), a new bank is scored on the newest jobs, without similarity.
+    async def no_embedding(texts, *, timeout=None, query=False):
+        return None
+
+    monkeypatch.setattr("app.queries.jobs.recommendations.embed", no_embedding)
+    client, me, _ = student
+    ids = await _seed_postings(database)
+    await _add(client, me, "skills", {"name": "Python"})
+
+    res = await _recommended(client, me)
+    assert res.status_code == 200, res.text
+    assert {j["id"] for j in res.json()} == set(ids.values())
+
+
 def _home(client, applicant_id):
     return client.get(f"/jobs/recommended/{applicant_id}/home?posted_within=30&min_match=0")
 

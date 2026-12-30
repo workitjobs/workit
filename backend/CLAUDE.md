@@ -339,6 +339,7 @@ uv run python -m app.scripts.make_reading_set  make the made-up scoring set agai
 uv run python -m app.scripts.make_hard_reading_set  make the hard made-up set, data/reading_set_hard, KAN-1007 (needs a Chrome; commit its output; score it with --set data/reading_set_hard)
 uv run python -m app.scripts.ship_check ...   the connector's blind read, KAN-386 (by hand, never CI; data outside the repo)
 uv run python -m app.scripts.clean_bank_entries  one-off: split "| C++, Go" off older bank titles, drop read skills the catalog lacks; --typed also drops Tailor-added degrees/"AI tools" (dry run unless --apply; local DB only)
+uv run python -m app.scripts.fix_project_tools  one-off, KAN-1131: projects read before KAN-732 get their stack bullet as tools, "Name | phrase" titles split, the missing tools as skills (dry run unless --apply; --applicant <id>; writes the database DATABASE_URL names, the shared one on a developer's computer: the user runs it, never Claude; app/utils/CLAUDE.md, "A project keeps its tools")
 uv run python -m app.scripts.fill_report <id>   a fill report's fix brief + form fixture into fill-reports/ (--latest; reads DATABASE_URL, writes nothing)
 uv run python -m app.scripts.trace_rules_leak <table.json>  the account a leaked Rules table was served to and its fetch history, KAN-756/KAN-772 (reads DATABASE_URL, writes nothing)
 uv run python -m app.scripts.rules_anomalies [--days 7]  accounts whose Rules table fetches look like scraping, as a table, KAN-772 (reads DATABASE_URL, writes nothing)
@@ -536,8 +537,11 @@ uv run pytest
   service never passes as green. CI's backend job runs the same image as a
   service (`../.github/CLAUDE.md`).
 - **Cleanup:** after each test, every table the migrations left empty is
-  truncated, `auth.users` included. Seeded tables (`job_roles`, `locations`)
-  keep their rows; a test that changes a seeded row must put it back.
+  emptied, `auth.users` included, and its ids count from 1 again. Only the
+  tables with rows are touched, by `DELETE` with foreign keys off:
+  `TRUNCATE` of all 64 took 162 ms a test, this takes 24 ms (KAN-1168).
+  Seeded tables (`job_roles`, `countries`, `states`) keep their rows; a
+  test that changes a seeded row must put it back.
 - **Write them `async def` with `pytestmark = pytest.mark.anyio`** (anyio's
   pytest plugin comes with FastAPI; no pytest-asyncio). Call the API through
   `httpx.AsyncClient(transport=httpx.ASGITransport(app=app))`, which shares the
@@ -1570,8 +1574,8 @@ Find files with a directory listing; these are the rules for where code goes.
   closed after they tracked it (`postings.reachable`, KAN-544). So the
   panel's resume switch on an added job works. **A closed posting's
   description stays readable to the students who track it** (KAN-1163):
-  `GET /applicants/{id}/applications/{job_id}` returns it, and the list
-  leaves it out. The application page said it was gone while
+  `GET /applicants/{id}/applications/{job_id}` returns it, with what it
+  asks for (`requirements`, KAN-1162), and the list leaves both out. The application page said it was gone while
   `job_postings` still held it, for 77 of 79 closed postings on
   2026-12-25.
 - **Identity fields load through `app/services/identity.py`**
@@ -1763,7 +1767,7 @@ Find files with a directory listing; these are the rules for where code goes.
   template and file name, and the token is checked by its signature alone
   (`deps.token_applicant`, no profile row read). No ownership check of the
   path's resume is needed, since nothing of it is read and the PDF prints
-  only what the student sent; `test_a_render_reads_no_database` refuses
+  only what the student sent; `test_a_typed_line_renders_from_the_copy_with_no_database_and_names_its_compile_time` refuses
   every session to hold it. It saves nothing. It compiles with one TeX
   pass and no PDF outline (`bookmarks=False`, KAN-919;
   `app/services/resume_render/CLAUDE.md`): the page is the same, and the

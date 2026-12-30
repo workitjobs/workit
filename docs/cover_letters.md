@@ -71,6 +71,10 @@ Each step is one PR and works without the next.
   lists that one. Two limits: a letter from the app shows only once the
   student submits, and a file the student put in the form themselves is kept
   by its name alone, so it is not listed.
+- **The application's page lists them beside its resume** (2026-12-25):
+  What You Sent's Documents card, from this same route, by its job
+  (`frontend/docs/screens.md`). There a letter was one more answer among
+  the form's questions. A file kept by its name alone still is.
 
 ### Step 2: Upload your own (migration)
 

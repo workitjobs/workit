@@ -1,7 +1,7 @@
 name: Extension test setup
 description: >-
   Node, autofiller_extension/test's packages and Playwright's Chromium, for the
-  jobs that run the extension's specs (ci.yml's extension, extension-nightly.yml,
+  jobs that run the extension's specs (mac-tests.yml's extension, extension-nightly.yml,
   live-canary.yml). Runs after the checkout, which must bring the fill-engine
   submodule (FILL_ENGINE_TOKEN): a local action can't check out its own repo.
 inputs:

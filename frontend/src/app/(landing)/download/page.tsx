@@ -4,7 +4,12 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
 
-import { DESKTOP_DOWNLOAD_URL, DESKTOP_NEEDS, WHO_SUBMITS } from "@/lib/auto-apply-desktop";
+import {
+  DESKTOP_DOWNLOAD_URL,
+  DESKTOP_NEEDS,
+  WHO_SUBMITS,
+  WINDOWS_DOWNLOAD_URL,
+} from "@/lib/auto-apply-desktop";
 import { cn } from "@/lib/cn";
 import { publicPageMetadata } from "@/lib/share-card";
 
@@ -118,7 +123,7 @@ const FAQS: FaqItem[] = [
  * (next.config.ts).
  *
  * ITS HERO OFFERS THE DESKTOP APP AND NOTHING ELSE (the user's call, 2026-12-24):
- * Download for Mac and, once it has a build, Windows. Add to Chrome stood beside
+ * Download for Mac and Download for Windows. Add to Chrome stood beside
  * them, and a card beside the Mac's, as if the extension were a third
  * version of WorkIt; each way needs an extension of its own, and WorkIt
  * would rather a student take the app. So the browser is a quiet link
@@ -135,7 +140,7 @@ const FAQS: FaqItem[] = [
  * are in docs/screens.md, "The desktop app on the website".
  *
  * A system with no build has a grey button that says it is coming soon,
- * with no link: the Windows Setup is not published yet (KAN-859). The copy
+ * with no link (Windows had one until its first Setup, 2026-12-25). The copy
  * follows what the app does (section 3 of
  * docs/desktop_application_auto_apply.md): it submits a form only after
  * the student approves it (ADR 0006), so the page never says it applies or
@@ -160,14 +165,16 @@ export default function DownloadPage() {
         </p>
         <div className="mt-8 flex flex-col flex-wrap items-center justify-center gap-3 sm:flex-row">
           <DownloadButton Mark={AppleMark} system="Mac" href={DESKTOP_DOWNLOAD_URL} />
-          <DownloadButton Mark={WindowsMark} system="Windows" href={null} />
+          <DownloadButton Mark={WindowsMark} system="Windows" href={WINDOWS_DOWNLOAD_URL} />
         </div>
         <p className="mt-5">
           <BrowserLink />
         </p>
         <p className="text-ink-meta mt-5 text-sm text-balance">
           <span className="block">{DESKTOP_NEEDS.price}.</span>
-          <span className="block">The Mac app is for {DESKTOP_NEEDS.mac}.</span>
+          <span className="block">
+            For {DESKTOP_NEEDS.mac}, and {DESKTOP_NEEDS.windows}.
+          </span>
         </p>
         <StudioBox
           ground={studioGround({ glow: "var(--color-brand)" })}
@@ -338,7 +345,7 @@ function BrowserLink() {
 
 /** Download for Mac: the primary button's look (`.primary-btn`, solid
  *  violet) on a plain link, since the file is not a page next/link can
- *  route to. With no build (`href` null) it says "Windows coming soon" in
+ *  route to. With no build (`href` null) it says "<system> coming soon" in
  *  the secondary's grey, with no link, so the one button a student can
  *  press is the one violet button. With "Download for" and a Coming soon
  *  tag it was the wider of the two, the loudest thing on a phone. */

@@ -1,0 +1,263 @@
+name: Mac tests
+
+# The PR tests that need a Mac: Apply's plain Workers and hostile pages, and the extension's smoke specs. They run on
+# the developers' own Macs (self-hosted runners), since GitHub's cost about ten times a Linux minute (KAN-1150).
+# docs/developer_mac_runners.md has the design: whose Mac a run goes to, the PR labels that change it, and how a
+# developer sets one up. In a workflow of its own, so a label starts these jobs again and not all of CI.
+#
+# A PR that changes nothing below starts nothing here. A later pattern wins, so `!` takes out what no Mac step reads:
+# the student page (ci.yml's apply-window checks it), its built file and the docs (KAN-837). GitHub reads only a PR's
+# first 300 changed files here. A draft PR runs no job, as in ci.yml (KAN-1035).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    paths:
+      - apply-agent/**
+      - "!apply-agent/window/**"
+      - "!apply-agent/src/apply/student_page/**"
+      - "!apply-agent/docs/**"
+      - "!apply-agent/**/*.md"
+      - autofiller_extension/**
+      # Apply's truth check is a copy of this file; its test compares them
+      - backend/app/auto_apply/truth.py
+      - .github/workflows/mac-tests.yml
+      - .github/scripts/mac-place*.mjs
+      - .github/actions/apply-setup/**
+      - .github/actions/apply-browsers/**
+      - .github/actions/extension-setup/**
+
+# A new push, or a label that picks a Mac, stops the PR's older run. Any other label (`bug`) gets a group of its own:
+# in the PR's group it would stop a run and start none.
+concurrency:
+  group: >-
+    mac-tests-${{ github.event.pull_request.number }}${{ github.event.label
+    && !startsWith(github.event.label.name, 'mac-') && !startsWith(github.event.label.name, 'run-on-')
+    && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Which Mac, and which of the jobs below the PR needs. One job: GitHub bills each at least a minute.
+  place:
+    # Never for a fork's PR: its code must not reach a developer's Mac.
+    if: >-
+      github.event.pull_request.state == 'open'
+      && !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && (!github.event.label || startsWith(github.event.label.name, 'mac-')
+      || startsWith(github.event.label.name, 'run-on-'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # to take an older label off the PR
+    outputs:
+      runs_on: ${{ steps.mac.outputs.runs_on }}
+      shown: ${{ steps.mac.outputs.shown }}
+      engine: ${{ steps.engine.outputs.set }}
+      extension: ${{ steps.filter.outputs.extension }}
+      apply: ${{ steps.filter.outputs.apply_shared == 'true' || steps.apply_code.outputs.code == 'true' }}
+      hostile_pages: ${{ steps.filter.outputs.hostile_pages }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --test .github/scripts/mac-place.test.mjs
+      - name: Choose the Mac
+        id: mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/mac-place.mjs
+      # As engine-token.yml, in a step: without the token the jobs below are skipped, never green.
+      - name: Whether FILL_ENGINE_TOKEN is set
+        id: engine
+        env:
+          TOKEN: ${{ secrets.FILL_ENGINE_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::SKIPPED: every Mac test. FILL_ENGINE_TOKEN is not set."
+            echo "## SKIPPED: every Mac test. FILL_ENGINE_TOKEN is not set, so nothing was tested." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            extension:
+              - autofiller_extension/**
+              - .github/workflows/mac-tests.yml
+              - .github/scripts/mac-place*.mjs
+              - .github/actions/extension-setup/**
+            # What both Apply jobs read outside apply-agent/
+            apply_shared:
+              - autofiller_extension/fill-engine
+              - backend/app/auto_apply/truth.py
+              - .github/workflows/mac-tests.yml
+              - .github/scripts/mac-place*.mjs
+              - .github/actions/apply-setup/**
+              - .github/actions/apply-browsers/**
+            # What the hostile pages' control reads (KAN-780): the pages, the fake site, Chromium (uv.lock pins
+            # Playwright) and the runner's setup. The control runs no Apply code, so no other change can turn it red.
+            # A module of tests/ that the hostile file or conftest.py imports joins the list.
+            hostile_pages:
+              - apply-agent/tests/test_submit_guard_hostile.py
+              - apply-agent/tests/plain_fakes.py
+              - apply-agent/tests/conftest.py
+              - apply-agent/tests/network_block.py
+              - apply-agent/pyproject.toml
+              - apply-agent/uv.lock
+              - .github/workflows/mac-tests.yml
+              - .github/actions/apply-setup/**
+              - .github/actions/apply-browsers/**
+      # apply-agent/ less what no Mac step reads: the student page (its own job, apply-window, and apply-fast's
+      # test_app_window.py check it), its built file and the docs (KAN-837). A file counts only when it matches every
+      # pattern here, so each `!` takes a folder out; under the first step's default ('some') a `!` takes nothing out.
+      - uses: dorny/paths-filter@v4
+        id: apply_code
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - apply-agent/**
+              - '!apply-agent/window/**'
+              - '!apply-agent/src/apply/student_page/**'
+              - '!apply-agent/docs/**'
+              - '!apply-agent/**/*.md'
+
+  # The extension's smoke specs (autofiller_extension/test/ci-smoke.txt),
+  # headless, on the engine the submodule pins (KAN-464). The whole suite, 40
+  # minutes on one worker, runs nightly instead (extension-nightly.yml).
+  extension:
+    name: extension (${{ needs.place.outputs.shown }})
+    needs: place
+    if: needs.place.outputs.engine == 'true' && needs.place.outputs.extension == 'true'
+    # macOS, as most students run Chrome: on Linux, Chromium asks
+    # accounts.google.com on its own and scrolls and focuses differently, so
+    # a few specs fail there only.
+    runs-on: ${{ fromJSON(needs.place.outputs.runs_on) }}
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: autofiller_extension/test
+    steps:
+      - name: Which Mac this is
+        working-directory: . # the job's own folder isn't there before the checkout
+        run: echo "::notice::Running on $RUNNER_NAME"
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          fetch-depth: 0
+          token: ${{ secrets.FILL_ENGINE_TOKEN }}
+      # See the same step's comment in ci.yml's extension-store-build.
+      - name: Pin fill-engine to the commit this branch actually records
+        working-directory: .
+        run: |
+          PINNED=$(git ls-tree HEAD autofiller_extension/fill-engine | awk '{print $3}')
+          git -C autofiller_extension/fill-engine fetch --depth 1 origin "$PINNED"
+          git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
+          echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
+      - uses: ./.github/actions/extension-setup
+      - name: Smoke specs
+        timeout-minutes: 6
+        run: npx playwright test --grep-invert @nightly --workers=2 $(grep -v '^#' ci-smoke.txt)
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: extension-test-results
+          path: autofiller_extension/test/test-results
+          retention-days: 7
+
+  # Apply's plain-Worker tests (KAN-667). Each step of the two Apply jobs has its own limit, and the job's is their
+  # sum, so a hang fails in its own step and the job's limit never stops a run whose every step is inside its own.
+  apply:
+    name: apply (${{ needs.place.outputs.shown }})
+    needs: place
+    if: needs.place.outputs.engine == 'true' && needs.place.outputs.apply == 'true'
+    # macOS: a plain Worker starts through `open` and Chrome for Testing's .app
+    # (apply/plain/launcher.py), as on the Macs Apply runs on.
+    runs-on: ${{ fromJSON(needs.place.outputs.runs_on) }}
+    timeout-minutes: 26
+    defaults:
+      run:
+        working-directory: apply-agent
+    steps:
+      - name: Which Mac this is
+        working-directory: . # the job's own folder isn't there before the checkout
+        run: echo "::notice::Running on $RUNNER_NAME"
+      - uses: actions/checkout@v7
+        timeout-minutes: 3
+        with:
+          submodules: true
+          fetch-depth: 0
+          token: ${{ secrets.FILL_ENGINE_TOKEN }}
+      - uses: ./.github/actions/apply-setup
+        timeout-minutes: 5
+      - uses: ./.github/actions/apply-browsers
+        timeout-minutes: 5
+      # The worker extension's page scripts in a window without focus (KAN-709).
+      - name: Plain Worker focus
+        timeout-minutes: 2
+        run: uv run pytest -q tests/test_plain_focus.py
+      # The website's web view through the app's macOS classes, with no window (11 s). Its window half is ci.yml's web-view
+      # job, on GitHub's Mac.
+      - name: Website view with no window
+        timeout-minutes: 2
+        run: uv run pytest -q -rs tests/test_site_view_mac.py
+      # test_upload_origin.py's CDP cases (KAN-795): Playwright's Chromium, a server on port 0 and a tmp_path
+      # each, so they run in parallel, apart from its plain Worker cases below (22 took 64 s in one process
+      # on a 10-core Mac, 24 s in 3; KAN-780).
+      - name: Upload origin on CDP
+        timeout-minutes: 3
+        run: uv run pytest -q -n 3 --durations=5 -m "not nightly" tests/test_upload_origin.py -k "upload_origin and test_cdp"
+      # A real plain Worker on a fake job system. A new suite this fast joins the list, as do
+      # test_upload_origin.py's plain Worker and no-browser cases. One process: in parallel each pays
+      # a 40 s Worker start and the typing tests' timing slips, for no gain (KAN-780). 101 tests took
+      # 233 s (2026-11-14), so the limit is 6; a CDP case runs in a parallel step, as above.
+      - name: Plain-Worker tests
+        timeout-minutes: 6
+        run: |
+          uv run pytest -q -rs --durations=15 -m "not nightly" -k "not (upload_origin and test_cdp)" \
+            tests/test_plain_guards.py \
+            tests/test_plain_routing.py \
+            tests/test_plain_typing.py \
+            tests/test_upload_origin.py
+
+  # The submit guard's hostile pages (KAN-666), a job of their own, so two shared Macs can take one each (KAN-780).
+  # Limits as in the apply job: the job's is its steps' sum.
+  apply-hostile:
+    name: apply-hostile (${{ needs.place.outputs.shown }})
+    needs: place
+    if: needs.place.outputs.engine == 'true' && needs.place.outputs.apply == 'true'
+    runs-on: ${{ fromJSON(needs.place.outputs.runs_on) }}
+    timeout-minutes: 29
+    defaults:
+      run:
+        working-directory: apply-agent
+    steps:
+      - name: Which Mac this is
+        working-directory: . # the job's own folder isn't there before the checkout
+        run: echo "::notice::Running on $RUNNER_NAME"
+      - uses: actions/checkout@v7
+        timeout-minutes: 3
+        with:
+          submodules: true
+          fetch-depth: 0
+          token: ${{ secrets.FILL_ENGINE_TOKEN }}
+      - uses: ./.github/actions/apply-setup
+        timeout-minutes: 5
+      - uses: ./.github/actions/apply-browsers
+        timeout-minutes: 5
+      # No-browser, CDP and plain Worker cases. On PRs every page and every path at least once, each page on its own
+      # path; every pair nightly. Three processes on any Mac, never `auto`: on 8 (2026-11-15) 220 cases took 237 s, no
+      # less than 303 had on 3, the held-page tests ran half again as long, and three plain-Worker cases missed their
+      # timing.
+      - name: Submit guard hostile pages
+        timeout-minutes: 12
+        run: uv run pytest -q -n 3 --dist loadgroup --durations=15 -m "not nightly" tests/test_submit_guard_hostile.py
+      # Every page's control, on a PR that changes what the control reads (the hostile_pages filter); the others
+      # run three on PRs and the rest nightly. Runs even after a red step above, so neither hides the other.
+      - name: Every hostile page's control
+        if: ${{ !cancelled() && needs.place.outputs.hostile_pages == 'true' }}
+        timeout-minutes: 4
+        run: uv run pytest -q -n 3 --durations=5 "tests/test_submit_guard_hostile.py::test_without_the_guard_each_hostile_page_sends"

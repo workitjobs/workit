@@ -64,12 +64,12 @@ export default function TermsPage() {
         rules of each hiring system and employer.
       </p>
 
-      <h2>WorkIt for Mac</h2>
+      <h2>The WorkIt App</h2>
       <p>
-        WorkIt for Mac is our desktop app, in a free beta. It fills job applications with your
-        WorkIt information, in Chrome windows of its own. It comes with its own license, which you
-        accept when you install it. These terms apply to the app too; where the two disagree about
-        the app, its license wins.
+        The WorkIt app is our desktop app for Mac and Windows, in a free beta. It fills job
+        applications with your WorkIt information, in Chrome windows of its own. It comes with its
+        own license, which you accept before you use it. These terms apply to the app too; where the
+        two disagree about the app, its license wins.
       </p>
       <ul>
         <li>
@@ -82,7 +82,7 @@ export default function TermsPage() {
         <li>
           The app can sign in to job sites and create accounts on them for you, with a password you
           choose. Those accounts are yours, and you are responsible for them. Their passwords stay
-          on your Mac.
+          on your computer.
         </li>
         <li>
           Use the app only for your own job search, signed in to your own WorkIt account. Its AI is
@@ -99,7 +99,7 @@ export default function TermsPage() {
         </li>
         <li>
           You can stop at any time: &ldquo;Remove all my data&rdquo; in the app&apos;s settings
-          deletes what the app keeps on your Mac, and then you can delete the app. Closing your
+          deletes what the app keeps on your computer, and then you can delete the app. Closing your
           WorkIt account ends the app&apos;s license.
         </li>
       </ul>

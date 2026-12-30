@@ -1,0 +1,27 @@
+name: Tectonic cache
+
+# Saves Tectonic's cache on main, where every PR can read it (KAN-1168). GitHub gives a PR the caches of its own runs
+# and of main, never another PR's, and nothing on main made this one: each PR's first backend run fetched Tectonic
+# again, about a minute. It runs when a file in the cache's key changes. By hand, when GitHub has deleted the cache:
+# gh workflow run tectonic-cache.yml --ref main
+on:
+  push:
+    branches: [main]
+    paths:
+      - backend/scripts/fetch_tectonic.py
+      - backend/app/services/resume_render/*.py
+      - backend/app/services/resume_render/*.tex
+      - .github/actions/tectonic/**
+      - .github/workflows/tectonic-cache.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/tectonic

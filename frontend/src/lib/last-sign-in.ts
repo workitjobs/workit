@@ -13,7 +13,7 @@
  * Storage can be missing or refuse (private windows, blocked site data), so
  * every read and write here swallows its error; the buttons then show no
  * badge. Pure, with the storage passed in, so `node --test` runs it
- * (./last-sign-in.test.ts).
+ * (last-sign-in.test.ts).
  */
 
 /** A way to sign in: the two OAuth providers (`OAuthProvider` in

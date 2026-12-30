@@ -1,7 +1,7 @@
 "use client";
 
 import { EyeIcon } from "@phosphor-icons/react/ssr";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type Ref } from "react";
 
 import {
   Dialog,
@@ -10,15 +10,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/shadcn/dialog";
-import { PdfIcon } from "@/components/icons";
 import { Skeleton } from "@/components/shadcn/skeleton";
-import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { cn } from "@/lib/cn";
-import { openSentResume, type SentResume, type SentResumeFile } from "@/lib/sent-resume-actions";
-
-import { LocalDate } from "../local-time";
+import { openSentResume, type SentResumeFile } from "@/lib/sent-resume-actions";
 
 type Viewed = { id: string; name: string; format: string };
 
@@ -55,72 +51,45 @@ export function ViewResumeButton({
   const viewer = useResumeViewer(resume);
   return (
     <>
-      <Button
-        variant={quiet ? "ghost" : "secondary"}
-        size="sm"
-        onClick={viewer.show}
-        title={`View ${resume.name}`}
-        aria-label={`View resume ${resume.name}`}
-        className={cn("max-w-full min-w-0", className)}
-      >
-        <EyeIcon aria-hidden />
-        View
-      </Button>
+      <ViewButton resume={resume} onClick={viewer.show} className={className} quiet={quiet} />
       {viewer.dialog}
     </>
   );
 }
 
-/**
- * One sent resume on an application's own page (What You Sent, KAN-317):
- * its file mark, its whole name, how it went out and View Resume, which
- * opens the snapshot, not the editor or the file: what was sent may differ
- * from the resume today. Plain on the card, with no box of its own
- * (KAN-1162): it wore the Resumes view's bordered row, a card inside a
- * card, which cut the name short in the right column.
- *
- * The one the application names (KAN-267) says it went with the
- * application and leaves its day out, since the timeline's Applied step
- * has it. It wore the Applied badge, which was the stage a second time.
- */
-export function SentResumeRow({
+/** The button alone, for a caller that opens the viewer from elsewhere too
+ *  (./[jobId]/sent-resume-row.tsx). */
+export function ViewButton({
+  ref,
   resume,
-  appliedWith,
-  action,
+  onClick,
+  className,
+  quiet = false,
 }: {
-  resume: SentResume;
-  appliedWith: boolean;
-  /** A second control beside View. */
-  action?: ReactNode;
+  ref?: Ref<HTMLButtonElement>;
+  resume: Viewed;
+  onClick: () => void;
+  className?: string;
+  quiet?: boolean;
 }) {
   return (
-    <li className="flex items-start gap-3">
-      <PdfIcon className="mt-0.5 size-5 shrink-0" />
-      <div className="min-w-0 flex-1">
-        <p className="text-body text-ink font-medium break-words">{resume.name}</p>
-        <p className="text-note text-ink-meta mt-0.5">
-          {appliedWith ? (
-            "Sent with your application"
-          ) : (
-            <>
-              Sent <LocalDate at={resume.created_at} />
-            </>
-          )}
-          {" · "}
-          {resume.format.toUpperCase()}
-        </p>
-        <div className="mt-2.5 flex flex-wrap items-center gap-3">
-          <ViewResumeButton resume={resume} />
-          {action}
-          {resume.rebuilt && <Badge tone="inert">Rebuilt</Badge>}
-        </div>
-      </div>
-    </li>
+    <Button
+      ref={ref}
+      variant={quiet ? "ghost" : "secondary"}
+      size="sm"
+      onClick={onClick}
+      title={`View ${resume.name}`}
+      aria-label={`View resume ${resume.name}`}
+      className={cn("max-w-full min-w-0", className)}
+    >
+      <EyeIcon aria-hidden />
+      View
+    </Button>
   );
 }
 
 /** View Resume's dialog and what opens it, for a button or a row. */
-function useResumeViewer(resume: Viewed) {
+export function useResumeViewer(resume: Viewed) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<SentResumeFile | null>(null);
   // What the frame shows: the signed link as it is, or the PDF's bytes as a

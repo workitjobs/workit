@@ -70,7 +70,15 @@ request  Browser ──sb-* cookie──▶ Next (src/proxy.ts refreshes the ses
 - **A taken email returns 201 silently** (KAN-293). Signup for an address
   that already has an account returns the same 201 response with a dummy id
   and no profile row. The frontend always redirects to check-email, so an
-  attacker cannot tell whether the address is registered.
+  attacker cannot tell whether the address is registered. A confirmed
+  account gets no email from this, so **the check-email page never
+  promises one** (KAN-1175): it says a link was sent "if this email is new
+  to WorkIt" and points an account's owner to Sign In, with Google and
+  LinkedIn named. It said "We sent a confirmation link", and a student who
+  had signed up with Google, then tried the form, waited for an email that
+  never came. Emailing that owner was built and dropped: it needed two
+  more Supabase calls and a dashboard template, and let anyone make WorkIt
+  email an address once a minute.
 - **Company signup is gated** (KAN-293). Both `signup()` and
   `complete_oauth_account_type()` reject `AccountType.COMPANY` with 403
   until the business side ships.
@@ -245,7 +253,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   can't stop a phisher who starts the sign-in with their own challenge,
   sends a signed-in student the page's link and asks for "the code to
   verify your account": the phisher holds the verifier. So the page opens
-  the app's link by itself, and its Open WorkIt for Mac button opens
+  the app's link by itself, and its Open the WorkIt App button opens
   it again with no `href`: nothing on screen to copy or send. Only for
   WorkIt's admins (`WORKIT_ADMINS`; the API answers `paste`) the page
   shows the code with Copy Code, for a Developer checkout where the
@@ -288,7 +296,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   it, 5 minutes, no company account, 10 an hour, a refusal is a 503);
   `apply-agent/tests/test_workit_login.py` and every file that signs in
   through `fake_workit.py`, whose `/app-sign-in` binds its code to the
-  challenge and whose trade checks the verifier; `frontend/src/lib/
+  challenge and whose trade checks the verifier; `frontend/tests/lib/
   sign-in-next.test.ts` (no open redirect).
 - **Live, once the migration is applied and the API deployed:**
   1. `uv run apply login` in `apply-agent/`. The browser opens
@@ -305,7 +313,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   4. Change the password in Settings: the next `apply doctor` says the
      login expired.
   5. Signed in as an account not on `WORKIT_ADMINS`, the page shows no
-     code after Connect, only Open WorkIt for Mac.
+     code after Connect, only Open the WorkIt App.
 - Against a local stack, set `APPLY_WORKIT_WEB` and `APPLY_WORKIT_API`
   (`apply-agent/docs/workit.md`) in a Developer checkout; the built app
   ignores them and is always on the live WorkIt. The local API's database
@@ -550,7 +558,7 @@ Mac would show it.
   only the app's own session gets a code or the engine, and only for its
   own account; a web view session can't start an app sign-in; a 503
   keeps nothing), `backend/tests/test_app_sign_in.py` (the trade keeps
-  the app's session), and `frontend/src/app/app-session/hand-over.test.ts`
+  the app's session), and `frontend/tests/app/app-session/hand-over.test.ts`
   (where `next` may go, the fetch-metadata and Origin checks).
 - **In WebKit, on a Mac:** `apply-agent/tests/test_site_view_webkit.py`
   posts the hand-over as the app does and pins the headers WebKit sends,

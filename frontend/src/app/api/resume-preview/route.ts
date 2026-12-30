@@ -1,11 +1,12 @@
 import { renderResumePdf } from "@/lib/built-resume-actions";
-import { readUploadedPdf } from "@/lib/resume-queries";
+import { readSentPdf, readUploadedPdf } from "@/lib/resume-queries";
 
 /**
  * The PDF of a resume for its preview (`(seeker)/jobs/[jobId]/tailor/resume-preview.tsx`,
  * opened in Tailor and from a built resume's eye on the Resumes page): `?built=<id>` renders
  * a built resume (`renderResumePdf`, kept nowhere), `?uploaded=<id>` reads an
- * upload's file (`readUploadedPdf`). It answers `{ pdf, error }`, the PDF in
+ * upload's file (`readUploadedPdf`), and `?sent=<id>` the copy an application
+ * went out with (`readSentPdf`, its page's picture). It answers `{ pdf, error }`, the PDF in
  * base64 as `PdfPages` takes it; `pdf: null` with no error is a DOCX.
  *
  * A route handler, not a server action: Next runs a client's server actions
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const built = params.get("built");
   const uploaded = params.get("uploaded");
+  const sent = params.get("sent");
 
   if (built) {
     const { data, error, status } = await renderResumePdf(built);
@@ -26,6 +28,10 @@ export async function GET(request: Request) {
   }
   if (uploaded) {
     const { pdf, error } = await readUploadedPdf(uploaded);
+    return Response.json({ pdf, error }, { status: error ? 502 : 200 });
+  }
+  if (sent) {
+    const { pdf, error } = await readSentPdf(sent);
     return Response.json({ pdf, error }, { status: error ? 502 : 200 });
   }
   return Response.json({ pdf: null, error: "Pick a resume to preview it." }, { status: 400 });

@@ -20,7 +20,7 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   folder, so Tectonic always ran a second pass for the new `.aux`, and
   that pass only adds hyperref's PDF outline (the section bookmarks a
   viewer's sidebar lists): the page, its text, links, boxes, points and
-  shrinks are the same after one (`test_one_pass_prints_the_same_page_without_bookmarks`).
+  shrinks are the same after one (`test_one_pass_prints_the_same_page_without_bookmarks_or_markers`).
   One pass is about 30% less compile time (175 against 255 ms on an
   M-series Mac, 2026-11-18), and on the API's 1/4-vCPU container the
   compile is nearly all of an edit's 4.5 to 5.4 s. So `POST .../render`

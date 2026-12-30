@@ -1501,7 +1501,7 @@ def control_ms(page_name: str) -> int:
 
 
 # The controls on PRs (KAN-780). The control runs no Apply code: only a change to what it reads (these pages, the fake
-# site, Chromium: ci.yml's hostile_pages filter, which then runs every control) or a runner too slow for the wait can
+# site, Chromium: mac-tests.yml's hostile_pages filter, which then runs every control) or a runner too slow for the wait can
 # turn it red. These three check the runner on every PR, and the nightly workflow runs the rest. On the clock every
 # page's last send left about 0.8 s of its wait (2026-11-14): the least, a frame's timer (0.78 s), and the longest
 # wait, 40 steps; and a service worker's send, a page that waits in real time (REAL_TIME).
