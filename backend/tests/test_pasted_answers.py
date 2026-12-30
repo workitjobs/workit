@@ -81,16 +81,23 @@ async def test_a_failing_paste_is_refused_with_its_reason_and_a_passing_one_leav
     await _company(database, other, "Globex")
     await _tab_asks(me, job, WHY, PROUD)
 
+    async def shown() -> tuple:
+        return ([q["answer"] for q in await _tab_asks(me, job)],
+                [q["name"] for posting in await _page(me) for q in posting["questions"]])
+
+    now = await shown()
+    assert now == ([None, None], ["question_7", "question_8"])
     wrong = {}  # every failing check, by name: one does not hide the next
     for check, (failing, reason) in PASTE_CHECKS.items():
         refused = await _paste(me, job, question_7=failing)
         reasons = refused.json()["detail"]["reasons"] if refused.status_code == 422 else {}
-        # Nothing reached the tab, and the page still lists the question.
-        tab = [q["answer"] for q in await _tab_asks(me, job)]
-        page = [q["name"] for posting in await _page(me) for q in posting["questions"]]
+        # Nothing reached the tab, and the page lists the same questions. An
+        # answer an earlier check let through is still there, and is that
+        # check's failure, not this one's.
+        before, now = now, await shown()
         if not (list(reasons) == ["question_7"] and any(reason in r for r in reasons["question_7"])
-                and tab == [None, None] and page == ["question_7", "question_8"]):
-            wrong[check] = (refused.text, tab, page)
+                and now == before):
+            wrong[check] = (refused.text, *now)
     assert wrong == {}
 
     saved = await _paste(me, job, question_7=f"  {CLEAN}\n")

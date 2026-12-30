@@ -66,13 +66,17 @@ async def test_each_check_refuses_a_failing_answer_and_a_clean_one_passes(runnin
     await _company(database, other, "Globex")
     await _tab_asks(me, job, WHY)
     wrong = {}  # every failing check, by name: one does not hide the next
+    tab = (await _tab_asks(me, job))[0]["answer"]
+    assert tab is None
     async with claude(applicant) as client:
         save = _saver(client, job)
         for check, (failing, reason) in CHECKS.items():
             refused = await save(_why(failing, **WRITTEN))
             message = refused.content[0].text if refused.content else ""
-            tab = (await _tab_asks(me, job))[0]["answer"]
-            if not (refused.is_error and "question_7" in message and reason in message and tab is None):
+            # Nothing reached the tab. An answer an earlier check let through
+            # is still there, and is that check's failure, not this one's.
+            before, tab = tab, (await _tab_asks(me, job))[0]["answer"]
+            if not (refused.is_error and "question_7" in message and reason in message and tab == before):
                 wrong[check] = (message, tab)
         saved = await save(_why(**WRITTEN))
     assert wrong == {}
