@@ -41,6 +41,9 @@ _test_url = _server.set(database=f"workit_test_{uuid.uuid4().hex[:8]}")
 os.environ["DATABASE_URL"] = os.environ["DIRECT_URL"] = _test_url.render_as_string(
     hide_password=False
 )
+# Keep connections open during a test, as the container does in production: a new
+# one costs 17 ms and a query 0.3 ms, so one per request was most of the suite (KAN-1168).
+os.environ["DB_POOL_SIZE"] = "3"
 # The connector's own addresses, as the tests call it (tests/test_connector.py's
 # API and WEB): a developer's .env pointing them at another port breaks OAuth.
 os.environ["CONNECTOR_API_URL"] = "http://localhost:8000"
@@ -136,6 +139,11 @@ END $$;
 async def _empty(tables: list[str]) -> None:
     db = await asyncpg.connect(_dsn(_test_url))
     try:
+        # The test's own connections: its event loop is gone, so only the server can close them.
+        await db.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+            " WHERE datname = current_database() AND pid <> pg_backend_pid()"
+        )
         await db.execute(_EMPTY_TABLES % ",".join(tables))
     finally:
         await db.close()
@@ -175,12 +183,15 @@ def database(_migrated_database):
     empty is emptied again after the test."""
     from app.db import get_engine, get_sessionmaker
 
+    # A test without this fixture may have left an engine from its own event loop
+    get_sessionmaker.cache_clear()
+    get_engine.cache_clear()
     try:
         yield get_sessionmaker()
     finally:
         asyncio.run(_empty(_migrated_database))
-        # The engine holds no connections (NullPool), but its dialect caches
-        # per-loop state; a fresh one per test keeps tests independent.
+        get_engine().sync_engine.dispose(close=False)
+        # Open connections belong to one event loop, so each test gets its own engine.
         get_sessionmaker.cache_clear()
         get_engine.cache_clear()
 
