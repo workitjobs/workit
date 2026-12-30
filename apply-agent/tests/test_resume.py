@@ -92,24 +92,31 @@ def test_resume_after_lisul_fixes_the_step_workday_wont_leave_fills_the_rest_and
     assert server.submissions == []
 
 
-def test_a_paused_form_whose_tab_lisul_closed_says_resume_cannot_go_on(monkeypatch):
+def test_a_paused_form_has_its_record_while_held_and_says_resume_cannot_go_on_once_its_tab_closed(monkeypatch, tmp_path):
+    # HPE and Cohesity (2026-11-03): Workday wouldn't leave Application Questions, and the pause wrote no Record.
     monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
     handed = handed_pages(monkeypatch)
+    records, seen = FolderRecords(tmp_path / "rehearsals"), []
 
     class Lisul(RecordingBoard):
-        def answered(self, worker):  # he closes the paused form's tab instead
+        def answered(self, worker):  # the page is held for him: its Record is there already, then he closes its tab
             if handed and not handed[-1].is_closed():
+                seen.extend(tmp_path.glob("rehearsals/*/*/form.png"))
                 handed[-1].close()
             return []
 
     board, world = Lisul(), experience_profile()
     with FakeWorkdayServer(XCEL_FORM, steps=EXPERIENCE_STEPS) as server:
-        [done] = rehearsal.rehearse([XCEL_URL], adapters(server, board=board),
+        [done] = rehearsal.rehearse([XCEL_URL], adapters(server, board=board, records=records),
                                     ApplicantProfile.load(world.profile), 1, keep_open=True,
                                     out=lambda line: None)
 
-    assert done.outcome == "handoff"
+    assert done.outcome == "handoff" and "won't leave its 'My Experience' step" in done.why
     assert board.captions[0]["resume"] == {"ok": False, "why": rehearsal.TAB_CLOSED}
+    [png] = seen
+    assert png.stat().st_size > 0
+    assert "- Status: handoff" in (png.parent / "README.md").read_text()
+    assert done.record == str(png.parent)
     assert server.submissions == []
 
 
@@ -181,7 +188,7 @@ def signing_in_himself(monkeypatch, captcha: bool = False, press: str = ""):
             if page.is_closed():
                 return []
             history = " ".join(self.captions[worker].get("history") or [])
-            if "Went on by itself" in history and self.captions[worker].get("status") != "filling" or self.turns > 40:
+            if "Went on by itself" in history and self.captions[worker].get("status") != "filling" or self.turns > 12:
                 page.close()
             elif "accounts.google.com" in page.url and self.turns == 2:
                 if captcha:
@@ -200,35 +207,23 @@ def signing_in_himself(monkeypatch, captcha: bool = False, press: str = ""):
 
 
 def test_a_form_paused_at_sign_in_goes_on_by_itself_once_lisul_signs_in(monkeypatch, tmp_path):
+    # He presses the sign-in form's own Submit on the way. NVIDIA's Workday, live (KAN-688): that press was taken for
+    # the application's, and neither Resume nor going on by itself ever happened again on that page.
     monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
-    board, handed = signing_in_himself(monkeypatch)
+    board, handed = signing_in_himself(monkeypatch, press=SIGN_IN_SUBMIT)
     lines = []
     with FakeWorkdayServer(XCEL_FORM, google="password") as server:
         [first] = rehearsal.rehearse([XCEL_URL], adapters(server, board=board), ApplicantProfile.load(
             profile_with(tmp_path, GOOGLE)), 1, keep_open=True, out=lines.append)
 
     assert first.outcome == "handoff" and "Google asked for more than an account pick" in first.why
+    assert board.resume == {"ok": True}  # Resume is still offered after his press
     history = board.captions[0]["history"]
     assert [h.split(" ", 1)[1].split(":")[0] for h in history][:2] == ["Paused", "Went on by itself"], history
     # With no Resume, the form was read and filled past sign-in, to a step that waits on him for its own reason.
     assert "Paused: Workday won't leave its 'My Information' step" in history[2]
     assert board.typed == [""]  # Apply typed nothing into Google's sign-in page
     assert len({id(page) for page in handed}) <= 2 and server.created == [] and server.submissions == []
-
-
-def test_a_sign_in_forms_submit_pressed_on_the_held_page_still_lets_apply_go_on(monkeypatch, tmp_path):
-    # NVIDIA's Workday, live (KAN-688): his press of the sign-in form's Submit was taken for the application's,
-    # and neither Resume nor going on by itself ever happened again on that page.
-    monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
-    board, _ = signing_in_himself(monkeypatch, press=SIGN_IN_SUBMIT)
-    with FakeWorkdayServer(XCEL_FORM, google="password") as server:
-        rehearsal.rehearse([XCEL_URL], adapters(server, board=board), ApplicantProfile.load(
-            profile_with(tmp_path, GOOGLE)), 1, keep_open=True, out=[].append)
-
-    assert board.resume == {"ok": True}  # Resume is still offered after his press
-    history = board.captions[0]["history"]
-    assert [h.split(" ", 1)[1].split(":")[0] for h in history][:2] == ["Paused", "Went on by itself"], history
-    assert server.created == [] and server.submissions == []
 
 
 def test_his_own_submit_on_the_held_page_ends_resume_and_the_window_says_so(monkeypatch, tmp_path):
@@ -240,15 +235,6 @@ def test_his_own_submit_on_the_held_page_ends_resume_and_the_window_says_so(monk
 
     assert board.resume == {"ok": False, "why": rehearsal.SENT}  # the window refuses Resume, saying why
     assert not any("Went on by itself" in h for h in board.captions[0]["history"])  # the form is his to send
-
-
-def test_the_window_refuses_resume_once_he_pressed_submit():
-    with Dashboard(1, NoFrames()) as board:
-        board.update(0, **PAUSED, resume={"ok": False, "why": rehearsal.SENT})
-        with pytest.raises(urllib.error.HTTPError) as sent:
-            post_resume(board, "tile-0")
-    assert sent.value.code == 409 and json.loads(sent.value.read())["error"] == rehearsal.SENT
-    assert not board.resumed(0)
 
 
 def test_a_captcha_on_the_sign_in_page_stops_apply_going_on_by_itself(monkeypatch, tmp_path):
@@ -289,42 +275,16 @@ def test_a_pause_before_the_questions_are_read_resumes_from_any_page_but_googles
     assert check.from_posting().signed_in is Workday.signed_in
 
 
-def test_a_paused_rehearsal_saves_its_record_while_its_page_is_held(monkeypatch, tmp_path):
-    # HPE and Cohesity (2026-11-03): Workday wouldn't leave Application Questions, and the pause wrote no Record.
-    monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
-    handed = handed_pages(monkeypatch)
-    records, seen = FolderRecords(tmp_path / "rehearsals"), []
-
-    class Lisul(RecordingBoard):
-        def answered(self, worker):  # the page is held for him: its Record is there already, then he closes it
-            if handed and not handed[-1].is_closed():
-                seen.extend(tmp_path.glob("rehearsals/*/*/form.png"))
-                handed[-1].close()
-            return []
-
-    world = experience_profile()
-    with FakeWorkdayServer(XCEL_FORM, steps=EXPERIENCE_STEPS) as server:
-        [done] = rehearsal.rehearse([XCEL_URL], adapters(server, board=Lisul(), records=records),
-                                    ApplicantProfile.load(world.profile), 1, keep_open=True, out=lambda line: None)
-
-    assert done.outcome == "handoff" and "won't leave its 'My Experience' step" in done.why
-    [png] = seen
-    assert png.stat().st_size > 0
-    assert "- Status: handoff" in (png.parent / "README.md").read_text()
-    assert done.record == str(png.parent)
-    assert server.submissions == []
-
-
 def test_a_shutdown_while_a_page_is_held_keeps_its_records_screenshot(monkeypatch, tmp_path):
     # Visa, Northrop and Zillow (2026-11-03): held at sign-in, and the shutdown's Ctrl-C quit Chrome too. The
     # Record saved after it screenshotted no page, and an empty form.png took the place of the good one.
     monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
     handed = handed_pages(monkeypatch)
-    records, at_pause = FolderRecords(tmp_path / "rehearsals"), []
+    records, at_pause, lines = FolderRecords(tmp_path / "rehearsals"), [], []
 
     class Shutdown(RecordingBoard):
         def answered(self, worker):  # the page held: SIGTERM (rehearse hears it as Ctrl-C), and Chrome goes with it
-            if handed and not handed[-1].is_closed():
+            if handed and lines and not handed[-1].is_closed():
                 at_pause.extend(png.read_bytes() for png in tmp_path.glob("rehearsals/*/*/form.png"))
                 handed[-1].context.close()
                 _thread.interrupt_main()
@@ -333,7 +293,7 @@ def test_a_shutdown_while_a_page_is_held_keeps_its_records_screenshot(monkeypatc
     with FakeWorkdayServer(XCEL_FORM, google="password") as server:
         [done] = rehearsal.rehearse([XCEL_URL], adapters(server, board=Shutdown(), records=records),
                                     ApplicantProfile.load(profile_with(tmp_path, GOOGLE)), 1, keep_open=True,
-                                    out=lambda line: None)
+                                    out=lines.append)  # the pause's line first: the run has heard of the form
 
     [png] = tmp_path.glob("rehearsals/*/*/form.png")
     assert at_pause and at_pause[0] and png.read_bytes() == at_pause[0]
@@ -375,17 +335,17 @@ def test_resume_in_the_window_goes_to_the_paused_worker_once_and_its_item_waits_
         assert [i for i in board.state()["items"] if not i.get("answered")] == []  # the form fills again
 
 
-def test_resume_says_why_when_the_tab_is_gone_and_refuses_another_site():
+def test_resume_says_why_it_cannot_go_on_and_refuses_another_site():
     with Dashboard(1, NoFrames()) as board:
-        board.update(0, **PAUSED, resume={"ok": False, "why": rehearsal.TAB_CLOSED})
+        board.update(0, **PAUSED, resume={"ok": False, "why": rehearsal.SENT})  # he pressed Submit himself
         [item] = board.state()["items"]
 
-        with pytest.raises(urllib.error.HTTPError) as gone:
+        with pytest.raises(urllib.error.HTTPError) as sent:
             post_resume(board, item["id"])
         with pytest.raises(urllib.error.HTTPError) as other:
             post_resume(board, "tile-0", token="guessed")
 
-    assert gone.value.code == 409 and json.loads(gone.value.read())["error"] == rehearsal.TAB_CLOSED
+    assert sent.value.code == 409 and json.loads(sent.value.read())["error"] == rehearsal.SENT
     assert other.value.code == 403
     assert not board.resumed(0)
 
