@@ -297,7 +297,8 @@ async def test_the_next_application_is_read_only_and_holds_only_that_application
     me, (first, second) = await _student_queues(database, applicant, 2)
     await _describe(database, second, "Acme builds rockets. You will write flight software.")
     await _describe(database, first, "Another company's posting.")
-    # The first tab's form asked nothing written; the second asked two.
+    # The first tab's form asked nothing written; the second asked two. Neither has reported a
+    # fill: questions read when a job is queued go to Claude before its tab opens (KAN-379).
     await _tab_asks(me, second, WHY, PROUD)
 
     async with claude(applicant) as client:
@@ -361,15 +362,6 @@ async def test_saved_answers_reach_the_tab_and_the_next_application_moves_on(run
     # The open tab reads it back, to fill it.
     assert (await _tab_asks(me, first))[0]["answer"] == answer
     assert after.structured_content["job_id"] == second
-
-
-async def test_nothing_left_to_write_says_so(running, applicant, database):
-    await _student_queues(database, applicant, 1)
-
-    async with claude(applicant) as client:
-        result = await client.call_tool("get_next_application", {})
-
-    assert result.structured_content["job_id"] is None
 
 
 async def test_a_bad_save_is_refused_and_nothing_is_kept(running, applicant, database):

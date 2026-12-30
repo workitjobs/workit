@@ -277,7 +277,7 @@ replaced or deleted:
 
 New `resume_view.view_from_json()`: the inverse of `asdict`, turning ISO dates
 back into `date`, GPA strings into `Decimal`, id strings into `UUID`, lists
-into tuples. A round-trip test (`view_from_json(asdict(v)) == v`) guards it.
+into tuples. A round-trip test (`view_from_json(asdict(v)) == v`, in `test_custom_sections.py`) guards it.
 
 ### What "the same resume" means after a re-render
 
