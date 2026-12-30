@@ -37,8 +37,9 @@ marking a draft ready. A draft starts none.
 - When a label, a reopen or "ready for review" starts the run, the PR's author
   counts as the pusher.
 
-The check's name shows the place: `apply (mac-ann)`, `apply (any shared Mac)` or
-`apply (GitHub Mac)`. For "any shared Mac", the job's first step names the Mac.
+The check's name shows the PR, its author and the place: `apply (#971 by ann, mac-ann)`,
+`apply (#971 by ann, any shared Mac)` or `apply (#971 by ann, GitHub Mac)`. The Mac's
+Terminal prints the same name, so its owner sees whose tests run there. For "any shared Mac", the job's first step names the Mac.
 
 ## One job at a time
 
