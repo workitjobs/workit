@@ -17,6 +17,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from decimal import Decimal
+from itertools import cycle
 from pathlib import Path
 from typing import get_args
 
@@ -47,6 +48,7 @@ from app.services.resume_render import (
     TITLE_SIZES,
     WRAPPED_LINE,
     PageSettings,
+    Rendered,
     TectonicUnavailable,
     box_lines,
     compile_pdf,
@@ -144,18 +146,6 @@ def _with_entries(view: ResumeView, *entries: ViewEntry) -> ResumeView:
     return replace(view, sections=(*view.sections, ViewSection("leadership", entries)))
 
 
-def test_a_resume_past_one_page_reports_its_page_count() -> None:
-    _tectonic_or_skip()
-    bullets = tuple(ViewBullet(uuid.uuid4(), f"Led weekly meeting number {i} for the robotics club") for i in range(30))
-    long = _with_entries(VIEW, ViewEntry(uuid.uuid4(), "leadership", "President", organization="Robotics Club",
-                                         bullets=bullets))
-
-    rendered = render(long, IDENTITY, "jakes")
-    assert rendered.page_count == 2
-    assert _pages(rendered.pdf) == 2
-    assert "Leadership & Activities" in _text(rendered.pdf)
-
-
 def test_characters_the_font_lacks_are_reported_once_each() -> None:
     _tectonic_or_skip()
     view = _with_entries(VIEW, ViewEntry(uuid.uuid4(), "leadership", "Президент клуба 中文", organization="José"))
@@ -202,7 +192,6 @@ def test_escaped_text_prints_literally_and_runs_nothing() -> None:
     text = _text(pdf)
     assert "\\input{/etc/passwd} R&D 100% $5 #1 snake_case ~ ^ <b> a|b" in text
     assert "root:" not in text
-
 
 
 def test_the_pdf_is_titled_with_the_name_and_the_name_runs_nothing() -> None:
@@ -323,31 +312,23 @@ def test_the_word_file_prints_an_empty_second_row_heading_on_one_row() -> None:
 
 @pytest.mark.parametrize("view", [VIEW, _long_view(), _tools_view(), _one_row_view(), _title_link_view()],
                          ids=["one page", "two pages", "tools", "one row", "link on title"])
-def test_position_markers_leave_the_page_unchanged(view) -> None:
-    # The preview must be the file that downloads (ADR 0002): the markers
-    # that place the editor's click targets may not move one glyph
-    from app.services.resume_render import compile_document, jakes
-
-    _tectonic_or_skip()
-    marked = compile_document(jakes_document(jakes.body(view, IDENTITY)))
-    plain = compile_document(jakes_document(jakes.body(view, IDENTITY, marks=False)))
-
-    assert marked.boxes and not plain.boxes
-    assert _content_streams(marked.pdf) == _content_streams(plain.pdf)
-
-
-@pytest.mark.parametrize("view", [VIEW, _long_view(), _tools_view(), _one_row_view()],
-                         ids=["one page", "two pages", "tools", "one row"])
-def test_one_pass_prints_the_same_page_without_bookmarks(view) -> None:
-    # KAN-919: the editor's live page runs TeX once. The second pass only
-    # adds the PDF's outline, so the page itself, every box and the page
-    # count must match the two-pass file that downloads
+def test_one_pass_prints_the_same_page_without_bookmarks_or_markers(view) -> None:
     from pypdf import PdfReader
+
+    from app.services.resume_render import compile_document
 
     _tectonic_or_skip()
     both = render(view, IDENTITY, "jakes")
-    once = render(view, IDENTITY, "jakes", bookmarks=False)
+    # The preview must be the file that downloads (ADR 0002): the markers
+    # that place the editor's click targets may not move one glyph
+    plain = compile_document(jakes_document(jakes_body(view, IDENTITY, marks=False)))
+    assert both.boxes and not plain.boxes
+    assert _content_streams(both.pdf) == _content_streams(plain.pdf)
 
+    # KAN-919: the editor's live page runs TeX once. The second pass only
+    # adds the PDF's outline, so the page itself, every box and the page
+    # count must match the two-pass file that downloads
+    once = render(view, IDENTITY, "jakes", bookmarks=False)
     assert _content_streams(once.pdf) == _content_streams(both.pdf)
     assert once.boxes == both.boxes and once.page_count == both.page_count
     assert once.points == both.points and once.area == both.area and once.shrinks == both.shrinks
@@ -470,12 +451,6 @@ def test_the_header_says_us_citizen_only_when_checked() -> None:
     # First on the contact line, before the phone
     assert r"\small U.S. Citizen $|$ +1 123-456-7890 $|$ " in jakes_body(
         VIEW, replace(IDENTITY, us_citizen=True), marks=False)
-    _tectonic_or_skip()
-    rendered = render(VIEW, replace(IDENTITY, us_citizen=True), "jakes")
-    assert any("U.S. Citizen" in t for t, _, _ in _text_lines(rendered.pdf))
-    # No box: the editor cannot type it
-    assert {b.kind for b in rendered.boxes if b.item_id == "header"} == {
-        "full_name", "phone_number", "email", "linkedin_url", "github_url"}
 
 
 def test_the_header_prints_the_location_after_the_email() -> None:
@@ -483,10 +458,6 @@ def test_the_header_prints_the_location_after_the_email() -> None:
     identity = replace(IDENTITY, location="Stony Brook, NY")
     assert r"\underline{jake@su.edu}} $|$ Stony Brook, NY $|$ \href{https://linkedin.com/in/jake}" in jakes_body(
         VIEW, identity, marks=False)
-    _tectonic_or_skip()
-    rendered = render(VIEW, identity, "jakes")
-    box = next(b for b in rendered.boxes if b.item_id == "header" and b.kind == "location")
-    assert box.text == "Stony Brook, NY"
 
 
 def test_a_hidden_header_field_does_not_print_on_that_resume() -> None:
@@ -501,8 +472,7 @@ def test_a_hidden_header_field_does_not_print_on_that_resume() -> None:
 
 
 def test_the_additional_line_prints_under_the_contact_line() -> None:
-    # KAN-436: its own line, in the contact line's type, with a box the
-    # editor types into the profile
+    # KAN-436: its own line, in the contact line's type
     identity = replace(IDENTITY, extra="Secret clearance | Open to relocation")
     tex = jakes_body(VIEW, identity, marks=False)
     assert r"\underline{github.com/jake}} \\" + "\n" + r"\small Secret clearance \textbar{} Open to relocation" in tex
@@ -511,12 +481,21 @@ def test_the_additional_line_prints_under_the_contact_line() -> None:
     # With no contact line it stands alone, with no empty line above it
     bare = replace(identity, phone=None, email=None, links=())
     assert r"\vspace{1pt}" + "\n" + r"\small Secret" in jakes_body(VIEW, bare, marks=False)
+
+
+def test_a_full_header_prints_every_field_with_a_box_for_each_one_the_editor_types() -> None:
     _tectonic_or_skip()
-    rendered = render(VIEW, identity, "jakes")
-    box = next(b for b in rendered.boxes if b.item_id == "header" and b.kind == "resume_header_extra")
-    contact = next(b for b in rendered.boxes if b.item_id == "header" and b.kind == "phone_number")
-    assert box.text == "Secret clearance | Open to relocation"
-    assert box.y0 >= contact.y1 - 1
+    rendered = render(VIEW, replace(IDENTITY, us_citizen=True, location="Stony Brook, NY",
+                                    extra="Secret clearance | Open to relocation"), "jakes")
+    boxes = {b.kind: b for b in rendered.boxes if b.item_id == "header"}
+    assert any("U.S. Citizen" in t for t, _, _ in _text_lines(rendered.pdf))
+    # No box for U.S. Citizen: the editor cannot type it
+    assert set(boxes) == {"full_name", "phone_number", "email", "location", "linkedin_url", "github_url",
+                          "resume_header_extra"}
+    assert boxes["location"].text == "Stony Brook, NY"
+    # The additional line is under the contact line
+    assert boxes["resume_header_extra"].text == "Secret clearance | Open to relocation"
+    assert boxes["resume_header_extra"].y0 >= boxes["phone_number"].y1 - 1
     assert rendered.page_count == 1 and rendered.missing_characters == ()
 
 
@@ -546,11 +525,14 @@ def test_a_wrapped_bullet_box_covers_both_lines() -> None:
     assert _inside(first, box) and _inside(second, box)
 
 
-def test_boxes_on_the_second_page_say_so() -> None:
+def test_a_resume_past_one_page_reports_its_pages_and_the_boxes_on_the_second() -> None:
     _tectonic_or_skip()
     view = _long_view()
     rendered = render(view, IDENTITY, "jakes")
 
+    assert rendered.page_count == 2
+    assert _pages(rendered.pdf) == 2
+    assert "Leadership & Activities" in _text(rendered.pdf)
     last = view.sections[-1].entries[0].bullets[-1]
     (box,) = [b for b in rendered.boxes if b.item_id == str(last.id)]
     assert box.page == 2
@@ -716,8 +698,8 @@ def test_page_settings_go_after_jakes_preamble_and_only_when_they_differ() -> No
 
 
 @pytest.mark.parametrize("settings", [
-    {"font_family": "Comic Sans"}, {"name_size": 99}, {"heading_size": 99}, {"title_size": 99}, {"body_size": 99},
-    {"body_size": 10.25}, {"body_size": 7.5}, {"body_size": float("nan")}, {"body_size": "10"},
+    # The sizes off each scale: test_the_api_takes_exactly_what_the_page_can_print
+    {"font_family": "Comic Sans"}, {"body_size": float("nan")}, {"body_size": "10"},
     {"date_format": "roman"}, {"education_first": "gpa"}, {"experience_first": "date"},
     {"project_tools": "above"},
     {"font_size": 13}, {"line_spacing": 2.0}, {"side_margin": 0.1}, {"top_margin": 2.0}, {"alignment": r"\\input{/etc/passwd}"},
@@ -727,22 +709,9 @@ def test_a_page_setting_off_the_lists_never_reaches_the_latex(settings) -> None:
         PageSettings(**settings)
 
 
-@pytest.mark.parametrize("page", [
-    *(PageSettings(font_size=size) for size in FONT_SIZES),
-    *(PageSettings(font_family=family) for family in FONT_FAMILIES),
-    PageSettings(name_size=NAME_SIZES[0], heading_size=HEADING_SIZES[0], title_size=TITLE_SIZES[0], body_size=BODY_SIZES[0]),
-    PageSettings(name_size=NAME_SIZES[-1], heading_size=HEADING_SIZES[-1], title_size=TITLE_SIZES[-1], body_size=BODY_SIZES[-1]),
-    PageSettings(name_size=31.5, heading_size=15.5, title_size=13.5, body_size=8.5),
-    *(PageSettings(date_format=date_format) for date_format in DATE_FORMATS),
-    PageSettings(education_first="degree"),
-    PageSettings(experience_first="company", project_tools="after_name"),
-    *(PageSettings(line_spacing=spacing) for spacing in LINE_SPACINGS),
-    *(PageSettings(side_margin=margin, top_margin=margin) for margin in MARGINS),
-    *(PageSettings(alignment=alignment) for alignment in ALIGNMENTS),
-    PageSettings(font_size=12, line_spacing=1.3, side_margin=1.0, top_margin=1.0, alignment="justified"),
-    PageSettings(font_size=10, line_spacing=1.15, side_margin=0.75, top_margin=0.75, alignment="justified"),
-], ids=repr)
-def test_each_page_setting_compiles_offline_and_its_boxes_read_as_lines(page) -> None:
+def _checked_page(page: PageSettings) -> Rendered:
+    """The sample in `page`, its boxes read as lines: a long bullet's box runs
+    to the margin and is as many lines tall as the bullet prints."""
     _tectonic_or_skip()
     view, long_id = _long_bullet()
     rendered = render(view, IDENTITY, "jakes", page)
@@ -755,6 +724,25 @@ def test_each_page_setting_compiles_offline_and_its_boxes_read_as_lines(page) ->
     # The box is as many lines tall as the bullet prints
     height = box.y1 - box.y0 - resume_render.ASCENT - resume_render.DESCENT
     assert height / (box_lines(box, rendered.wrapped_line) - 1) == pytest.approx(page.wrapped_line, abs=0.3)
+    return rendered
+
+
+# Each page once: several lists hold the default. A setting whose own test
+# below calls `_checked_page` (a family, the four sizes, the row orders) is not here
+@pytest.mark.parametrize("page", list(dict.fromkeys([
+    *(PageSettings(font_size=size) for size in FONT_SIZES),
+    PageSettings(name_size=NAME_SIZES[0], heading_size=HEADING_SIZES[0], title_size=TITLE_SIZES[0], body_size=BODY_SIZES[0]),
+    PageSettings(name_size=NAME_SIZES[-1], heading_size=HEADING_SIZES[-1], title_size=TITLE_SIZES[-1], body_size=BODY_SIZES[-1]),
+    # A date format cannot move the bullet, so the spacings carry them
+    *(PageSettings(date_format=date_format, line_spacing=spacing)
+      for date_format, spacing in zip(DATE_FORMATS, cycle(LINE_SPACINGS))),
+    *(PageSettings(side_margin=margin, top_margin=margin) for margin in MARGINS),
+    *(PageSettings(alignment=alignment) for alignment in ALIGNMENTS),
+    PageSettings(font_size=12, line_spacing=1.3, side_margin=1.0, top_margin=1.0, alignment="justified"),
+    PageSettings(font_size=10, line_spacing=1.15, side_margin=0.75, top_margin=0.75, alignment="justified"),
+])), ids=repr)
+def test_each_page_setting_compiles_offline_and_its_boxes_read_as_lines(page) -> None:
+    assert dates(_education(), page.date_format) in _text(_checked_page(page).pdf)
 
 
 def test_justified_lines_end_at_the_margin_and_left_lines_do_not() -> None:
@@ -806,7 +794,9 @@ def test_the_style_settings_write_only_what_differs() -> None:
 
 @pytest.mark.parametrize("page", [
     STYLED,
-    *(PageSettings(accent=accent) for accent in resume_render.ACCENTS),
+    # The default accent, and those two pages here print anyway
+    *(PageSettings(accent=accent) for accent in resume_render.ACCENTS
+      if accent not in (DEFAULT_PAGE.accent, STYLED.accent, "#14532D")),
     PageSettings(header_alignment="right"),
     PageSettings(show_divider=False, section_spacing=12),
     PageSettings(accent="#14532D", section_spacing=4),
@@ -824,7 +814,7 @@ def test_each_style_setting_compiles_offline_with_its_text(page) -> None:
 def test_the_dash_bullet_prints_a_dash_and_no_dot() -> None:
     _tectonic_or_skip()
     assert "•" in _text(render(VIEW, IDENTITY, "jakes").pdf)
-    dashed = _text(render(VIEW, IDENTITY, "jakes", PageSettings(bullet="dash")).pdf)
+    dashed = _text(render(VIEW, IDENTITY, "jakes", PageSettings(bullet="dash", entry_spacing=6)).pdf)
     assert "•" not in dashed and "– Developed" in dashed
 
 
@@ -837,7 +827,7 @@ def test_a_top_margin_moves_the_page_down_and_leaves_its_width() -> None:
 def test_header_alignment_moves_the_name() -> None:
     _tectonic_or_skip()
     x = lambda page: next(b.x0 for b in render(VIEW, IDENTITY, "jakes", page).boxes if b.kind == "full_name")
-    assert x(PageSettings(header_alignment="left")) < x(DEFAULT_PAGE) < x(PageSettings(header_alignment="right"))
+    assert x(STYLED) < x(DEFAULT_PAGE) < x(PageSettings(header_alignment="right"))
 
 
 def test_section_order_moves_the_sections_on_the_page() -> None:
@@ -864,6 +854,23 @@ def test_a_moved_section_order_compiles_offline_with_its_boxes() -> None:
     assert skill < bullet
 
 
+def _type_sizes(pdf: bytes) -> dict[str, float]:
+    """The type size of each line's first letter, by how the line starts."""
+    from pdfminer.layout import LTChar, LTTextContainer, LTTextLine
+
+    sizes: dict[str, float] = {}
+    starts = ("Jake Ryan", "Education", _job().title, "Cut the build")
+    for layout in extract_pages(io.BytesIO(pdf)):
+        for block in layout:
+            for line in block if isinstance(block, LTTextContainer) else ():
+                if isinstance(line, LTTextLine):
+                    at = next((s for s in starts if s in line.get_text()), None)
+                    if at:
+                        chars = [c for c in line if isinstance(c, LTChar)]
+                        sizes.setdefault(at, chars[1].size)
+    return sizes
+
+
 def _fonts(page: PDFPage) -> list[str]:
     fonts = resolve1(page.resources.get("Font", {}))
     return [literal_name(resolve1(font)["BaseFont"]) for font in fonts.values()]
@@ -880,8 +887,7 @@ def test_a_family_goes_after_the_preamble_and_only_under_xetex() -> None:
 
 @pytest.mark.parametrize("family", FONT_FAMILIES)
 def test_each_family_prints_in_its_own_font(family: str) -> None:
-    _tectonic_or_skip()
-    pdf = render(VIEW, IDENTITY, "jakes", PageSettings(font_family=family)).pdf
+    pdf = _checked_page(PageSettings(font_family=family)).pdf
     names = {name.split("+")[-1] for page in PDFPage.get_pages(io.BytesIO(pdf)) for name in _fonts(page)}
     # The file's name, less its style: Tinos, EBGaramond, XCharter
     assert any(name.startswith(FONT_FAMILIES[family][0].split("-")[0]) for name in names), names
@@ -899,11 +905,12 @@ def test_a_kind_of_text_takes_its_own_size_and_leaves_the_others() -> None:
     assert r"\Huge" in jakes_body(VIEW, IDENTITY, page=PageSettings(body_size=9.5))
 
 
-def test_every_kind_of_text_changes_the_page_it_prints() -> None:
-    _tectonic_or_skip()
-    plain = render(VIEW, IDENTITY, "jakes", DEFAULT_PAGE).pdf
-    for page in (PageSettings(name_size=20), PageSettings(heading_size=14), PageSettings(title_size=12), PageSettings(body_size=9)):
-        assert render(VIEW, IDENTITY, "jakes", page).pdf != plain, page
+def test_every_kind_of_text_prints_at_its_own_size() -> None:
+    page = PageSettings(name_size=31.5, heading_size=15.5, title_size=13.5, body_size=8.5)
+    sizes = _type_sizes(_checked_page(page).pdf)
+    printed = [sizes[start] for start in ("Jake Ryan", "Education", _job().title, "Cut the build")]
+    # TeX counts 72.27 points to the inch, the PDF 72
+    assert printed == pytest.approx([size * 72 / 72.27 for size in (31.5, 15.5, 13.5, 8.5)], abs=0.15)
 
 
 def test_the_api_takes_exactly_what_the_page_can_print() -> None:
@@ -973,9 +980,7 @@ def test_degree_first_leaves_every_other_section_alone() -> None:
 
 
 def test_a_box_keeps_its_field_when_degree_first_moves_it() -> None:
-    _tectonic_or_skip()
-    page = PageSettings(education_first="degree")
-    boxes = render(VIEW, IDENTITY, "jakes", page).boxes
+    boxes = _checked_page(PageSettings(education_first="degree")).boxes
     school = _education()
     title = next(b for b in boxes if b.item_id == str(school.id) and b.kind == "title")
     degree = next(b for b in boxes if b.item_id == str(school.id) and b.kind == "degree")
@@ -1067,8 +1072,7 @@ def test_the_word_file_follows_both_choices() -> None:
 
 
 def test_a_box_keeps_its_field_when_the_company_leads() -> None:
-    _tectonic_or_skip()
-    boxes = render(VIEW, IDENTITY, "jakes", PageSettings(experience_first="company")).boxes
+    boxes = _checked_page(PageSettings(experience_first="company", project_tools="after_name")).boxes
     job = _job()
     role = next(b for b in boxes if b.item_id == str(job.id) and b.kind == "title")
     company = next(b for b in boxes if b.item_id == str(job.id) and b.kind == "organization")
@@ -1259,7 +1263,10 @@ def test_a_resume_sent_before_the_choice_hashes_the_same_while_it_is_off():
 
     assert content_hash(view, IDENTITY, "jakes") == before
     # On, the PDF differs, and so does the hash: no repeat of the old file
-    assert content_hash(_title_link_view(), IDENTITY, "jakes") != before
+    on = replace(view, sections=tuple(
+        replace(s, entries=tuple(replace(entry, link_on_title=bool(entry.link)) for entry in s.entries))
+        for s in view.sections))
+    assert content_hash(on, IDENTITY, "jakes") != before
 
 
 def _skills(*pairs: tuple[str, str | None]) -> list[ViewSkill]:
