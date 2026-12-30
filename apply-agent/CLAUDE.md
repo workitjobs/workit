@@ -150,12 +150,12 @@ has neither.
   own Chrome". Only a captcha
   takes the Worker's own window (Open in Chrome): the tile's clicks are
   synthetic, and Apply never makes one look like a person's.
-- **Lisul reports a problem with an open application in a Claude Code chat:**
+- **The student reports a problem with an open application in a Claude Code chat:**
   send it to the form with `uv run apply ask "<company, role or application
-  ID>" "<his words>"` (from `apply-agent/`). Do not open or drive the form
+  ID>" "<their words>"` (from `apply-agent/`). Do not open or drive the form
   yourself. `uv run apply ask --list` lists every open form. Print the reply
-  to him. Never press the offer's Save for him: only his click in the window
-  saves to his sources.
+  to them. Never press the offer's Save for them: only their click in the window
+  saves to their sources.
 - **The WorkIt app's window, from a terminal:** read and drive it with
   `uv run apply window ...` (from `apply-agent/`), never a screenshot or an
   accessibility tool first. `uv run apply window state` prints every job as the
@@ -163,7 +163,7 @@ has neither.
   Pre-submit flags, legal holds, Missing facts, Essays, Auto-submit's reason and
   its screenshot's path. `submit`, `cancel`, `skip`, `fill-again`, `resume`,
   `answer`, `write-myself`, `remove` and `stop` are the window's own buttons, with their own checks;
-  `add` sends links as `apply app <link>` does. Submit only when Lisul says to, and never turn on `live_runs`. Use
+  `add` sends links as `apply app <link>` does. Submit only when the student says to, and never turn on `live_runs`. Use
   screen automation only when the command can't do the job, and say why
   (`docs/apply-window.md`, "The window from a terminal").
   While the window is open it holds the browser profile and the WorkIt sign-in: a script that fills a form hits
@@ -171,7 +171,7 @@ has neither.
   (`LoginExpired`; each data folder has its own login since KAN-1005). Inspect with
   `apply window ...`; quit the window before such a script.
 - **After a restart of the Mac:** run `uv run apply reopen` (`docs/restart-recovery.md`). It types
-  into a sign-in only from the sign-in vault (`docs/sign-in.md`); Lisul signs in on each other "needs sign-in" tile.
+  into a sign-in only from the sign-in vault (`docs/sign-in.md`); the student signs in on each other "needs sign-in" tile.
 - **A next posting on a job site a running Worker is signed in to:** send it
   into that Worker with `uv run apply rehearse --into`, never into a new
   rehearsal (`docs/plain-workers/guide.md`).
@@ -231,7 +231,7 @@ this folder's `CLAUDE.md` for its area.
   build's Filler for a job system with no Filler of its own.
 - `docs/todo-tracker.md`: the developer-only application to-do tracker (`todos.py`, `todo_scan.py`, `apply app --todos`, `APPLY_DEV_TODOS`, the window's To-dos, `apply window todos`).
 - `docs/captchas-and-bot-blocks.md`: a captcha wait, a block's handoff, or `captcha.py`.
-- `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one Lisul chooses, its rule, Show password), where secrets live (`keychain.py`: the secrets file, its one key in the keychain through `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
+- `docs/sign-in.md`: a sign-in page, an Employer account or its password (the one the student chooses, its rule, Show password), where secrets live (`keychain.py`: the secrets file, its one key in the keychain through `keyring`), the sign-in vault (`vault.py`, `vault_sign_in.py`, `apply vault`), the Accounts tab, or `apply preflight`.
 - `docs/app-build.md`: building the WorkIt app and its rules (`scripts/build_*.py`, `notarize_app.py`, `publish_app.py`), changing what goes into the app, or launching and testing the built app.
 - `docs/apply-window.md`: the window's lifetime, its Dock keeper, the WorkIt app's window with no port (`apply app`, `app_window.py`), the website's pages in the window (`site_view.py`, D36), the window read and driven from a terminal (`apply window`, `app_control.py`), or what a Record keeps.
 - `docs/restart-recovery.md`: what survives a restart of the Mac: Workers' sign-ins across a quit, the open-forms list (`batch.py`), `apply reopen`, and `apply preflight --open`.
@@ -296,7 +296,7 @@ stops the window. **With no Tracker file and no Record past a submit, two
 things read elsewhere:** the already-applied check counts an applied write
 still waiting for WorkIt, so a submit made while WorkIt was down is never
 filled again, and each Start sends the waiting writes first
-(`student.send_waiting`); and what Lisul applied to before (the screener
+(`student.send_waiting`); and what the student applied to before (the screener
 facts, other roles at the company) comes from WorkIt's Applications
 Tracker, which the check reads once a run into `tracker.ON_WORKIT`. Only
 `build.STUDENT`: a Developer checkout keeps all of these, which are its
@@ -640,8 +640,8 @@ left out of the app's build.
 - **Never press Submit** on a form, and never turn on `live_runs` for a
   test. A rehearsal leaves the browser open on the last page; leave it
   there.
-- **Never press a button after an Emailed code.** On a page held for Lisul,
-  `email_code.py` types the code that a job system emails after his own
+- **Never press a button after an Emailed code.** On a page held for the student,
+  `email_code.py` types the code that a job system emails after their own
   Submit, and nothing more (`test_email_code.py` checks that it has no click
   or key press). Test it on the fakes only: never press Submit on a real
   posting to make a code come. Two held pages whose lookups overlap on the

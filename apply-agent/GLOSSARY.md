@@ -1,6 +1,6 @@
 # Apply
 
-The system that finds Summer 2027 internship postings that fit Lisul and submits applications to them, with WorkIt's models answering every question (Claude in a Developer checkout that asks for it).
+The system that finds Summer 2027 internship postings that fit the student and submits applications to them, with WorkIt's models answering every question (Claude in a Developer checkout that asks for it).
 
 ## Language
 
@@ -13,7 +13,7 @@ A Posting's own text: its company, its role, its pay range if it states one, and
 _Avoid_: JD, job context, job info
 
 **Match**:
-A Posting that passes Lisul's filters: Summer 2027, US or remote, a software or AI/ML role, open to undergraduates (not PhD or master's only). The system applies to every Match, at any company, newest Postings first.
+A Posting that passes the student's filters: Summer 2027, US or remote, a software or AI/ML role, open to undergraduates (not PhD or master's only). The system applies to every Match, at any company, newest Postings first.
 _Avoid_: aligned job, fit, target
 
 **Target company**:
@@ -29,19 +29,19 @@ One attempt to apply to one Match, from the first filled field to submission.
 _Avoid_: submission, app
 
 **Applicant profile**:
-The facts Lisul gives once (work authorization, graduation date, demographic answers and similar) that Claude draws on to answer questions. Claude never states a fact that is not in the profile, the master resume or a defensible claim. A model reads each job in it once, with its employer, title and dates and no bullets: the Story bank tells each job's details.
+The facts the student gives once (work authorization, graduation date, demographic answers and similar) that Claude draws on to answer questions. Claude never states a fact that is not in the profile, the master resume or a defensible claim. A model reads each job in it once, with its employer, title and dates and no bullets: the Story bank tells each job's details.
 _Avoid_: personal info, answers file
 
 **Missing fact**:
-A required question only Lisul can answer: one asking for an Applicant profile fact the profile lacks, a one-off question Claude can't answer from his facts, or one that stays his whatever Claude knows (references or contacts, government IDs, signatures and attestations, criminal history, an "if yes, explain" his answer calls for), or a fact an Essay plan's required slot needs that no Story bank line states, in an essay no line backs at all (asked as "Essay fact: …"; an essay whose story the bank tells in part is written from the closest facts it holds). A follow-up that Apply's own answer to the question before it doesn't call for ("If yes, …" or "If a contingent worker, …" after a No, 'If "Other," …' or "If you chose X, Y, or Other, please specify" after another pick) is not one: it is left blank, or answered N/A where it must be answered. Nor is any optional question: one no source answers is left blank, never asked. Nor is a Yes/No about his own ties or history the profile doesn't record ("Have you previously worked for X?", "Are you a close relative of a government official?"): it is No unless the profile or the Answer bank says Yes. Pay is not one: asked as a figure it gets the middle of the Posting's own pay range, or Lisul's fallback rate (policies.yaml); asked in words it gets "Open to the posted range" when the Posting names its pay, else the fallback rate ("$30/hr"); asked whether the posted or stated pay suits him, it gets Yes. Its Application pauses until Lisul answers, and the answer joins the profile (an Essay fact's joins the Story bank, and the essay is then written). A question that the profile, the Answer bank, the Story bank or the resume already answers is not one: Apply answers it from there. Each one shows a context line: its form step, the question before a bare label, its pair, or the essay that it is for.
+A required question only the student can answer: one asking for an Applicant profile fact the profile lacks, a one-off question Claude can't answer from their facts, or one that stays their whatever Claude knows (references or contacts, government IDs, signatures and attestations, criminal history, an "if yes, explain" their answer calls for), or a fact an Essay plan's required slot needs that no Story bank line states, in an essay no line backs at all (asked as "Essay fact: …"; an essay whose story the bank tells in part is written from the closest facts it holds). A follow-up that Apply's own answer to the question before it doesn't call for ("If yes, …" or "If a contingent worker, …" after a No, 'If "Other," …' or "If you chose X, Y, or Other, please specify" after another pick) is not one: it is left blank, or answered N/A where it must be answered. Nor is any optional question: one no source answers is left blank, never asked. Nor is a Yes/No about their own ties or history the profile doesn't record ("Have you previously worked for X?", "Are you a close relative of a government official?"): it is No unless the profile or the Answer bank says Yes. Pay is not one: asked as a figure it gets the middle of the Posting's own pay range, or the student's fallback rate (policies.yaml); asked in words it gets "Open to the posted range" when the Posting names its pay, else the fallback rate ("$30/hr"); asked whether the posted or stated pay suits them, it gets Yes. Its Application pauses until the student answers, and the answer joins the profile (an Essay fact's joins the Story bank, and the essay is then written). A question that the profile, the Answer bank, the Story bank or the resume already answers is not one: Apply answers it from there. Each one shows a context line: its form step, the question before a bare label, its pair, or the essay that it is for.
 _Avoid_: unknown question, gap
 
 **Optional ask**:
-Retired 2026-11-26. An optional question no source answers is no longer asked: the plan leaves it blank, or answers No to a Yes/No about something the profile doesn't claim, and it never shows in Needs you (`docs/held-forms.md`). From KAN-759 until then, such a question showed in Needs you with a Skip. Lisul's Skips from that time are kept as empty answers, so those forms still leave them blank.
+Retired 2026-11-26. An optional question no source answers is no longer asked: the plan leaves it blank, or answers No to a Yes/No about something the profile doesn't claim, and it never shows in Needs you (`docs/held-forms.md`). From KAN-759 until then, such a question showed in Needs you with a Skip. The student's Skips from that time are kept as empty answers, so those forms still leave them blank.
 _Avoid_: optional Missing fact, optional blank
 
 **Go to question**:
-The button on a Needs you question whose form is still open in its Worker's browser. It brings that browser to the front and scrolls to the field, which it focuses and outlines. A field on another Workday step is not shown: Apply names the step and moves nothing. Lisul can then answer the question on the form. Once he leaves the field and it rests a moment, Apply saves his answer as the card saves it, and the question leaves Needs you.
+The button on a Needs you question whose form is still open in its Worker's browser. It brings that browser to the front and scrolls to the field, which it focuses and outlines. A field on another Workday step is not shown: Apply names the step and moves nothing. The student can then answer the question on the form. Once the student leaves the field and it rests a moment, Apply saves their answer as the card saves it, and the question leaves Needs you.
 _Avoid_: jump, show field
 
 **Answer bank**:
@@ -49,7 +49,7 @@ Every answer to a one-off question (a required question no Applicant profile fac
 _Avoid_: cache, saved answers, FAQ
 
 **Hold**:
-The state of a filled Application that waits for Lisul's approval before it is submitted. Every Target company Application, every Application with a High-stakes essay, every Application with an Essay that still fails its code gates after the editor's pass, every Application that fails its Pre-submit check, every Application in the Calibration run, and (with the `unreviewed_answers: hold` policy) every Application that takes an Answer bank draft no one has reviewed is held.
+The state of a filled Application that waits for the student's approval before it is submitted. Every Target company Application, every Application with a High-stakes essay, every Application with an Essay that still fails its code gates after the editor's pass, every Application that fails its Pre-submit check, every Application in the Calibration run, and (with the `unreviewed_answers: hold` policy) every Application that takes an Answer bank draft no one has reviewed is held.
 _Avoid_: draft, pending, queue
 
 **Hold reason**:
@@ -73,15 +73,15 @@ The strongest Claude model a Developer checkout uses for its large calls (Essays
 _Avoid_: max model, premium model, big model
 
 **Calibration run**:
-The first ten Applications, all held, so Lisul can judge Claude's answers before anything is submitted unseen.
+The first ten Applications, all held, so the student can judge Claude's answers before anything is submitted unseen.
 _Avoid_: test run, pilot
 
 **Rehearsal**:
-Applications to links Lisul gives, carried exactly as a run carries a Request up to the form's last page, and never submitted. Holds and Missing facts don't stop one. Its Missing facts show in the Apply window's Needs you tab as soon as the planner finds them, before Claude drafts the form's other answers (a one-off question Claude can't answer from his facts, and an Essay fact, are known only once that call returns), each marked Required or Optional as its form marks it; an answer Lisul gives there joins the profile, and Claude fills it into that field of the open form. It signs in as a run does, making an Employer account and reading its code or link from Gmail where it must (without Gmail set up, such a sign-in stops it), and each browser stays open where it stopped for Lisul to look at. Once Apply stops, that page is his: he may press Submit himself, and nothing blocks it; an Application he submits that way goes in the Tracker as submitted, and the page's Fill again button fills the form anew. Fill again types the form's answers again: the AI's, and what Lisul typed on the form, which wins. No model writes or reviews them again. If his Submit brings a step that asks for a code the job system emails, Apply fills its Emailed code.
+Applications to links the student gives, carried exactly as a run carries a Request up to the form's last page, and never submitted. Holds and Missing facts don't stop one. Its Missing facts show in the Apply window's Needs you tab as soon as the planner finds them, before Claude drafts the form's other answers (a one-off question Claude can't answer from their facts, and an Essay fact, are known only once that call returns), each marked Required or Optional as its form marks it; an answer the student gives there joins the profile, and Claude fills it into that field of the open form. It signs in as a run does, making an Employer account and reading its code or link from Gmail where it must (without Gmail set up, such a sign-in stops it), and each browser stays open where it stopped for the student to look at. Once Apply stops, that page is their: the student may press Submit themself, and nothing blocks it; an Application the student submits that way goes in the Tracker as submitted, and the page's Fill again button fills the form anew. Fill again types the form's answers again: the AI's, and what the student typed on the form, which wins. No model writes or reviews them again. If their Submit brings a step that asks for a code the job system emails, Apply fills its Emailed code.
 _Avoid_: dry run, test run, preview
 
 **Emailed code**:
-The code a job system emails before it takes an Application that Lisul submitted himself from a Rehearsal's page, such as Greenhouse's 8-character security code. Apply reads it from Gmail (only a mail from the job system's senders, else the page's domain, that arrived after his press, and only a code the mail names as one) and types it into the code field. It never presses Submit, Verify or Resend after it: that stays his. With no such mail within 3 minutes, no sure code, a code that does not fit the field, or two held pages waiting on the same senders at once (Greenhouse mails every company's code from one), the field stays empty and the Apply window's Needs you tab tells him to type it. A code typed into one page is never typed into another.
+The code a job system emails before it takes an Application that the student submitted themself from a Rehearsal's page, such as Greenhouse's 8-character security code. Apply reads it from Gmail (only a mail from the job system's senders, else the page's domain, that arrived after their press, and only a code the mail names as one) and types it into the code field. It never presses Submit, Verify or Resend after it: that stays their. With no such mail within 3 minutes, no sure code, a code that does not fit the field, or two held pages waiting on the same senders at once (Greenhouse mails every company's code from one), the field stays empty and the Apply window's Needs you tab tells them to type it. A code typed into one page is never typed into another.
 _Avoid_: OTP, 2FA code, verification (alone)
 
 **Backlog run**:
@@ -101,7 +101,7 @@ What a student's WorkIt account pays for: Free, which sends at most 2 Applicatio
 _Avoid_: tier, account type, license
 
 **Tracker**:
-Apply's own working state, one row per Application, in a file in the data folder (`tracker.json`); the WorkIt app keeps its rows in memory for the run and its Employer accounts in the secrets file, with no Tracker file. It keeps each Application's status, the Holds Lisul approves and the Missing facts he answers in the Apply window. It also keeps the Requests and the Employer accounts. It is not the record of what he applied to: WorkIt's Applications Tracker is the record. Each new status is also written there: submitted as Applied with the resume sent, handoff, missing fact and held as Needs you (never as Queued: on WorkIt, Queued is the batch apply queue that the extension fills). The Google Sheet that held it before, the **Tracker Sheet**, is retired. Apply only reads it, one time, to copy its rows in and to import its submitted rows into WorkIt.
+Apply's own working state, one row per Application, in a file in the data folder (`tracker.json`); the WorkIt app keeps its rows in memory for the run and its Employer accounts in the secrets file, with no Tracker file. It keeps each Application's status, the Holds the student approves and the Missing facts the student answers in the Apply window. It also keeps the Requests and the Employer accounts. It is not the record of what the student applied to: WorkIt's Applications Tracker is the record. Each new status is also written there: submitted as Applied with the resume sent, handoff, missing fact and held as Needs you (never as Queued: on WorkIt, Queued is the batch apply queue that the extension fills). The Google Sheet that held it before, the **Tracker Sheet**, is retired. Apply only reads it, one time, to copy its rows in and to import its submitted rows into WorkIt.
 _Avoid_: ledger, log, dashboard
 
 **Waiting write**:
@@ -113,7 +113,7 @@ The one module in Apply that calls WorkIt's API, as the student that `apply logi
 _Avoid_: API wrapper, WorkIt SDK
 
 **Top 500**:
-The 500 most prestigious non-quant companies with a Summer 2027 software internship open to Lisul, ranked 1 to 500, one row each with the link to its best open Posting and whether he has applied. Ranked by tier first, then intern pay and how much the company innovates. A company ranked above the cutoff with nothing open yet is listed apart as Not open yet.
+The 500 most prestigious non-quant companies with a Summer 2027 software internship open to the student, ranked 1 to 500, one row each with the link to its best open Posting and whether the student has applied. Ranked by tier first, then intern pay and how much the company innovates. A company ranked above the cutoff with nothing open yet is listed apart as Not open yet.
 _Avoid_: target list, shortlist, top companies
 
 **Tier**:
@@ -121,7 +121,7 @@ How prestigious a company's software internship is, from 1 (elite) to 5 (solid).
 _Avoid_: grade, level, bucket
 
 **Not open yet**:
-A company ranked high enough for the Top 500 that has no matching Summer 2027 Posting open when checked. It is listed apart with its overall rank and why it is not open, so Lisul can watch for it, and takes a Top 500 place once a Posting opens.
+A company ranked high enough for the Top 500 that has no matching Summer 2027 Posting open when checked. It is listed apart with its overall rank and why it is not open, so the student can watch for it, and takes a Top 500 place once a Posting opens.
 _Avoid_: closed, missing, skipped
 
 **Quant firm**:
@@ -129,7 +129,7 @@ A trading firm, market maker, hedge fund or investment bank. Quant firms are kep
 _Avoid_: finance company, quant (alone)
 
 **Employer mail**:
-A mail from an employer or its job system about an Application: a confirmation that it arrived, a rejection, an online assessment (with its link, and its deadline if the mail states one), an interview invite, or other. It is read with fixed patterns, never by a model, and only ever read: never sent, moved, deleted or marked read. It belongs to an Application only when its sender and subject name that one company and the role picks one row; anything less sure is listed for Lisul and changes nothing.
+A mail from an employer or its job system about an Application: a confirmation that it arrived, a rejection, an online assessment (with its link, and its deadline if the mail states one), an interview invite, or other. It is read with fixed patterns, never by a model, and only ever read: never sent, moved, deleted or marked read. It belongs to an Application only when its sender and subject name that one company and the role picks one row; anything less sure is listed for the student and changes nothing.
 _Avoid_: email sync, inbox, reply
 
 **Confirmation received**:
@@ -137,7 +137,7 @@ The day an Employer mail showed an Application arrived; any confirmation, reject
 _Avoid_: confirmed, verified, receipt
 
 **Suggested outcome**:
-What the latest Employer mail about a submitted Application says came of it (rejected, OA or interview), written beside the Outcome for Lisul to accept. The Outcome stays Lisul's: Apply never writes it.
+What the latest Employer mail about a submitted Application says came of it (rejected, OA or interview), written beside the Outcome for the student to accept. The Outcome stays the student's: Apply never writes it.
 _Avoid_: auto outcome, detected outcome, status
 
 **Application to-do**:
@@ -145,7 +145,7 @@ A step that a mail asks the user to do for a job application. The kinds are an o
 _Avoid_: task, action item, reminder
 
 **Handoff**:
-An Application the system cannot finish alone, for example a site that blocks the browser, or a Posting description that speaks to AI agents (handed off before its form opens, quoting the sentence). A captcha that Lisul did not do within the Captcha wait is also a Handoff. Lisul finishes it from the Tracker row.
+An Application the system cannot finish alone, for example a site that blocks the browser, or a Posting description that speaks to AI agents (handed off before its form opens, quoting the sentence). A captcha that the student did not do within the Captcha wait is also a Handoff. The student finishes it from the Tracker row.
 _Avoid_: manual, fallback, failed
 
 **Didn't go through**:
@@ -153,15 +153,15 @@ An Application that ended unsent because Apply couldn't finish it or skipped it,
 _Avoid_: failed, rejected, not applied
 
 **Captcha wait**:
-The time that Apply keeps a form open for Lisul to do its captcha. Apply never solves or touches a captcha. This includes an "I'm not a robot" box: Claude and its tools cannot click in a captcha's frame. A challenge on the page starts the wait at once. A box that nobody ticked starts it when the form is filled. It pushes "Do the captcha on <company>" to his phone and shows the captcha in the Apply window. When the challenge goes away, or he presses Resume, the fill continues on the same page. After `captcha_wait_minutes` (15), the Application is a Handoff. In a Rehearsal, a captcha after Lisul's own Submit gets only the push: he does it himself. A Bot block has no challenge, so it gets no Captcha wait.
+The time that Apply keeps a form open for the student to do its captcha. Apply never solves or touches a captcha. This includes an "I'm not a robot" box: Claude and its tools cannot click in a captcha's frame. A challenge on the page starts the wait at once. A box that nobody ticked starts it when the form is filled. It pushes "Do the captcha on <company>" to their phone and shows the captcha in the Apply window. When the challenge goes away, or the student presses Resume, the fill continues on the same page. After `captcha_wait_minutes` (15), the Application is a Handoff. In a Rehearsal, a captcha after the student's own Submit gets only the push: the student does it themself. A Bot block has no challenge, so it gets no Captcha wait.
 _Avoid_: captcha solve, captcha bypass
 
 **Bot block**:
-A page that refuses the Worker's Chrome as a bot and has nothing to solve. Examples are DataDome's "We detected unusual activity from your device or network", Lever's "There was an error verifying your application" and Tesla's "Access Denied". Apply makes it a Handoff at once. It does not retry, sign in again or ask for a new code. The Application stays at Needs you. The student finishes it in their everyday Chrome, where the extension fills the form. In a live run, Apply opens the posting there and pushes "Finish <Company> in your Chrome: the extension fills it". In a Rehearsal, Apply opens it only when Lisul presses Open in my Chrome. Apply never opens it over DevTools or in a Worker profile.
+A page that refuses the Worker's Chrome as a bot and has nothing to solve. Examples are DataDome's "We detected unusual activity from your device or network", Lever's "There was an error verifying your application" and Tesla's "Access Denied". Apply makes it a Handoff at once. It does not retry, sign in again or ask for a new code. The Application stays at Needs you. The student finishes it in their everyday Chrome, where the extension fills the form. In a live run, Apply opens the posting there and pushes "Finish <Company> in your Chrome: the extension fills it". In a Rehearsal, Apply opens it only when the student presses Open in my Chrome. Apply never opens it over DevTools or in a Worker profile.
 _Avoid_: ban, captcha, stealth
 
 **Resume**:
-The action that continues a paused Rehearsal on its open page. A Rehearsal pauses when its fill stops mid-form for Lisul, for example on a step that does not go on. He fixes the page, then presses Resume on its card or Needs you item. Apply reads the page as it is, keeps his fixes and fills the remaining steps. It never starts over, never submits and never asks for a new code. When the tab is closed, the button says why it cannot continue. A filling Rehearsal also shows Resume when Apply waits on Claude, the page shows a field error, or the fill makes no progress for 45 seconds. There, Resume stops the wait and continues from the page as he left it.
+The action that continues a paused Rehearsal on its open page. A Rehearsal pauses when its fill stops mid-form for the student, for example on a step that does not go on. The student fixes the page, then presses Resume on its card or Needs you item. Apply reads the page as it is, keeps their fixes and fills the remaining steps. It never starts over, never submits and never asks for a new code. When the tab is closed, the button says why it cannot continue. A filling Rehearsal also shows Resume when Apply waits on Claude, the page shows a field error, or the fill makes no progress for 45 seconds. There, Resume stops the wait and continues from the page as the student left it.
 _Avoid_: retry, restart, continue
 
 **Write It Myself**:
@@ -177,15 +177,15 @@ One process with its own browser that carries one Application at a time: it runs
 _Avoid_: bot, agent, runner
 
 **Bot signal**:
-A sign that a job system took a Worker's browser for a bot: a captcha challenge, Greenhouse asking for the security code it emails before it takes the form, Ashby refusing the sent form ("We couldn't submit your application"), or a Bot block. Each Tracker row a Worker filled notes the Bot signals it met and whether the Worker's Chrome ran headless or with a window (`worker_headless` in policies.yaml), so the two can be compared before Lisul chooses one. Apply never disguises its browser to avoid them.
+A sign that a job system took a Worker's browser for a bot: a captcha challenge, Greenhouse asking for the security code it emails before it takes the form, Ashby refusing the sent form ("We couldn't submit your application"), or a Bot block. Each Tracker row a Worker filled notes the Bot signals it met and whether the Worker's Chrome ran headless or with a window (`worker_headless` in policies.yaml), so the two can be compared before the student chooses one. Apply never disguises its browser to avoid them.
 _Avoid_: bot score, detection, fingerprint
 
 **Orchestrator**:
-The one process that hands Matches to Workers, decides how many run at once, and pauses them all when Lisul's usage limit nears.
+The one process that hands Matches to Workers, decides how many run at once, and pauses them all when the student's usage limit nears.
 _Avoid_: scheduler, manager, controller
 
 **Worker profile**:
-A Worker's own browser profile that persists between runs and stays signed in to Lisul's Google account.
+A Worker's own browser profile that persists between runs and stays signed in to the student's Google account.
 _Avoid_: session, browser, Chrome profile
 
 **Worker extension**:
@@ -217,7 +217,7 @@ The model use that one student may spend in one day (UTC) in a Student build. Th
 _Avoid_: quota, limit, credits
 
 **Apply window**:
-The one window where Lisul watches every Worker live (a tile each), reads and edits his answers (the Answers tab), signs in to his Employer accounts (the Accounts tab) and pastes his Own applications (atop that tab), opened by a run or rehearsal, `apply watch` or `apply answers`. On the Mac it is its own app, Apply (~/Applications/Apply.app), in the Dock: click it to bring the window forward, Quit or close the window to end it, and keep it in the Dock to open it again.
+The one window where the student watches every Worker live (a tile each), reads and edits their answers (the Answers tab), signs in to their Employer accounts (the Accounts tab) and pastes their Own applications (atop that tab), opened by a run or rehearsal, `apply watch` or `apply answers`. On the Mac it is its own app, Apply (~/Applications/Apply.app), in the Dock: click it to bring the window forward, Quit or close the window to end it, and keep it in the Dock to open it again.
 _Avoid_: dashboard, Chrome window
 
 **Essay**:
@@ -229,7 +229,7 @@ The kind of question an Essay answers, which decides what a great answer to it h
 _Avoid_: question category, prompt kind, essay kind
 
 **Essay plan**:
-What one Essay will say, picked for the whole form before any is written: its Question type, the Story bank story it leads with, the Company brief fact it ties to him (if any), its angle (a point away from the typical applicant's answer), and its slots: the parts a great answer of that type holds (a claim, a decision and its reason, a result), each with the Story bank or Company brief lines that back it, quoted. An Essay says only what its slots' quotes back: a required slot with no backing becomes a Missing fact for Lisul, and an optional one (a lesson, a feeling, why he cared) is left out. Code checks every quote is word for word in the sources. When a field fails a check, code drops it, and the model makes no second plan. The essay's draft, claim check and editor read only the Story bank sections and company lines the plan picked. No two essays on a form lead with the same story. A held row shows each essay's plan above its text.
+What one Essay will say, picked for the whole form before any is written: its Question type, the Story bank story it leads with, the Company brief fact it ties to them (if any), its angle (a point away from the typical applicant's answer), and its slots: the parts a great answer of that type holds (a claim, a decision and its reason, a result), each with the Story bank or Company brief lines that back it, quoted. An Essay says only what its slots' quotes back: a required slot with no backing becomes a Missing fact for the student, and an optional one (a lesson, a feeling, why the student cared) is left out. Code checks every quote is word for word in the sources. When a field fails a check, code drops it, and the model makes no second plan. The essay's draft, claim check and editor read only the Story bank sections and company lines the plan picked. No two essays on a form lead with the same story. A held row shows each essay's plan above its text.
 _Avoid_: outline, essay brief, strategy
 
 **Catch-all box**:
@@ -247,7 +247,7 @@ The one-page letter Claude writes where a form requires one, except at a company
 _Avoid_: motivation letter, personal statement
 
 **Stock answer**:
-Lisul's core answer for a Question type that recurs across forms (why this field, his best project, a failure, how he uses AI tools, and the like; never one about the company), kept one per type. It starts as a real Essay Claude wrote for a held Application, and becomes a Stock answer only when Lisul approves it. Later Essays of that type reuse its facts and reasoning as material, written fresh for each question, never pasted. Only a form that bans AI-written text gets one of his own core answers word for word.
+The student's core answer for a Question type that recurs across forms (why this field, their best project, a failure, how the student uses AI tools, and the like; never one about the company), kept one per type. It starts as a real Essay Claude wrote for a held Application, and becomes a Stock answer only when the student approves it. Later Essays of that type reuse its facts and reasoning as material, written fresh for each question, never pasted. Only a form that bans AI-written text gets one of their own core answers word for word.
 _Avoid_: template answer, canned answer, boilerplate
 
 **Company material**:
@@ -255,11 +255,11 @@ What else the employer publishes about itself and the role, read when an Applica
 _Avoid_: research, context, company info
 
 **Company brief**:
-What a company builds and works on: its engineering work first (a problem its engineers solved and what made it hard), then its products, customers and people, each fact with the page it came from, the kinds of problem it is, and a mark when it is the headline launch every applicant sees. It also holds the company's mission and values word for word, what kind of company it is, and, when a form asks, the problems it states itself and what each of its teams or tracks works on. Every fact is confirmed by a quote on its page; one whose page can't be read is marked unchecked and is never a Named fact. Drawn from the company's own pages, or from press coverage when its own pages can't be read. Lisul may edit it. Essays, cover letters and questions about the company draw on it beside the Company material; it is web text, not employer text. Apply reads a brief only when its heading names the form's company. The company comes from the link, the posting, the open form page or a known job site's host. When none names it, essays get no brief, only a note. In a Student build, the brief is WorkIt's, shared by every student: the app never researches it, and the student can't edit it.
+What a company builds and works on: its engineering work first (a problem its engineers solved and what made it hard), then its products, customers and people, each fact with the page it came from, the kinds of problem it is, and a mark when it is the headline launch every applicant sees. It also holds the company's mission and values word for word, what kind of company it is, and, when a form asks, the problems it states itself and what each of its teams or tracks works on. Every fact is confirmed by a quote on its page; one whose page can't be read is marked unchecked and is never a Named fact. Drawn from the company's own pages, or from press coverage when its own pages can't be read. The student may edit it. Essays, cover letters and questions about the company draw on it beside the Company material; it is web text, not employer text. Apply reads a brief only when its heading names the form's company. The company comes from the link, the posting, the open form page or a known job site's host. When none names it, essays get no brief, only a note. In a Student build, the brief is WorkIt's, shared by every student: the app never researches it, and the student can't edit it.
 _Avoid_: research notes, company profile
 
 **Named fact**:
-The one Company brief fact an essay ties to Lisul, with its page, shown with the essay so he can read up on it before an interview.
+The one Company brief fact an essay ties to the student, with its page, shown with the essay so the student can read up on it before an interview.
 _Avoid_: cited fact, company hook
 
 **Screener**:
@@ -267,7 +267,7 @@ A yes/no or choice question that can rule an applicant out, such as a graduation
 _Avoid_: knockout, filter question
 
 **Self-ID answers**:
-Lisul's answers, or declines, to the voluntary equal-opportunity questions (gender, race, veteran status, disability).
+The student's answers, or declines, to the voluntary equal-opportunity questions (gender, race, veteran status, disability).
 _Avoid_: EEO data, demographics
 
 **Feed**:
@@ -279,7 +279,7 @@ A Posting that no longer takes applications: the Feed marks it inactive, or its 
 _Avoid_: expired, dead, removed
 
 **Repost**:
-A Posting that reappears in the Feed under a new identity but is the same role Lisul already applied to. It counts as applied.
+A Posting that reappears in the Feed under a new identity but is the same role the student already applied to. It counts as applied.
 _Avoid_: duplicate, relisting
 
 **Filler**:
@@ -291,7 +291,7 @@ The one set of Fillers and answer rules that Apply and the WorkIt extension both
 _Avoid_: shared code, autofill library, extension engine
 
 **Claude fill**:
-How an Application is filled on a job system with no Filler: Claude works the form in the Worker's browser step by step, under a hard cap on turns and tokens. Hitting the cap, or a form it can't finish alone, is a Handoff, and so is a submit the page never confirms: filled is not applied. A sign-in or new Employer account in the way of the form is got past as for a Filler: Claude fills its email and names, Apply types the password and the emailed code itself (Claude never sees a password), and a refused password or an account the secrets file has no password for is a Handoff. While Claude works it, in a run as in a Rehearsal, the drive guard blocks the button that sends the form, a sign-in other than Google's (the sign-in's own button goes through only when Apply clicks it), a payment, withdrawing or deleting the application, account or profile (removing an uploaded file goes on, so a wrong file can be replaced), and ticking an opt-in to texts or marketing that Lisul's policies say no to; it is lifted only for the plain-code click that submits, and anything it blocked is a Handoff, in a Rehearsal as in a run (a Rehearsal still sends nothing). A worker the page itself made is refused while the page is guarded, but it is no Handoff: the page made it, not Claude. Claude stops at the form's last step and names the button that sends, never clicking it: a click it names as that button is refused before it runs, and one the guard blocked on the very button it then names as the one that sends leaves the form filled, not a Handoff, as a Filler leaves it. A company careers page that embeds a Greenhouse form (its link carries ?gh_jid= or the job's id in its path, or its page shows that form in a frame, as Lever and Ashby forms are found too) is filled by the Greenhouse Filler on that form's own Greenhouse link, not by Claude fill.
+How an Application is filled on a job system with no Filler: Claude works the form in the Worker's browser step by step, under a hard cap on turns and tokens. Hitting the cap, or a form it can't finish alone, is a Handoff, and so is a submit the page never confirms: filled is not applied. A sign-in or new Employer account in the way of the form is got past as for a Filler: Claude fills its email and names, Apply types the password and the emailed code itself (Claude never sees a password), and a refused password or an account the secrets file has no password for is a Handoff. While Claude works it, in a run as in a Rehearsal, the drive guard blocks the button that sends the form, a sign-in other than Google's (the sign-in's own button goes through only when Apply clicks it), a payment, withdrawing or deleting the application, account or profile (removing an uploaded file goes on, so a wrong file can be replaced), and ticking an opt-in to texts or marketing that the student's policies say no to; it is lifted only for the plain-code click that submits, and anything it blocked is a Handoff, in a Rehearsal as in a run (a Rehearsal still sends nothing). A worker the page itself made is refused while the page is guarded, but it is no Handoff: the page made it, not Claude. Claude stops at the form's last step and names the button that sends, never clicking it: a click it names as that button is refused before it runs, and one the guard blocked on the very button it then names as the one that sends leaves the form filled, not a Handoff, as a Filler leaves it. A company careers page that embeds a Greenhouse form (its link carries ?gh_jid= or the job's id in its path, or its page shows that form in a frame, as Lever and Ashby forms are found too) is filled by the Greenhouse Filler on that form's own Greenhouse link, not by Claude fill.
 _Avoid_: fallback, fallback filler, agent fill
 
 **Question set**:
@@ -303,34 +303,34 @@ The check every filled Application must pass before it is submitted: each answer
 _Avoid_: validation, QA, review
 
 **Verifying**:
-The last part of the Pre-submit check, in rehearsals and runs alike: Apply reads the filled form back from the page and checks it against the Applicant profile, the Posting and its own plan, then the Application is Verified, or Verified with flags. A flag names a field and why it needs Lisul (a blank field, a value the page shows otherwise, a wrong file, a date or pay that doesn't fit, a wrong name or pronoun or another company's name in an essay, answers that contradict each other); a flag holds a run's Application in Needs you, where Lisul fixes or dismisses it. A note (an answer Claude guessed, a blank optional field) holds nothing. A review problem with a legal or eligibility answer (work authorization, sponsorship, citizenship, U.S. Person, export control, age, criminal history) is more than a note. The review runs once a form, and Apply fills none of its fixes: each problem it finds is Lisul's. The held page blocks Submit under a red note. Submit is Lisul's again after he presses the note's Dismiss or dismisses it in the window. Verifying only reads: it never presses Submit.
+The last part of the Pre-submit check, in rehearsals and runs alike: Apply reads the filled form back from the page and checks it against the Applicant profile, the Posting and its own plan, then the Application is Verified, or Verified with flags. A flag names a field and why it needs the student (a blank field, a value the page shows otherwise, a wrong file, a date or pay that doesn't fit, a wrong name or pronoun or another company's name in an essay, answers that contradict each other); a flag holds a run's Application in Needs you, where the student fixes or dismisses it. A note (an answer Claude guessed, a blank optional field) holds nothing. A review problem with a legal or eligibility answer (work authorization, sponsorship, citizenship, U.S. Person, export control, age, criminal history) is more than a note. The review runs once a form, and Apply fills none of its fixes: each problem it finds is the student's. The held page blocks Submit under a red note. Submit is the student's again after the student presses the note's Dismiss or dismisses it in the window. Verifying only reads: it never presses Submit.
 _Avoid_: validation, QA, double-check
 
 **Employer account**:
-A login the system creates for Lisul on one employer's careers site when that site requires one and offers no Sign in with Google. On Workday, the system creates one even when the site offers Sign in with Google, unless Lisul's policies say `workday_sign_in: google`. One Workday account covers its tenant at both hosts: the tenant's own and the shared myworkdaysite.com. Its password starts as Lisul's general job-site password, which he must set. The system never makes one up. The WorkIt app holds it in Job-Site Sign-Up, at the top of Job-Site Accounts, and starts no run until it is set. Each account keeps its own copy in the secrets file. The Accounts tab of the Apply window lists each one. The WorkIt app shows the same list in Auto Apply, under Job-Site Accounts, without Open sign-in page. Show password shows its password, and Copy password puts it on the clipboard. Change saves a password that Lisul set on the site himself. Open sign-in page opens the site in Lisul's own Chrome. The Tracker lists the account, also one that a Rehearsal made. Each account signs in with its own email. A new account uses the email Lisul chose for new accounts in Job-Site Sign-Up, else the profile's email. In Job-Site Accounts, Add lists an account Lisul has already, perhaps with another email, and Change email fixes an account's email.
+A login the system creates for the student on one employer's careers site when that site requires one and offers no Sign in with Google. On Workday, the system creates one even when the site offers Sign in with Google, unless the student's policies say `workday_sign_in: google`. One Workday account covers its tenant at both hosts: the tenant's own and the shared myworkdaysite.com. Its password starts as the student's general job-site password, which the student must set. The system never makes one up. The WorkIt app holds it in Job-Site Sign-Up, at the top of Job-Site Accounts, and starts no run until it is set. Each account keeps its own copy in the secrets file. The Accounts tab of the Apply window lists each one. The WorkIt app shows the same list in Auto Apply, under Job-Site Accounts, without Open sign-in page. Show password shows its password, and Copy password puts it on the clipboard. Change saves a password that the student set on the site themself. Open sign-in page opens the site in the student's own Chrome. The Tracker lists the account, also one that a Rehearsal made. Each account signs in with its own email. A new account uses the email the student chose for new accounts in Job-Site Sign-Up, else the profile's email. In Job-Site Accounts, Add lists an account the student has already, perhaps with another email, and Change email fixes an account's email.
 _Avoid_: ATS account, candidate account
 
 **Secrets file**:
-The one file in the data folder that holds what Apply keeps secret for Lisul: the WorkIt sign-in, each Employer account's password, the password he chose for new accounts, and the vault's logins. It is encrypted. Its key is the only item Apply puts in the system's keychain, and each data folder has its own key. A developer's own keys stay keychain items of their own.
+The one file in the data folder that holds what Apply keeps secret for the student: the WorkIt sign-in, each Employer account's password, the password the student chose for new accounts, and the vault's logins. It is encrypted. Its key is the only item Apply puts in the system's keychain, and each data folder has its own key. A developer's own keys stay keychain items of their own.
 _Avoid_: password file, vault (the vault is one part of it)
 
 **Not eligible**:
-The end state of an Application Lisul would honestly fail, for example a Master's-only role or a graduation window he misses. A Screener on the form finds it, or, before any form opens, the Posting's own required qualifications (one that asks for current graduate study). It is never submitted.
-Only an answer that fails the Screener rules him out. A Screener that no option fits is a Missing fact for Lisul.
-A required question that no option answers truthfully also rules him out, for example a graduate field of study with no N/A option. Any answer to it would be false.
-In a rehearsal, its tile has a Fill it anyway button. The button fills the form as in any rehearsal, and its note says why he was ruled out. A Closed tile has the button too.
+The end state of an Application the student would honestly fail, for example a Master's-only role or a graduation window the student misses. A Screener on the form finds it, or, before any form opens, the Posting's own required qualifications (one that asks for current graduate study). It is never submitted.
+Only an answer that fails the Screener rules them out. A Screener that no option fits is a Missing fact for the student.
+A required question that no option answers truthfully also rules them out, for example a graduate field of study with no N/A option. Any answer to it would be false.
+In a rehearsal, its tile has a Fill it anyway button. The button fills the form as in any rehearsal, and its note says why the student was ruled out. A Closed tile has the button too.
 _Avoid_: rejected, skipped, disqualified
 
 **Story bank**:
-A short set of facts distilled once from the master resume and defensible claims, which Claude reads to write essays instead of the whole resume repo. In a Developer command, Lisul's answers to Essay facts from before 2026-11-26 sit under "Answered during applications", and one that names the company it was asked for is read only on that company's forms. Since then an answer is kept in memory for the essay that asked, until its form is submitted, and never saved. In the WorkIt app, WorkIt builds it from the student's writing samples and experience bank, and a fill adds nothing to it there.
+A short set of facts distilled once from the master resume and defensible claims, which Claude reads to write essays instead of the whole resume repo. In a Developer command, the student's answers to Essay facts from before 2026-11-26 sit under "Answered during applications", and one that names the company it was asked for is read only on that company's forms. Since then an answer is kept in memory for the essay that asked, until its form is submitted, and never saved. In the WorkIt app, WorkIt builds it from the student's writing samples and experience bank, and a fill adds nothing to it there.
 _Avoid_: context, notes, bio
 
 **Story map**:
-Routing tags for each episode of the Story bank (one story, as one of its lines tells it): the Question types it answers, the kinds of problem it is (the same kinds a Company brief fact carries), the numbers its line holds, what an answer must never claim from it, the questions an interviewer would ask next with whether the Story bank can answer each, and the episodes related to it. It states no facts of its own: the Story bank stays the only source, and an entry whose line has changed since it was tagged is set aside until Lisul tags the bank again. Lisul reviews it in story-map.yaml in the data folder, and the follow-ups the bank can't answer become questions for him.
+Routing tags for each episode of the Story bank (one story, as one of its lines tells it): the Question types it answers, the kinds of problem it is (the same kinds a Company brief fact carries), the numbers its line holds, what an answer must never claim from it, the questions an interviewer would ask next with whether the Story bank can answer each, and the episodes related to it. It states no facts of its own: the Story bank stays the only source, and an entry whose line has changed since it was tagged is set aside until the student tags the bank again. The student reviews it in story-map.yaml in the data folder, and the follow-ups the bank can't answer become questions for them.
 _Avoid_: story index, tag file, personalized prompts
 
 **Recording brief**:
-What to say in a video or submission that Lisul makes himself for a link question. It has one bullet for each prompt the Posting lists for the question. Each bullet has one or two true talking points that quote his Story bank. It goes in the ask and in a rehearsal's Record, never on the form.
+What to say in a video or submission that the student makes themself for a link question. It has one bullet for each prompt the Posting lists for the question. Each bullet has one or two true talking points that quote their Story bank. It goes in the ask and in a rehearsal's Record, never on the form.
 _Avoid_: video script, talking points
 
 **Record**:
@@ -342,19 +342,19 @@ What happened in one Application, step by step, kept on this Mac only: each page
 _Avoid_: log, debug log, transcript
 
 **Request**:
-A Posting Lisul adds himself by pasting its link. It goes to the front of the queue and skips the Match filters, but still passes the Repost check, Screeners, the Pre-submit check and the Hold rules.
+A Posting the student adds themself by pasting its link. It goes to the front of the queue and skips the Match filters, but still passes the Repost check, Screeners, the Pre-submit check and the Hold rules.
 _Avoid_: manual application, custom link, add
 
 **Own application**:
-An Application Lisul submitted himself, outside Apply, that he adds to the Tracker by pasting a link to its Posting or to the page the employer showed after he submitted (`apply applied <link>`, or the box atop the Apply window's Answers tab). One Haiku call reads the company and role off the link and its page, and the row starts as submitted, dated that day, so the Repost check keeps Apply from applying to that Posting again.
+An Application the student submitted themself, outside Apply, that the student adds to the Tracker by pasting a link to its Posting or to the page the employer showed after the student submitted (`apply applied <link>`, or the box atop the Apply window's Answers tab). One Haiku call reads the company and role off the link and its page, and the row starts as submitted, dated that day, so the Repost check keeps Apply from applying to that Posting again.
 _Avoid_: manual application, logged application, self-apply
 
 **Regenerate**:
-Lisul's request that Claude write one of its answers on a held form again, with context he types. He presses "Add context and regenerate" beside the field, on the form or in the Apply window. His context joins the Story bank with the question it was for. Claude writes the answer by the usual essay path, and the answer replaces the field's value. An answer over the form's limit, or with a fact no source holds, stays off the form. Nothing is sent.
+The student's request that Claude write one of its answers on a held form again, with context the student types. The student presses "Add context and regenerate" beside the field, on the form or in the Apply window. Their context joins the Story bank with the question it was for. Claude writes the answer by the usual essay path, and the answer replaces the field's value. An answer over the form's limit, or with a fact no source holds, stays off the form. Nothing is sent.
 _Avoid_: redo, rewrite, retry
 
 **Ask Claude**:
-Claude's fix, live on a held form, of a problem Lisul tells it in his own words. He types it in the form's tile in the Apply window, or sends it with `apply ask`. Claude reads back what it changed and answers in the Application's thread. It never submits and never ticks his attestation boxes unless he says so. A fact he states goes in the Answer bank only on his click.
+Claude's fix, live on a held form, of a problem the student tells it in their own words. The student types it in the form's tile in the Apply window, or sends it with `apply ask`. Claude reads back what it changed and answers in the Application's thread. It never submits and never ticks their attestation boxes unless the student says so. A fact the student states goes in the Answer bank only on their click.
 _Avoid_: chat, assistant, live edit
 
 **Rescue**:
@@ -366,5 +366,5 @@ A failure of Apply's own making, kept for a Repair: an Application that failed w
 _Avoid_: bug report, ticket, issue
 
 **Repair**:
-Claude's fix to Apply's own code for one Repair request, written test-first on its own branch (in the Fill engine's repo when the fix is to filling or a rule) and merged only if Apply's whole test suite and the engine's tests pass and it leaves the protected paths alone (the submit guard and every Filler's submit, which stay in Apply; the Hold and Pre-submit rules, sign-in, mail and passwords, the Applicant profile, the Answer bank, the Story bank, the policies; the engine's dependencies and test setup). An engine fix merges into the branch the submodule tracks and moves the repo's one pointer, `autofiller_extension/fill-engine`, which Apply and the extension share. A Repair that fails that gate waits for Lisul. A merged Repair queues its Applications again; a Missing fact no profile entry answers stays Lisul's.
+Claude's fix to Apply's own code for one Repair request, written test-first on its own branch (in the Fill engine's repo when the fix is to filling or a rule) and merged only if Apply's whole test suite and the engine's tests pass and it leaves the protected paths alone (the submit guard and every Filler's submit, which stay in Apply; the Hold and Pre-submit rules, sign-in, mail and passwords, the Applicant profile, the Answer bank, the Story bank, the policies; the engine's dependencies and test setup). An engine fix merges into the branch the submodule tracks and moves the repo's one pointer, `autofiller_extension/fill-engine`, which Apply and the extension share. A Repair that fails that gate waits for the student. A merged Repair queues its Applications again; a Missing fact no profile entry answers stays the student's.
 _Avoid_: patch, self-heal, auto-fix

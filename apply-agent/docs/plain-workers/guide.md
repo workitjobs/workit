@@ -53,7 +53,7 @@ On a plain Worker's page (a PortPage, `apply-agent/docs/plain-workers/PROTOCOL.m
   review, `docs/claude-fill.md`).
 - **Presses are untrusted.** The plain copy of the guard script (`port=True`) counts as a touch
   the token-named touch the extension sends before each press (a page can't send one): Apply's own (`page/dom.js`) and
-  Lisul's from the tile (`tile.input` calls `touch()` in `ops/guard.js`, which also sends `guard.touched`
+  The student's from the tile (`tile.input` calls `touch()` in `ops/guard.js`, which also sends `guard.touched`
   up the port). It also reports each block as a `guard.said` event, which `PlainDriveGuard.blocked()`
   reads, since no console reaches Apply.
 - **Bindings.** `expose_binding` defines `window[name]` in each document of the tab. A call
@@ -99,7 +99,7 @@ permission):
   those stay synthetic, and the guards judge them as before. The click has no move before its
   press, and sends no `__apply_touch` ahead of it (its own trusted pointerdown is its touch), so
   a page has no signal to time a change by. The page is scrolled to it at once, never smoothly.
-  Lisul's tile clicks stay synthetic.
+  The student's tile clicks stay synthetic.
 - **Checked before, fenced during, verified after** (`finish`):
   - Before: `aim` checks that the request is this frame's own, and still holds: the field has
     the focus, or the choice alone is under the point. Else nothing is sent: a click is tried
@@ -119,7 +119,7 @@ permission):
   tab is `ops/debug.js`'s, shared by all three). So once text went in, the shown tab's focus emulation
   stays on while its tile streams. Workers start with `--silent-debugger-extension-api`, so Chrome shows no "started
   debugging this browser" bar; that switch covers any extension's debugger in the Worker's
-  Chrome, never Lisul's own Chrome. No CDP port opens, `Runtime` is never on, and
+  Chrome, never the student's own Chrome. No CDP port opens, `Runtime` is never on, and
   `navigator.webdriver` stays false. A page can see `document.hasFocus()` true while attached,
   and input in CDP's pattern (a press with no path of moves before it).
 - **The guards see it as a keyboard.** `PlainDriveGuard.asking` and its driving state now set
@@ -127,7 +127,7 @@ permission):
   guard's own state, never a window flag a page could set), so the drive guard's Ask checks (no typing in a password, code or attestation box) and the captcha frame's
   refusal act on a plain Worker's trusted input as on a CDP one.
 - **Where it applies.** Every `dom` text call (Claude fill and Ask through Apply's MCP server,
-  Fillers through PortPage) and the tile's `text` and `key` events: Lisul's typing on the tile
+  Fillers through PortPage) and the tile's `text` and `key` events: the student's typing on the tile
   reaches Amazon's sign-in and its questions. Other clicks stay synthetic. The Fill engine's own
   `type()` (MAIN world, in its job-system adapters) is unchanged; amazon.jobs has no adapter.
 - **Rolling it out.** The new manifest asks for `debugger`, and Workers need the new switch. A
@@ -266,8 +266,8 @@ them. `apply.plain.tile.PortFrames` is their frame source for the same
   Privacy & Security > Screen & System Audio Recording, then quit and reopen
   <app>". macOS gives the permission to the app at the top of Apply's process
   chain (Terminal, iTerm, Paradev, Apply.app). Apply only looks
-  (`CGPreflightScreenCaptureAccess`); it never asks for or changes it: Lisul
-  turns it on himself. `APPLY_TILE_CAPTURE=extension` forces this path. Tile
+  (`CGPreflightScreenCaptureAccess`); it never asks for or changes it: the student
+  turns it on themself. `APPLY_TILE_CAPTURE=extension` forces this path. Tile
   frames and `page.screenshot` share one gate (`ops/shared.js: capture`), so
   neither hits the quota error.
 - **Never blank (KAN-643).** A filmed tile with no frame within 3 s of
@@ -341,29 +341,29 @@ them. `apply.plain.tile.PortFrames` is their frame source for the same
   wheel, keys, text, copy, and choosing from a `<select>` menu, and it
   reaches into iframes, cross-origin ones too. Keys reuse `page/dom.js`'s
   `press`, which now moves the caret for Arrow, Home and End. Enter never
-  sends a form, from a field or a focused submit button (KAN-716): Lisul
-  clicks the button himself. `tests/test_submit_guard_hostile.py -k lifted_page`
+  sends a form, from a field or a focused submit button (KAN-716): the student
+  clicks the button themself. `tests/test_submit_guard_hostile.py -k lifted_page`
   proves it on a lifted page, where no guard would stop it.
 - **Files.** An untrusted click opens no file picker. The extension marks
   the input a click asked for: an input or its label, or a page script's
-  `input.click()` or `showPicker()`. The tile then asks Lisul for the file,
+  `input.click()` or `showPicker()`. The tile then asks the student for the file,
   and `chooser.set` gives it to the input through DataTransfer. The hook acts
-  only without user activation, so Lisul's real mouse in the Worker's window
+  only without user activation, so the student's real mouse in the Worker's window
   still gets the real picker. `PortPage.expect_file_chooser` and
   `PortPage.mouse` use the same ops (`attach.py`'s upload behind a button
   works on a plain Worker).
-- **Never take Lisul's focus.** On the Mac, plain Workers start with `open -g -n`
+- **Never take the student's focus.** On the Mac, plain Workers start with `open -g -n`
   (`launcher.start_in_background`; on Windows and Linux, the binary itself as a
   plain background process, W4) with `--no-startup-window` (on Windows with
   `--keep-alive-for-test` too, or that Chrome quits at once: KAN-973), then the
   extension opens the window unfocused (`windows.create`), 1280 x 900 (readable at 100%),
-  shrunk to the main screen's visible area, at its top-left corner. Only his Show brings one forward. Tests share one Worker and
+  shrunk to the main screen's visible area, at its top-left corner. Only their Show brings one forward. Tests share one Worker and
   stop it when they end. A Chrome that comes forward on its own (a launch, a
-  new tab, a pop-up) goes back behind his app (`focus.FocusKeeper`). One he
-  switches to stays in front and is his: a click on its window, a click in the
+  new tab, a pop-up) goes back behind their app (`focus.FocusKeeper`). One the student
+  switches to stays in front and is their: a click on its window, a click in the
   Dock or Mission Control, or Cmd-Tab. A click counts by whose window was
   under the pointer, not only by the time of the click: macOS makes the
-  clicked app the front app a moment after the mouse-down, and a Worker he
+  clicked app the front app a moment after the mouse-down, and a Worker the student
   clicked went straight back behind (KAN-752). FocusKeeper is the Mac's only:
   Windows and Linux keep a background program behind themselves, so there
   `focus.KEEPER` is a `NoKeeper`, and Show brings the Worker forward through
@@ -409,7 +409,7 @@ A plain Worker is a Chrome with no CDP, driven by the worker extension
   Worker. To run new page code on each turn of a held plain page, add its
   string to `apply.plain.fixed`. Do not use eval for it.
 - **Focus.** Go to question focuses the field. The Worker's window is behind
-  Lisul's apps, so `:focus` doesn't match. `document.activeElement` is set,
+  The student's apps, so `:focus` doesn't match. `document.activeElement` is set,
   and that is what the Watch reads.
   Nor does the page hear any focus events: `focus()`, `blur()`, a Tab or a
   click elsewhere fire no `blur` or `focusout`. Workday's text boxes keep a
@@ -422,8 +422,8 @@ A plain Worker is a Chrome with no CDP, driven by the worker extension
   port, from its own thread (S3's frames).
 
 `tests/test_plain_records.py` proves all of it on a page whose CSP forbids
-eval. It includes a held rehearsal in a plain Worker: the fill pauses, Lisul
-presses Resume, he uses Go to question, and his answer typed on the page is
+eval. It includes a held rehearsal in a plain Worker: the fill pauses, the student
+presses Resume, the student uses Go to question, and their answer typed on the page is
 taken. The Record has a full-page `form.png` and `page.html`. Until S4
 (KAN-610) puts the submit guard on PortPage, that test turns the guard off.
 
@@ -497,7 +497,7 @@ What changes on a plain Worker:
 - **The tile** uses `PortFrames`, which reads the field error for the stuck detector over the port
   (`stuck.field_error(page)`) on the window's own thread.
 - **Go to question never raises a plain Worker** (`Dashboard(quiet=site.plain)`). It scrolls and
-  focuses the field, and the tile shows it. Only Lisul's own Show brings the window forward.
+  focuses the field, and the tile shows it. Only the student's own Show brings the window forward.
 - **Claude fill and Rescue** run on a plain Worker as on a CDP one: `claude_cli.drive` gives Claude
   Apply's own MCP server (S6, KAN-612) when the page is a PortPage, so a run or rehearsal in `plain`
   or `protected` mode needs no other wiring.
@@ -517,7 +517,7 @@ What changes on a plain Worker:
 - **Held Submit and the already-applied note** (KAN-629, KAN-621) work on plain pages:
   `submit_guard.lift(held=, dismiss=)`, `renote(held=)`, `warn_applied` and `applied_dismissed`
   hand over to `apply.plain.guards` (`guard.lift`'s events and `onlyLifted`, `guard.applied`). The
-  bindings Lisul's presses call (`TELLS`) fire only on the guard's own tell, never on a page's call. A
+  bindings the student's presses call (`TELLS`) fire only on the guard's own tell, never on a page's call. A
   `renote` of a page still guarded leaves it guarded.
 - Tests: `tests/test_plain_routing.py`. Its live test rehearses the fake Greenhouse form twice in
   one reused plain Worker. `tests/test_plain_guards.py -k "held_submit or already_applied"`.
@@ -558,7 +558,7 @@ and failed the job (`ProfileInUse`, "Didn't go through").
 ## One sign-in per job site: `apply rehearse --into` (KAN-645)
 
 Job sites keep their sign-in only for the browser's session. A new Worker Chrome signs in again,
-and a restart signs Lisul out. So **agents send each next posting into the running Worker that is
+and a restart signs the student out. So **agents send each next posting into the running Worker that is
 signed in to its site, never into a new rehearsal**:
 
 ```

@@ -982,7 +982,7 @@ Application Questions shows and edits them (KAN-269).
 
 ## The Fill engine's profile — `applicant_profiles.fill_*` (KAN-369)
 
-A student who used Apply (Lisul's own auto-apply tool, which runs the same
+A student who used Apply (the team's own auto-apply tool, which runs the same
 Fill engine) brings its files over with
 `uv run python -m app.scripts.import_apply_profile <applicant_id> [<apply_dir>]`,
 so WorkIt fills forms as completely as Apply does.

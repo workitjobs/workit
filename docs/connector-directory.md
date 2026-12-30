@@ -198,7 +198,7 @@ or contacts an employer.
 
 ### Reviewer test account
 
-Lisul makes the account and sends the form; nobody else creates it.
+One teammate makes the account and sends the form; nobody else creates it.
 
 1. Sign up at `https://workitjobs.ai/signup` as a student, with an address
    that forwards to the team Gmail (for example a `team+reviewer@` alias, if

@@ -46,12 +46,12 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   "(max 260 words)"). An essay over a cap gets one shorter rewrite
   (`essays.SHORTER`). If it is still over the cap, the worker keeps it off
   the form and holds the Application (`gates.over_cap`). This applies to
-  an essay that Lisul approved too. A form refuses a longer answer
+  an essay that the student approved too. A form refuses a longer answer
   (MongoDB's 267-word letter, cap 260).
 - An optional catch-all box ("Additional information", "Anything else
   you'd like us to know?", "Comments", "Other information": an
   `anything-else` question that the form does not require,
-  `essays.catch_all`) is always left blank on purpose (Lisul, 2026-11-04,
+  `essays.catch_all`) is always left blank on purpose (decided 2026-11-04,
   KAN-625). `_Planned.add` puts it in `_Planned.kept_blank`
   (`worker.CATCH_ALL_BLANK`) before any Claude call: Claude never drafts
   it, the Answer bank never answers it, and Needs you never asks it.
@@ -59,7 +59,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   no "Claude wrote nothing" or High-stakes hold. A required catch-all box
   is still answered, briefly, as is every other optional question. Voleon's
   Ashby form showed why: KAN-601 let a new and relevant draft through to its
-  "Additional information" box, and Lisul wanted nothing there.
+  "Additional information" box, and the student wanted nothing there.
 
 - An essay that the editor's passes leave over the most that its length
   allows (`gates.length`: a stated sentence count, or its type's default
@@ -82,14 +82,14 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   starts (`essays.answer`): the plan, the draft, the claim check and the
   editor read it then, and an edit saved while they run reaches the next
   form. Until KAN-774 (2026-12-15) a changed bank planned and wrote every
-  essay again, up to twice (`BANK_EDITS`), after Lisul moved facts out of
+  essay again, up to twice (`BANK_EDITS`), after the student moved facts out of
   it during ENFOS's form (2026-11-26): each time a whole second essay
   pipeline against the student's daily Usage cap. A Student build reads
   the bank once a Start, with the profile (`student.profile_from_workit`).
 - **The draft, the claim check and the editor read only what the plan
   picked** (`essays.picked`, KAN-774, option a): the Story bank sections
   that a plan's story or quote names, plus Education, Skills and the
-  sections of Lisul's own typed facts (`essays.ALWAYS`), and the
+  sections of the student's own typed facts (`essays.ALWAYS`), and the
   `<company>` lines that hold a quote or the plan's named fact, inside
   their `<source>`. The plan reads the whole bank, picks the facts, and
   the essay says only those, so the claim check judges it by the same
@@ -106,14 +106,14 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   name, and "Hitachi Rail's CTO" is two Story bank names. A one-word piece
   must be in the sources with its capital.
 - The truth check (`apply/truth.py`, KAN-748) reads each written essay
-  for claims that nothing Lisul gave holds (`essays.own_facts`: the
+  for claims that nothing the student gave holds (`essays.own_facts`: the
   profile, the Story bank, the Stock and core answers, and the Answer
-  bank's answers in his own words, `source: lisul`: WorkIt's own-answer
-  rule, so a reviewed draft of Claude's is no fact of his; and his answers
+  bank's answers in their own words, `source: lisul`: WorkIt's own-answer
+  rule, so a reviewed draft of Claude's is no fact of their; and their answers
   to this form's Essay facts, `essays.TOLD`). It finds numbers,
   names (a single capitalized word inside a sentence, an acronym, and a
   sentence's first word that no source uses in lower case),
-  a month or season outside his dates, and outcomes such as "adopted" or
+  a month or season outside their dates, and outcomes such as "adopted" or
   "went into use". The posting, the Company material and the question
   may also give a number or a name, never a date or an outcome. Its
   numbers are `Essay.unsupported` and the rest `Essay.claims`: each holds
@@ -126,7 +126,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   sentence, or the nearest sentence before it, or the plan's story names,
   matched to a Story bank heading (a tool two projects share tells
   neither). One whose project it cannot tell is a claim. A Draft of a one-off question gets the same check (not the
-  date part: the profile keeps dates as values) and needs Lisul when it
+  date part: the profile keeps dates as values) and needs the student when it
   finds a claim.
 - The not-on-resume gate (`gates.on_resume`) reads the text of the
   profile's resume PDF. With no PDF, or one with no text, the gate passes
@@ -159,6 +159,6 @@ only if a test shows it helps.
   Story bank to back it. So evidence comes first, and a slot with no fact
   becomes an Essay fact question.
 - **The paired judge.** One model played every reader, it favoured length,
-  and it used no per-type criteria. Lisul's blind picks decide instead.
+  and it used no per-type criteria. The student's blind picks decide instead.
 - **Automatic prompt tuning (DSPy, GEPA).** Not before about 100 labels.
   A prompt is never tested on the set it was tuned on.

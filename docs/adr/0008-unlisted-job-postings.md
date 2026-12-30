@@ -21,7 +21,7 @@ and the student's application stays on it.
 
 ## Why
 
-On 2026-11-02, WorkIt listed 20 of the 33 jobs Lisul applied to with
+On 2026-11-02, WorkIt listed 20 of the 33 jobs a student applied to with
 Apply. The other 13 include 6 on eightfold.ai, a site WorkIt has no jobs
 from. A record of applications that leaves out 2 in 5 is not a record.
 

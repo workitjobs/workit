@@ -271,9 +271,9 @@ sends a `workit.Write` through a `workit.WaitingWrites`.
   as it loads, and the window's Applied list shows such a WorkIt title as
   the queued job's title, else the one its listing or job system names
   (`Bridge.applied`).
-- A rehearsal writes only through `submitted_to`, when Lisul presses
-  Submit himself. A rehearsal that he does not submit writes nothing.
-  His confirmed Submit also saves the rehearsal's Record again as
+- A rehearsal writes only through `submitted_to`, when the student presses
+  Submit themself. A rehearsal that the student does not submit writes nothing.
+  Their confirmed Submit also saves the rehearsal's Record again as
   submitted, with the confirmation page as `after-submit.png`
   (`rehearsal._keep_confirmation`). Before, the Record kept saying held
   (KLA, 2026-11-03), though the Applications Tracker had it as applied.
@@ -288,26 +288,26 @@ sends a `workit.Write` through a `workit.WaitingWrites`.
   and read only (`sheet.copy_into`), so a run does not apply again to a
   job already applied to. `python -m apply.rankings` still writes its
   ranked tabs to the Sheet when you run it by hand.
-- Lisul approves a Hold with the Apply window's Approve button (`POST
+- The student approves a Hold with the Apply window's Approve button (`POST
   /approve`, `Tracker.approve`), not a Sheet checkbox. `SheetTracker` has
   no `approve`: Apply never writes an approval to the Sheet (ADR 0007).
 - A Hold's card shows one box per essay, with the essay's text only
   (`essays.cell_texts`). The `## <question>` heading and the Plan, Checks
   and Named lines of the Essay cell (`essays.as_cell`) are not in the box,
-  so Lisul cannot change them. Approve sends his texts in order
+  so the student cannot change them. Approve sends their texts in order
   (`essays`). The window builds the cell again from the stored headings
-  and lines and his texts (`essays.with_texts`), and `Tracker.approve`
+  and lines and their texts (`essays.with_texts`), and `Tracker.approve`
   writes it with Approve, in one write. An empty essay is refused (400)
   with a message, and the Hold still waits. The next check fills the form
-  with his words (`essays.from_cell`); a Plan line never goes to the form.
+  with their words (`essays.from_cell`); a Plan line never goes to the form.
   The page keeps the edit in `sessionStorage` (`apply.essays`, by
-  Application ID) until he approves, so a reload does not lose it.
+  Application ID) until the student approves, so a reload does not lose it.
 
 **Tests.** `tests/test_tracker_record.py` (in CI) runs `WaitingWrites` and
 `WorkItTracker` against `tests/fake_tracker.py`. `tests/test_rehearse.py
 -k "applications_tracker or sends_nothing_to_workit"` rehearses a form
-in Chromium: a submit by Lisul is Applied with the Sent resume, and no
-submit sends nothing. `-k saves_the_record_again` checks his submit's Record.
+in Chromium: a submit by the student is Applied with the Sent resume, and no
+submit sends nothing. `-k saves_the_record_again` checks their submit's Record.
 
 ## The Answer bank lives on WorkIt (W11)
 
@@ -460,7 +460,7 @@ Posting's URL: `essays.tell`, from the window or a held Application's
 Tracker row) until the student submits that form (rehearsal's
 `submitted` drops it) or the app quits, and that form's essays get it in `<form_answers>` when it
 is filled again, so the new plan quotes it however it words the ask. The truth check counts it as
-his own fact (`own_facts`' `mine`), or an essay that states its number was held as made up. A
+their own fact (`own_facts`' `mine`), or an essay that states its number was held as made up. A
 later form that asks the same asks again: an ask's words change from
 plan to plan, and one essay's fact seldom fits another's, so a kept
 answer would be a copy nothing reads. After a quit, the student answers
@@ -510,9 +510,9 @@ routes and WorkIt's rule on Postgres.
 
 ## Already applied: no form is opened again (KAN-621)
 
-On 2026-11-04 a rehearsal filled Astranis, which Lisul had applied to. The
+On 2026-11-04 a rehearsal filled Astranis, which the student had applied to. The
 Applications Tracker had it at applied. The held page had a live Submit,
-and he sent it a second time.
+and the student sent it a second time.
 
 `src/apply/already_applied.py` checks each link before any page opens
 (`Adapters.applied_before`; live: `already_applied.Check`). It reads
@@ -534,7 +534,7 @@ WorkIt one time per run or rehearsal, through `WorkIt.applications`.
 - In the Student build the applications it reads also become the
   Tracker's rows for the run (`tracker.ON_WORKIT`, read through
   `tracker.saved`), so `past_applications` and `other_roles.others` see
-  what Lisul applied to with no Tracker file. The list is emptied before
+  what the student applied to with no Tracker file. The list is emptied before
   each read: Sign Out doesn't quit the app, and a failed read must leave
   none of the last student's applications.
 - A rehearsal of such a link ends as "already applied". Its terminal line
@@ -542,7 +542,7 @@ WorkIt one time per run or rehearsal, through `WorkIt.applications`.
   opens. A run makes it a Handoff and opens no form.
 - `apply rehearse --force` fills it anyway. The held page keeps the submit
   guard on, under a red "You already applied on <date>, don't submit"
-  note. Lisul presses Dismiss, then "Yes, I'm sure: unblock this page".
+  note. The student presses Dismiss, then "Yes, I'm sure: unblock this page".
   Only then does `lift` take the guard off. The second button has no word
   that the guard blocks.
 - WorkIt that cannot be read (no login, an expired login, no answer) is
@@ -595,7 +595,7 @@ file as the Sent resume. Apply does not change how Tailor works.
 **Tests.** `tests/test_tailored_resume.py` (in CI) runs against
 `tests/fake_tracker.py` (`FakeTracker.tailored`). `tests/test_run.py -k
 tailored_resume` (the form gets the tailored file) and
-`tests/test_rehearse.py -k tailored_resume` (Lisul's submit keeps it as the
+`tests/test_rehearse.py -k tailored_resume` (the student's submit keeps it as the
 Sent resume) open Chromium. The backend test
 `backend/tests/test_sent_resumes.py -k tailored_resume_by_the_postings_link`
 runs the same routes on Postgres.

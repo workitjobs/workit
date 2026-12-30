@@ -34,7 +34,7 @@ test runner) and `store/` (esbuild, for the Store package only) have a
 ## The Fill engine (KAN-329, KAN-340): what fills the form
 
 The form is filled by the **Fill engine**, the TypeScript engine Apply
-(Lisul's autopilot) fills with too: one copy of every job system's filler
+(the autopilot) fills with too: one copy of every job system's filler
 and of the answer rules, so a fix lands in both. It lives in the private
 repo `workitjobs/fill-engine` and sits here as the submodule
 `fill-engine/`, **pinned to a commit on its `main`**. A person moves the
@@ -2667,7 +2667,7 @@ show its sentence ("You've sent a lot of reports today. Try again
 tomorrow."). The toolbar popup's Report a problem sends the page's
 parts, its context and the note only (`sendReport`). **The Web Store
 listing's privacy practices must declare it** (the posting link, the form's
-structure and the student's note leave the extension): for Lisul, before
+structure and the student's note leave the extension): for the team, before
 release.
 
 ## The Autofill tab's checklist (KAN-397, KAN-369 Q1-Q3)

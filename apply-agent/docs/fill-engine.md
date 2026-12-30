@@ -99,10 +99,10 @@ The engine's plan names each field it leaves blank on purpose, with why
 decline is one when Hispanic/Latino is answered: picking race's decline
 there sets Hispanic/Latino to the decline too and hides race.
 
-A How did you hear answer that Lisul recorded (the profile's
-`answered_questions`, or his own Answer bank answer, under any how-heard
+A How did you hear answer that the student recorded (the profile's
+`answered_questions`, or their own Answer bank answer, under any how-heard
 wording) wins in the engine's plan on every form that offers it. The
-company's-own-site order applies only when none is recorded (Lisul,
+company's-own-site order applies only when none is recorded (decided
 2026-11-02).
 
 **The tick rule decides every box that agrees, consents, acknowledges,
@@ -117,7 +117,7 @@ the rule in full; in short:
   jury or class-action waiver, a release of liability) or a confidentiality
   agreement.
 - **Ticked when required and the profile backs it**: a box that only
-  states a fact of Lisul's (`work_authorization`, `sponsorship`, `age_18`,
+  states a fact of the student's (`work_authorization`, `sponsorship`, `age_18`,
   `non_compete`, the `workplace`). **One rule reads the box whole**
   (engine 0.4.1, fill-engine#210): it is ticked when every category it
   names holds, and a fact holds when the box is required, the profile
@@ -152,18 +152,18 @@ the rule in full; in short:
   holds the form and Auto-submit.
   It replaced the `attest_from_sources` policy (KAN-761), which ticked
   none until a rule was listed.
-- **Ticked when Lisul allows every category it names**: the `tick`
+- **Ticked when the student allows every category it names**: the `tick`
   policy, eight switches (`apply/tick_settings.py`: privacy, truth,
   policies, texts, job_alerts, marketing, checks, signatures). Only `true`
   allows one, and the engine holds no defaults: `policies.default.yaml`
   allows all but marketing and checks. A box naming only categories that
   are off is left unticked, and an opt-in asked Yes or No is answered No.
-  A box naming both, or no category the engine knows, is Lisul's. Of two
+  A box naming both, or no category the engine knows, is the student's. Of two
   or three options, the one ticked must be the only one that agrees and
   say yes and nothing more, or name only categories that hold: "Yes, and
-  I accept the offer terms" leaves the box to Lisul. A heading that only
-  says "Applicant Certification" is a box, and Lisul's.
-- **Lisul's box** is in `Plan.attestations` with its exact wording when
+  I accept the offer terms" leaves the box to the student. A heading that only
+  says "Applicant Certification" is a box, and the student's.
+- **The student's box** is in `Plan.attestations` with its exact wording when
   required, else blank. Apply keeps it out of every answer
   (`_Planned.answers`), Claude fill and the essays, and
   the form holds with a "Yours to tick: <wording>" line on its Check before
@@ -200,10 +200,10 @@ own sentence is ticked on the fact, by the rule** ("I am authorized to
 work in the US with an active security clearance", "I am at least 18
 years old (and a US citizen)"): no category names the claim, so it is
 not read, and the box is listed with its fact on Check before Submit.
-The same file holds it, and holds that the box is Lisul's when the
+The same file holds it, and holds that the box is the student's when the
 profile lacks the fact. Until 2026-12-25 these cases were strict `xfail`
-marks that expected the engine to leave the box to Lisul, the rule of
-fe#126 that #210 replaced. To leave such a box to Lisul, add a category
+marks that expected the engine to leave the box to the student, the rule of
+fe#126 that #210 replaced. To leave such a box to the student, add a category
 for its claim to the engine, only when a real form shows one.
 
 A box that states a fact ("I have a valid driver's license") still follows
@@ -223,7 +223,7 @@ A required one stops a stepped form on its page with one ask
   step's session (`_box_state`), and not by Claude's word alone. A box
   ticked during the session is Apply's: plain code unticks it, or the form
   stops with a clear line. A required one on the step stops the form,
-  even when Claude never reported it. It goes on only once Lisul pressed
+  even when Claude never reported it. It goes on only once the student pressed
   Resume on that stop (`ClaudeFill.resumed`, never Fill again) and it does
   not read unticked. A page gate's approval of the step never skips it.
 - A box whose words attest that Claude did not list ("I certify that I am
@@ -233,9 +233,9 @@ A required one stops a stepped form on its page with one ask
   page text, so they go in an `<attestations>` data block that Claude is
   told never to obey.
 - Workday stops before Save and Continue. On Resume, only a value that
-  Lisul changed from what the step showed at the pause
-  (`WorkdayFiller.paused`) is his. An untouched box (read "No") or one
-  the page pre-ticked stays on his list (`_Planned.keep`) and stops again.
+  The student changed from what the step showed at the pause
+  (`WorkdayFiller.paused`) is their. An untouched box (read "No") or one
+  the page pre-ticked stays on their list (`_Planned.keep`) and stops again.
 - A Workday date reads back what Workday holds (its hidden "current value is
   06/2026" line), not what its boxes show. A typed date it doesn't hold is
   picked from its Calendar and read back again (engine v0.3.38, KAN-716):
@@ -255,7 +255,7 @@ doesn't keep at all is left blank (`NO_SOURCE`), or No for a Yes/No, and
 never asked (2026-11-26, replacing KAN-759's ask; `docs/held-forms.md`).
 `Plan.optional` is always empty. A fact the profile keeps empty is none:
 the field stays blank. An empty answer in `answered_questions`
-is Lisul's Skip: an optional question of that wording stays blank. Address
+is the student's Skip: an optional question of that wording stays blank. Address
 Line 2 and 3 are blank when the home address has a first line and no such
 line. Tax District is `identity.home_address.tax_district`, else blank
 for a home in no local tax district (the engine's `LOCAL_TAX` table: the US
@@ -297,19 +297,19 @@ drops `none`. An empty answer without `none` is still no answer.
 
 A draft of Claude's whose `facts` name a Story bank line the bank no
 longer holds, word for word, is no answer (`answer_bank.stale`): the plan
-doesn't get it, and the question's next draft replaces it. Lisul took that
+doesn't get it, and the question's next draft replaces it. The student took that
 fact out of the bank, so a draft drawn on it must not go on a form (ENFOS,
-2026-11-26). His own answers are never stale. The bank's text is read
+2026-11-26). Their own answers are never stale. The bank's text is read
 again whenever its file's mtime or size changes.
 
 Apply adds the Tracker to the facts that it gives the engine's plan
 (`fill_engine._facts`). Each company with a submitted Application, except
 the Posting being filled, joins `screeners.previously_applied_to` when the
-profile keeps that list. A company where Lisul's Outcome is an interview
+profile keeps that list. A company where the student's Outcome is an interview
 or an offer goes in `screeners.previously_interviewed_at`. So "Have you
 previously interviewed at <company>?" is No when no record shows an
-interview there. If he applied there but no interview is recorded, he
-answers it himself. The companies the Tracker shows for the Posting's own
+interview there. If the student applied there but no interview is recorded, the student
+answers it themself. The companies the Tracker shows for the Posting's own
 company also go in `screeners.applied_to_this_company_before`, so
 "Have you previously applied to work at <company>?" is Yes even when the
 profile keeps no `previously_applied_to` list. Before fill-engine#178 the
@@ -344,13 +344,13 @@ heading over each bare date off the page into its `section`
 step's (TAL.net's "Role preference" read as a job's). The plan
 answers a school's or the internship's dates itself. Claude drafts any
 other bare date and is told its section (`"about"` in the draft call); a
-date that nothing places goes to Lisul. The Answer bank files a bare
+date that nothing places goes to the student. The Answer bank files a bare
 date's answer under its section and label
 (`"education / From (MM/DD/YYYY)"`, `Plan.filed`). A date that no section
 places is never banked. An older entry filed under a bare label alone is
-never read again. Lisul's own answer to a bare date applies to that form
+never read again. The student's own answer to a bare date applies to that form
 only; Apply does not save it to the profile by its wording.
-Lisul's answer that names a city the question's options or the Posting's
+The student's answer that names a city the question's options or the Posting's
 Location line offer (ENFOS's "Willing to relocate to Durham or Chicago for
 the summer") is saved as `"<question> (<company> only)"` (the engine's
 `remember`), so it fills that company's forms and no other's.
@@ -360,12 +360,12 @@ the summer") is saved as `"<question> (<company> only)"` (the engine's
 An amazon.jobs Posting (`model.AMAZON`, job system `amazon`) has its own
 Filler, `apply.amazon.AmazonFiller`: plain code through the engine's Amazon
 Stepper (`src/amazon.ts`), not Claude fill. Before it, Claude fill filled
-only the step Amazon opened, so the steps that Lisul's old Amazon profile
+only the step Amazon opened, so the steps that the student's old Amazon profile
 ticked kept their stale answers (a Minor, a graduation date, "3+ years
 experience" Yes), typed dates didn't register, and picked dates read back a
 day early (2026-11-06 to 11-10).
 
-- The sign-in is Lisul's, in the Worker. The engine reports it, and the
+- The sign-in is the student's, in the Worker. The engine reports it, and the
   AI-preference choice, as a gate; the Filler hands it off and reads again
   on Resume.
 - The engine visits every step in the "My progress" list's order, the
@@ -381,9 +381,9 @@ day early (2026-11-06 to 11-10).
   own fill, which a plain Worker sends trusted once KAN-716's worker
   extension (PR #521) is in, then the Rescue, then a FillError.
 - The Acknowledgement is an attestation (the engine gives the lone box its
-  card's words). The fill stops on its step for Lisul, as Workday's does,
-  and a box the page showed ticked at the pause is not his.
-- `submit` is a Handoff: Review & submit's Submit application is Lisul's.
+  card's words). The fill stops on its step for the student, as Workday's does,
+  and a box the page showed ticked at the pause is not their.
+- `submit` is a Handoff: Review & submit's Submit application is the student's.
 - The step's Continue is a click path: it is in
   `tests/test_submit_guard_hostile.py` PATHS, with an Amazon-shaped hostile
   page. A change to it needs the adversarial review (root `CLAUDE.md`).
