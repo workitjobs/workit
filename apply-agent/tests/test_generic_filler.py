@@ -295,6 +295,17 @@ def test_a_form_in_steps_is_filled_a_step_at_a_time_to_its_last_and_never_sent()
         assert page.evaluate("window.sent") is None
 
 
+def test_a_form_whose_pages_never_end_is_a_handoff_at_the_page_limit():
+    # Fault: a form that goes round its pages for good (a Next that leads back) is filled and pressed on forever.
+    html = """<form onsubmit="event.preventDefault()"><div id=step></div></form><script>window.pages = 0;
+      function go() { window.pages += 1; step.innerHTML = '<label>Question ' + window.pages
+        + ' <input name=q' + window.pages + '></label><button type=button onclick="go()">Next</button>'; } go();</script>"""
+    with form(html) as page:
+        with pytest.raises(Handoff, match="without reaching the form's last"):
+            filled(page, {}, GenericFiller(max_steps=3))
+        assert page.evaluate("window.pages") == 3
+
+
 @pytest.mark.parametrize("after", [1, 2], ids=["before the second field", "before Next"])
 def test_a_stopped_fill_types_no_further_field_and_presses_no_next(after):
     # Fault: the generic Filler, which makes no Fill engine call, is deaf to Stop through every field and step it has.
