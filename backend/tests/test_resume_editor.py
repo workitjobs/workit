@@ -885,6 +885,8 @@ async def test_a_render_takes_the_token_of_the_paths_applicant_only(monkeypatch)
             raise jwt.InvalidTokenError("bad or expired")
         return tokens[token]
 
+    # Another file's `_sign_in` can leave its fake on, which would answer here
+    monkeypatch.delitem(app.dependency_overrides, token_applicant, raising=False)
     monkeypatch.setattr("app.deps.decode_access_token", decode)
     answers = {}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
