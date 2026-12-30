@@ -405,8 +405,17 @@ left out of the app's build.
   for a small change.** It takes more than 20 minutes. Run it only for a
   major change that touches many modules, and say why.
 - Run only the tests that the change touches, with `-k`. For example,
-  `tests/test_workday_filler.py` alone takes about 5 minutes; do not run
-  the whole file again after each small fix.
+  `tests/test_claude_fill.py` alone takes several minutes in one process; do
+  not run the whole file again after each small fix.
+- **How a Workday widget is read or filled is tested in the Fill engine**
+  (`test/workday.spec.ts` there, run by that repo's CI), not again in
+  `tests/test_workday_filler.py`, which tests Apply's own part: accounts,
+  Rescue, reloads, saved trees, attestations and what Apply reads back
+  (KAN-1139, 2026-12-29: 25 copies were cut, each after a break in the
+  engine's code showed that Apply's test caught nothing the engine's
+  missed). Three such tests stay, since the engine's own passed on the
+  break: a date already shown typed again, entries filled again kept, and
+  only the extra entry deleted.
 - Run `uv run ruff check .` here before you commit. It uses the backend's
   ruff config. `pyproject.toml` lists the findings that Apply keeps on
   purpose, each with its reason.
