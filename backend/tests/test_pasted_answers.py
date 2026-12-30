@@ -76,31 +76,22 @@ async def test_the_page_lists_every_unanswered_question_by_posting(running, appl
 PASTE_CHECKS = {name: check for name, check in CHECKS.items() if name != "copied from a writing sample"}
 
 
-@pytest.mark.parametrize("check", PASTE_CHECKS)
-async def test_a_pasted_answer_that_fails_a_check_is_refused_with_its_reason(running, applicant, database, monkeypatch, check):  # noqa: F811
-    failing, reason = PASTE_CHECKS[check]
-
-    async def samples(db, applicant_id):
-        return [SAMPLE]
-
-    monkeypatch.setattr(written, "writing_samples", samples)
+async def test_a_failing_paste_is_refused_with_its_reason_and_a_passing_one_leaves_the_page(running, applicant, database):  # noqa: F811
     me, (job, other) = await _student_queues(database, applicant, 2)
     await _company(database, other, "Globex")
-    await _tab_asks(me, job, WHY)
-
-    refused = await _paste(me, job, question_7=failing)
-
-    assert refused.status_code == 422, refused.text
-    reasons = refused.json()["detail"]["reasons"]
-    assert list(reasons) == ["question_7"] and any(reason in r for r in reasons["question_7"]), reasons
-    # Nothing reached the tab, and the page still lists the question.
-    assert (await _tab_asks(me, job))[0]["answer"] is None
-    assert [q["name"] for q in (await _page(me))[0]["questions"]] == ["question_7"]
-
-
-async def test_a_passing_answer_is_what_the_tab_fills_and_leaves_the_page(running, applicant, database):  # noqa: F811
-    me, (job,) = await _student_queues(database, applicant, 1)
     await _tab_asks(me, job, WHY, PROUD)
+
+    wrong = {}  # every failing check, by name: one does not hide the next
+    for check, (failing, reason) in PASTE_CHECKS.items():
+        refused = await _paste(me, job, question_7=failing)
+        reasons = refused.json()["detail"]["reasons"] if refused.status_code == 422 else {}
+        # Nothing reached the tab, and the page still lists the question.
+        tab = [q["answer"] for q in await _tab_asks(me, job)]
+        page = [q["name"] for posting in await _page(me) for q in posting["questions"]]
+        if not (list(reasons) == ["question_7"] and any(reason in r for r in reasons["question_7"])
+                and tab == [None, None] and page == ["question_7", "question_8"]):
+            wrong[check] = (refused.text, tab, page)
+    assert wrong == {}
 
     saved = await _paste(me, job, question_7=f"  {CLEAN}\n")
 
@@ -132,7 +123,7 @@ async def test_a_paste_is_refused_for_a_question_or_application_that_isnt_open(r
     assert [p["job_id"] for p in await _page(me)] == [job]
 
 
-async def test_only_the_student_reads_or_pastes_their_answers(running, applicant, database):  # noqa: F811
+async def test_only_the_student_reads_or_pastes_their_answers_and_cover_letters(running, applicant, database):  # noqa: F811
     me, (job,) = await _student_queues(database, applicant, 1)
     await _tab_asks(me, job, WHY)
     async with database() as session:
@@ -142,6 +133,7 @@ async def test_only_the_student_reads_or_pastes_their_answers(running, applicant
     assert (await _paste(me, job, question_7=CLEAN)).status_code == 403
     async with _api() as webapp:
         assert (await webapp.get(f"{me}/written-questions")).status_code == 403
+    assert (await _cover_letters(me)).status_code == 403
 
 
 async def test_the_student_may_paste_their_own_writing_sample_but_their_claude_may_not(running, applicant, database):  # noqa: F811
@@ -220,30 +212,17 @@ async def test_the_cover_letters_tab_lists_only_cover_letters_last_saved_first(r
     assert globex["text"] == CLEAN and globex["own"] is False and globex["answered_at"]
     assert globex["stage"] == "queued" and globex["closed"] is False
 
-
-async def test_a_letter_their_claude_wrote_is_known_by_its_plan_not_its_label(running, applicant, database):  # noqa: F811
-    me, (job,) = await _student_queues(database, applicant, 1)
-    await _tab_asks(me, job, WHY, COVER)
-    assert (await _paste(me, job, question_7=CLEAN, question_9=CLEAN)).status_code == 200
-    # Their Claude planned WHY as a cover letter and COVER as something else.
+    # A letter their Claude wrote is known by its plan, not its label: it
+    # planned WHY as a cover letter and COVER as something else.
     async with database() as session:
         for name, kind in (("question_7", "cover-letter"), ("question_9", "why-company")):
             await session.execute(
                 text("UPDATE written_answers SET review = CAST(:r AS jsonb) WHERE job_id = :j AND name = :n"),
-                {"r": f'{{"plan": {{"type": "{kind}"}}}}', "j": job, "n": name},
+                {"r": f'{{"plan": {{"type": "{kind}"}}}}', "j": first, "n": name},
             )
         await session.commit()
-
-    assert [c["name"] for c in (await _cover_letters(me)).json()] == ["question_7"]
-
-
-async def test_only_the_student_reads_their_cover_letters(running, applicant, database):  # noqa: F811
-    me, _ = await _student_queues(database, applicant, 1)
-    async with database() as session:
-        other = (await session.execute(text("SELECT gen_random_uuid()"))).scalar_one()
-    _signed_in_as(other)
-
-    assert (await _cover_letters(me)).status_code == 403
+    letters = (await _cover_letters(me)).json()
+    assert [(c["job_id"], c["name"]) for c in letters] == [(second, "question_9"), (first, "question_7")]
 
 
 LETTER = "Dear Hiring Team,\n\n" + "I built a train tracker that riders use every day. " * 8 + "\n\nSincerely,\nSam"
@@ -261,9 +240,19 @@ async def _submitted(me: str, database, job: str, *answers: dict) -> None:
     assert res.status_code == 204, res.text
 
 
-async def test_a_letter_workit_auto_apply_sent_is_listed(running, applicant, database):  # noqa: F811
-    """Fault: the Mac app's letters were kept in sent_applications, which the tab never read."""
-    me, (job, saved) = await _student_queues(database, applicant, 2)
+async def test_the_tab_lists_each_letter_sent_and_no_file_name_or_yes(running, applicant, database):  # noqa: F811
+    """Faults: the Mac app's letters were kept in sent_applications, which the
+    tab never read; then the student's own file, kept by its name alone, was
+    listed as the letter's text."""
+    me, (files, job, saved) = await _student_queues(database, applicant, 3)
+    await _submitted(
+        me, database, files,
+        {"question": "Cover Letter", "answer": "Sam_Cover_Letter.pdf"},
+        {"question": "Did you attach a cover letter?", "answer": "Yes"},
+        {"question": "Cover letter topics", "answer": ["Trains", "Maps"]},
+    )
+    assert (await _cover_letters(me)).json() == []
+
     await _company(database, job, "Globex")
     await _tab_asks(me, saved, COVER)
     assert (await _paste(me, saved, question_9=CLEAN)).status_code == 200
@@ -273,13 +262,17 @@ async def test_a_letter_workit_auto_apply_sent_is_listed(running, applicant, dat
         {"question": "Why Globex?", "answer": LETTER, "ai": True},
         {"question": "Cover Letter", "answer": LETTER, "ai": True},
     )
-
     letters = (await _cover_letters(me)).json()
-
     assert [(c["job_id"], c["name"]) for c in letters] == [(job, "sent-2"), (saved, "question_9")]
     sent = letters[0]
     assert sent["company"] == "Globex" and sent["label"] == "Cover Letter" and sent["stage"] == "applied"
     assert sent["text"] == LETTER and sent["own"] is False and sent["answered_at"]
+
+    # Once sent, an application lists the letter it sent, not the one saved before
+    await _submitted(me, database, saved, {"question": "Cover Letter", "answer": LETTER})
+    letters = (await _cover_letters(me)).json()
+    assert [(c["job_id"], c["name"]) for c in letters] == [(saved, "sent-0"), (job, "sent-2")]
+    assert letters[0]["own"] is True
 
 
 async def test_a_letter_downloads_as_a_pdf_named_for_its_company(running, applicant, database, monkeypatch):  # noqa: F811
@@ -306,30 +299,6 @@ async def test_a_letter_downloads_as_a_pdf_named_for_its_company(running, applic
     }
     assert [t for t, _ in made] == [LETTER] and made[0][1]
     assert gone.status_code == 404 and stranger.status_code == 403
-
-
-async def test_a_sent_file_name_or_a_yes_is_no_letter(running, applicant, database):  # noqa: F811
-    """Fault: the student's own file, kept by its name alone, was listed as the letter's text."""
-    me, (job,) = await _student_queues(database, applicant, 1)
-    await _submitted(
-        me, database, job,
-        {"question": "Cover Letter", "answer": "Sam_Cover_Letter.pdf"},
-        {"question": "Did you attach a cover letter?", "answer": "Yes"},
-        {"question": "Cover letter topics", "answer": ["Trains", "Maps"]},
-    )
-
-    assert (await _cover_letters(me)).json() == []
-
-
-async def test_an_application_lists_the_letter_it_sent_not_the_one_saved_before(running, applicant, database):  # noqa: F811
-    me, (job,) = await _student_queues(database, applicant, 1)
-    await _tab_asks(me, job, COVER)
-    assert (await _paste(me, job, question_9=CLEAN)).status_code == 200
-    await _submitted(me, database, job, {"question": "Cover Letter", "answer": LETTER})
-
-    letters = (await _cover_letters(me)).json()
-
-    assert [c["name"] for c in letters] == ["sent-0"] and letters[0]["own"] is True
 
 
 @pytest.mark.parametrize(("answer", "is_long"), [
