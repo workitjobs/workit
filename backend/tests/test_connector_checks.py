@@ -57,12 +57,6 @@ def _why(answer=CLEAN, **more):
     return {"name": "question_7", "answer": answer, **more}
 
 
-async def _review(database, job):
-    async with database() as session:
-        return (await session.execute(text(
-            "SELECT review FROM written_answers WHERE job_id = :j AND name = 'question_7'"), {"j": job})).scalar_one()
-
-
 async def test_each_check_refuses_a_failing_answer_and_a_clean_one_passes(running, applicant, database, monkeypatch):  # noqa: F811
     async def samples(db, applicant_id):
         return [SAMPLE]
@@ -185,36 +179,82 @@ def _with(plan_changes: dict) -> dict:
     return {**WRITTEN, "plan": {**WRITTEN["plan"], **plan_changes}}
 
 
-async def test_a_written_answer_needs_its_claim_check_its_plan_and_its_own_story(running, applicant, database):  # noqa: F811
+async def test_a_written_answer_needs_its_claim_check_and_keeps_only_its_plan(running, applicant, database):  # noqa: F811
     me, (job,) = await _student_queues(database, applicant, 1)
-    await _tab_asks(me, job, WHY, PROUD)
-    tests = {"slot": "episode", "quotes": ["Wrote the billing service's tests"]}
-    invented = {"slots": [{"slot": "answer", "quotes": ["Cut page load time by 45%"]}, tests]}
-    unbacked = {"slots": [{"slot": "answer", "quotes": ["Cut page load time by 30%"]}]}
-    led = _with({"story": "Cut page load time by 30%"})
+    await _tab_asks(me, job, WHY)
+    cut = ["I led the whole team"]
+
     async with claude(applicant) as client:
-        save = _saver(client, job)
-        for reason, answers in {
-            "claim check": [_why()],
-            "still": [_why(**WRITTEN | {"unsupported": ["cut page load time by 30%"]})],
-            "no plan": [_why(unsupported=[])],
-            "45%": [_why(**_with(invented))],
-            "episode": [_why(**_with(unbacked))],
-            "question_7": [_why(**led), {"name": "question_8", "answer": PROUD_ANSWER, **led}],
-        }.items():
-            refused = await save(*answers)
-            assert refused.is_error and reason in refused.content[0].text, (reason, refused.content)
-            assert [q["answer"] for q in await _tab_asks(me, job)] == [None, None], reason
-        saved = await save(_why(**WRITTEN | {"unsupported": ["I led the whole team"]}))
-        assert saved.is_error is False, saved.content
-        # The claims it cut are not kept
-        assert list(await _review(database, job)) == ["plan"]
-        saved = await save(_why(**led))
-        assert saved.is_error is False, saved.content
-        plan = (await _review(database, job))["plan"]
-        assert plan["story"] == "Cut page load time by 30%" and plan["slots"]["episode"] == tests["quotes"]
-        again = await save({"name": "question_8", "answer": PROUD_ANSWER, **led})
-        assert again.is_error and "already leads" in again.content[0].text
+        unchecked = await client.call_tool("save_answers", {"job_id": job, "answers": [
+            {"name": "question_7", "answer": CLEAN}]})
+        saved = await client.call_tool("save_answers", {"job_id": job, "answers": [
+            {"name": "question_7", "answer": CLEAN, **WRITTEN, "unsupported": cut}]})
+
+    assert unchecked.is_error and "claim check" in unchecked.content[0].text
+    assert saved.is_error is False, saved.content
+    async with database() as session:
+        stored = (await session.execute(text(
+            "SELECT review FROM written_answers WHERE job_id = :j AND name = 'question_7'"), {"j": job})).scalar_one()
+    assert list(stored) == ["plan"]
+
+
+async def test_a_claim_the_check_cut_must_be_gone_from_the_answer(running, applicant, database):  # noqa: F811
+    me, (job,) = await _student_queues(database, applicant, 1)
+    await _tab_asks(me, job, WHY)
+
+    async with claude(applicant) as client:
+        kept = await client.call_tool("save_answers", {"job_id": job, "answers": [
+            {"name": "question_7", "answer": CLEAN, **WRITTEN, "unsupported": ["cut page load time by 30%"]}]})
+
+    assert kept.is_error and "still" in kept.content[0].text
+    assert (await _tab_asks(me, job))[0]["answer"] is None
+
+
+async def test_a_written_answer_needs_its_plan_and_keeps_it(running, applicant, database):  # noqa: F811
+    me, (job,) = await _student_queues(database, applicant, 1)
+    await _tab_asks(me, job, WHY)
+    invented = {"slots": [{"slot": "answer", "quotes": ["Cut page load time by 45%"]},
+                          {"slot": "episode", "quotes": ["Wrote the billing service's tests"]}]}
+    unbacked = {"slots": [{"slot": "answer", "quotes": ["Cut page load time by 30%"]}]}
+
+    async with claude(applicant) as client:
+        unplanned = await client.call_tool("save_answers", {"job_id": job, "answers": [
+            {"name": "question_7", "answer": CLEAN, "unsupported": []}]})
+        made_up = await client.call_tool("save_answers", {"job_id": job, "answers": [
+            {"name": "question_7", "answer": CLEAN, **_with(invented)}]})
+        bare = await client.call_tool("save_answers", {"job_id": job, "answers": [
+            {"name": "question_7", "answer": CLEAN, **_with(unbacked)}]})
+        assert (await _tab_asks(me, job))[0]["answer"] is None
+        saved = await client.call_tool("save_answers", {"job_id": job, "answers": [
+            {"name": "question_7", "answer": CLEAN, **_with({"story": "Cut page load time by 30%"})}]})
+
+    assert unplanned.is_error and "no plan" in unplanned.content[0].text
+    assert made_up.is_error and "45%" in made_up.content[0].text
+    assert bare.is_error and "episode" in bare.content[0].text
+    assert saved.is_error is False, saved.content
+    async with database() as session:
+        stored = (await session.execute(text(
+            "SELECT review FROM written_answers WHERE job_id = :j AND name = 'question_7'"), {"j": job})).scalar_one()
+    assert stored["plan"]["story"] == "Cut page load time by 30%"
+    assert stored["plan"]["slots"]["episode"] == ["Wrote the billing service's tests"]
+
+
+async def test_no_story_leads_two_answers_on_one_application(running, applicant, database):  # noqa: F811
+    me, (job,) = await _student_queues(database, applicant, 1)
+    proud = {"name": "question_8", "label": "Tell us about a project you are proud of.", "required": False, "max_length": None}
+    await _tab_asks(me, job, WHY, proud)
+    led = _with({"story": "Cut page load time by 30%"})
+
+    async with claude(applicant) as client:
+        together = await client.call_tool("save_answers", {"job_id": job, "answers": [
+            {"name": "question_7", "answer": CLEAN, **led}, {"name": "question_8", "answer": "At Acme I cut page load time by 30%.", **led}]})
+        first = await client.call_tool("save_answers", {"job_id": job, "answers": [{"name": "question_7", "answer": CLEAN, **led}]})
+        again = await client.call_tool("save_answers", {"job_id": job, "answers": [
+            {"name": "question_8", "answer": "At Acme I cut page load time by 30%.", **led}]})
+
+    assert together.is_error and "question_7" in together.content[0].text
+    assert first.is_error is False, first.content
+    assert again.is_error and "already leads" in again.content[0].text
 
 
 async def test_the_plan_is_told_the_stories_sent_answers_led_with_at_other_companies(running, applicant, database):  # noqa: F811
