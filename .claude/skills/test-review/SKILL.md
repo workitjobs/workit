@@ -33,9 +33,16 @@ Judge each test in this order. The first match wins.
    test's commit (`git log -S`).
 5. **Ask: any doubt,** such as whether the behaviour still fits the app.
 
-Then look at each Keep again. Change it to **Group** when it repeats another
-test's slow setup. Share the setup or the result, cache what can be reused, and
-carry over every assertion.
+Then look at each Keep again. Change it to **Group** only when it:
+
+- **reads the same slow result as another test,** such as one PDF; or
+- **runs the same check on another input.** Loop over the inputs, collect the
+  failures by name, and make each name only its own: one input's failure must
+  not make the next look wrong.
+
+Carry over every assertion, and cache what can be reused. Tests of different
+rules stay separate even when their setup is the same: together, the first
+failure hides the rest and the test's name no longer says what broke.
 
 ## Steps
 
