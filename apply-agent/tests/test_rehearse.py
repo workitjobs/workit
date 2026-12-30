@@ -307,7 +307,7 @@ def test_holds_do_not_stop_a_rehearsal_and_claude_fill_never_clicks_submit(monke
     assert "; ".join(r.text for r in done.reasons) == done.why
     # Fault (KAN-1082): the held form's tile gets its words and not its reasons, and its Check card reads the words.
     assert board.captions[0]["reasons"] == as_json(done.reasons)
-    assert done.missing == ("Date Available",)
+    assert done.missing == ("Date Available (MM/DD/YYYY)",)  # with the format its box shows
     # Two drives, then 1,000 for each other call: the essay's probe, plan, draft, checks and editor's passes, and the review.
     assert done.tokens == 18_000 + 31_500 + 1_000 * (len(claude.calls) + len(claude.kinds) - 2)  # kinds spend too
     assert "Claude fill:" not in done.why  # its cost is in the tokens, not among the holds

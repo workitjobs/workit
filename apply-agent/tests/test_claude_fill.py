@@ -114,6 +114,7 @@ class BambooDriver:
         unlisted = [q for q in LUNAR_QUESTIONS if q["label"] in self._missed and q["label"] not in asked]
         by_name = {f.name: f for f in files}
         for field in fields:
+            page.get_by_label("Date Available").wait_for()  # Haiku lists a form it sees: the page draws it after the click
             _fill(page, field["question"], field["answer"], by_name)
         return {
             "blocked": False,
