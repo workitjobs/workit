@@ -11,8 +11,8 @@ import httpx
 import jwt
 import pytest
 
-from app.deps import get_current_account, token_applicant
 from app.db import get_session, get_sessionmaker
+from app.deps import get_current_account, token_applicant
 from app.main import app
 from app.services.built_resumes import load_header_identity
 from app.services.resume_copy import identity_copy
