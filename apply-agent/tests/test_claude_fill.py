@@ -1209,6 +1209,9 @@ JOBVITE_STEP_QUESTIONS = [{"label": q, "kind": "select", "required": True, "opti
                           for q in (SPONSORSHIP, AUTHORIZED)]
 
 
+MISREAD = "Tset"  # First Name as `blanks` reads it back
+
+
 class JobviteStepsDriver:
     """Plays Haiku on a Jobvite form in steps: it fills the fields <fields>
     holds on the step showing, lists the step's other questions as unlisted,
@@ -1218,13 +1221,14 @@ class JobviteStepsDriver:
     def __init__(self, skip=(), blanks=False, next_name="Next \u2192"):
         """`skip` are questions it leaves blank, as a Missing fact would be.
         `blanks` makes it read back a field of an earlier step as blank, as
-        Haiku did live, rather than leave it out. `next_name` is what it calls
-        the step's Next, not always the button's exact name."""
+        Haiku did live, rather than leave it out, and misread First Name on
+        its own step, so it is given that field again on the last one.
+        `next_name` is what it calls the step's Next, not always the
+        button's exact name."""
         self.steps_seen: list[list[str]] = []
         self._next_name = next_name
         self._skip = set(skip)
         self._blanks = blanks
-        self._glitch = blanks  # the first read of the last step's answer misses it, as a slow page might
 
     def __call__(self, page, schema: dict, prompt: str, files: list) -> dict:
         if "questions" in schema["properties"]:
@@ -1244,8 +1248,8 @@ class JobviteStepsDriver:
                 page.get_by_role("radiogroup", name=field["question"]).get_by_label(field["answer"]).check()
             else:
                 page.get_by_label(field["question"]).fill(field["answer"])
-            glitch, self._glitch = self._glitch and field["question"] == AUTHORIZED, self._glitch and field["question"] != AUTHORIZED
-            filled.append({"field": field["field"], "shown": ["" if glitch else field["answer"]]})
+            misread = self._blanks and field["question"] == "First Name"
+            filled.append({"field": field["field"], "shown": [MISREAD if misread else field["answer"]]})
         asked = {f["question"] for f in fields}
         last = page.get_by_role("button", name="Send Application").is_visible()
         return {
@@ -1466,44 +1470,38 @@ def test_a_pop_up_nothing_closes_is_a_handoff_before_claude_spends_a_token(tmp_p
     assert server.submissions == []
 
 
-def test_an_answer_that_is_blank_is_not_sent_to_claude_to_fill(tmp_path):
-    # Tyler's Address and Address2: told to fill Address2 with "", Haiku left Address blank (live).
-    questions = JOBVITE_QUESTIONS + [{"label": "Address*", "kind": "text", "required": True, "options": []},
-                                     {"label": "Address2", "kind": "text", "required": False, "options": []}]
-    prompts = []
+def test_an_answer_that_is_blank_is_not_sent_to_claude_to_fill():
+    # Tyler's Address and Address2: told to fill Address2 with "", Haiku left Address blank (live). The plan leaves a
+    # blank out now, but Fill again still gives one: a field the student cleared on the held form.
+    from playwright.sync_api import sync_playwright
+
+    asked = []
 
     def driver(page, schema: dict, prompt: str, files: list) -> dict:
-        if "questions" in schema["properties"]:
-            return {"blocked": False, "why": "", "page": "application form", "questions": questions}
-        prompts.append(prompt)
         fields = json.loads(re.search(r"<fields>(.*?)</fields>", prompt, re.DOTALL)[1])
-        for field in fields:
-            if field["question"] in ("First Name", "Last Name", "Email"):
-                page.get_by_label(field["question"]).fill(field["answer"])
-        return {"blocked": False, "why": "", "submit_button": "Send Application", "next_button": "", "unlisted": [],
+        asked.extend(f["question"] for f in fields)
+        return {"blocked": False, "why": "", "submit_button": "Submit", "next_button": "", "unlisted": [],
                 "filled": [{"field": f["field"], "shown": [f["answer"]]} for f in fields]}
 
-    with FakeJobviteServer() as server:
-        profile = profile_with(tmp_path, **{"identity.home_address.line1": "1 Main St",
-                                            "identity.home_address.line2": ""})
-        [row] = run(server, profile, tyler_match(), claude=FakeClaude(driver=driver))
+    questions = [Question("q1", "Address", "text", True), Question("q2", "Address2", "text", False)]
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.set_content("<label>Address <input></label><label>Address2 <input></label><button>Submit</button>")
+        ClaudeFill(FakeClaude(driver=driver)).fill(page, questions, {"q1": "1 Main St", "q2": ""})
+        browser.close()
 
-    assert prompts, row.reason
-    [prompt] = prompts
-    asked = [f["question"] for f in json.loads(re.search(r"<fields>(.*?)</fields>", prompt, re.DOTALL)[1])]
-    assert "Address*" in asked and "Address2" not in asked, (asked, row.reason)
-    assert "Address2" not in row.reason
+    assert asked == ["Address"]
 
 
 def test_a_field_of_an_earlier_step_read_back_blank_later_keeps_what_its_step_showed(tmp_path):
     # Live on Tyler: filled again after the Pre-submit check, the last step read the first's fields as "".
-    driver = JobviteStepsDriver(blanks=True)
-    claude = FakeClaude(driver=driver)
-
     with FakeJobviteServer(steps=JOBVITE_STEPS) as server:
-        [row] = run(server, profile_with(tmp_path), tyler_match(), claude=claude)
+        [row] = run(server, profile_with(tmp_path), tyler_match(), claude=FakeClaude(driver=JobviteStepsDriver(blanks=True)))
 
-    assert row.status == "submitted" and "page shows ''" not in row.reason, row.reason
+    assert row.status == "held", row.reason  # First Name read back wrong on its own step
+    assert f"page shows '{MISREAD}'" in row.reason and "page shows ''" not in row.reason, row.reason
+    assert server.submissions == []
 
 
 def test_a_submit_the_form_bounces_back_is_a_handoff_never_submitted(tmp_path, monkeypatch):
