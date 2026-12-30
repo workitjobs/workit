@@ -49,7 +49,9 @@ finishes) goes on from the step the page shows when he presses Resume: it
 never clicks Apply or signs in again, and the values he put on that step
 stay (`resumed`). Until the page shows an application step (on Workday's
 or Google's sign-in page), Resume waits for him to sign in
-(`resume_blocked`), so it never asks Workday for another code or link.
+(`resume_blocked`), so it never asks Workday for another code or link. Paused
+before its questions were read, it waits on Google's page only
+(`worker.ResumeCheck.from_posting`).
 """
 
 import json

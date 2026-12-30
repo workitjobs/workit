@@ -176,6 +176,11 @@ goes on from the step that the page shows.
   Workday Filler says so until the page shows an application step (on
   Workday's or Google's sign-in page), so Resume never signs in or asks
   for a code. The why shows on the button, and the pause stays.
+- **A pause before the form's questions were read** (a sign-in on the way to the form) resumes from
+  any page but Google's (`ResumeCheck.from_posting`): the Filler goes on from the page as it is, and
+  on Workday's own sign-in page it signs in itself. On Google's page Apply types nothing, so Resume
+  says `worker.GOOGLE_FIRST` and the pause stays. Before KAN-1139 a Resume pressed there waited 30 s,
+  then failed the fill.
 - **Signing in carries on by itself (KAN-670).** A form paused at a sign-in goes on with no Resume
   and no Fill again once Lisul has signed in on the page. The check is the Filler's `signed_in(page)`,
   the one its own sign-in makes, so the fill from there signs in no more: Workday's `_on_step`, and

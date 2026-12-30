@@ -5,8 +5,10 @@ Nothing is ever submitted. When the form's tab is gone, Resume says so."""
 
 import _thread
 import json
+import threading
 import urllib.error
 import urllib.request
+from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 import pytest
@@ -129,13 +131,18 @@ def test_resume_on_a_sign_in_page_waits_for_lisul_to_sign_in_and_signs_in_no_mor
             return []
 
     board, lines = Lisul(), []
-    with FakeWorkdayServer(XCEL_FORM, google="password") as server:
-        [done] = rehearsal.rehearse([XCEL_URL], adapters(server, board=board), ApplicantProfile.load(
-            profile_with(tmp_path, GOOGLE)), 1, keep_open=True, out=lines.append)
+    watchdog = threading.Timer(120, _thread.interrupt_main)  # a form never let go fails, never hangs
+    watchdog.start()
+    try:
+        with FakeWorkdayServer(XCEL_FORM, google="password") as server:
+            [done] = rehearsal.rehearse([XCEL_URL], adapters(server, board=board), ApplicantProfile.load(
+                profile_with(tmp_path, GOOGLE)), 1, keep_open=True, out=lines.append)
+    finally:
+        watchdog.cancel()
 
     assert done.outcome == "handoff" and "Google asked for more than an account pick" in done.why
     assert board.captions[0]["resume"]["why"] == rehearsal.TAB_CLOSED  # then he closed the tab
-    assert any("can't resume yet: The form isn't on an application step yet" in line for line in lines)
+    assert any(f"can't resume yet: {worker.GOOGLE_FIRST}" in line for line in lines)
     assert len(handed) == 1 and server.created == [] and server.submissions == []
 
 
@@ -267,16 +274,18 @@ def test_a_filler_with_no_signed_in_check_never_goes_on_by_itself():
     assert worker.ResumeCheck(object())("page") == ""
 
 
-def test_a_pause_before_the_questions_are_read_resumes_from_any_page():
+def test_a_pause_before_the_questions_are_read_resumes_from_any_page_but_googles():
     # State Street, Leidos, Motorola, Amazon (2026-11-28): signed in, the page was on the job page or the
-    # account home, and Resume refused it as not an application step. Reading the questions opens the form again.
+    # account home, and Resume refused it as not an application step. On Google's page there is nothing to go on from.
     class Workday:
         signed_in = staticmethod(lambda page: True)
 
         def resume_blocked(self, page):
             return "The form isn't on an application step yet"
     check = worker.ResumeCheck(Workday())
-    assert check("page") and check.from_posting()("page") == ""
+    home, google = SimpleNamespace(url=XCEL_URL), SimpleNamespace(url="https://accounts.google.com/v3/signin/challenge/pwd")
+    assert check(home) and check.from_posting()(home) == ""
+    assert check.from_posting()(google) == worker.GOOGLE_FIRST
     assert check.from_posting().signed_in is Workday.signed_in
 
 
