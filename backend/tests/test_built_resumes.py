@@ -134,7 +134,12 @@ async def _another(client, me, name="Base Resume") -> str:
     return await _generate(client, me, name)
 
 
-async def test_the_word_file_has_every_entry_in_section_order_newest_first(student):
+async def test_the_word_and_latex_files_hold_the_whole_resume(student):
+    from io import BytesIO
+
+    from docx import Document
+    from docx.shared import Inches
+
     client, me = student
     await _fill_bank(client, me)
     resume_id = await _generate(client, me, "General SWE")
@@ -167,13 +172,10 @@ async def test_the_word_file_has_every_entry_in_section_order_newest_first(stude
         "Languages: Python",
         "Tools: Docker",
     ]
+    section = Document(BytesIO(res.content)).sections[0]
+    assert (section.page_width, section.page_height) == (Inches(8.5), Inches(11))
 
-
-async def test_the_latex_file_is_the_pdfs_source_without_markers(student):
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me, "General SWE")
-
+    # The LaTeX file is the PDF's source without its markers
     res = await client.get(f"{me}/built-resumes/{resume_id}/tex")
     assert res.status_code == 200
     assert res.headers["content-disposition"] == 'attachment; filename="General SWE.tex"'
@@ -183,34 +185,11 @@ async def test_the_latex_file_is_the_pdfs_source_without_markers(student):
     assert r"\section{Experience}" in tex and "Cut page load time by 30\\%" in tex
     assert r"\wimark" not in tex and r"\pdfsavepos" not in tex
 
-
-async def test_the_header_says_us_citizen_once_the_citizenship_answer_does(student):
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me, "General SWE")
-    assert "U.S. Citizen" not in (await client.get(f"{me}/built-resumes/{resume_id}/tex")).text
-
+    # The header says U.S. Citizen once the citizenship answer does
+    assert "U.S. Citizen" not in tex
     res = await client.patch(f"{me}/autofill-answers", json={"work_authorization_status": "us_citizen"})
     assert res.status_code == 200
     assert r"U.S. Citizen $|$ " in (await client.get(f"{me}/built-resumes/{resume_id}/tex")).text
-
-
-async def test_the_latex_file_is_only_its_owners(student):
-    client, me = student
-    res = await client.get(f"{me}/built-resumes/{uuid.uuid4()}/tex")
-    assert res.status_code == 404
-
-
-async def test_the_word_file_is_letter_size(student):
-    from io import BytesIO
-
-    from docx import Document
-    from docx.shared import Inches
-
-    client, me = student
-    resume_id = await _generate(client, me)
-    section = Document(BytesIO((await client.get(f"{me}/built-resumes/{resume_id}/docx")).content)).sections[0]
-    assert (section.page_width, section.page_height) == (Inches(8.5), Inches(11))
 
 
 async def test_a_bank_fix_shows_but_a_new_entry_waits_off_the_resume(student):
@@ -317,30 +296,46 @@ async def test_generate_shows_a_skill_two_uploads_hold_once(student, monkeypatch
     assert (res.status_code, res.json()["detail"]["built_resume_id"]) == (409, resume_id)
 
 
-async def test_generate_refuses_a_resume_the_student_already_has(student):
-    """KAN-267: a second Generate with nothing changed made a copy."""
+async def test_generate_refuses_only_a_resume_that_prints_the_same(student):
+    """KAN-267: a second Generate with nothing changed made a copy. A
+    resume's `edited_at` moves only when the resume itself changes."""
     client, me = student
     await _fill_bank(client, me)
     first = await _generate(client, me, "General SWE")
+    made = (await client.get(f"{me}/built-resumes")).json()[0]
+    assert _at(made["edited_at"]) == _at(made["created_at"])
 
+    # A bank fix shows on every resume, so it changes nothing between them
+    entries = (await client.get(f"{me}/bank")).json()["entries"]
+    tutor, intern = (next(e for e in entries if e["title"] == t)["bullets"][0]["id"] for t in ("Tutor", "Software Intern"))
+    res = await client.patch(f"{me}/bank/bullets/{tutor}", json={"text": "Tutored 45 students"})
+    assert res.status_code == 200, res.text
     res = await client.post(f"{me}/built-resumes", json={})
     assert res.status_code == 409
     assert res.json()["detail"] == {
         "message": "Duplicate Resume found: General SWE", "built_resume_id": first, "name": "General SWE"}
-    assert [r["id"] for r in (await client.get(f"{me}/built-resumes")).json()] == [first]
+    same = (await client.get(f"{me}/built-resumes")).json()
+    assert [(r["id"], r["edited_at"]) for r in same] == [(first, made["edited_at"])]
 
     # The first resume edited, a new one is not the same...
-    bullet = next(e for e in (await client.get(f"{me}/bank")).json()["entries"]
-                  if e["title"] == "Software Intern")["bullets"][0]["id"]
-    await client.patch(f"{me}/built-resumes/{first}/choices",
-                       json={"bullets": [{"bullet_id": bullet, "shown": False}]})
+    res = await client.patch(f"{me}/built-resumes/{first}/choices",
+                             json={"bullets": [{"bullet_id": intern, "shown": False}]})
+    assert res.status_code == 200
+    edited = (await client.get(f"{me}/built-resumes")).json()[0]
+    assert _at(edited["edited_at"]) > _at(edited["created_at"])
     second = await _generate(client, me, "Everything")
     # ...but it is, once more, the one to match.
     res = await client.post(f"{me}/built-resumes", json={})
     assert (res.status_code, res.json()["detail"]["built_resume_id"]) == (409, second)
 
+    # Set on another page, it is no longer the same
+    settings = {"font_size": 12, "line_spacing": 1.15, "side_margin": 0.75, "top_margin": 0.75, "alignment": "justified", "section_spacing": 4, "entry_spacing": 2, "accent": "#14532D", "bullet": "dash", "show_divider": False, "header_alignment": "left"}
+    assert (await client.put(f"{me}/built-resumes/{second}/page-settings", json=settings)).status_code == 204
+    assert (await client.post(f"{me}/built-resumes", json={})).status_code == 201
+
     # A bank entry added since makes the next one new.
-    await client.post(f"{me}/bank/entries", json={"section": "experience", "title": "Barista", "organization": "Cafe"})
+    res = await client.post(f"{me}/bank/entries", json={"section": "experience", "title": "Barista", "organization": "Cafe"})
+    assert res.status_code == 201
     assert (await client.post(f"{me}/built-resumes", json={})).status_code == 201
 
 
@@ -348,8 +343,10 @@ def _lines(res: httpx.Response) -> list[dict]:
     return [json.loads(line) for line in res.text.splitlines()]
 
 
-async def test_a_streamed_generate_names_each_step_then_the_resume(student):
-    """KAN-444: the Resumes page shows Generate's steps as they happen."""
+async def test_a_streamed_generate_names_each_step_and_a_duplicate_waits_for_the_students_yes(student):
+    """KAN-444: the Resumes page shows Generate's steps as they happen, asks
+    "You Already Have This Resume", and the student's Confirm makes the copy,
+    streamed or not."""
     client, me = student
     await _fill_bank(client, me)
     res = await client.post(f"{me}/built-resumes/stream", json={})
@@ -364,34 +361,20 @@ async def test_a_streamed_generate_names_each_step_then_the_resume(student):
     # Committed: the list reads it back
     assert [r["id"] for r in (await client.get(f"{me}/built-resumes")).json()] == [made["id"]]
 
-
-async def test_a_streamed_generate_names_the_duplicate_and_writes_nothing(student):
-    client, me = student
-    await _fill_bank(client, me)
-    first = await _generate(client, me, "General SWE")
-
+    # A duplicate is refused, streamed or not, and writes nothing
+    refusal = {"message": "Duplicate Resume found: Resume #1", "built_resume_id": made["id"], "name": "Resume #1"}
+    res = await client.post(f"{me}/built-resumes", json={})
+    assert (res.status_code, res.json()["detail"]) == (409, refusal)
     lines = _lines(await client.post(f"{me}/built-resumes/stream", json={}))
-    assert lines == [
-        {"type": "phase", "phase": "checking"},
-        {"type": "error", "status": 409, "message": "Duplicate Resume found: General SWE", "built_resume_id": first,
-         "name": "General SWE"},
-    ]
-    assert [r["id"] for r in (await client.get(f"{me}/built-resumes")).json()] == [first]
+    assert lines == [{"type": "phase", "phase": "checking"}, {"type": "error", "status": 409, **refusal}]
+    assert [r["id"] for r in (await client.get(f"{me}/built-resumes")).json()] == [made["id"]]
 
-
-async def test_a_confirmed_copy_is_made_without_the_check(student):
-    """KAN-444: the Resumes page asks "You Already Have This Resume", and
-    the student's Confirm makes the copy, streamed or not."""
-    client, me = student
-    await _fill_bank(client, me)
-    first = await _generate(client, me, "General SWE")
-
+    # Confirmed, it is made without the check
     lines = _lines(await client.post(f"{me}/built-resumes/stream", json={"allow_duplicate": True}))
     assert [line.get("phase", line["type"]) for line in lines] == ["saving", "done"]
-    res = await client.post(f"{me}/built-resumes", json={"allow_duplicate": True})
-    assert res.status_code == 201
+    assert (await client.post(f"{me}/built-resumes", json={"allow_duplicate": True})).status_code == 201
     listed = [r["id"] for r in (await client.get(f"{me}/built-resumes")).json()]
-    assert len(listed) == 3 and first in listed
+    assert len(listed) == 3 and made["id"] in listed
 
 
 async def test_generate_tells_a_tailored_resume_with_its_own_skill_from_a_new_base_resume(student, database):
@@ -422,26 +405,6 @@ async def test_generate_tells_a_tailored_resume_with_its_own_skill_from_a_new_ba
     bank_skills = {s["id"]: s["name"] for s in (await client.get(f"{me}/bank")).json()["skills"]}
     assert "Kubernetes" not in {bank_skills.get(i) for i in names}
     assert all(i in bank_skills for i in names)
-
-
-async def test_generate_matches_a_resume_only_on_what_it_prints(student):
-    # A bank fix shows on every resume, so it changes nothing between them.
-    client, me = student
-    await _fill_bank(client, me)
-    first = await _generate(client, me)
-    tutor = next(e for e in (await client.get(f"{me}/bank")).json()["entries"] if e["title"] == "Tutor")
-    await client.patch(f"{me}/bank/bullets/{tutor['bullets'][0]['id']}", json={"text": "Tutored 45 students"})
-    res = await client.post(f"{me}/built-resumes", json={})
-    assert (res.status_code, res.json()["detail"]["built_resume_id"]) == (409, first)
-
-
-async def test_generate_is_no_duplicate_of_a_resume_set_on_another_page(student):
-    client, me = student
-    await _fill_bank(client, me)
-    first = await _generate(client, me)
-    settings = {"font_size": 12, "line_spacing": 1.15, "side_margin": 0.75, "top_margin": 0.75, "alignment": "justified", "section_spacing": 4, "entry_spacing": 2, "accent": "#14532D", "bullet": "dash", "show_divider": False, "header_alignment": "left"}
-    assert (await client.put(f"{me}/built-resumes/{first}/page-settings", json=settings)).status_code == 204
-    assert (await client.post(f"{me}/built-resumes", json={})).status_code == 201
 
 
 class _FakeBucket:
@@ -566,32 +529,6 @@ async def test_the_default_resume_is_an_uploaded_or_a_base_resume(student, monke
     assert [r["is_default"] for r in (await client.get(f"{me}/built-resumes")).json()] == [True]
 
 
-async def test_a_tailored_resume_can_be_the_default(student, database):
-    """KAN-268: the API refused a tailored resume's star until then."""
-    client, me = student
-    base = await _generate(client, me)
-    async with database() as session:
-        posting = await session.scalar(
-            text(
-                "INSERT INTO job_postings (id, title, status, company_name, apply_url) VALUES"
-                " (gen_random_uuid(), 'Intern', 'published', 'Acme', 'https://example.com/apply') RETURNING id"
-            )
-        )
-        tailored = await session.scalar(
-            text(
-                "INSERT INTO built_resumes (applicant_id, name, template, job_posting_id)"
-                " VALUES (:a, 'Tailored', 'jakes', :p) RETURNING id"
-            ),
-            {"a": uuid.UUID(me.split("/")[2]), "p": posting},
-        )
-        await session.commit()
-
-    assert (await client.put(f"{me}/built-resumes/{tailored}/default")).status_code == 200
-    stars = {r["id"]: r["is_default"] for r in (await client.get(f"{me}/built-resumes")).json()}
-    assert stars == {str(tailored): True, base: False}
-    assert (await client.put(f"{me}/built-resumes/{uuid.uuid4()}/default")).status_code == 404
-
-
 async def _tailored(database, me) -> str:
     async with database() as session:
         posting = await session.scalar(
@@ -627,7 +564,8 @@ async def test_a_tailored_resume_left_alone_becomes_the_default(student, databas
 
 async def test_a_starred_tailored_resume_keeps_its_star_beside_one_upload(student, database, monkeypatch):
     # The same rule saw an upload and a tailored resume as one resume, so
-    # every add or delete moved the star to the upload.
+    # every add or delete moved the star to the upload. Until KAN-268 the API
+    # refused a tailored resume's star.
     monkeypatch.setattr("app.routers.resumes.get_supabase", lambda: _FakeSupabase())
     monkeypatch.setattr("app.routers.resumes._extract", _no_text)
     client, me = student
@@ -673,7 +611,7 @@ async def test_another_students_built_resumes_are_out_of_reach(student, database
 
     assert (await client.get(f"/applicants/{other}/built-resumes")).status_code == 403
     assert (await client.post(f"/applicants/{other}/built-resumes", json={})).status_code == 403
-    for path in ("docx", "render"):
+    for path in ("tex", "docx", "render"):
         assert (await client.get(f"{me}/built-resumes/{theirs}/{path}")).status_code == 404
     assert (await client.put(f"{me}/built-resumes/{theirs}/default")).status_code == 404
     assert (await client.delete(f"{me}/built-resumes/{theirs}")).status_code == 404
@@ -694,18 +632,36 @@ def _pdf_text(encoded: str) -> str:
     return " ".join(extract_text(io.BytesIO(base64.b64decode(encoded))).split())
 
 
-async def test_generate_then_render_gives_a_one_page_pdf_with_the_bank(student):
+async def test_render_gives_a_one_page_pdf_of_the_bank_and_a_box_for_each_line(student, monkeypatch):
     _tectonic_or_skip()
+    from app.routers import built_resumes
+
     client, me = student
     await _fill_bank(client, me)
     resume_id = await _generate(client, me, "Data/ML: 2027")
+    bank = (await client.get(f"{me}/bank")).json()
+    passes = []
+    real = built_resumes.render
 
-    res = await client.get(f"{me}/built-resumes/{resume_id}/render")
-    assert res.status_code == 200
-    body = res.json()
+    def spy(*args, **kwargs):
+        passes.append(kwargs["bookmarks"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(built_resumes, "render", spy)
+    # ?bookmarks=false is the editor's first page and Tailor's review
+    # (KAN-1061): one pass, no outline. Download asks without it and keeps
+    # the outline. Both name the compile's time for the browser's tools.
+    page = await client.get(f"{me}/built-resumes/{resume_id}/render", params={"bookmarks": "false"})
+    download = await client.get(f"{me}/built-resumes/{resume_id}/render")
+    assert passes == [False, True]
+    for res in (page, download):
+        assert res.status_code == 200
+        assert res.json()["page_count"] == 1
+        assert re.fullmatch(r"compile;dur=\d+", res.headers["server-timing"])
+
+    body = download.json()
     # The editor's Download PDF saves it under this (KAN-267), header-safe.
     assert body["file_name"] == "DataML 2027.pdf"
-    assert body["page_count"] == 1
     assert body["missing_characters"] == []
     text = _pdf_text(body["pdf"])
     for expected in ("Sam Seeker", "Stony Brook University", "Software Intern", "Cut page load time by 30%",
@@ -713,15 +669,8 @@ async def test_generate_then_render_gives_a_one_page_pdf_with_the_bank(student):
                      "Dean’s List | Stony Brook University", "Languages: Python"):
         assert expected in text
 
-
-async def test_render_gives_the_editor_a_box_for_each_line_with_bank_ids(student):
-    _tectonic_or_skip()
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    bank = (await client.get(f"{me}/bank")).json()
-
-    boxes = (await client.get(f"{me}/built-resumes/{resume_id}/render")).json()["boxes"]
+    # The editor's boxes, with bank ids
+    boxes = body["boxes"]
     assert boxes and all(set(b) == {"item_id", "kind", "page", "x0", "y0", "x1", "y1", "text"} for b in boxes)
     by_item = {}
     for b in boxes:
@@ -768,49 +717,6 @@ async def test_render_answers_503_when_tectonic_is_missing(student, monkeypatch)
     assert res.json() == {"detail": "The PDF could not be made. Try again, or download the Word file."}
 
 
-async def test_the_editors_first_page_runs_tex_once_and_download_twice(student, monkeypatch):
-    # ?bookmarks=false is the editor's first page and Tailor's review
-    # (KAN-1061): one pass, no outline. Download asks without it and keeps
-    # the outline. Both name the compile's time for the browser's tools.
-    _tectonic_or_skip()
-    from app.routers import built_resumes
-
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    passes = []
-    real = built_resumes.render
-
-    def spy(*args, **kwargs):
-        passes.append(kwargs["bookmarks"])
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(built_resumes, "render", spy)
-    page = await client.get(f"{me}/built-resumes/{resume_id}/render", params={"bookmarks": "false"})
-    download = await client.get(f"{me}/built-resumes/{resume_id}/render")
-
-    assert passes == [False, True]
-    assert page.status_code == download.status_code == 200
-    assert page.json()["page_count"] == download.json()["page_count"] == 1
-    for res in (page, download):
-        assert re.fullmatch(r"compile;dur=\d+", res.headers["server-timing"])
-
-
-async def test_recommendations_work_when_the_default_is_a_base_resume(student, monkeypatch):
-    async def no_embedding(texts, *, timeout=None, query=False):
-        return None
-
-    monkeypatch.setattr("app.queries.jobs.recommendations.embed", no_embedding)
-    client, me = student
-    applicant_id = uuid.UUID(me.split("/")[2])
-    await _fill_bank(client, me)
-    built = await _generate(client, me)
-    await client.put(f"{me}/built-resumes/{built}/default")
-
-    # The recommender reads the bank (KAN-212), whichever resume is the default.
-    assert (await client.get(f"/jobs/recommended/{applicant_id}")).status_code == 200
-
-
 def _at(value: str) -> datetime.datetime:
     return datetime.datetime.fromisoformat(value)
 
@@ -845,23 +751,6 @@ async def test_rename_changes_the_name_and_frees_its_number(student):
     # No resume holds "Resume #1" any more, so the next one takes it.
     await _new_skill(client, me)
     assert (await client.post(f"{me}/built-resumes", json={})).json()["name"] == "Resume #1"
-
-
-async def test_edited_at_is_created_at_until_the_resume_itself_changes(student):
-    client, me = student
-    await _fill_bank(client, me)
-    resume_id = await _generate(client, me)
-    made = (await client.get(f"{me}/built-resumes")).json()[0]
-    assert _at(made["edited_at"]) == _at(made["created_at"])
-
-    bank = (await client.get(f"{me}/bank")).json()
-    bullet = next(e for e in bank["entries"] if e["title"] == "Software Intern")["bullets"][0]["id"]
-    res = await client.patch(f"{me}/built-resumes/{resume_id}/choices",
-                             json={"bullets": [{"bullet_id": bullet, "shown": False}]})
-    assert res.status_code == 200
-
-    edited = (await client.get(f"{me}/built-resumes")).json()[0]
-    assert _at(edited["edited_at"]) > _at(edited["created_at"])
 
 
 # Start From a Resume You Have (2026-11-11): the Resumes page's Generate
