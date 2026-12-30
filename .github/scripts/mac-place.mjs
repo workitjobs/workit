@@ -63,7 +63,9 @@ async function main() {
     await call(`/issues/${pr.number}/labels/${encodeURIComponent(label)}`, { method: "DELETE" });
   }
   console.log(`These tests run on: ${shown}`);
-  appendFileSync(process.env.GITHUB_OUTPUT, `runs_on=${JSON.stringify(runsOn)}\nshown=${shown}\n`);
+  // The PR too: a runner's terminal prints only the job's name, so this is how its owner sees whose tests run there.
+  appendFileSync(process.env.GITHUB_OUTPUT,
+    `runs_on=${JSON.stringify(runsOn)}\nshown=#${pr.number} by ${pr.user.login}, ${shown}\n`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
