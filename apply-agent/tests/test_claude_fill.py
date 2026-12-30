@@ -1792,7 +1792,7 @@ def test_a_pop_up_that_could_be_the_application_is_never_sent_as_a_profile_step(
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page()
-        page.set_content(html)
+        _open_live(page, html)  # the full guard: its block-only copy never lets a profile step go
         found = claude_fill._profile_step(page, button)
         drive = DriveGuard(page)
         drive.let_profile_click()
