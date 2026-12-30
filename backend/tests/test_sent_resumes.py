@@ -533,9 +533,9 @@ async def test_apply_needs_exactly_one_resume_and_a_real_posting(student, storag
     built = await _generate(client, me)
     uploaded = (await _upload(client, me)).json()
 
-    assert (await client.post(f"{me}/sent-resumes", json={})).status_code == 422
+    assert (await client.post(f"{me}/sent-resumes", json=_to(posting))).status_code == 422
     both = {"built_resume_id": built, "uploaded_resume_id": uploaded["id"]}
-    assert (await client.post(f"{me}/sent-resumes", json=both)).status_code == 422
+    assert (await client.post(f"{me}/sent-resumes", json=_to(posting, **both))).status_code == 422
     missing = {"uploaded_resume_id": uploaded["id"], "job_posting_id": str(uuid.uuid4())}
     assert (await client.post(f"{me}/sent-resumes", json=missing)).status_code == 404
     assert (await client.post(f"{me}/sent-resumes", json=_to(posting, uploaded_resume_id=str(uuid.uuid4())))).status_code == 404
