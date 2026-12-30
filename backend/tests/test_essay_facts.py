@@ -98,3 +98,18 @@ async def test_an_answer_to_a_question_that_asked_nothing_is_refused(running, ap
 
     assert res.status_code == 422
     assert res.json()["detail"]["reasons"] == {"question_8": ["It waits on no fact."]}
+
+
+async def test_another_student_cannot_answer_an_essay_fact(running, applicant, database):  # noqa: F811
+    me, (job,) = await _student_queues(database, applicant, 1)
+    await _tab_asks(me, job, FAILED)
+    async with claude(applicant) as client:
+        assert (await _ask(client, job)).is_error is False
+
+    _signed_in_as(uuid.uuid4())
+    async with _api() as webapp:
+        res = await webapp.put(f"{me}/applications/{job}/essay-facts", json={"name": "question_8", "answer": HABIT})
+
+    assert res.status_code == 403
+    # The question still waits for its own student.
+    assert (await _tab_asks(me, job))[0]["ask"] == f"Essay fact: {ASKED}"
