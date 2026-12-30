@@ -239,8 +239,12 @@ async def test_the_scripts_dry_run_prints_the_count(database, ses, tmp_path, cap
     await _everyone(database)
     body = tmp_path / "notice.txt"
     body.write_text("Hello")
+    from app.db import get_engine, get_sessionmaker
     from app.scripts import send_notice
 
+    # The script runs in its own event loop, which cannot use this one's open connections
+    get_sessionmaker.cache_clear()
+    get_engine.cache_clear()
     await asyncio.to_thread(send_notice.main, [
         "--campaign", "c", "--subject", "S", "--body-file", str(body),
         "--link", "https://workitjobs.ai/privacy", "--link-text", "Open", "--dry-run",

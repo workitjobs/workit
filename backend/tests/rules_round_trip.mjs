@@ -40,10 +40,21 @@ const planAll = () => JSON.stringify(FORMS.map((form) => {
 const fail = (message) => { console.log(message); process.exit(1); };
 const bundled = E.bundledRules();
 const before = planAll();
-const labels = FORMS.flatMap((f) => f.questions.flatMap((q) => [q.label, q.label.toLowerCase(), ...(q.options ?? [])]));
+const labels = [...new Set(FORMS.flatMap((f) => f.questions.flatMap((q) => [q.label, q.label.toLowerCase(), ...(q.options ?? [])])))];
+// Every table repeats the bundled patterns, so each pattern reads the labels once.
+const answered = new Map();
+const answers = ({ source, flags }) => {
+  const key = `${flags}/${source}`;
+  if (!answered.has(key)) {
+    const pattern = new RegExp(source, flags);
+    answered.set(key, labels.map((s) => JSON.stringify(pattern.exec(s))));
+  }
+  return answered.get(key);
+};
 const same = (a, b, where) => {
-  const [x, y] = [new RegExp(a.source, a.flags), new RegExp(b.source, b.flags)];
-  for (const s of labels) if (JSON.stringify(x.exec(s)) !== JSON.stringify(y.exec(s))) fail(`${where}: ${a.source} and ${b.source} differ on ${JSON.stringify(s)}`);
+  const [x, y] = [answers(a), answers(b)];
+  const i = x.findIndex((answer, n) => answer !== y[n]);
+  if (i !== -1) fail(`${where}: ${a.source} and ${b.source} differ on ${JSON.stringify(labels[i])}`);
 };
 
 for (const table of tables) {

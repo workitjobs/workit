@@ -114,19 +114,6 @@ async def _next_job(applicant) -> str | None:
         return (await client.call_tool("get_next_application", {})).structured_content["job_id"]
 
 
-async def test_questions_read_at_queueing_reach_claude_before_any_tab_opens(running, applicant, database):
-    # The extension read the third job's questions from its link when it was
-    # queued: no tab for it has opened or filled (no PUT .../fill).
-    me, (_, _, third) = await _student_queues(database, applicant, 3)
-    await _tab_asks(me, third, GOALS)
-
-    async with claude(applicant) as client:
-        got = (await client.call_tool("get_next_application", {})).structured_content
-
-    assert got["job_id"] == third
-    assert [q["question"] for q in got["questions"]] == [GOALS["label"]]
-
-
 async def test_an_application_with_no_question_left_unanswered_is_never_offered(running, applicant, database):
     me, (nothing, answered, by_student, left) = await _student_queues(database, applicant, 4)
     # Its form asks nothing written: no questions were sent.

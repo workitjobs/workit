@@ -536,6 +536,14 @@ uv run pytest
   start it; the rest run. In CI (`CI` set) they fail instead, so a broken
   service never passes as green. CI's backend job runs the same image as a
   service (`../.github/CLAUDE.md`).
+- **Connections stay open during a test** (KAN-1168): `conftest.py` sets
+  `DB_POOL_SIZE` to 3, as the container keeps 5. Opening one costs 17 ms and a
+  query 0.3 ms, and the suite's test time fell from 441 s to about 200 s. An open
+  connection works only in the event loop that opened it, so the `database`
+  fixture gives each test a new engine and closes the connections after it. A
+  test that runs a script's own `asyncio.run` clears `get_engine` and
+  `get_sessionmaker` first (`test_notices.py`), or it fails with "attached to
+  a different loop".
 - **Cleanup:** after each test, every table the migrations left empty is
   emptied, `auth.users` included, and its ids count from 1 again. Only the
   tables with rows are touched, by `DELETE` with foreign keys off:

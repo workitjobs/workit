@@ -143,6 +143,19 @@ async def test_only_the_student_reads_or_pastes_their_answers_and_cover_letters(
     assert (await _cover_letters(me)).status_code == 403
 
 
+async def test_another_student_cannot_read_the_written_answers(running, applicant, database):  # noqa: F811
+    me, (job,) = await _student_queues(database, applicant, 1)
+    await _tab_asks(me, job, WHY)
+    assert (await _paste(me, job, question_7=CLEAN)).status_code == 200
+    async with _api() as webapp:
+        assert CLEAN in (await webapp.get(f"{me}/written-answers")).text
+        _signed_in_as(uuid.uuid4())
+        theirs = await webapp.get(f"{me}/written-answers")
+
+    assert theirs.status_code == 403
+    assert CLEAN not in theirs.text
+
+
 async def test_the_student_may_paste_their_own_writing_sample_but_their_claude_may_not(running, applicant, database):  # noqa: F811
     """The 5-word copy check stops the student's Claude parroting their
     samples; a sample the student pastes in themselves is their choice. It

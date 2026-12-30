@@ -844,6 +844,16 @@ async def test_a_failed_model_saves_nothing(student, database, use_model):
     assert [r["job_posting_id"] for r in await student.resumes()] == [None]
 
 
+async def test_a_reply_that_breaks_the_schema_answers_503_and_saves_nothing(student, database, use_model):
+    posting = await _seed_posting(database)
+    use_model([json.dumps({"rewords": "all of them"})])
+
+    res = await student.tailor(posting, skills=["Go"])
+
+    assert (res.status_code, res.json()["detail"]) == (503, tailor_router.AI.lost)
+    assert [r["job_posting_id"] for r in await student.resumes()] == [None]
+
+
 # --- A streamed run ---------------------------------------------------------
 
 

@@ -900,3 +900,28 @@ async def test_starting_from_a_resume_needs_one_source_of_the_students_own(stude
     assert (await client.post(f"{me}/built-resumes/copy", json=both)).status_code == 422
     assert (await _copy(client, me, built_resume_id=uuid.uuid4())).status_code == 404
     assert (await _copy(client, me, uploaded_resume_id=uuid.uuid4())).status_code == 404
+
+
+async def test_another_students_resume_or_upload_is_never_copied_or_renamed(student, database, monkeypatch):
+    monkeypatch.setattr("app.routers.resumes.get_supabase", lambda: _FakeSupabase())
+    monkeypatch.setattr("app.routers.resumes._extract", _no_text)
+    client, me = student
+    async with database() as session:
+        other = await _seed_applicant(session)
+    them = f"/applicants/{other}"
+    _sign_in(other)
+    resume = await _generate(client, them, "Their Resume")
+    uploaded = await _upload(client, them)
+    assert uploaded.status_code == 200, uploaded.text
+    _sign_in(uuid.UUID(me.split("/")[2]))
+
+    refused = {
+        "copy a resume": await _copy(client, me, built_resume_id=resume),
+        "copy an upload": await _copy(client, me, uploaded_resume_id=uploaded.json()["id"]),
+        "rename": await client.patch(f"{me}/built-resumes/{resume}", json={"name": "Mine"}),
+    }
+
+    assert {name: res.status_code for name, res in refused.items()} == dict.fromkeys(refused, 404)
+    assert (await client.get(f"{me}/built-resumes")).json() == []
+    _sign_in(other)
+    assert [r["name"] for r in (await client.get(f"{them}/built-resumes")).json()] == ["Their Resume"]
