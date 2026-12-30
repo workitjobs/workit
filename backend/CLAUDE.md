@@ -1767,7 +1767,7 @@ Find files with a directory listing; these are the rules for where code goes.
   template and file name, and the token is checked by its signature alone
   (`deps.token_applicant`, no profile row read). No ownership check of the
   path's resume is needed, since nothing of it is read and the PDF prints
-  only what the student sent; `test_a_render_reads_no_database` refuses
+  only what the student sent; `test_a_typed_line_renders_from_the_copy_with_no_database_and_names_its_compile_time` refuses
   every session to hold it. It saves nothing. It compiles with one TeX
   pass and no PDF outline (`bookmarks=False`, KAN-919;
   `app/services/resume_render/CLAUDE.md`): the page is the same, and the
