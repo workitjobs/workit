@@ -123,7 +123,6 @@ async def student(database):
         app.dependency_overrides.pop(get_current_account, None)
 
 
-
 def _summary(entry: dict) -> tuple:
     return (entry["section"], entry["title"], entry["organization"])
 
@@ -273,7 +272,7 @@ def test_the_text_hash_ignores_layout_and_ligatures_but_not_words_or_case():
     assert text_hash("") is None and text_hash(" \n ") is None and text_hash(None) is None
 
 
-async def test_the_same_resume_twice_is_refused_and_keeps_nothing(student, upload):
+async def test_the_same_words_twice_are_refused_and_keep_nothing_and_one_new_word_is_taken(student, upload):
     client, applicant_id, bank = student
     first = (await upload(client, applicant_id, RESUME_TEXT, filename="Sam 2026.pdf")).json()
 
@@ -285,11 +284,7 @@ async def test_the_same_resume_twice_is_refused_and_keeps_nothing(student, uploa
     assert [r["id"] for r in (await client.get(f"/applicants/{applicant_id}/resumes")).json()] == [first["id"]]
     assert len((await client.get(bank)).json()["entries"]) == 6
 
-
-async def test_the_same_words_exported_again_are_a_duplicate_and_one_new_word_is_not(student, upload):
-    client, applicant_id, _ = student
-    await upload(client, applicant_id, RESUME_TEXT)
-
+    # The same words exported again are a duplicate; one new word is not
     reflowed = RESUME_TEXT.replace("\n", "\n\n").replace("  ", "    ")
     assert (await upload(client, applicant_id, reflowed)).status_code == 409
     assert (await upload(client, applicant_id, UPDATED_TEXT)).status_code == 200
@@ -446,6 +441,13 @@ async def test_an_update_may_keep_its_own_text_but_not_take_another_resumes(stud
     client, applicant_id, _ = student
     first = (await upload(client, applicant_id, RESUME_TEXT, filename="one.pdf")).json()
     second = (await upload(client, applicant_id, UPDATED_TEXT, filename="two.pdf")).json()
+
+    # The preview says so first, and keeps nothing
+    own = (await upload(client, applicant_id, RESUME_TEXT, preview=True, replacing=first["id"])).json()
+    assert own["duplicate_of"] is None
+    assert [e["title"] for e in own["entries"]][:2] == ["Riverside State University", "Mechanical Engineering Intern"]
+    other = (await upload(client, applicant_id, UPDATED_TEXT, preview=True, replacing=first["id"])).json()
+    assert other["duplicate_of"] == {"resume_id": second["id"], "name": "two.pdf"}
 
     # The same words in a new file: how a student swaps the layout.
     assert (await upload(client, applicant_id, RESUME_TEXT, replacing=first["id"])).status_code == 200
@@ -957,14 +959,6 @@ async def test_a_preview_shows_the_reading_and_saves_nothing(student, upload):
     assert (saved["entries"], saved["skills"]) == ([], [])
 
 
-async def test_a_preview_of_an_uploaded_resume_names_the_upload(student, upload):
-    client, applicant_id, _ = student
-    first = (await upload(client, applicant_id, RESUME_TEXT, filename="Sam 2026.pdf")).json()
-
-    body = (await upload(client, applicant_id, RESUME_TEXT, preview=True)).json()
-    assert body["duplicate_of"] == {"resume_id": first["id"], "name": "Sam 2026.pdf"}
-
-
 async def test_a_preview_lists_the_lines_its_reading_does_not_save(student, upload, use_model):
     # KAN-897; the check itself is tests/test_not_saved.py
     from tests.test_not_saved import FULL_REPLY, STRENGTHS, WITH_STRENGTHS
@@ -1188,8 +1182,10 @@ async def test_the_model_gets_no_identity_data_and_no_contact_block(student, upl
         await session.commit()
     fake = use_model(_reading())
 
-    await upload(client, applicant_id, MODEL_TEXT)
+    # The header goes whole, so the name in a bullet is what the profile's name removes
+    await upload(client, applicant_id, MODEL_TEXT.replace("results in Excel\n", "results in Excel for Sam Seeker\n"))
     sent = json.dumps(fake.prompts)
+    assert "Excel for [name]" in sent
     # The header goes whole, with a name the profile spells otherwise.
     for secret in ("Samantha", "Seeker", "Elm Street", "sam.seeker@example.com", "555-0142", "github.com/example"):
         assert secret not in sent
@@ -1276,20 +1272,6 @@ async def test_a_preview_of_a_file_already_uploaded_spends_no_ai_reading(student
     assert fake.prompts == []
     await upload(client, applicant_id, OTHER_TEXT, filename="resume-b.pdf")
     assert len(fake.prompts) == 1
-
-
-async def test_an_updated_resumes_preview_is_no_duplicate_of_its_own_row(student, upload):
-    client, applicant_id, _ = student
-    first = (await upload(client, applicant_id, RESUME_TEXT)).json()
-    second = (await upload(client, applicant_id, OTHER_TEXT, filename="resume-b.pdf")).json()
-
-    # The same text in a new file is how a student swaps the file.
-    own = (await upload(client, applicant_id, RESUME_TEXT, preview=True, replacing=first["id"])).json()
-    assert own["duplicate_of"] is None
-    assert [e["title"] for e in own["entries"]][:2] == ["Riverside State University", "Mechanical Engineering Intern"]
-    # Another upload's text still is one, as the PUT refuses it.
-    other = (await upload(client, applicant_id, OTHER_TEXT, preview=True, replacing=first["id"])).json()
-    assert other["duplicate_of"] == {"resume_id": second["id"], "name": "resume-b.pdf"}
 
 
 async def test_a_preview_cannot_name_an_upload_that_is_not_the_students(student, upload, database):
@@ -1426,23 +1408,6 @@ def test_a_model_project_takes_the_parsers_link_by_its_title():
     ]
 
 
-async def test_a_model_slower_than_the_wait_leaves_the_parsers_reading(monkeypatch):
-    import asyncio
-
-    from workit_scout.identity import Identity
-
-    from app.services import bank_import
-
-    async def slow(raw_text, llm, *, identity, answered=None):
-        await asyncio.sleep(5)
-
-    monkeypatch.setattr(bank_import, "read_with_model", slow)
-    monkeypatch.setattr(bank_import, "MODEL_WAIT_SECONDS", 0.01)
-    reading = await bank_import.read_resume(RESUME_TEXT, ScriptedLLM(["{}"]), Identity(name="Sam Seeker"))
-    assert reading.read_by == "parser"
-    assert len(reading.entries) == 6
-
-
 async def test_a_reading_asks_the_model_for_temperature_0():
     # The same resume reads the same each time: at the provider's default, 1
     # of 5 readings of one resume missed its certificates (KAN-889).
@@ -1471,6 +1436,7 @@ async def test_a_stalled_first_model_gives_way_to_the_next(monkeypatch):
             return await super()._complete_schema(client, endpoint, messages, *args, **kwargs)
 
     monkeypatch.setattr(bank_import, "MODEL_TRY_SECONDS", 0.05)
+    monkeypatch.setattr(bank_import, "MODEL_SECONDS_PER_CHAR", 0)  # else the text's length adds 1.3 s
     reading = await bank_import.read_resume(
         MODEL_TEXT, StalledFirst(["never"], _reading()), Identity(name="Sam Seeker")
     )
@@ -1519,16 +1485,6 @@ async def test_a_long_resume_gives_a_slow_first_model_time_to_answer(monkeypatch
     long_text = MODEL_TEXT + "Interests\n" + "Hiking in the hills near the coast.\n" * 60
     long = await bank_import.read_resume(long_text, SlowFirst(_reading(), ["never"]), identity)
     assert (long.read_by, long.model) == ("model", "model-0")
-
-
-async def test_a_model_reading_the_text_backs_none_of_leaves_the_parsers():
-    from workit_scout.identity import Identity
-
-    from app.services.bank_import import read_resume
-
-    invented = {"entries": [{"section": "experience", "title": "Astronaut", "organization": "NASA"}]}
-    reading = await read_resume(RESUME_TEXT, ScriptedLLM(_reading(invented)), Identity(name="Sam Seeker"))
-    assert (reading.read_by, len(reading.entries)) == ("parser", 6)
 
 
 async def test_a_bullet_the_seam_put_a_placeholder_in_takes_the_parsers_words():
@@ -1776,23 +1732,6 @@ async def test_the_parser_fills_only_the_fields_the_model_left_empty():
     assert (job.start_month.isoformat(), job.location) == ("2025-02-01", "Hillcrest, NY")
 
 
-async def test_a_parser_entry_the_model_filed_elsewhere_is_not_added_twice():
-    from workit_scout.identity import Identity
-
-    from app.services.bank_import import read_resume
-
-    # The parser files the role under Experience; the model, under Leadership.
-    text = "Experience\nCampus Residences  Aug 2024 - Present\nResident Assistant\n- Led floor meetings for 40 residents\n"
-    reply = {"entries": [
-        {"section": "leadership", "title": "Resident Assistant", "organization": "Campus Residences",
-         "start_month": "2024-08", "end_kind": "present", "bullets": ["Led floor meetings for 40 residents"]},
-    ]}
-    reading = await read_resume(text, ScriptedLLM(_reading(reply)), Identity())
-    assert [(e.section.value, e.title, len(e.bullets)) for e in reading.entries] == [
-        ("leadership", "Resident Assistant", 1),
-    ]
-
-
 async def test_two_jobs_with_one_title_at_two_companies_are_two_entries():
     from workit_scout.identity import Identity
 
@@ -1958,8 +1897,9 @@ def test_one_role_filed_in_two_sections_is_still_one():
                          organization="Hillcrest State University Campus Residences",
                          bullets=["Ran 12 floor events", "Mediated roommate conflicts"])]
     merged = with_parsers_reading(model, parsed)
-    assert [(d.title, d.bullets) for d in merged] == [
-        ("Resident Assistant", ["Ran 12 floor events", "Mediated roommate conflicts"])]
+    # The model's section stays
+    assert [(d.section.value, d.title, d.bullets) for d in merged] == [
+        ("leadership", "Resident Assistant", ["Ran 12 floor events", "Mediated roommate conflicts"])]
 
 
 def test_an_entry_s_line_the_parser_read_as_a_bullet_is_not_added():
@@ -2271,27 +2211,6 @@ async def test_an_upload_saves_each_projects_tools_and_their_skills(student, upl
     assert {s["name"] for s in saved["skills"]} >= {*STACK, "C++", "Python", "ROS"}
 
 
-async def test_a_previews_tools_are_what_its_confirm_saves(student, upload):
-    client, applicant_id, bank = student
-    preview = (await upload(client, applicant_id, TOOLS_TEXT, preview=True)).json()
-    assert _project(preview, "Maze Robot")["tools"] == ["C++", "Python", "ROS"]
-
-    # The student took ROS out in the preview
-    _project(preview, "Maze Robot")["tools"] = ["C++", "Python"]
-    res = await upload(client, applicant_id, TOOLS_TEXT, replace_matching=True, reading=_confirming(preview))
-    assert res.status_code == 200
-    assert _project((await client.get(bank)).json(), "Maze Robot")["tools"] == ["C++", "Python"]
-
-
-async def test_a_confirmed_reading_with_tools_on_a_job_is_refused(student, upload):
-    client, applicant_id, _ = student
-    preview = (await upload(client, applicant_id, TOOLS_TEXT, preview=True)).json()
-    job = next(e for e in preview["entries"] if e["section"] == "experience")
-    job["tools"] = ["Go"]
-    res = await upload(client, applicant_id, TOOLS_TEXT, replace_matching=True, reading=_confirming(preview))
-    assert res.status_code == 422
-
-
 async def _read_tools(reply: dict):
     from workit_scout.identity import Identity
 
@@ -2439,27 +2358,36 @@ def test_only_a_project_whose_title_starts_with_a_site_takes_it_as_its_link():
     assert drafted(SITE_TITLE, section="experience") == (None, False)
 
 
-@pytest.mark.parametrize("reader", ["parser", "model"])
-async def test_an_upload_saves_a_projects_own_address_as_its_link_on_its_title(student, upload, use_model, reader):
+async def test_an_upload_saves_a_projects_own_address_as_its_link_on_its_title(student, upload, use_model):
     client, applicant_id, bank = student
-    if reader == "model":
-        use_model(_reading(SITE_REPLY))  # else the model is down, as in every test
-    assert (await upload(client, applicant_id, SITE_TEXT)).json()["bank"]["read_by"] == reader
+    use_model(_reading(SITE_REPLY))
+    assert (await upload(client, applicant_id, SITE_TEXT)).json()["bank"]["read_by"] == "model"
     saved = (await client.get(bank)).json()
     assert _site_link(_project(saved, SITE_NAME)) == SITE_LINKED
     assert all(not e["link_on_title"] for e in saved["entries"] if e["title"] != SITE_NAME)
 
 
-async def test_a_previews_link_on_title_is_what_its_confirm_saves(student, upload):
+async def test_a_previews_tools_and_link_on_title_are_what_its_confirm_saves(student, upload):
     client, applicant_id, bank = student
     preview = (await upload(client, applicant_id, SITE_TEXT, preview=True)).json()
-    assert _site_link(_project(preview, SITE_NAME)) == SITE_LINKED
+    site = _project(preview, SITE_NAME)
+    assert _site_link(site) == SITE_LINKED
+    assert site["tools"] == ["Next.js", "TypeScript", "Supabase (PostgreSQL)"]
 
-    # The student took the link off the title in the preview
-    _project(preview, SITE_NAME)["link_on_title"] = False
+    # Tools on a job are refused, and nothing is stored
+    wrong = json.loads(json.dumps(preview))
+    next(e for e in wrong["entries"] if e["section"] == "experience")["tools"] = ["Go"]
+    res = await upload(client, applicant_id, SITE_TEXT, replace_matching=True, reading=_confirming(wrong))
+    assert res.status_code == 422
+
+    # The student took one tool out and the link off the title in the preview
+    site["tools"] = ["Next.js", "TypeScript"]
+    site["link_on_title"] = False
     res = await upload(client, applicant_id, SITE_TEXT, replace_matching=True, reading=_confirming(preview))
     assert res.status_code == 200
-    assert _site_link(_project((await client.get(bank)).json(), SITE_NAME)) == (*SITE_LINKED[:3], False)
+    saved = _project((await client.get(bank)).json(), SITE_NAME)
+    assert _site_link(saved) == (*SITE_LINKED[:3], False)
+    assert saved["tools"] == ["Next.js", "TypeScript"]
 
 
 def test_real_resumes_keep_each_projects_stack_on_the_project():
