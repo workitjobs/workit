@@ -8,8 +8,21 @@ includes $12, about 194 Mac minutes for the whole team.
 A **runner** is GitHub's program on a developer's Mac: it takes one job at a
 time. A **shared Mac** is one whose owner lets teammates' tests run on it.
 
-**To set up your Mac or go online:** `README.md`, "Run the Mac tests on your
-Mac". `mac-runner.sh` with no command lists the rest.
+## Set up your Mac
+
+You need Apple Silicon and `gh`, signed in (`gh auth login`). Run each command
+from the repo root. `mac-runner.sh` with no command lists the rest.
+
+**Once for each Mac:**
+
+1. Get a token, which works for one hour. An admin runs
+   `.github/scripts/mac-runner.sh token`.
+2. Run `.github/scripts/mac-runner.sh setup`, paste the token, and choose
+   whether to share the Mac.
+
+**Each time you want your Mac online:** quit WorkIt for Mac, run
+`.github/scripts/mac-runner.sh start` and keep the Terminal window open. Close
+it to take the Mac offline. What `start` asks: "One job at a time" below.
 
 ## Where a run goes
 

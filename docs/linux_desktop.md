@@ -1,4 +1,4 @@
-# WorkIt Auto Apply on Linux
+# WorkIt on Linux
 
 **Status (KAN-1090):** a draft. Nothing in it is built. It takes the Linux
 port (KAN-860) one problem at a time, in the shape of

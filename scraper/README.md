@@ -1,9 +1,8 @@
 # scraper
 
-Finds internship and new-grad software roles on company job boards (Greenhouse,
-Lever, Ashby, Workable, Recruitee, BambooHR, Rippling, iCIMS, Workday, Oracle
-Recruiting Cloud, TikTok, Jibe and SuccessFactors) and renders them as one self-contained
-HTML page.
+Finds internship and new-grad software roles on company job boards (one
+reader per hiring system, in `workit_scraper/providers/systems/`) and renders
+them as one self-contained HTML page.
 
 ```sh
 cd scraper

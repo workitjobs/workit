@@ -1,6 +1,6 @@
 # The Answer bank lives on WorkIt, not in the data folder
 
-Apply keeps a person's data in one folder, `APPLY_HOME`, and the Answer bank was a file there (`answer-bank.yaml`). The bank now lives on WorkIt instead, as one row for each student (`answer_banks`), so the WorkIt extension and WorkIt Auto Apply fill from one bank: an answer given in one fills forms in the other. Only WorkIt's server decides what enters it: no follow-up of another question, nothing about one company or role, no company of the student's applications named, a model's text only when the student's own data holds what it states, and a model's draft never in place of the student's own answer. Each process reads the whole bank once into memory, sends every change to WorkIt, and reads it again before an Application when WorkIt's version moved. Decided 2026-11-18 (W11, D34), redesigned 2026-11-20, built 2026-11-21; the design is W11 of `../../docs/desktop_application_auto_apply.md`.
+Apply keeps a person's data in one folder, `APPLY_HOME`, and the Answer bank was a file there (`answer-bank.yaml`). The bank now lives on WorkIt instead, as one row for each student (`answer_banks`), so the WorkIt extension and the WorkIt app fill from one bank: an answer given in one fills forms in the other. Only WorkIt's server decides what enters it: no follow-up of another question, nothing about one company or role, no company of the student's applications named, a model's text only when the student's own data holds what it states, and a model's draft never in place of the student's own answer. Each process reads the whole bank once into memory, sends every change to WorkIt, and reads it again before an Application when WorkIt's version moved. Decided 2026-11-18 (W11, D34), redesigned 2026-11-20, built 2026-11-21; the design is W11 of `../../docs/desktop_application_auto_apply.md`.
 
 ## Considered options
 
@@ -11,7 +11,7 @@ Apply keeps a person's data in one folder, `APPLY_HOME`, and the Answer bank was
 
 ## Consequences
 
-- WorkIt Auto Apply needs WorkIt for its bank. When the first read fails, the app opens and keeps trying, and Start waits for the bank. A draft WorkIt doesn't save is dropped, and the model drafts it again the next time a form asks.
+- The WorkIt app needs WorkIt for its bank. When the first read fails, the app opens and keeps trying, and Start waits for the bank. A draft WorkIt doesn't save is dropped, and the model drafts it again the next time a form asks.
 - Memory changes only from WorkIt's reply, so no form fills an answer WorkIt's rule kept out. The student's edits in the Answers tab wait for that reply and say when WorkIt didn't save them.
 - A change made in the extension reaches a running app before its next Application, not at once. While no run goes, it waits for the next run.
 - Every Developer run needs `apply login`, since a Developer checkout uses the same bank. Test Person's bank is memory only and is never sent. Tests use a fake bank in memory.

@@ -174,20 +174,7 @@ to check each quote. If the reviewer asks, this is the reason.
 
 ## 8. Test & launch
 
-Make a reviewer account before sending (not the shared team test account):
-
-1. Sign up at `https://workitjobs.ai/signup` as a student with an email the
-   team controls, e.g. `workit.reviewer+claude@<team domain>`. Finish
-   onboarding with a sample resume, so the experience bank has entries and
-   skills.
-2. Install the WorkIt extension, open Auto Apply, and start a batch (or the
-   onboarding practice batch) so at least two open applications hold written
-   questions. Leave them unsubmitted. Run "Write my WorkIt answers" once
-   so each of their companies has a saved brief: until then
-   `get_next_application` answers `research_first` instead of the
-   application.
-3. Check `get_next_application` returns an application through Claude, then
-   remove your own connection.
+Make the reviewer account before sending ("Reviewer test account", below).
 
 Text for the form (fill the bracketed parts):
 
@@ -211,7 +198,7 @@ or contacts an employer.
 
 ### Reviewer test account
 
-Lisul makes the account and sends the form; nobody else creates it.
+One teammate makes the account and sends the form; nobody else creates it.
 
 1. Sign up at `https://workitjobs.ai/signup` as a student, with an address
    that forwards to the team Gmail (for example a `team+reviewer@` alias, if
@@ -219,15 +206,20 @@ Lisul makes the account and sends the form; nobody else creates it.
    account (`frontend/CLAUDE.md`).
 2. Finish onboarding with a sample resume from `frontend/public/resumes/`,
    so the experience bank has entries and skills.
-3. On Profile, add one or two Writing Samples (any short text the team
+3. In Settings, Files & Sign-Up (`/settings/files`, under Application
+   Info), add one or two Writing Samples (any short text the team
    wrote), so `get_writing_samples` and `save_style_card` have something to
    work on.
 4. Install the WorkIt extension, open Auto Apply, and start a batch (or the
    onboarding practice batch) until at least three open applications hold
    written questions. Leave every one unsubmitted.
-5. Write down the email, password and the number of open applications for
+5. Run "Write my WorkIt answers" once, so each of their companies has a
+   saved brief: until then `get_next_application` answers `research_first`
+   instead of the application. Check it returns an application through
+   Claude.
+6. Write down the email, password and the number of open applications for
    the form's bracketed parts.
-6. After your own test, disconnect Claude in Settings > Integrations, so
+7. After your own test, disconnect Claude in Settings > Integrations, so
    the reviewer starts from a clean connection. Answers you saved stay on
    the applications; start a fresh batch if fewer than three are left
    unanswered.

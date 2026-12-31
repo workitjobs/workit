@@ -1,6 +1,6 @@
 # Apply's Workers as plain Chromes driven through the extension
 
-**Status (2026-11-05):** Plain Workers are built, and `worker_mode` selects them. The source for the current protocol is [`../plain-workers/PROTOCOL.md`](../plain-workers/PROTOCOL.md). This note holds the design reasons and the S0 evidence. Its build plan is history.
+**Status (2026-11-05):** Plain Workers are built, and `worker_mode` selects them. The source for the current protocol is [`../plain-workers/PROTOCOL.md`](../plain-workers/PROTOCOL.md). This note holds the design reasons and the S0 evidence.
 
 Design, build plan and S0 spike results, 2026-11-04. Code read at WorkIt `origin/main` 0fd4d8b5 (fill-engine 5156f46). The S0 spike code was throwaway and is in no repo.
 
@@ -39,7 +39,7 @@ Worker k = a plain Chrome process (Apply starts it, kills it by PID)            
 - **Branded Google Chrome 157 ignores `--load-extension`.** The spike tried it alone and with `--disable-features=DisableLoadExtensionCommandLineSwitch`. The extension never started, and the profile's `extensions.settings` stayed empty. Google removed the switch from branded builds in Chrome 137.
 - **Chrome for Testing 156** (the build Playwright installs) still loads it. The spike ran there: both extensions loaded (`installType: development`).
 - Two options:
-  - **A. Branded Chrome with a seed profile (recommended).** Once, the user installs the extension in `worker-seed` (Load unpacked, or the Web Store once it's listed), grants its optional permissions and turns on Allow User Scripts. Apply copies the seed to each Worker profile (`WorkerBrowsers.share` already copies profiles). The browser is then the same branded Chrome the Workers use today. **Not yet checked:** that a copied branded profile keeps the extension and the toggle. That is S0b's first check.
+  - **A. Branded Chrome with a seed profile (recommended).** Once, the user installs the extension in `worker-seed` (Load unpacked, or the Web Store once it's listed), grants its optional permissions and turns on Allow User Scripts. Apply copies the seed to each Worker profile (`WorkerBrowsers.share` already copies profiles). The browser is then the same branded Chrome the Workers use today. **Not yet checked:** that a copied branded profile keeps the extension and the toggle.
   - **B. Chrome for Testing.** It needs no manual step, but it is not the browser the Workers use today. Use it only if A fails.
 - Rejected: enterprise policy (`ExtensionInstallForcelist`), because it would apply to the user's own Chrome too. Rejected: writing `Secure Preferences` by hand, which is tampering.
 
@@ -49,7 +49,7 @@ Run on Chrome for Testing 156 as a plain process, with no CDP, a temp profile, t
 
 | Check | Result |
 |---|---|
-| **Workable** (one public `/apply` form) | Filled first name, last name, email, phone and city, and the page showed each value. The résumé upload wasn't exercised (the spike's matcher didn't find Workable's input), so S0b redoes it with the engine. |
+| **Workable** (one public `/apply` form) | Filled first name, last name, email, phone and city, and the page showed each value. The résumé upload wasn't exercised (the spike's matcher didn't find Workable's input), so it was left to check with the engine. |
 | **SmartRecruiters** (one public `?oga=true` form) | Filled 7 fields through the shadow roots (name, email, confirm email, city, phone, LinkedIn). |
 | **Lever** (one public `/apply` form) | Filled name, email, phone, location and LinkedIn. |
 | Synthetic DOM actions (for Fix from the window) | Untrusted click on a checkbox → checked. Select change → shown. Per-key typing into a React field → "Acme" shown. `button.click()` on Lever's cookie Deny → banner gone (the page saw `isTrusted: false` and still acted). |
@@ -70,7 +70,7 @@ Run on Chrome for Testing 156 as a plain process, with no CDP, a temp profile, t
 | Parallel background Workers | **Kept** | N plain Chromes, each with its own profile and window, behind the user's apps on-screen. `--disable-backgrounding-occluded-windows` keeps them painting and their timers unthrottled (S0). `FocusKeeper` already hands focus back when a Chrome comes forward. Workers are real windows, not headless. |
 | Live tile | **Kept, at about 2 fps** | Change-driven `captureVisibleTab`. A content script marks the tab dirty on DOM mutations, scroll and input, and the service worker captures at most every 500 ms (the quota) and sends JPEGs up the port to `CdpFrames`' replacement. Measured: live frames from covered windows with the flag. **Lower frame rate than the CDP screencast.** `tabCapture`, which would give 30 fps, needs a gesture in each tab (S0). Within extension APIs, about 2 fps is the ceiling. Outside them, macOS ScreenCaptureKit can capture a covered window by ID at full rate, with the Screen Recording permission (open question 2). |
 | Fix it from the window (click, wheel, keys, paste, select, file) | **Kept** | Tile events go up the port, and the content script maps (x, y) through the tile's scale and `devicePixelRatio`. Clicks use `elementFromPoint` plus pointerdown, mousedown, pointerup, mouseup and click. Keys use `KeyboardEvent` with the native value setter (the engine's `typeKeys`). A paste uses `execCommand("insertText")`, and the wheel uses `scrollBy`. Cmd+A uses `select()`. Copy uses `getSelection()`. The tile already draws its own `<select>` menu (`PRESSED_SELECT`, `CHOOSE`), which works the same way. A file goes through the tile's file flow to `DataTransfer` on the input under the press, because an untrusted click opens no picker. S0 showed checkbox, select, typing and button clicks taking effect. |
-| Unattended live submit | **Kept, not yet proven live** | `filler.submit(page)` runs unchanged on PortPage, and its click is a synthetic click on the submit button. Rehearsals never call it, and the guards block it anyway (next rows). Its first proof is a real application the user chooses (S0b-4). A spike must not submit. |
+| Unattended live submit | **Kept, not yet proven live** | `filler.submit(page)` runs unchanged on PortPage, and its click is a synthetic click on the submit button. Rehearsals never call it, and the guards block it anyway (next rows). Its first proof is a real application the user chooses. A spike must not submit. |
 | Captcha wait (ntfy, the user solves, Apply resumes) | **Kept** | `captcha.Waiter` is unchanged. `captcha.shows` and `blocks` run through PortPage. The user presses Show, and `KEEPER.bring(pid)` brings that Worker's Chrome forward. The user solves it with their real mouse, which is trusted input. Apply goes on when the challenge frame is gone, or when the user presses Resume. |
 | Rehearsal never submits (submit guard) | **Kept** | The guard's JS (`submit_guard.SCRIPT`) is registered as a `document_start` user script in the MAIN world in all frames, the same code as `add_init_script` today. The Playwright route that aborts submit requests becomes a `declarativeNetRequest` session rule on that `tabId`, which blocks before page code and also covers Workers' requests. `expose_binding` (the user pressed Submit, Fill again) becomes `postMessage` to the content script and then up the port. `lift` and `rearm` swap the registered scripts and rules. |
 | Drive guard (Claude fill, Rescue) | **Kept** | The same mechanism with the drive guard's script. |
@@ -92,9 +92,9 @@ Run on Chrome for Testing 156 as a plain process, with no CDP, a temp profile, t
 ### What can't be kept exactly, with the evidence
 
 1. **Tile frame rate.** The tile drops from the CDP screencast to about 2 fps, because Chrome caps `captureVisibleTab` per extension (measured: the second call within a second is refused). The only faster extension API, `tabCapture`, needs a user gesture in each tab (measured refusal). The tile is still live and still fixable, but not smooth. The full rate is available only outside extension APIs (ScreenCaptureKit, open question 2).
-2. **Trusted input.** Playwright's clicks and keys today are CDP `Input.*` events, which pages see as `isTrusted: true`. An extension can only make untrusted events. S0 found no form that ignored them (Lever's cookie banner took one), but a widget that checks `isTrusted` would refuse it. A Filler step that fails this way becomes a FillError, then a Rescue, and then Needs you, so the user's real click on Show finishes it. No such site is known yet. S7's live rehearsals will show any. **Found (2026-11-06, KAN-716):** amazon.jobs's text boxes take only a keyboard's text (a trusted `beforeinput`); its radios kept no synthetic click either. Plain Workers now type text and click choices through the extension's own `chrome.debugger` (guide "Trusted text and choices").
+2. **Trusted input.** Playwright's clicks and keys today are CDP `Input.*` events, which pages see as `isTrusted: true`. An extension can only make untrusted events. S0 found no form that ignored them (Lever's cookie banner took one), but a widget that checks `isTrusted` would refuse it. A Filler step that fails this way becomes a FillError, then a Rescue, and then Needs you, so the user's real click on Show finishes it. No such site is known yet. **Found (2026-11-06, KAN-716):** amazon.jobs's text boxes take only a keyboard's text (a trusted `beforeinput`); its radios kept no synthetic click either. Plain Workers now type text and click choices through the extension's own `chrome.debugger` (guide "Trusted text and choices").
 3. **Native dialogs.** `alert`, `confirm` and `prompt` are handled by overrides registered at `document_start`, which record and answer them (`browser_handle_dialog` reads the record). **`beforeunload` dialogs can't be answered by an extension.** Today Playwright can. It matters only if a form blocks navigation away. The Worker can close the tab instead, which needs no dialog.
-4. **Headless Workers.** These are gone. Workers are real windows on-screen, behind the user's apps. They show when the user clears the desktop. A separate macOS Space may hide them, but whether a window on another Space keeps painting with the flag is unchecked (S0b-3).
+4. **Headless Workers.** These are gone. Workers are real windows on-screen, behind the user's apps. They show when the user clears the desktop. A separate macOS Space may hide them, but whether a window on another Space keeps painting with the flag is unchecked.
 
 ## Inventory: what Apply calls today, and its extension equivalent
 
@@ -124,11 +124,11 @@ Taken from a grep of `src/apply/*.py` for Page, Locator, Frame, Context and CDP 
 
 ## Which postings run where
 
-The build is staged. At first, plain Workers carry the hosts in `policies.yaml: plain_worker_hosts`, plus learned hosts in `APPLY_HOME/plain-hosts.json`. CDP Workers keep everything else until parity is proven (S8). After that, plain Workers carry everything and the CDP Worker code is deleted. Running one kind of Worker is simpler than two.
+The build is staged. At first, plain Workers carry the hosts in `policies.yaml: plain_worker_hosts`, plus learned hosts in `APPLY_HOME/plain-hosts.json`. CDP Workers keep everything else until parity is proven. After that, plain Workers carry everything and the CDP Worker code is deleted. Running one kind of Worker is simpler than two.
 
 ## Risks
 
-- **No live submit yet.** The first real application through a plain Worker (S0b-4) is the first proof of the submit path.
+- **No live submit yet.** The first real application through a plain Worker is the first proof of the submit path.
 - **`--disable-backgrounding-occluded-windows` is needed for painting.** It changes only Chrome's own power-saving. Playwright passes it too. The user should still decide (open question 1).
 - **Keychain.** Without Playwright's `--use-mock-keychain`, a Worker uses the real macOS Keychain item for its browser. That is "Chrome Safe Storage" for branded Chrome, the item the user's Chrome already uses, so there should be no prompt. Chrome for Testing has its own item, which may prompt once. Password saving stays off through the profile's preferences (`credentials_enable_service: false`), keeping KAN-592's rule that Worker profiles hold no saved passwords.
 - **Timing.**
@@ -138,27 +138,9 @@ The build is staged. At first, plain Workers carry the hosts in `policies.yaml: 
 - **Extension updates or a crashed service worker** close the port. Apply then treats the Worker as gone: the Handoff or pause path, the same as a quit browser today.
 - **Store policy.** The Apply-worker mode runs code strings (`userScripts`). That is allowed for `userScripts`, but it stays out of the Store build students install (open question 3).
 
-## Build plan: staged slices, each demoable
+## Tests
 
-Every slice ends with a rehearsal on the fakes, and from S5 on also a real posting. Rehearsals never submit.
-
-- **S0. Feasibility spike: done** (above).
-- **S0b. The rest of the live checks** (spike, about half a day):
-  1. A branded Chrome seed profile (the user installs the extension and toggles Allow User Scripts once) copied to `worker-1`: the extension and toggle stay.
-  2. The Workable résumé upload through the engine in a plain Worker.
-  3. With the flag, a Worker on another macOS Space keeps painting.
-  4. **The first supervised live submit** through a plain Worker, on a posting the user chooses.
-- **S1. Plain Worker launcher and bridge.** `browsers.PlainWorkers` (seed, copy, launch, kill by PID, on-screen placement, never minimized), the per-profile host relay, `workers.sock` and the hello. *Demo:* `uv run apply workers check` starts 3 plain Workers. Each reports the extension and engine version, then quits.
-- **S2. PortPage core.** `goto`, `reload`, `evaluate` (userScripts), locators (Playwright's injected engine), `click`, `fill`, `press`, `is_visible`, `wait_for`, `screenshot`, and file chunks. *Demo:* a Greenhouse rehearsal on the fake Greenhouse in a plain Worker, Record written, nothing sent.
-- **S3. Live tile and Fix from the window.** Change-driven capture at up to 2 fps into the tile, input replay, the tile's select menu and file flow. *Demo:* watch a plain Worker fill, then click and type a field from the tile.
-- **S4. Guards and the held page.** The submit and drive guards as `document_start` user scripts, DNR per tab, `expose_binding` through postMessage, and `lift` / `rearm`. *Demo:* the submit-guard tests' fake forms in a plain Worker. Submit is blocked, then lifted, and their press is heard.
-- **S5. Records, full page, Needs you, Resume, Go to question, emailed code.** *Demo:* rehearse a real Lever posting to its held page, with a full-page screenshot in the Record, and a Missing fact answered from the window landing on the page.
-- **S6. Claude fill and Rescue** over Apply's MCP server, with the same tool names and an aria snapshot. *Demo:* a Claude fill rehearsal on a job system with no Filler, and a Workday Rescue on the fake Workday.
-- **S7. Workday and account pages** on PortPage (sign-in, Create Account, Save and Continue, `/register` answer reading through `webRequest` or the page). *Demo:* the fake Workday walk to Review, then one live tenant rehearsal.
-- **S8. Routing and the switch-over.** The hosts in `plain_worker_hosts` go to plain Workers, learned hosts follow, and the live submit path runs with captcha wait. Once S5 to S7 are rehearsed live, the default flips and CDP Workers are deleted. *Demo:* `apply run` with Lever, SmartRecruiters and Greenhouse postings, all filled in parallel plain Workers.
-- **S9. Regenerate with context**, once the button exists.
-
-**Tests.** The Filler tests open Chromium through Playwright today. A PortPage harness lets the same tests run against a plain Chrome for Testing with the extension loaded, which still accepts `--load-extension` and so suits tests. CI's no-browser list doesn't change.
+The Filler tests open Chromium through Playwright today. A PortPage harness lets the same tests run against a plain Chrome for Testing with the extension loaded, which still accepts `--load-extension` and so suits tests. CI's no-browser list doesn't change.
 
 ## Decisions since this note
 

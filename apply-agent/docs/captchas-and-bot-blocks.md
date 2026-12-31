@@ -26,7 +26,7 @@ challenge there, as data, not in a Filler.
   (`apply/plain/fixed.py`), so a page's CSP can't turn them off.
 - `SAYS_CAPTCHA` reads Claude fill's why when Claude stops at a captcha.
 - `HOSTS` and `PATHS` name the hosts of the challenges' frames. The submit
-  guard and the drive guard do nothing in such a frame, so Lisul can do
+  guard and the drive guard do nothing in such a frame, so the student can do
   the captcha: DataDome's frame posts its own form, which the guards
   blocked as "a form submission".
 - A captcha's challenge in a frame that shows a Bot block (next section)
@@ -34,7 +34,7 @@ challenge there, as data, not in a Filler.
 - Apply never evades bot detection and never touches a captcha. It hands
   captchas and blocks to the student.
 - A sign-in, account or code page that carries a captcha, an invisible
-  one too (`CARRIED`), is still Lisul's to press (KAN-703,
+  one too (`CARRIED`), is still the student's to press (KAN-703,
   `src/apply/account_pages.py`): its button runs the captcha, which may
   then open a challenge. That rule reads the page's code, not Claude's
   snapshot, and KAN-760 leaves it as it is.
@@ -69,13 +69,13 @@ to solve. The student finishes the form in their everyday Chrome.
 - Rehearsal: Apply opens nothing by itself. The Needs you item (kind
   `blocked`) has Open in my Chrome (`POST /everyday`, with the window's
   token), and only that press opens it. A live run's block, read back from
-  the Tracker by its Bot signal, gets the same button. After Lisul's own
+  the Tracker by its Bot signal, gets the same button. After the student's own
   Submit on a held page, a block (`captcha.blocks`) makes the tile the same
   item.
 - The row stays a Handoff, so WorkIt keeps it at Needs you. Only the
   extension's submit proof marks it applied.
 
-**Lisul does the captcha, and Apply goes on.** A captcha that stops a fill
+**The student does the captcha, and Apply goes on.** A captcha that stops a fill
 is a `model.Captcha` (a Handoff with its page). Claude fill raises it when
 Claude stops at one (`SAYS_CAPTCHA`) and Apply's own check sees it
 (`shows`, or `unsolved` for its box). When the check sees none, Claude is
@@ -91,27 +91,27 @@ captcha wait and no `captcha` Bot signal.
   push-test`, only with `phone_push` on).
 - The wait polls the page each second (`captcha.wait`). It ends when no
   challenge shows and no box is left to do (`pending`), checked by code, so
-  a wait with nothing on view ends at once; or when Lisul presses Resume
+  a wait with nothing on view ends at once; or when the student presses Resume
   (`POST /resume`, `Board.resumed`). Then the Filler reads or fills again, on the
   same page, with the same plan. The page keeps the submit guard on.
 - Done, the Apply window comes back to the front 2 s later (`BACK_AFTER_S`,
-  `Dashboard.come_back`, KAN-855), if the Worker's own window, where Lisul did
-  the captcha, is still the front app. A switch of his to another app keeps it.
+  `Dashboard.come_back`, KAN-855), if the Worker's own window, where the student did
+  the captcha, is still the front app. A switch of their to another app keeps it.
   Once a form, and only for a challenge on view as the wait began.
 - After `captcha_wait_minutes` (policies, default 15), or when the tab
   closed, it is the usual Handoff: a run's ends, a rehearsal's pauses
   (KAN-551). `0` hands off at once; the test policies set 0.
 - At the submit, in a live run: a captcha after the click goes to the same
   wait (`captcha.at_submit` around `filler.submit`, read by
-  `confirmation.wait_for_confirmation`). Once Lisul did it, the wait for
+  `confirmation.wait_for_confirmation`). Once the student did it, the wait for
   the job system's confirmation starts again, and the Application is
-  Submitted through the usual submit proof. If he does not, it is the
+  Submitted through the usual submit proof. If the student does not, it is the
   Handoff that it was before.
-- In a rehearsal Lisul presses Submit himself. A captcha after his press
+- In a rehearsal the student presses Submit themself. A captcha after their press
   (`_Kept.hold`, `challenged`) gets the same push, once, and the tile
-  shows "Do the captcha" (`captcha.AFTER_HIS_SUBMIT`). He does it himself;
+  shows "Do the captcha" (`captcha.AFTER_HIS_SUBMIT`). The student does it themself;
   Apply never touches it. The form's confirmation then keeps the
-  Application as submitted, as for any submit of his.
+  Application as submitted, as for any submit of their.
 - An invisible captcha can also pass the browser a token that the job
   system then turns down, with no challenge to do: Lever's "There was an
   error verifying your application" (Simbe Robotics, 2026-11-03).

@@ -109,7 +109,7 @@ POST /apply-app/session  SessionTrade {code, verifier} -> AppSession
             not the challenge's. The app starts again.
        503  Supabase did not make the session.
 
-The app's web view (D36; docs/auth.md, "WorkIt Auto Apply's web view"):
+The app's web view (D36; docs/auth.md, "WorkIt for Mac's web view"):
 POST /apply-app/web-view-code  -> 201 WebViewCode {code, expires_in}
      The app, with its own session: a one-time code, for 60 seconds, that
      signs its web view in to the website (/app-session#code=...).

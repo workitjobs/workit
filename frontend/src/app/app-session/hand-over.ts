@@ -1,7 +1,7 @@
 /**
  * The checks and the page of /app-session (D36, `route.ts`), kept free of
  * Next and Supabase so `hand-over.test.ts` runs them under node's own test
- * runner. docs/auth.md, "WorkIt Auto Apply's web view", has the flow.
+ * runner. docs/auth.md, "WorkIt for Mac's web view", has the flow.
  */
 
 /** A web view code as the API makes it: `secrets.token_urlsafe(32)`. */

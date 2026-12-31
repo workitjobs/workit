@@ -1815,7 +1815,7 @@ def test_the_review_is_told_which_answers_are_lisuls_own_from_the_bank(monkeypat
     assert any(row.get("his_own_answer") for row in reviewed["data"]["rows"])
 
 
-# The plan stage (apply/docs/essay-writer-plan.md, decision 3): one call plans
+# The plan stage: one call plans
 # the whole form, code checks it, and the draft follows it.
 FIGMA = Posting("p", "Figma", "Software Engineer Intern", "https://jobs.example.com/1")
 HITACHI = "Intern project: computer-vision depot bus tracker (lead, 13-intern team)"
@@ -1867,7 +1867,7 @@ def test_a_plan_is_checked_for_its_story_company_fact_parts_and_reuse():
     assert "q2" in found["q3"]["story"]  # names the answer that already leads with it
 
 
-# One draft per question, from its plan's slots (plan decision 15).
+# One draft per question, from its plan's slots.
 SHORT_WHY = Question("a", "Why Figma? (2-3 sentences)", "textarea", True)
 GENERIC = "I like Figma a lot. It is a great company."
 SPECIFIC = "Dev Mode hands designs to engineers, the handoff I did by hand on WorkIt. I built that front end from frames."
@@ -2083,7 +2083,7 @@ def test_a_form_with_no_essays_is_not_planned():
     assert plans(claude) == []
 
 
-# Stock answers (plan decision 4): his approved core answer for a type is material, never pasted.
+# Stock answers: his approved core answer for a type is material, never pasted.
 def test_an_approved_stock_answer_of_a_type_on_the_form_is_material_for_the_plan_and_the_draft():
     stock.propose("best-project", "My depot bus tracker, because I owned it end to end.", "Meta", "Proudest project?")
     stock.approve("best-project")
@@ -2099,7 +2099,7 @@ def test_an_approved_stock_answer_of_a_type_on_the_form_is_material_for_the_plan
         assert "A failure answer." not in call["prompt"]  # no failure question on this form
 
 
-# The story map (plan decision 11): routing for the plan only, and a company link must share a problem kind.
+# The story map: routing for the plan only, and a company link must share a problem kind.
 GEOFENCE = "Built a C# GPS geofence service detecting buses"
 TAGGED = ("<company>\n- **Live Map** (2026-06, engineering; tags: fleet-tracking, real-time-data): Live Map tracks vans. "
           "https://x.com/map\n- **Dev Mode** (2026-06; tags: computer-vision): Dev Mode hands designs to engineers. "
@@ -2161,7 +2161,7 @@ def test_with_no_story_map_the_plan_gets_no_story_map_block():
     assert "<story_map>" not in plans(claude)[0]["prompt"]
 
 
-# The default probe (plan decision 13): the typical answer, with no facts about him, steers the plan away.
+# The default probe: the typical answer, with no facts about him, steers the plan away.
 def test_an_idea_driven_essay_is_probed_for_the_typical_answer_with_no_facts_about_him_before_the_plan():
     claude = FakeClaude(essays={"Why Figma?": "Because.", "Tell us": "A project."},
                         typical={"Why Figma?": {"answer": "Figma's mission resonates.", "angles": ["the mission opener"]}})
@@ -2195,7 +2195,7 @@ def test_a_form_with_no_idea_driven_essay_is_not_probed():
     assert kinds(claude)[0] == "plan" and "<typical>" not in plans(claude)[0]["prompt"]
 
 
-# Sameness (plan decision 13): checked in the editor's loop, and the ledger holds only what was submitted.
+# Sameness: checked in the editor's loop, and the ledger holds only what was submitted.
 def test_the_editor_is_flagged_an_answer_that_reads_like_the_typical_one_or_reuses_a_past_answer():
     sameness.Ledger().add("Canva", "Why Canva?", "why-company", OWN)
     claude = FakeClaude(essays={"Why Figma?": OWN}, typical={"Why Figma?": {"answer": OWN, "angles": ["the handoff"]}})

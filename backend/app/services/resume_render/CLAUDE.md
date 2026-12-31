@@ -2,9 +2,7 @@
 
 How a built resume becomes a PDF: Jake's Resume's own LaTeX, compiled by
 Tectonic inside the API (ADR 0002), which runs in the Cloudflare Container
-(ADR 0004; it was a Vercel Function before Vercel was retired). And a plain Word file.
-Loaded on top of `../../../CLAUDE.md`. KAN-204 proved Tectonic with a fixed
-resume; KAN-207 renders the bank and retired the proof endpoint.
+(ADR 0004). And a plain Word file. Loaded on top of `../../../CLAUDE.md`.
 
 ## The interface
 
@@ -455,9 +453,7 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   (`tectonic`, or `tectonic.exe` on Windows: `binary_name()`), and a package
   cache warmed by compiling `sample.py` (Jake's sample content as a view,
   through the real `jakes.py`) once online (~44 MB). A system with no pinned
-  build falls back to a `tectonic` on PATH. Until 2026-11-05 only Linux
-  downloaded: a Mac needed `brew install tectonic`, and on Windows every new
-  worktree's resumes failed. Run `python3 scripts/fetch_tectonic.py` from
+  build falls back to a `tectonic` on PATH. Run `python3 scripts/fetch_tectonic.py` from
   `backend/` once; `--check` compiles offline from the cache.
   `npm run worktree` copies the primary checkout's folder into a new
   worktree, so it is fetched once per computer, not once per worktree.
@@ -552,5 +548,9 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   considering Typst for step 2 (`docs/live_page.md`, ADR 0002's status).
 
 - **Each PDF download renders again** (about a second of function time).
-  Sent resumes (KAN-208) store the file and reuse it for a repeat.
+  A sent resume from a built resume is a snapshot that renders again too
+  (KAN-267, `docs/sent_resume.md`). Stored files are an upload's own and
+  the PDF Apply sends (`send_file`, `<applicant_id>/sent/<sha256>.pdf`);
+  the same content sent again to the same job posting returns the last
+  sent resume (`services/sent_resumes.py`).
 - **No Cyrillic or CJK.** The template's font covers accented Latin only.

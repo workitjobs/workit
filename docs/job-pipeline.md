@@ -4,10 +4,6 @@ How a job posting travels from a company job board to a card a student can
 filter, open and apply to. Each section stands on its own, so read the one you
 need.
 
-> **Status (2026-10-13).** This describes the code on `KAN-134-workday` (the
-> Workday reader), which builds on `main` after the twelve role categories
-> (#98) and KAN-155's search (#108). It adds no database column (section 5.4).
-
 ## Three words used throughout
 
 | Term | Means | Example |
@@ -27,13 +23,14 @@ Jobs page** (`/jobs`), never a job board, so the two can't be confused.
 ```
  Company job boards          Scraper (Python)              Database (Supabase)
  on Greenhouse, Lever, ──▶  reads, keeps, reads    ──▶    job_postings
- Ashby, Workable,           the facts                     job_locations
- BambooHR, Recruitee,
- Rippling, iCIMS, Oracle,
- Workday                    writes feed.json               ▲
+ Workday and the other      the facts                     job_locations
+ hiring systems
+                            writes feed.json               ▲
                                   │                        │
                                   └──── import script ─────┘
-                                        (every 3 hours)
+                                        (every 3 hours; or the
+                                        backend worker, by the
+                                        SCRAPER variable)
                                                            │
  Student's browser    ◀──   Next.js website   ◀──   FastAPI (GET /jobs ...)
  cards, filters, page       /jobs, /search,          filters, counts,
@@ -72,7 +69,7 @@ its company job boards, so we keep our own list.
 
 | | |
 |---|---|
-| **The list** | `scraper/boards.csv`: about 3,830 company job boards (table below) |
+| **The list** | `scraper/boards.csv`: every company job board we read (table below) |
 | **Where it comes from** | Daily discovery (`scraper/docs/discovery.md`) reads the apply links in public GitHub internship lists and Hacker News hiring threads, open-jobs' frozen list of company job boards (ADR 0007), and boards harvested from Common Crawl's CDX index (`harvest_commoncrawl.py`), then proposes new ones in a pull request a person reviews. `build_boards.py` is the older importer, run by hand |
 | **How often it's refreshed** | When a person merges the discovery pull request. The 3-hour scrape reads only the `boards.csv` on main |
 | **Slug** | A company job board's name in its address, like `stripe` in `boards.greenhouse.io/stripe` |
@@ -87,18 +84,24 @@ How the refresh behaves:
 | **It says what it missed** | It prints each list's yield (a list whose links name no company job board gets a warning) and the apply links it could not use, by cause: an employer's own site, a short link, a hiring system behind a company's own address, SmartRecruiters and the others |
 | **`--resolve`, on request** | Finds the company job boards behind short links and companies' careers pages (Greenhouse, iCIMS), each one proved: the board must hold that very job posting. It asks a few hundred sites, so a person runs it and commits the result; the scheduled run never does |
 
-| Hiring system | Company job boards | Who uses it | How a company job board is read |
-|---|---|---|---|
-| Greenhouse | 871 | Tech companies of every size | Its list, then each kept job posting's own page |
-| Ashby | 694 | Startups | One request, everything included |
-| Lever | 341 | Startups and mid-size | One request; Lever asks for one second between requests. Its EU company job boards are on their own address (`api.eu.lever.co`) |
-| Workable | 178 | Small and mid-size companies | Its list, then each kept job posting's own page (for hybrid and pay) |
-| BambooHR | 42 | Small and mid-size companies | Its list, then each kept job posting's own page (the list has no description) |
-| Recruitee | 2 | Small companies, mostly in Europe | One request, everything included |
-| Rippling | about 165 | Small and mid-size companies | One request, then each kept job posting's own page, which carries its record (the list has no description, date or pay) |
-| iCIMS | about 320 | Large employers, many in defense and government work | Its sitemap in one request (each job's URL only), then each kept job posting's own page |
-| Oracle Cloud | about 190 | Large employers: chips, banks, insurers, retailers | 200 job postings a request, so a run reads as many company job boards whole as fit in 12 minutes, the least recently read first, as Workday's; then each kept job posting's own record |
-| Workday | 1,700 | Large companies and most non-tech employers: banks, defense, chips, cars, retail, hospitals | 20 job postings a request, so a run reads as many company job boards whole as fit in 12 minutes, the least recently read first; then each kept job posting's own page |
+The table below names the first ten hiring systems read. The scraper reads
+more now: `scraper/workit_scraper/providers/systems/` has one module for
+each, and `scraper/CLAUDE.md` says how each is read. `boards.csv` gives
+the counts; this file keeps none, since they change with every discovery
+pull request.
+
+| Hiring system | Who uses it | How a company job board is read |
+|---|---|---|
+| Greenhouse | Tech companies of every size | Its list, then each kept job posting's own page |
+| Ashby | Startups | One request, everything included |
+| Lever | Startups and mid-size | One request; Lever asks for one second between requests. Its EU company job boards are on their own address (`api.eu.lever.co`) |
+| Workable | Small and mid-size companies | Its list, then each kept job posting's own page (for hybrid and pay) |
+| BambooHR | Small and mid-size companies | Its list, then each kept job posting's own page (the list has no description) |
+| Recruitee | Small companies, mostly in Europe | One request, everything included |
+| Rippling | Small and mid-size companies | One request, then each kept job posting's own page, which carries its record (the list has no description, date or pay) |
+| iCIMS | Large employers, many in defense and government work | Its sitemap in one request (each job's URL only), then each kept job posting's own page |
+| Oracle Cloud | Large employers: chips, banks, insurers, retailers | 200 job postings a request, so a run reads as many company job boards whole as fit in 12 minutes, the least recently read first, as Workday's; then each kept job posting's own record |
+| Workday | Large companies and most non-tech employers: banks, defense, chips, cars, retail, hospitals | 20 job postings a request, so a run reads as many company job boards whole as fit in 12 minutes, the least recently read first; then each kept job posting's own page |
 
 Workable, BambooHR and Recruitee were added in KAN-171, Workday in KAN-134, and
 Rippling, iCIMS and Oracle Cloud in KAN-301.
@@ -402,12 +405,12 @@ table. Scraped ones have no `company_id`.
 | `location_label` | The card's version, "San Francisco, CA", written by the import (section 5.2) |
 | `work_style` | `remote`, `hybrid`, `onsite`, or empty |
 | `experience_level` | `student` (every internship) or `new_grad`; `experienced` when the scraper keeps such roles |
-| `job_type` | `full_time`, `part_time`, `contract`, or empty |
+| `job_type` | `full_time`, `part_time`, `contract`, `internship`, or empty |
 | `salary_min`, `salary_max`, `salary_currency`, `salary_period` | Pay as a range, with its period (hour, week, month, year) |
 | `start_term` | As the job posting says it, like "Summer 2027" |
 | `min_years_experience` | A number, or empty |
 | `sponsorship` | Section 3.2's three values, or empty |
-| `status`, `posted_at` | Published or closed; when the company job board says it went up. The type also has `unlisted` (KAN-542), which nothing writes: a job a student added is `added_by_student` (ADR 0008), and a later migration removes the value |
+| `status`, `posted_at` | Published or closed (the type also has `draft` and `paused`, for a company's own job); when the company job board says it went up. The type also has `unlisted` (KAN-542), which nothing writes: a job a student added is `added_by_student` (ADR 0008), and a later migration removes the value |
 | `added_by_student` | A job WorkIt does not list that a student added by its link (`POST /jobs/added-by-link`, KAN-515): only the company, the title and the link, published. The Jobs page, search and Scout never show it, and the import makes it an ordinary scraped job when the scraper finds the same job |
 | `embedding`, `fts` | For job matching (KAN-139): the Jobs page's Best Match order ranks by them (KAN-231, KAN-288). The embedding reads the title, Overview (or the intro when there is none), Responsibilities, Requirements and Preferred Qualifications (KAN-229). An HNSW index over it, as a halfvec, picks each student's 500 nearest jobs (KAN-915) |
 | `keywords`, `keywords_hash` | Tailor's keywords (KAN-215): at most 20, each required or preferred, read by the model, with a hash of what the model read: the title and the job's own sections of the description, not its perks (`posting_text_hash`, which the import and Tailor's check share). The import reads them after it commits, for new and changed job postings, at most 100 a run (KAN-392); a company's job posting is read when it is saved as published. A job posting neither has reached yet is read the first time a student's resume is matched against it. A change to the title or the job's sections makes them stale, and the import clears them when the description changes |
@@ -462,16 +465,9 @@ still uses its categories to decide what to keep. `docs/search.md` has the desig
 
 Alembic owns the schema. A new column is a migration, which must be **merged to
 `main` before anyone applies it** to the shared database, and only a person
-runs `uv run alembic upgrade head`. The role categories' and location labels' migrations
-(`aa41fdc1ba80`, `5c8d6ee05a0c`) went to `main` first (#94) and were applied
-on 2026-10-10.
-
-`roles` (`98ab19cfe840`, merged to `main` on its own in #97 and applied on
-2026-10-11) was added the safe way round, **expand then contract**: the
-migration added `roles` beside `role_category` and dropped nothing, because
-the code running when it was applied still read `role_category`. KAN-155
-finished the contract: its code reads `job_role_tags` instead, and
-`824f0b2e3d84` drops both columns, applied only **after** that code is
+runs `uv run alembic upgrade head`. A change that removes what running code
+reads goes **expand then contract**: add the new column beside the old one
+first, and drop the old one only after the code that stops reading it is
 deployed (`backend/CLAUDE.md`, Commands).
 
 ### 5.5 `job_applications`, one row per job posting an applicant saved or applied to (KAN-232, KAN-261)
@@ -498,9 +494,10 @@ applicant's token is read when sent: `GET /jobs`, `/jobs/count` and
 applied (stage `applied`; a job only saved, or queued for auto apply, stays in). Without a token, or with a bad or company one, nothing is left out.
 
 Every job posting the API sends carries `auto_apply`: true when its
-`apply_url` is on a hiring system auto apply can fill, which is Greenhouse
-only for now (any `greenhouse.io` host, or a company's own page with
-`?gh_jid=` that embeds its form, outside `SKIP_EMBEDDING`). It is worked out from the URL, never stored. The
+`apply_url` is on a hiring system auto apply can fill: a host in
+`SYSTEM_HOSTS` (`backend/app/auto_apply/hosts.py`), or a company's own page
+with `?gh_jid=` that embeds its Greenhouse form, outside `SKIP_EMBEDDING`.
+It is worked out from the URL, never stored. The
 Auto Apply button shows only where it is true, and auto apply's matches and
 queue take only those job postings (`backend/app/auto_apply/hosts.py`).
 
@@ -534,7 +531,7 @@ with **and**.
 | `min_pay`, `max_pay`, `pay_per` | `30`, `50`, `hour` | A pay range that overlaps this one, compared as yearly US dollars (hour × 2,080, week × 52, month × 12) |
 | `start_term` | `summer-2027` | That season; seasons that have ended aren't offered |
 | `visa` | `sponsors` | Says it sponsors. `not_ruled_out` (sponsors or doesn't say) went in KAN-275 |
-| `auto_apply` | `true` | Only job postings auto apply can fill: `auto_apply` true (section 6), Greenhouse for now |
+| `auto_apply` | `true` | Only job postings auto apply can fill: `auto_apply` true (section 6) |
 | `q` | `swe intern stripe` | A company it names by whole name (a typo corrected) narrows to that company's jobs; the roles it names (typos corrected) narrow to jobs tagged with them or whose title says the words that named them ("software" finds "Embedded Software Engineer"); "intern", "new grad", "remote", "summer 2027" and the like narrow their own columns (a start term and "remote" also match a title saying them); every other word must be in the job posting's text or its company's name. Newest first, like the rest of the feed |
 | `limit`, `offset` | `51`, `50` | Paging, for Load More |
 
@@ -563,8 +560,8 @@ job when it keeps too few. `posted_within` and `auto_apply` are never saved.
 | **Applying a filter** | The list dims at once while the narrowed list loads. |
 | **Load More** | The first 50 job postings, then a button adding 50 more with the same filters, until "That's every role that matches." |
 | **Search** | The words go to the API (`q`), so a search covers every job posting, not only the first 50. |
-| **Auto Apply on a card** | Only on a job posting whose `auto_apply` is true (Greenhouse for now; section 6). Its page shows it on the same rule. |
-| **Apply Now on a card** | Opens the same dialog as a job posting's page (section 7.2): pick a resume, then "Did You Apply?". |
+| **Auto Apply on a card** | Only on a job posting whose `auto_apply` is true (section 6). Its page shows it on the same rule. |
+| **Apply Now on a card** | Opens the same dialog as a job posting's page (section 7.2): it opens the employer's page, then asks "Did You Apply?". Pick a Resume is hidden for now (`jobs/apply-button.tsx`). |
 | **Location on a card** | The import's label where there is one ("San Francisco, CA" for "SF"), else the raw text tidied ("Philadelphia, PA"). Several places read "Austin, TX +3 more", with every place listed on the job posting's page. `placesOf` in `jobs/format.ts`. |
 | **Pinned header** | The title and filters stay at the top while the list scrolls; on a phone only the filter row stays. |
 
@@ -596,7 +593,7 @@ browser can't restore your place by itself. The app does it instead:
 
 | Limit | Why | What would fix it |
 |---|---|---|
-| Ten hiring systems. The next biggest in the GitHub lists, SmartRecruiters (about 1,200 apply links), goes unread, and so do employers' own careers sites (TikTok, Apple, Amazon, Microsoft) | SmartRecruiters' `robots.txt` disallows us, and each employer's own site needs a reader of its own | Ask SmartRecruiters for access; a reader per large employer. `build_boards.py` prints the unread apply links by cause, which ranks them (`scraper/docs/coverage.md`) |
+| Some hiring systems and most employers' own careers sites (Apple, Amazon, Microsoft) go unread | Each needs a reader of its own (`scraper/docs/providers.md` lists the systems still not read) | A reader per hiring system or large employer. `build_boards.py` prints the unread apply links by cause, which ranks them (`scraper/docs/coverage.md`) |
 | A Workday job posting can take about 12 hours to appear, or to leave | Its company job boards are read whole, about every fourth run each, within a 12-minute share of each run | An arrival scan of every company job board's newest page each run, once `metrics.json` shows Workday lists its newest job postings first (`scraper/docs/coverage.md`) |
 | The biggest Workday company job boards are skipped | Over 5,000 job postings, or capped at 2,000 with no filter to split them (Accenture, Walmart, Target, Airbus): 20 company job boards | Read a giant one over several runs, or split a capped one by two filters |
 | About 3 in 10 Workday cards have no logo | Workday's careers-page images are wide banners, so only the website a careers site links is used, and some link none | Find a square image Workday serves |

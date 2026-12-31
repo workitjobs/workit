@@ -24,8 +24,8 @@ its own, never Apply's: `web_view_link` asks WorkIt for a one-time code with
 Apply's session and puts it in the address the web view loads, and the
 website's `/app-session` trades it for a new session on its server. WorkIt
 keeps which sessions are Apply's own, and only those download the Fill engine
-(D28): the web view's traffic is not pinned (`../docs/auth.md`, "WorkIt Auto
-Apply's web view").
+(D28): the web view's traffic is not pinned (`../docs/auth.md`, "WorkIt for
+Mac's web view").
 
 The API checks the bearer token itself (`backend/app/deps.py`,
 `security.py`): the token's signature, audience and issuer, then the

@@ -6,7 +6,7 @@ is the source; change it in the PR that changes the protocol.
 Hard rule: never evade bot detection and never touch a captcha; hand those to
 the user. A plain Worker is a Chrome with no CDP, no automation flags and no
 headless mode. No CDP client connects to it. Its extension's own `chrome.debugger`
-sends only trusted text, Backspace and Delete into the field Apply or Lisul's tile
+sends only trusted text, Backspace and Delete into the field Apply or the student's tile
 chose, and Apply's left click on a radio, checkbox or option in the top frame (KAN-716,
 `worker-extension/ops/typing.js`, guide "Trusted text and choices").
 
@@ -22,7 +22,7 @@ Apply process                                   Worker k (plain Chrome)
 
 - **Extension:** `apply-agent/worker-extension/` in WorkIt. A Developer checkout loads it
   unpacked, with its ID fixed by `manifest.json`'s `key` (`apply.plain.extension.EXTENSION_ID`);
-  WorkIt Auto Apply's students add the Chrome Web Store copy, which `apply plain package` builds
+  the WorkIt app's students add the Chrome Web Store copy, which `apply plain package` builds
   (below) and whose ID the store gives (`extension.STORE_ID`, empty until the first upload). It asks
   for no user scripts (KAN-839).
   Workers load a copy of it, `APPLY_PROFILES/worker-extension/` (KAN-645), which Apply replaces
@@ -40,7 +40,7 @@ Apply process                                   Worker k (plain Chrome)
   - `vendor/fixed.js` (S5): Apply's fixed page functions (`apply.plain.fixed`), written from
     the very strings `on_page`, `stuck` and `email_code` evaluate; sets `globalThis.__applyFixed`.
 - **Host:** `com.workit.apply_worker`. Its manifest is written into each Worker profile's
-  own `NativeMessagingHosts/` folder (never Lisul's Chrome folder), or on Windows into one
+  own `NativeMessagingHosts/` folder (never the student's Chrome folder), or on Windows into one
   folder for every Worker that a registry key names (`apply.chrome_host`), and names only the
   worker extension's origin. Its `path` is a wrapper that runs `python3 -I apply/plain/host.py`
   and names no Worker: the host finds its Worker and the channel from the Chrome that started it
@@ -48,8 +48,8 @@ Apply process                                   Worker k (plain Chrome)
   only the standard library and psutil.
 - **Socket:** (the channel; on Windows a named pipe, below) `workers.sock` in the Worker
   profiles folder (`APPLY_PROFILES`, default
-  `APPLY_HOME/profiles`), mode 0600, in a folder only Lisul can read. One Apply process
-  drives one profiles folder's Workers; a rehearsal held for Lisul keeps its process up, so
+  `APPLY_HOME/profiles`), mode 0600, in a folder only the student can read. One Apply process
+  drives one profiles folder's Workers; a rehearsal held for the student keeps its process up, so
   another rehearsal runs with its own `APPLY_PROFILES` (KAN-634).
   macOS caps a socket path at 104 bytes; when the profiles folder's path is too long
   (test temp folders), the socket goes to `/tmp/apply-<uid>/<hash>.sock` (folder 0700).
@@ -174,7 +174,7 @@ Targets: `tab` is a Chrome tab id; `frame` is a webNavigation frame id (0 = top,
 | `tabs.reload` | `tab`, `waitUntil`, `timeout` | `{"url", "title"}` |
 | `tabs.waitForLoad` | `tab`, `state`, `timeout` | `null` |
 | `tabs.activate` | `tab` | `null` (also focuses its window, never minimizes) |
-| `windows.focus` | | `null`: the Worker's last focused window comes to the front (`chrome.windows.update({focused: true})`). Only Lisul's Show calls it (`PlainWorkers.show`): on Windows and Linux, which have no FocusKeeper, and on the Mac when FocusKeeper can't (features 6, KAN-850) |
+| `windows.focus` | | `null`: the Worker's last focused window comes to the front (`chrome.windows.update({focused: true})`). Only the student's Show calls it (`PlainWorkers.show`): on Windows and Linux, which have no FocusKeeper, and on the Mac when FocusKeeper can't (features 6, KAN-850) |
 | `tabs.screenshot` | `tab`, `format` (`png`/`jpeg`), `quality?` | `{"data": base64}`; activates the tab, and takes it again when another was brought forward during it; waits out the ~2/s quota |
 | `frames` | `tab` | `[{"frame", "parent", "url"}]` |
 | `eval` | `tab`, `frame?`, `code` | the value of `code` (an expression; promises are awaited), run in the frame's MAIN world through the debugger (`cdp.eval`, below), which page CSP doesn't govern. The value must be JSON-serializable. |
@@ -216,13 +216,13 @@ In `worker-extension/ops/tile.js` and `page/tile.js`; Apply's side is `apply.pla
 | `tile.input` | `tab?` (default: the shown tab), `event`, `width?`, `height?` | replays one tile event (below) as synthetic DOM events, its `text` and `key` events' text trusted as `dom`'s (KAN-716); `null`, `{"menu": {options: [{label, disabled}], selected}}` (a press on a `<select>`), `{"chooser": "selectSingle"\|"selectMultiple", tab, frame}` (a click asked for a file), or `{"text"}` (a copy) |
 | `chooser.watch` | `tab` | `null`; clears any file request and hooks every frame of the tab (below) |
 | `chooser.get` | `tab` | `{"mode", "frame"}` of the file input a page asked for since the last watch or set, or `null` |
-| `chooser.set` | `tab`, `frame?`, `files` (`[{name, mimeType, base64}]`; `[]` cancels), `hosts?` | `true` if the input was there; sets `input.files` through DataTransfer in the MAIN world, fires `input` and `change` (`cancel` for none). With `hosts` (Apply's own set; none is Lisul's pick from the tile), the service worker first checks the frame's URL and its ancestors' (webNavigation) against `apply.upload_origin`'s rule, else `UploadElsewhere`, and sets on that one document (`documentIds`), so a frame that navigated meanwhile takes nothing (KAN-795) |
+| `chooser.set` | `tab`, `frame?`, `files` (`[{name, mimeType, base64}]`; `[]` cancels), `hosts?` | `true` if the input was there; sets `input.files` through DataTransfer in the MAIN world, fires `input` and `change` (`cancel` for none). With `hosts` (Apply's own set; none is the student's pick from the tile), the service worker first checks the frame's URL and its ancestors' (webNavigation) against `apply.upload_origin`'s rule, else `UploadElsewhere`, and sets on that one document (`documentIds`), so a frame that navigated meanwhile takes nothing (KAN-795) |
 
 `tile.input` events are the Apply window's (`dashboard.Frames.input`): `{"type": "down"|"up", x, y,
 button, clicks}`, `{"type": "move", x, y}`, `{"type": "wheel", x, y, dx, dy}`, `{"type": "key", key,
 modifiers?}`, `{"type": "text", text}` (one character: a key press; more: a paste), `{"type": "copy"}`,
 `{"type": "choose", index}` (an option of the last `<select>` pressed). Points are in pixels of a frame
-`width` x `height` (the frame Lisul clicked on; the page scales them by `innerWidth / width`), or CSS
+`width` x `height` (the frame the student clicked on; the page scales them by `innerWidth / width`), or CSS
 pixels of the viewport when `width` is null (`PortPage.mouse`). A point on an `<iframe>`, or a key while
 one has the focus, is replayed in that frame (found among `webNavigation.getAllFrames` by its address).
 A press focuses what it lands on (the caret at the end of a field's text); a click goes to the nearest
@@ -234,7 +234,7 @@ marks the input instead: an isolated-world `click` listener catches a synthetic 
 input (on it or its label), and a MAIN-world hook on `HTMLInputElement.prototype.click` and
 `showPicker` catches a page script's own call (a dropzone's button). The mark is
 `data-apply-chooser="<mode>"` on `<html>`, plus `data-apply-chooser-input` on an attached input (a
-detached one is kept in the MAIN world). The hook only acts **without** user activation: Lisul's own
+detached one is kept in the MAIN world). The hook only acts **without** user activation: the student's own
 mouse in the Worker's window still opens the real picker. `tile.input` hooks the frame before each
 press and release; `chooser.watch` hooks all frames (`PortPage.expect_file_chooser`).
 
@@ -286,7 +286,7 @@ with string `detail` on the document (`__apply_said`, `__apply_call`, and the re
 token-named tell); the extension's touch is a token-named event on window (`guard.tokens`), which
 no page can send. `page/dom.js` dispatches it (`by: apply`) before each
 `click`, `type`, `press`, `keys` and `check`, as Playwright's trusted input counted as a touch. That
-touch on the window only shows the guard's note. A click counts as Apply's (or Lisul's) press only when
+touch on the window only shows the guard's note. A click counts as Apply's (or the student's) press only when
 the same touch comes on the clicked element itself right before it: `page/dom.js`'s `touch(element)`,
 between mouseup and click (and before an Enter's or Space's `click()`), and `page/tile.js` before each
 click it replays (KAN-710, PR 477's second review).
@@ -544,7 +544,7 @@ connection), `open(url, worker)`, `stop(worker)` / `stop_all()` (by PID only),
 `--load-extension=<worker-extension>`. Never `--remote-debugging-port`,
 `--enable-automation`, `--headless`. Workers are never minimized and sit on-screen.
 
-**Background launch (Lisul, 2026-11-04):** on the Mac, a Worker's Chrome starts through
+**Background launch (decided 2026-11-04):** on the Mac, a Worker's Chrome starts through
 `/usr/bin/open -g -n -a <Chrome app> --args ...` (`launcher.start_in_background`), never by running
 the binary, which macOS brings to the front. (On Windows and Linux it starts as the binary itself, a
 plain background process in a session of its own, and its Popen is the process, KAN-850: those
@@ -554,7 +554,7 @@ window, so it starts with `--no-startup-window` and, after the hello, the extens
 `windows.create` op opens the Worker's window with `focused: false`. Windows are
 1280 x 900 at the top-left corner (KAN-635), shrunk to the main screen's visible area
 (`system.display` work area, `ops/core.js: onScreen`), staggered 20 px a Worker, wholly on-screen. Nothing may bring a
-Worker forward except Lisul's own Show (`PlainWorkers.show`): no `chrome.windows.update({focused:
+Worker forward except the student's own Show (`PlainWorkers.show`): no `chrome.windows.update({focused:
 true})` but its `windows.focus` op, no AppleScript focus but FocusKeeper's for that Show, no full-screen. Tests use one Worker, shared by the module, and stop it
 when they end.
 

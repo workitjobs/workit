@@ -16,9 +16,8 @@ atlassian https://mcp.atlassian.com/v2/mcp`, then `/mcp` to sign in.
   - **Story**: a change a student can see. A bug fix is a Story, since the
     student sees the fix.
   - **Task**: work no student sees: infra, research, chores.
-- **No Bug, no Subtask.** The project never had a Bug type. Subtask blurred
-  into Task, so the team dropped it (2026-10-27); the finished Subtasks under
-  KAN-329 are history, and none are made again.
+- **No Bug, no Subtask.** Subtask blurred into Task, so none are made; the
+  old ones under KAN-329 stay as they are.
 - **Statuses:** To Do → In Progress → In PR Review → Done.
 - **Hierarchy:** two levels. Every Story and Task hangs under an Epic through
   the `parent` field; none floats. Nothing hangs under a Story or Task.

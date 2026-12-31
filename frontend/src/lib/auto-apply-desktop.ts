@@ -1,7 +1,8 @@
 /**
- * WorkIt for Mac, the desktop app (KAN-723), as the website offers it
- * (KAN-922). It was WorkIt Auto Apply until 2026-12-21 (KAN-1126): the
- * app is named WorkIt now, and the website calls it WorkIt for Mac.
+ * The WorkIt app, the desktop app (KAN-723), as the website offers it
+ * (KAN-922, KAN-1154). It was WorkIt Auto Apply until 2026-12-21 (KAN-1126):
+ * the app is named WorkIt now; the website calls it the WorkIt app, and
+ * WorkIt for Mac or WorkIt for Windows on /download.
  *
  * Where the app's DMG (`WorkIt.dmg` as it downloads) comes from, or null while there is no
  * build to download. W8 of docs/desktop_application_auto_apply.md makes the

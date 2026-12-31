@@ -13,7 +13,7 @@ export type ApplicationStage =
  * A cover letter on an application (KAN-766, `GET
  * /applicants/{id}/cover-letters`), with its job posting and its
  * application's stage: a saved written answer whose Question type is
- * `cover-letter`, or the letter WorkIt for Mac sent. `job_id` and `name`
+ * `cover-letter`, or the letter the WorkIt app sent. `job_id` and `name`
  * tell it apart; `answered_at` is when it was saved, or sent; `closed` when
  * the Jobs page no longer lists the posting.
  */

@@ -4,13 +4,9 @@ KAN-899. Every secret the team shares lives in Infisical (Infisical Cloud,
 US region, Free plan). GitHub and Cloudflare hold copies that Infisical or a
 workflow writes. A copy can be lost; the value in Infisical cannot.
 
-**Status (2026-11-21): the `/api` sync is on and checked, and `deploy.yml`
-and `publish-engine.yml` read its `API_*` secrets, as do the scrape, the
-purge and the job alerts. The `/github` sync is on and holds all 8 of its
-keys (2026-11-28)** (Syncs). Developers pull their `.env` files with `npm run env`. The
-`/web` sync is on since 2026-12-19 (KAN-1105). The five Apple keys of
-the `auto-apply-desktop` environment are in since 2026-12-22 (KAN-1045),
-and the first notarized release ran on them.
+**Status: the `/api`, `/github` and `/web` syncs are on and checked**
+(Syncs), and the five Apple keys of the `auto-apply-desktop` environment are
+in. Developers pull their `.env` files with `npm run env`.
 A key that no folder holds yet is still set with `gh secret set`.
 
 ## Rules
@@ -72,7 +68,7 @@ Where each folder goes:
 
 - **`/github` and `/auto-apply-desktop` are separate because a sync
   pushes a whole folder to one place.** `/auto-apply-desktop` holds every
-  secret that a workflow of the desktop app (WorkIt Auto Apply, KAN-723)
+  secret that a workflow of the desktop app (the WorkIt app, KAN-723)
   reads, its signing keys too, and each one is a secret of the GitHub
   environment of the same name, which takes jobs from `main` only. A repo
   secret reaches every branch's workflows, and the `/github` sync writes
@@ -160,7 +156,7 @@ workflow.
 | `WORKIT_ADMINS` | fix reports (`/admin` routes) | Optional: unset, nobody is an admin | The team writes it: WorkIt sign-in emails or account IDs, comma-separated. |
 | `MODEL_PRICES` | the admins' Resume Reading page (`/admin/resume-reading`, KAN-953) | Optional: unset, the page shows tokens and no cost | The team writes it, from each provider's price page: JSON, a model's name as the page shows it to its input and output price in US dollars a million tokens, as `{"gemini-3.5-flash-lite": [0.10, 0.40]}`. Not a secret; it is here because the API reads it. |
 | `MODEL_LIMITS` | the admins' AI Usage page (`/admin/ai-usage`, KAN-439) | Optional: unset, the page shows each model's calls and no daily limit for a provider that sends none | The team writes it, from AI Studio's rate-limit page: JSON, a model's name as `SCOUT_*` names it to its requests a day and the time zone its day starts in, as `{"gemini-3.5-flash-lite": {"requests_per_day": 1000, "day_starts_in": "America/Los_Angeles"}}`. Only Gemini needs it: Groq sends its limits on every answer. Not a secret. |
-| `DESKTOP_APP_DEVELOPERS` | WorkIt Auto Apply's prompt route (`POST /apply-app/prompt`), which a Developer checkout's `apply app --max-plan` calls, and the Model route's Usage cap, which these accounts don't have (KAN-1048); the retention purge reads it too, to keep their usage counts | Optional: unset, `--max-plan` refuses every developer, every account has the cap, and the purge keeps no one's counts | The team writes it as `WORKIT_ADMINS`: each developer's WorkIt sign-in email, or their account ID, which never changes. After a developer changes their email, the purge matches the new one only once they have used WorkIt again, so a purge before that deletes their counts past 90 days; an ID has no such gap. Never a student's: it hands out the prompts (D5) and lifts the cap. |
+| `DESKTOP_APP_DEVELOPERS` | the WorkIt app's prompt route (`POST /apply-app/prompt`), which a Developer checkout's `apply app --max-plan` calls, and the Model route's Usage cap, which these accounts don't have (KAN-1048); the retention purge reads it too, to keep their usage counts | Optional: unset, `--max-plan` refuses every developer, every account has the cap, and the purge keeps no one's counts | The team writes it as `WORKIT_ADMINS`: each developer's WorkIt sign-in email, or their account ID, which never changes. After a developer changes their email, the purge matches the new one only once they have used WorkIt again, so a purge before that deletes their counts past 90 days; an ID has no such gap. Never a student's: it hands out the prompts (D5) and lifts the cap. |
 | `MIN_EXTENSION_VERSION`, `CONNECTOR_CHAT_CAP`, `CONNECTOR_LOOPBACK_REDIRECTS`, `AI_DAILY_POOL`, the `AI_*_CAP` and `AI_*_SHARE` keys, `FILL_EVENT_DAILY_CAP`, `FILL_REPORT_DAILY_CAP`, `JOB_SYSTEM_REQUEST_DAILY_CAP` | the API | Optional: `backend/app/config.py` has the defaults | Settings, not secrets. Only those production sets today. |
 | `TURNSTILE_SECRET_KEY` | signup's CAPTCHA check | **Not set up** (2026-11-20) | See "Turnstile" below. |
 
@@ -609,7 +605,7 @@ a deploy for the first, the extension's next publish for the second.
 5. **Load `workit-logins`**: a folder per service, the team Gmail's first,
    each with `EMAIL`, `PASSWORD` and `RECOVERY_CODES`; then move the root
    key `Cloudflare` into a `/cloudflare` folder.
-7. **Publish to the WorkIt publisher's own Store item** (KAN-1087), not
+6. **Publish to the WorkIt publisher's own Store item** (KAN-1087), not
    the old one, which a team member's personal publisher owns. Until
    `CHROME_EXTENSION_ID` names the new item, every publish and
    `chrome-publish-check.yml` fail with `PERMISSION_DENIED`.

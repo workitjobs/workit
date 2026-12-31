@@ -25,8 +25,8 @@ none.
 
 - `frontend/` — the Next.js app and the whole JS build. `npm install` runs
   here, never at the root (`frontend/CLAUDE.md`, Commands). Its
-  `src/shared-ui/` is the one folder another half reads: WorkIt Auto
-  Apply's window imports the UI both draw from it (KAN-944,
+  `src/shared-ui/` is the one folder another half reads: the WorkIt
+  app's window imports the UI both draw from it (KAN-944,
   `docs/shared_ui.md`).
 - `backend/` — the Python API (FastAPI, SQLAlchemy, Alembic). Owns the
   database. Driven by `uv run ...` from inside `backend/`.
@@ -51,8 +51,9 @@ none.
 - `apply-agent/` — Apply (KAN-534): a Python command-line agent (uv,
   Playwright) that fills job applications in its own Chrome workers, writes
   answers with Claude and never submits in a rehearsal. A developer tool
-  today; KAN-723 designs WorkIt for Mac, its downloadable student app
-  (`docs/desktop_application_auto_apply.md`; named WorkIt Auto Apply until
+  today; its Student build is the WorkIt app, the desktop app students
+  download for Mac and Windows (KAN-723,
+  `docs/desktop_application_auto_apply.md`; named WorkIt Auto Apply until
   2026-12-21, the name older docs and its identifiers still use). **Apply stays here for now**
   (decided 2026-11-29): moving it to its own private repo (W0) is on hold,
   and the design doc's W0 says why and how to redo it.
@@ -60,7 +61,7 @@ none.
   submodule, keeps personal data only in `APPLY_HOME`, never in the repo,
   and has its own glossary and ADRs (`GLOSSARY-MAP.md`). Read
   `apply-agent/CLAUDE.md` before any change there. To read or drive a
-  running WorkIt for Mac window, use `uv run apply window ...` (from
+  running WorkIt app window, use `uv run apply window ...` (from
   `apply-agent/`) before any screen automation.
 - `.github/` — CI and the scheduled scrape-and-import (KAN-160).
 - `.sandcastle/` — Sandcastle, an unattended agent loop that works through
@@ -180,154 +181,59 @@ with the failure it prevents.
 - `docs/job_posting.md`, `resume.md`, `avatar.md`, `auth.md` — design
   rationale: the schema notes and the auth flow. Alembic stays the source of
   truth for what the schema is.
-- `docs/sent_resume.md` — KAN-267's design, built: each application names
-  the sent resume it went out with (`job_applications.sent_resume_id`); a
-  sent resume is an uploaded resume's file (frozen as parsed JSON once the
-  upload is replaced or deleted) or a gzipped snapshot of a built resume,
-  rendered again on view; downloads keep nothing; uploads refuse
-  duplicates, and Generate asks before it makes one (KAN-444). Read it before changing sent resumes, applications,
-  resume upload or delete, Generate or the editor's Download.
-- `docs/bank_by_resume.md` — KAN-343's design, built, as revised by ADR
-  0005: each upload owns its own entries and skills (no merge, no
-  duplicate check across resumes; an import replaces what the upload
-  owned), and the Experiences view shows All Experiences, copies shown
-  once (KAN-440). Its resume filter, which showed one resume's entries
-  (KAN-361, 2026-12-03), is off the page since KAN-1129 (2026-12-21, the
-  user's call), so Add saves into no upload.
-  Read it before changing import, the bank's API shape or the Experiences
-  view.
-- `docs/tailor_resume.md` — Tailor's redesign, built (2026-10-25): the student picks a resume and the missing keywords to
-  add, one click rewrites and saves the posting's tailored resume with no
-  proposals and no Done, and the editor marks each change and reverts it.
-  Holds the skill placement rule. Read it before changing Tailor or its
-  screen.
-- `docs/cut_to_one_page.md` — Fit to One Page, built (KAN-320): it cuts
-  one item at a time, each checked by a prediction from one render and
-  confirmed by a render at the end, with one database read and one write;
-  bullets to two per entry, then to one, then whole entries (Leadership
-  to Experience, which keeps one), with Skills, Awards, Certifications
-  and Education on schedules opened by the share of entries cut, until
-  the page fits; by the posting's rank on a
-  resume with a job posting and by position on one without. Read it
+- `docs/sent_resume.md` — KAN-267, built: the sent resume each
+  application went out with. Read it before changing sent resumes,
+  applications, resume upload or delete, Generate or the editor's Download.
+- `docs/bank_by_resume.md` — KAN-343, built, as revised by ADR 0005: each
+  upload owns its own entries and skills. Read it before changing import,
+  the bank's API shape or the Experiences view.
+- `docs/tailor_resume.md` — Tailor, built; holds the skill placement rule.
+  Read it before changing Tailor or its screen.
+- `docs/cut_to_one_page.md` — Fit to One Page (KAN-320), built. Read it
   before changing Fit to One Page.
-- `docs/custom_sections.md` — custom sections, built (KAN-498): a section
-  the student names, Entries or Lines, five per owner, owned as entries are;
-  import keeps each heading the bank has no section for as a Lines section;
-  it prints last (a Summary first), Fit cuts it first and Tailor reads it as
-  any entry. Read it before changing the bank's sections, a resume's
-  section order or import's headings.
-- `docs/cover_letters.md` — KAN-766's cover letters design, step 1 built:
-  the Resumes & Letters page's Cover Letters tab lists the letters WorkIt wrote
-  as written answers, and those WorkIt for Mac sent
-  (`GET /applicants/{id}/cover-letters`). The rest is
-  a draft for review: uploads (a new `cover_letters` table), then the
-  letter each application sent (`sent_cover_letter_id`), then writing one
-  in WorkIt. Read it before building any of it.
+- `docs/custom_sections.md` — custom sections (KAN-498), built. Read it
+  before changing the bank's sections, a resume's section order or
+  import's headings.
+- `docs/cover_letters.md` — KAN-766, step 1 built (the Cover Letters tab);
+  the rest is a draft for review. Read it before building any of it.
 - `docs/live_page.md` — the editor's live page (KAN-391), step 1 partly
-  built: each edit renders from the editor's copy with no database read
-  while its save writes beside it, and the page below a typed line
-  reflows as the student types, while the LaTeX PDF compiles behind it;
-  the PDF stays the only output. The whole page as HTML is
-  not built yet. Typst,
-  for editing in place, is under consideration and would supersede ADR
-  0002. Read it before changing how the editor shows an edit or choosing
-  a renderer.
-- `docs/fill-reports.md` — fix reports (KAN-369): what a fill report from
-  the extension holds, and the Markdown fix brief admins export for a
-  coding agent (sections, markers, where the fixture goes).
-- `docs/email_tracker.md`: KAN-413's email tracker design, a draft not yet
-  reviewed. A student connects Gmail (read-only); WorkIt reads only job
-  emails, matches each to an application, and proposes a stage change or a
-  dated event that the student accepts or rejects. It stores no email
-  bodies. Build step 1 is built: the `interviewing`, `offer` and
-  `rejected` stages, the stage menu, `application_events` added by hand
-  (which feed the Calendar), and the Inbox (`/inbox`), where emails live;
-  reading Gmail is not. **The Inbox is archived** (KAN-428): reading Gmail
-  waits on money for Google's verification, so every screen that shows or
-  promises emails is hidden behind `INBOX_LIVE`
-  (`frontend/src/app/(seeker)/inbox/live.ts`), and students track
-  applications by hand. Read it before changing
+  built; Typst is under consideration. Read it before changing how the
+  editor shows an edit or choosing a renderer.
+- `docs/fill-reports.md` — what an extension fill report holds and the fix
+  brief admins export for a coding agent (KAN-369).
+- `docs/email_tracker.md` — KAN-413, a draft; build step 1 built (stages,
+  dated events, the Inbox). **The Inbox is archived** (KAN-428): every
+  screen that shows or promises emails is hidden behind `INBOX_LIVE`
+  (`frontend/src/app/(seeker)/inbox/live.ts`). Read it before changing
   application stages, the tracker's dated events or anything that reads a
   student's email.
-- `docs/whats-new-2026-11-05.md` — what a teammate must do after the rename to
-  `workitjobs`, and the new Apply settings and commands.
-- `docs/desktop_application_auto_apply.md` — KAN-723's design for WorkIt
-  Auto Apply, decided 2026-11-13, being built (its section 6 says where
-  each workstream stands): Apply as a downloadable Mac
-  app beside the extension. Its 36 decisions (the website's own pages
-  in the app's window, D36, 2026-12-02; every model call through
-  WorkIt's Model route with a daily Usage cap and personal data
-  replaced; no research in the app; the Fill engine downloaded encrypted;
-  the Worker extension on the Chrome Web Store through the Debugger API;
-  a native window with no port; Apple Silicon only; Apply moved to the
-  private repo `workitjobs/apply-agent`), the v1 app end to end,
-  workstreams W0 to W13 that sessions can take one at a time, future work
-  (a hosted `drive` loop next, the company brief pipeline with Tavily,
-  Windows and Linux), and the costs. Built (2026-11-14): Apply's prompts are on the
-  server (`backend/app/apply_prompts/`, D5): the app sends a kind and its
-  data, never a prompt. Built (2026-11-21, W11, D34; designed 2026-11-18,
-  redesigned 2026-11-20): the Answer bank lives on WorkIt, one row for
-  each student, which the app reads once into memory and the extension
-  reads whole, and only the server decides what enters it (ADR 0007 in
-  `apply-agent/docs/adr/`; its migrations applied to the shared database). Read it before changing Apply toward a
-  download, the Model route, or where Apply's data comes from.
-- `docs/windows_desktop.md` — KAN-929, being built (its section 7 says
-  where): what stops Apply on Windows, one problem per section with its
-  fix and test, and why Workers copy a WorkIt-only seed. Read it before
-  porting any part of Apply to Windows.
-- `docs/linux_desktop.md` — KAN-1090, a draft: the Linux port's
-  decisions (Ubuntu, Fedora, Arch and NixOS; GNOME, KDE Plasma, Hyprland
-  and Sway on Wayland, X11 on Ubuntu's GNOME only; a Nuitka folder in a
-  `.deb`, an `.rpm`, the AUR and a flake), its eight-row test matrix, and
-  what stops Apply on Linux, one problem per section. Read it before
-  porting any part of Apply to Linux.
-- `docs/shared_ui.md` — KAN-944, being built: one copy of the UI that the
-  website and WorkIt Auto Apply's window both draw, in
-  `frontend/src/shared-ui/` (decided 2026-12-01, in place of a new repo;
-  its rules are that folder's `CLAUDE.md`). The design tokens are built
-  there; the class helper, logic, icons, leaf components and composites
-  follow. The window stops copying website code by hand: a part both apps
-  draw moves into the folder. Read it before copying website code into
-  `apply-agent/window/` or moving a `ui/` component.
-- `docs/developer_apply_agent_testing_framework.md` — partly built:
-  how developers test Apply and WorkIt Auto Apply (from source, the built
-  app, a rehearsal), what only a Developer checkout has, and how
-  `ask_model: claude` runs the server's prompts (fetched from
-  `POST /apply-app/prompt`, for the accounts on `DESKTOP_APP_DEVELOPERS`).
-  Read it before changing how a Developer checkout reaches a model or how
-  developers test the app.
-- `docs/scraper_gh_action/plan.md` — KAN-726, built: the scheduled
-  scrape runs on a team computer as a self-hosted runner (PR runs stay on
-  GitHub's), with keywords from a local Qwen and every vector, jobs and
-  banks, from a local Qwen3 embedding model that only that computer runs
-  (its bank job listens for bank changes); everywhere else the embedding
-  provider is `none`. A bank change marks its vector stale instead of
-  clearing it. Holds the computer's setup and the cutover order. Read it
-  before changing the scrape workflow, the embedding provider or how a
-  bank is embedded.
-- `docs/developer_mac_runners.md` — KAN-1150, built: the PR tests that need a
-  Mac run on developers' own Macs, and PR labels choose which. Read it before
-  you change `mac-tests.yml`, answer where a PR's Mac tests run or why they
-  wait, or help someone set up a Mac.
-- `docs/auto_apply_in_jobs.md` — a plan, superseded the same day
-  (2026-11-09) by a 1024px Cards column and a queue count on the sidebar's
-  Auto Apply row, which stays; kept for its reasons. A right column came
-  back from 102rem of page (KAN-1132, 2026-12-21). It proposed: the
-  Auto Apply queue becomes a tab of the Jobs page (`/jobs/queue`, with a
-  redirect from `/auto-apply`), the Jobs page gets a 960px column and a
-  right column, and the sidebar loses its Auto Apply row. Application
-  Info never went back to Profile (KAN-550); since 2026-12-21 it is in
-  Settings (`/settings/<part>`), and `/auto-apply/info` forwards there.
-  Read it before changing the seeker sidebar, the Jobs page's layout or
-  any `/auto-apply` address.
-- `docs/secrets.md` — KAN-899, being set up: every shared secret lives in
-  Infisical (`workit-dev`, `workit-prod` and `workit-logins`, every team
-  member an Admin of all three), and GitHub and Cloudflare hold copies a sync or a workflow
-  writes; how to pull a `.env`, change a value and load the first values.
+- `docs/desktop_application_auto_apply.md` — KAN-723, WorkIt for Mac:
+  released 2026-12-22 and still being built (its section 6 says where each
+  workstream stands); its decisions D1 to D36. Read it before changing
+  Apply toward a download, the Model route, or where Apply's data comes
+  from.
+- `docs/windows_desktop.md` (KAN-929; WorkIt for Windows is offered on
+  `/download` since KAN-1154, and the port goes on) and
+  `docs/linux_desktop.md` (KAN-1090, a draft) — what stops Apply on each
+  system. Read the one for a system before porting any part of Apply to
+  it.
+- `docs/shared_ui.md` — KAN-944, being built: the UI the website and
+  the WorkIt app's window both draw, in `frontend/src/shared-ui/`. Read it
+  before copying website code into `apply-agent/window/` or moving a `ui/`
+  component.
+- `docs/developer_apply_agent_testing_framework.md` — partly built: how
+  developers test Apply and the WorkIt app. Read it before changing how a
+  Developer checkout reaches a model or how developers test the app.
+- `docs/scraper_gh_action/plan.md` — KAN-726, built: the scheduled scrape
+  and every embedding run on a team computer. Read it before changing the
+  scrape workflow, the embedding provider or how a bank is embedded.
+- `docs/developer_mac_runners.md` — KAN-1150, built: PR tests that need a
+  Mac run on developers' own Macs. Read it before you change
+  `mac-tests.yml`, answer where a PR's Mac tests run or why they wait, or
+  help someone set up a Mac.
+- `docs/secrets.md` — KAN-899: every shared secret lives in Infisical.
   Read it before adding, changing or sharing any secret.
 - `docs/search.md` — how the Jobs page's search reads a query.
-- `docs/architecture.md` — how the halves fit together, for a reader new to
-  the repo.
 - `docs/job-pipeline.md` — the job pipeline end to end, in plain terms. A
   change to how jobs are scraped, imported, stored, served or filtered updates
   it alongside the `CLAUDE.md` beside the code.
@@ -353,9 +259,8 @@ with the failure it prevents.
   `uv sync` in `apply-agent/` (`npm run worktree` does these two as well),
   then `backend/scripts/fetch_tectonic.py` where the branch has it: without
   that once-per-checkout step every resume showed "This Resume Isn't Loading
-  Right Now". It downloads Tectonic's own pinned build on Windows, macOS
-  and Linux alike (2026-11-05; Windows had no way before, and a Mac needed
-  `brew install tectonic`), and only warns on failure.
+  Right Now". It downloads Tectonic's own pinned build on every system and
+  only warns on failure.
   It warns when the copied `.env` has no `SCOUT_API_KEY`: the API would then
   run Scout on a local Ollama instead of Groq without saying so. The key lives
   only in the primary checkout's `.env`, never in a committed script.
@@ -391,17 +296,17 @@ with the failure it prevents.
   without the flag). Claude marks a draft ready (`gh pr ready`) only when
   the user says so, since that starts a full run. Why:
   `.github/CLAUDE.md`, "The cost goal".
-- **Mac tests queue one job at a time on the pusher's own Mac** (KAN-1150), about
-  15 minutes for each PR, and all of that person's PRs share the queue. Before
-  Claude opens, marks ready or pushes to a PR whose change starts them, it checks
-  the queue (`gh run list --workflow mac-tests.yml`), tells the user what is
-  ahead, and puts finished commits in one push: each push cancels that PR's run
-  and starts it again. With several PRs, it recommends which goes first and
-  keeps the others as drafts.
+- **Mac tests queue one job at a time on the pusher's own Mac** (KAN-1150,
+  `docs/developer_mac_runners.md`), and each push cancels that PR's run and
+  starts it again. Before Claude opens, marks ready or pushes to a PR whose
+  change starts them, it checks the queue (`gh run list --workflow
+  mac-tests.yml`), tells the user what is ahead, and puts finished commits
+  in one push. With several PRs, it recommends which goes first and keeps
+  the others as drafts.
 - **Where Mac tests run is the user's choice, never Claude's.** Claude leaves a PR
   on its default, and adds or removes `mac-<username>`, `run-on-any-mac` or
   `run-on-github-mac` only when the user asks for that place on that PR: the
-  first two take a teammate's Mac, the last spends the team's $12. On a
+  first two take a teammate's Mac, the last spends money. On a
   teammate's PR it changes no label and starts, reruns or cancels no run unless
   the user asks. When no Mac is online, it says so and waits for the user.
 - Pre-PR review and bug hunts use the `pr-review` skill
@@ -419,7 +324,7 @@ with the failure it prevents.
   the user about `run-on-github-mac` (`docs/developer_mac_runners.md`). A
   new click path, or a new way a page can trick the guard, joins
   `apply-agent/tests/test_submit_guard_hostile.py` in the same PR. The same
-  holds for the website's web view in WorkIt Auto Apply's window
+  holds for the website's web view in WorkIt for Mac's window
   (`apply-agent/src/apply/site_view.py`, D36) and for the lock on the
   window's own page (`apply-agent/src/apply/own_page.py`): the reviewer
   tries to make a page reach the app's bridge, a new way joins
@@ -429,14 +334,7 @@ with the failure it prevents.
 
 `mattpocock-skills` (`/grill-with-docs`, `/to-spec`, `/to-tickets`,
 `/implement`, `/triage`, `/wayfinder`...) reads its configuration from
-`docs/agents/`. Each person installs the plugin themselves.
-
-- **Issue tracker:** Jira, project KAN on workitsbu.atlassian.net, through the
-  Atlassian MCP server. Ask before creating tickets. Epic, Story and Task only
-  (no Bug, no Subtask): every Story and Task has an Epic as its parent.
-  `docs/agents/issue-tracker.md`.
-- **Triage labels:** the five default roles, as Jira labels under their own
-  names. `docs/agents/triage-labels.md`.
-- **Domain docs:** multi-context. `GLOSSARY-MAP.md` at the root names two
-  contexts: WorkIt (`GLOSSARY.md`, `docs/adr/`) and Apply
-  (`apply-agent/GLOSSARY.md`, `apply-agent/docs/adr/`). `docs/agents/domain.md`.
+`docs/agents/`: the issue tracker (Jira, project KAN; ask before creating
+tickets) in `issue-tracker.md`, triage labels in `triage-labels.md`, and the
+domain docs (`GLOSSARY-MAP.md`'s two contexts) in `domain.md`. Each person
+installs the plugin themselves.

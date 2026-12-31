@@ -2,22 +2,17 @@
 
 Guidance for Claude Code when working in `autofiller_extension/`. Repo-wide
 rules live in the root `../CLAUDE.md`, which is always loaded alongside this
-one. This folder is a Chrome extension (Manifest V3) that fills job
-applications from WorkIt's own applicant data — the prototype described in
-the "Custom ATS Autofiller Build Plan" doc, built directly on
-`backend/`'s existing API rather than a separate profile store.
+one. This folder is a Chrome extension that fills job applications from
+WorkIt's own applicant data, through `backend/`'s API, with no profile
+store of its own.
 
 ## Where this folder sits
 
-A third kind of project in this repo, alongside `frontend/` and `backend/`:
-no server, no build step, no dependency manifest (only the Store package's
-build, `store/build.mjs`, minifies a copy). It's loaded into Chrome
-as an unpacked extension and talks to the **existing** WorkIt backend over
-HTTP. Nearly everything it fills is read-only against data that already
-had an endpoint: `applicant_profiles`, the **experience bank** (`GET
+It's loaded into Chrome as an unpacked extension and talks to the WorkIt
+backend over HTTP. Nearly everything it fills is read-only against data
+that already had an endpoint: `applicant_profiles`, the **experience bank** (`GET
 /applicants/{id}/bank`, KAN-212), the student's **default saved filter** (`GET
-/applicants/{id}/preferences`, KAN-231; the route reads the default of
-the saved filters since KAN-1104), and the **Application answers**
+/applicants/{id}/preferences`, KAN-231, KAN-1104), and the **Application answers**
 (`GET /applicants/{id}/autofill-answers`, KAN-283) — the same rows the
 Experience Bank and onboarding screens read and write, never an uploaded
 resume's `parsed_json`. Same rule the recommender and Scout follow
@@ -30,18 +25,16 @@ Nothing here calls a model, and no route the extension calls does: a
 question that needs writing is the student's own Claude's, through the
 connector, or theirs (KAN-470, "Written questions" below).
 
-**No npm, no TypeScript compiler, no bundler.** Every file here is the file
-Chrome actually loads — plain ES2020+ JavaScript, JSDoc `@typedef`s in
-`src/shared/types.js` standing in for compile-time types. The Fill engine
-comes the same way: a git submodule whose committed bundle is loaded as it
-is (below). Only `test/` (its test runner) and `store/` (esbuild, for the
-Store package only) have a `package.json`; nothing the extension loads
-depends on either.
+**No TypeScript compiler, no bundler.** Every file here is the file Chrome
+loads: plain ES2020+ JavaScript, with JSDoc `@typedef`s in
+`src/shared/types.js` in place of compile-time types. Only `test/` (its
+test runner) and `store/` (esbuild, for the Store package only) have a
+`package.json`; nothing the extension loads depends on either.
 
 ## The Fill engine (KAN-329, KAN-340): what fills the form
 
 The form is filled by the **Fill engine**, the TypeScript engine Apply
-(Lisul's autopilot) fills with too: one copy of every job system's filler
+(the autopilot) fills with too: one copy of every job system's filler
 and of the answer rules, so a fix lands in both. It lives in the private
 repo `workitjobs/fill-engine` and sits here as the submodule
 `fill-engine/`, **pinned to a commit on its `main`**. A person moves the
@@ -52,8 +45,8 @@ what a problem report and a fill event name) is the bundle's own `version`
 (the engine's package.json version and a hash of its src/), and
 `test/report.extension.spec.ts` checks a report carries what
 `node build.mjs --version` prints in the submodule.
-**A checkout needs `git submodule update --init` once**, or Chrome can't
-load `fill-engine/dist/engine.js` and every fill fails. The extension never
+Without the submodule (root `CLAUDE.md`, Layout) Chrome can't load
+`fill-engine/dist/engine.js` and every fill fails. The extension never
 builds it: `dist/engine.js` is committed in the engine repo.
 
 - **Two worlds.** The bundle runs in the page's own JavaScript world
@@ -79,7 +72,7 @@ builds it: `dist/engine.js` is committed in the engine repo.
   status rows (`lib-status.js`) and the panel (`overlay.js`),
   `workday.js` reads Workday's pages (the step shown, a settled step, the
   sign-in it fills) as `window.WIA.workday`, and `written-answers.js` the
-  questions that need writing (their rows, Generate or the student's
+  questions that need writing (their rows, the student's
   Claude, the student's edits of them) as `window.WIA.writtenAnswers`,
   and `batch-tab.js` a batch tab's side (`batch/state`, the walk's
   `batch/flags` and `batch/focus`, the submit watch) as `window.WIA.batchTab`,
@@ -179,8 +172,7 @@ builds it: `dist/engine.js` is committed in the engine repo.
   the engine checks them when it fills it (a choice gone since re-plans the
   field with what shows). They are capped (`stored-data.js`,
   `MAX_WORKDAY_TREES`): past the cap the entries saved longest ago are
-  dropped, and a dropped one is only read from the page again (KAN-471;
-  before, every tenant a student ever opened stayed for good). Tests: `test/workday-lists.extension.spec.ts`;
+  dropped, and a dropped one is only read from the page again (KAN-471). Tests: `test/workday-lists.extension.spec.ts`;
   `test/speed.extension.spec.ts` times each fake step (`workday`,
   `workday-2` to `workday-5`). Its own How Did You Hear About Us? is never read: the engine
   searches it for each source in turn (WorkIt, LinkedIn, then the rest) and
@@ -234,10 +226,8 @@ builds it: `dist/engine.js` is committed in the engine repo.
   the career sites' `/career*` and `/portalcareer*` pages of
   `*.successfactors.com|.eu` and `*.sapsf.com|.eu`, and on the employer
   career sites `*.jobs2web.com` and jobs.sap.com (backend AUTO_APPLY_HOSTS
-  the same six). Those two came in KAN-491: the API refused the feed's
-  ASSA ABLOY postings, and once it queued them a batch tab there had no
-  host access, so it showed no panel and its state fell to Needs you with
-  nothing saying why. There the panel says "Press Apply on this page and
+  the same six; a host missing from either leaves a batch tab with no
+  panel, in Needs you with nothing saying why, KAN-491). There the panel says "Press Apply on this page and
   sign in to SuccessFactors". A posting on a branded host (careers.acuityinc.com)
   gets the panel only once the student allows the site (site-access.js);
   its Apply goes on to the career site's sign-in. The sign-in and its Create an Account page are the
@@ -306,11 +296,10 @@ builds it: `dist/engine.js` is committed in the engine repo.
 - **The profile adapter gives only what WorkIt holds.** Name, email,
   phone, home, links, the default resume, the transcript, the latest school and the jobs from the
   bank, and the nine autofill answers, in the words the engine's rules
-  read. A school's `majors` is its `field_of_study`, the major alone since
-  KAN-891 (a form's Discipline once got "Computer Science, minor in
-  Economics"), and its `minors` the bank's minors, only when it names some:
-  an empty list tells the engine "none", which a bank read before KAN-891
-  can't say. The concentration has no engine fact yet. The home is the profile's free-text location (KAN-372) as the
+  read. A school's `majors` is its `field_of_study`, the major alone
+  (KAN-891: never "Computer Science, minor in Economics" in a form's
+  Discipline), and its `minors` the bank's minors, only when it names some:
+  an empty list tells the engine "none". The concentration has no engine fact yet. The home is the profile's free-text location (KAN-372) as the
   engine's `homePlace` reads it: a city with a US state ("Stony Brook, NY")
   or a city, region and country; anything less certain is left out, so the
   form's location questions and phone country stay the student's. Never
@@ -320,7 +309,7 @@ builds it: `dist/engine.js` is committed in the engine repo.
   start dates) stays the student's: the Plan lists it as a Missing fact and
   the overlay says "WorkIt has no answer for this". `POLICIES` holds no
   student's choice but `tick`, the kinds of box the engine may tick
-  (KAN-1037): WorkIt Auto Apply's defaults, every kind but marketing and
+  (KAN-1037): the WorkIt app's defaults, every kind but marketing and
   background checks, so a privacy consent or a truth statement is ticked
   and a box naming anything else stays the student's; "How did you hear?" is WorkIt in a text box; a list
   takes WorkIt, else LinkedIn in its own wording ("LinkedIn.com", "Job
@@ -346,8 +335,7 @@ builds it: `dist/engine.js` is committed in the engine repo.
   names them (Greenhouse, Lever, Ashby, Rippling, Workable, Eightfold,
   SmartRecruiters, Workday, Oracle, SuccessFactors, iCIMS, Waymo and TikTok/ByteDance). On any other page the overlay says
   WorkIt can't fill this job system yet and nothing is touched: there is
-  no generic filler any more (the old label-matching one filled most forms
-  wrong, and was deleted with its Greenhouse adapter in KAN-340).
+  no generic filler (a label-matching one filled most forms wrong).
   A closed job on a system it covers is told apart (`closedPosting`, in
   closed-posting.js): Greenhouse sends it to its board with `?error=true`,
   Workable to the account with `?not_found=true`, others say so on the
@@ -369,7 +357,7 @@ builds it: `dist/engine.js` is committed in the engine repo.
 
 The pointer (`fill-engine/`, a gitlink: the one engine commit this repo
 records) picks the engine for three things at once: this extension, Apply
-in a Developer checkout, and WorkIt Auto Apply, which downloads the build
+in a Developer checkout, and the WorkIt app, which downloads the build
 that `publish-engine.yml` signs on each merge to `main` that moves it. One
 PR moves it for all three. Nothing moves it for you: a merge in
 `workitjobs/fill-engine` changes nothing here.
@@ -379,8 +367,8 @@ PR moves it for all three. Nothing moves it for you: a merge in
    engine's `main`, usually that merge commit. CI checks that the commit's
    `dist/` is built from its `src/`, but not that the commit is on the
    engine's `main`: a commit from another branch would ship code that no
-   engine PR reviewed. The engine stopped making tags after v0.3.5. Its
-   `package.json` version names it (v0.3.48 at `66d8403`).
+   engine PR reviewed. The engine makes no tags: its `package.json`
+   version names a commit.
 2. **Branch here from a fresh `main`:**
    `npm run worktree -- KAN-123-engine-v0-3-49`.
 3. **Move the pointer.** `<commit>` is the engine commit, or `origin/main`
@@ -401,13 +389,12 @@ PR moves it for all three. Nothing moves it for you: a merge in
    pointer.
 4. **Decide three things in the same PR.**
    - **Can the apps that students have run it?** When the engine needs
-     something that only a newer WorkIt Auto Apply has, raise
+     something that only a newer WorkIt app has, raise
      `backend/app/scripts/engine_min_app.txt` to that app version. Older
      apps then keep the build before it. Otherwise leave the file alone.
    - **Must Store users get it now?** A pointer move alone publishes no
-     extension: Store users get the engine with the next `store/store.json`
-     bump. To ship it now, raise `version` there in this PR
-     (`../.github/CLAUDE.md`, "Publish extension to Chrome Web Store").
+     extension. How to ship it now: `../.github/CLAUDE.md`, "Publish
+     extension to Chrome Web Store".
    - **Can the Store's engine still read the new Rules table?** The API
      serves the pointer's `dist/rules-table.json` from the merge, but a Store
      user runs the engine of the version live in the Store until Chrome
@@ -416,8 +403,8 @@ PR moves it for all three. Nothing moves it for you: a merge in
      posting. Check it: load the new table into the live version's
      `dist/engine.store.js` with `loadRules`. When it refuses, serve the old
      table to the versions that need it, by the `X-WorkIt-Extension` header,
-     and raise the Store version in the same PR (e4ba603ad in #939 is a
-     start; it was reverted unused). Load each old version's own engine with
+     and raise the Store version in the same PR (e4ba603ad, reverted
+     unused, is a start). Load each old version's own engine with
      that table: one engine version number can cover several builds that
      take different tables (1.0.8 to 1.0.11 all say 0.3.58, but 1.0.8 and
      1.0.9 refuse the table 1.0.10 takes). Publishing the Store version
@@ -427,10 +414,10 @@ PR moves it for all three. Nothing moves it for you: a merge in
      Dashboard or Chrome's update service**
      (`https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx3&prodversion=131.0&x=id%3Dnejadaaigpkenldhafhhogbmhlfhabda%26uc`
      answers `version="…"`), never from `store/store.json`: a merge raises
-     that file whether the upload lands or not. On 2026-12-23 it said 1.0.12
-     while the Store served 1.0.1, its uploads failing since November, and
-     #939 nearly shipped a fix for Store users who did not exist. 1.0.1
-     (engine 0.3.5) fetches no table at all.
+     that file whether the upload lands or not (it once said 1.0.12 while
+     failed uploads left the Store on 1.0.1, and a fix nearly shipped for
+     Store users who did not exist). 1.0.1 (engine 0.3.5) fetches no table
+     at all.
 5. **Try it on your Mac.** Reload the unpacked extension in
    `chrome://extensions` and fill a posting that the change touches. For
    Apply, run `uv run apply rehearse <url>` from `apply-agent/`: a
@@ -448,7 +435,7 @@ PR moves it for all three. Nothing moves it for you: a merge in
      "Published". A failed run leaves students on the last build. Fix the
      cause, then run `gh workflow run publish-engine.yml --ref main`
      (`../.github/CLAUDE.md`, "Publish the Fill engine").
-   - WorkIt Auto Apply gets the build at its next launch, within 60 s of
+   - The WorkIt app gets the build at its next launch, within 60 s of
      the publish. An app that is running keeps its engine until it
      restarts.
    - Each teammate runs `git submodule update` after the pull. `git pull`
@@ -458,47 +445,25 @@ PR moves it for all three. Nothing moves it for you: a merge in
 last good commit, by the same steps. Keep `engine_min_app.txt` as it is,
 even when the bad PR raised it. An app takes the build with the highest
 min app that fits it, so a rollback that lowers the min app leaves the
-apps at the higher version on the bad build (found in a dry run,
-2026-11-16). The Store extension rolls back only with another
+apps at the higher version on the bad build. The Store extension rolls back only with another
 `store.json` bump.
 
 ## Two surfaces, one engine
 
-The build plan doc's "JobRight has two operating modes" framing, applied
-here:
+The extension fills the job system's page: a webapp page can't reach
+across the same-origin boundary into it. The webapp is a thin, optional
+bridge (`frontend/src/lib/autofill-extension.ts`, over
+`externally_connectable`): batch apply's open, status, show and close,
+the practice batch, the install check (`ping`) and the Workday Sign-Up
+link (`workday/signup-open`, which only opens it). The fill never
+depends on it.
 
-- **The extension is what actually fills a third-party ATS page.** This is
-  the only technically possible way to do it — a webapp page cannot reach
-  across the same-origin boundary into `greenhouse.io`'s DOM no matter how
-  it's built. Every competitor in the market research hits this same wall
-  and solves it the same way.
-- **The webapp's role is a thin, optional bridge** (`frontend/src/lib/
-  autofill-extension.ts`), using Chrome's `externally_connectable` to ask
-  batch apply to open (and fill) the queued applications, which jobs its
-  tabs show, and to switch to one of them, and onboarding's practice batch
-  and install check (`ping`, KAN-378), and Application Info's link to the Workday
-  Sign-Up page (`workday/signup-open`, which only opens it: no login
-  crosses) — nothing more. The job cards'
-  "Autofill ready" badge, `ping`'s first caller, was removed (KAN-278).
-  The extension's core function
-  never depends on this bridge: it works from its own panel on the job
-  page, bridge or no bridge.
-
-**`externally_connectable.matches` takes exact origins, never a glued
-prefix+wildcard.** `manifest.json` lists `http://localhost:3000/*` and the
-deployed webapp origins (`https://workitjobs.ai/*`,
-`https://workit-web-gamma.vercel.app/*`) by exact hostname —
-`https://workit-web*.vercel.app/*` looks like it should mean "any preview
-of this project" but Chrome refuses to even load the manifest over it
-("Invalid host wildcard"). A match pattern's wildcard can only be an
-entire leading subdomain label (`*.vercel.app` — valid, but matches *any*
-site on Vercel, not just this one), never a literal prefix fused with one.
-There is no Chrome-native way to express "any `workit-web-*` subdomain" —
-the honest tradeoff is that the webapp badge only lights up on origins
-listed here by hand, so a new preview URL (a different branch, a
-redeployed production domain) needs adding before the badge works there.
-Same category of limitation `backend/CLAUDE.md` already documents for
-Supabase's Redirect URLs allow-list, for the same underlying reason.
+**`externally_connectable.matches` takes exact origins.** Chrome refuses
+to load a manifest with a prefix fused to a wildcard
+(`https://workit-web*.vercel.app/*`: "Invalid host wildcard"), so each
+webapp origin is listed by hand, and a new one needs adding before the
+bridge answers it. Never `https://*.vercel.app/*`: it loads, but it lets any
+site on Vercel message the extension.
 
 ## Why it's user-triggered, not automatic
 
@@ -522,9 +487,7 @@ tenant's search, the frames inside them), so none of the panel's files
 load there: no observer, no listener, no timer past that one second, one
 message (`test/idle.extension.spec.ts` counts them in the content scripts'
 isolated world, `loadExtension`'s `probe`, and the extension files Chrome
-parsed; before KAN-749 all ten panel files ran in every frame of every
-such page, three frames: 30 files and two `visibilitychange` listeners,
-now 3 files and none). On a job page outside a batch the launcher asks
+parsed). On a job page outside a batch the launcher asks
 `panel/shell`, which checks the page is a job system's (`pageSystem`) and
 loads `SHELL_FILES` (`src/shared/content-scripts.js`) into that frame
 only, then draws only the edge tab. Nothing fills, nothing is read from the
@@ -532,9 +495,7 @@ form. **Any posting there, in
 WorkIt's feed or not**: nothing here asks the API whether it knows the
 job (the job card falls back to the engine's `jobNames`, the answer bank
 to the page's company), so a posting the student found anywhere fills as
-a feed job does (`test/any-site.extension.spec.ts`; live, 2026-10-28: a
-Discord Greenhouse posting not in the feed filled 15 of 17 required
-fields, and Lever, Ashby and Workday postings showed Autofill). The entry
+a feed job does (`test/any-site.extension.spec.ts`). The entry
 runs in every frame (`all_frames`), so a job system's form embedded in an
 employer's page (Greenhouse's `embed/job_app` iframe on Databricks',
 Stripe's or Airbnb's careers site) gets the edge tab and fills inside its
@@ -578,8 +539,8 @@ The options page's Sites You Allowed lists them with Remove
 (`sites/remove`: `chrome.permissions.remove`, then the scripts go);
 Chrome's own removal is followed at the worker's start and on
 `permissions.onRemoved`. Batch apply is unchanged: it opens only links the
-API names. Not covered yet: iCIMS Jibe and Workday on company hosts, and
-`tiktokusds.com`, which the engine's `jobOf` doesn't read.
+API names. Not covered yet: iCIMS Jibe on company hosts, which the
+engine's `jobOf` doesn't read.
 
 **The one other trigger is the student's own Auto Apply click** (KAN-305,
 KAN-370): batch apply fills the tabs it opened for that click (below). It
@@ -589,7 +550,7 @@ covers a tab the extension opened.
 
 ## Batch apply (KAN-370): five tabs at once, in Ready and Needs you groups
 
-`src/background/batch.js` replaced KAN-305's one-tab runner. The Auto Apply page's Start,
+In `src/background/batch.js`, the Auto Apply page's Start,
 and a job card's Auto Apply once it queues the job, send `run/open` over
 `externally_connectable`; the batch opens the queued applications, each in
 its own background tab in the window that asked, **at most `WINDOW` (5)
@@ -728,7 +689,7 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   leaves it when its tab opens again. A picked `run/open` takes its jobs
   out of the batch's `opened` (unless a tab shows one now), so a closed job
   picked in Up Next opens again even while the batch's other tabs are
-  open; before, it was passed over until the batch ended. Tests:
+  open. Tests:
   `test/tab-closed.extension.spec.ts`.
 - **A closed job leaves by itself (KAN-369).** A batch tab whose job system
   says the job is closed (`content/closed-posting.js`: Greenhouse's
@@ -765,7 +726,7 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   Manually a moment after, and it loads `/apply/applyManually`, then
   Create Account/Sign In (NVIDIA's social-first, with Sign in with email).
 - **Workday Sign-Up (KAN-369, KAN-479): the one login for every company.**
-  Decided on KAN-453 (team, 2026-10-31): v1 fills ONE registration email and
+  Decided on KAN-453: v1 fills ONE registration email and
   password the student sets, at every company's Workday, as Jobright and
   Simplify do; a generated password per company, saved encrypted on WorkIt,
   is a later paid feature (KAN-481, not built). **WorkIt makes no Workday
@@ -998,9 +959,8 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   tab's "Waiting for your Claude" line ends in a link to that page, on the
   webapp origin the student signed in on (`batch/answers-page`, a row's
   `link` in lib-status.js), so a student without Claude knows where to go.
-  Since KAN-424 that line is said once, under the "Waiting on Your
-  Claude" box's head (groups.js `waitingNote`, with Write with Claude),
-  not on each of its rows. Test: `test/paste.extension.spec.ts`, Lumen's
+  That line is said once, under the "Waiting on Your Claude" box's head
+  (groups.js `waitingNote`, with Write with Claude), not on each row. Test: `test/paste.extension.spec.ts`, Lumen's
   practice form queued as a real application (its one written question is all that needs the
   student, so the filled answer moves the tab to Ready; Harvey's other
   questions keep it in Needs you).
@@ -1018,11 +978,9 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   card** (KAN-369, KAN-424, `src/content/card-waiting.js`,
   `window.WIA.waitingCard`, a row card; the overlay asks it for the row
   the student pressed). Pressing the row already took them to the field,
-  where what they type is theirs; the card is a paste box. Until KAN-424
-  every waiting row carried a card with "Waiting 4 min", Write with
-  Claude, the box and Write it myself: five waiting questions were five
-  paste boxes, and the red box above them scrolled out of sight. Write
-  with Claude is now the waiting box's head, once; a flagged answer sent
+  where what they type is theirs; the card is a paste box. Only the opened
+  row has one: a card on every waiting row pushed the red box out of
+  sight. Write with Claude is the waiting box's head, once; a flagged answer sent
   back to their Claude (Rewrite), which stays in the red box, keeps it on
   its row. Save answer sends `batch/paste` → `PUT .../applications/{job}/written-answers`,
   the Written Answers page's route, so a pasted answer passes the same
@@ -1046,13 +1004,12 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   A Plan outside a batch (no application) uses the student's saved answers
   too, `GET .../answer-bank?company=` with the company the engine read off
   the page (`planQuestions` takes the bank as a function of it).
-  **Since W11 both routes answer the student's whole Answer bank**
-  (`docs/desktop_application_auto_apply.md`; backend
+  **Both routes answer the student's whole Answer bank** (W11,
+  `docs/desktop_application_auto_apply.md`; backend
   `app/auto_apply/answer_bank.py`), keyed by the folded wording, with
   `question` and `none` beside `answer` and `own`, and its version as the
   ETag: nothing in it is about one company, so `company` does nothing.
-  W11 changes no code here (decided 2026-11-20): the extension still
-  reads the bank fresh for each Plan, and sends no essay marker, so the
+  The extension reads the bank fresh for each Plan, and sends no essay marker, so the
   server can't tell a short question in words from an essay. The answer
   to a written question the tab sent stays on its application; a choice,
   and the student's words in a field the tab never sent, enter the bank,
@@ -1163,10 +1120,8 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   the brand colour for 3 seconds, in its own shadow host
   (`#workit-marks-host`), whose root is closed as the panel's is; it
   follows the field each frame while shown and never takes a click. **No
-  dot stays on the field** (KAN-424): an orange dot used to sit on a field
-  while its row needed the student, but its amber didn't match the panel's
-  red box and read as a stray blot on the employer's form; the panel's
-  boxes say what is left.
+  dot stays on the field** (KAN-424): it read as a stray blot on the
+  employer's form; the panel's boxes say what is left.
 - **A panel row takes the student to its field** (KAN-369, `overlay.js`'s
   `jump`): pressing a field's row (any row but a note; Enter on its label
   too) runs the walk's own `show(key)` (`batch-tab.js`, as
@@ -1208,7 +1163,7 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   Keep. A card shows on every failed field with a planned answer (not a
   file); the fill hands each Plan to `window.WIA.failedCard.use`. The card
   stores what the page showed on the row (`shows`), so the student's
-  later edit is a change from it: a click elsewhere no longer turns a
+  later edit is a change from it: a click elsewhere never turns a
   failed field showing a wrong value into "You answered this".
 - **The row card** (`row-card.js`, `window.WIA.rowCard`) is the one shape
   for every review state (failed, guessed, flagged, waiting on Claude): a
@@ -1257,16 +1212,12 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   Enter on the button arrives as its click; a form sent with no button is
   held from its `submit` event. A tab with nothing open is never held.
   Tests: `test/submit-warning.extension.spec.ts`.
-- **The tabs fill hidden; the student is never taken to one.** KAN-305's
-  runner showed its tab before the fill, because hidden fills by the
-  pre-engine filler left most dropdowns empty. The Fill engine does not
-  need that: five saved Greenhouse forms, and five live ones (filled only,
-  never submitted), filled in hidden tabs at once gave the same fields as
-  each filled in turn while shown (2026-10-25). Focus was ruled out: in a
-  page without focus, `focus()` fires no focus event, and react-select still
-  opens on the engine's press. The old filler waited 3 seconds for a
-  dropdown's options while a hidden tab ran its timers about once a second;
-  the engine waits 10 and never on a redraw.
+- **The tabs fill hidden; the student is never taken to one.** The Fill
+  engine fills a hidden tab as it fills a shown one (five saved and five
+  live Greenhouse forms gave the same fields). In a page without focus,
+  `focus()` fires no focus event, and react-select still opens on the
+  engine's press. A hidden tab runs its timers about once a second, so the
+  engine waits 10 seconds for a dropdown's options and never on a redraw.
 - **The panel goes on the page after the fill** (`content-script.js`), on
   every job system but Workday. Mounted first, it is a node Greenhouse's
   React app didn't render as it took over the document (hydration), so
@@ -1292,8 +1243,8 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   title and favicon need `tabs`). Injecting the fill does: `activeTab`
   doesn't cover a tab the batch opened, so `host_permissions` lists each
   hiring system auto apply takes, the same hosts as
-  `backend/app/auto_apply/hosts.py` (all eight job systems the engine
-  fills, KAN-370; TikTok's by its exact careers hosts, never all of
+  `backend/app/auto_apply/hosts.py` (every system in its `SYSTEM_HOSTS`,
+  KAN-370; TikTok's by its exact careers hosts, never all of
   tiktok.com or bytedance.com). A host added there
   is added to `manifest.json` in the same change, or its fills answer
   `not_allowed`. After pulling a manifest change, reload the unpacked
@@ -1313,16 +1264,15 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   `/jobs?gh_jid=<job>`. Its Submit posts to `/call_to_actions/<id>/form_submissions`
   (`SUBMIT_REQUESTS.waymo`, not proof alone: how it answers a refusal isn't
   recorded), and a closed posting's "Looks like you got lost" page is a
-  closed job. Until the engine's Waymo Filler both of Waymo's careers
-  hosts were left out (hosts.py's former `SKIP_EMBEDDING`).
+  closed job.
 - **A `?gh_jid=` link opens Greenhouse's own form when its board is
   the site's name** (KAN-424, `engine.js`'s `formFor`): stripe.com's
   link is board `stripe`, and when the Job Board API's job under that
   board is shown on the link's own host, the tab opens
   `job-boards.greenhouse.io/embed/job_app?for=<board>&token=<id>`. Stripe's
   link lands on the job's description, its form a page further behind
-  Apply, so a batch tab opened on it found no form and filled nothing
-  (live, 2026-10-28). Any other `?gh_jid=` link opens as below.
+  Apply, so a batch tab opened on it found no form and filled nothing.
+  Any other `?gh_jid=` link opens as below.
 - **A careers page that embeds Greenhouse is filled in its iframe**
   (KAN-369). A `?gh_jid=` link on a company's own site (hosts.py takes
   them all) whose board isn't the site's name opens as it is, and the fill runs in
@@ -1375,10 +1325,9 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   by hand on that form is lost (`test/workable.extension.spec.ts`). The
   draft is forgotten again as the page goes (`pagehide`): Workable can save
   it back after it was forgotten, seen as a flaky refill in that test.
-- **Nothing here waits on a redraw.** The first runner fill (before the
-  Fill engine) filled the name fields, then reported "No options appeared"
-  on every dropdown: its waits polled with `requestAnimationFrame`, which a
-  hidden tab never runs. A new wait in `src/` watches the DOM
+- **Nothing here waits on a redraw.** A hidden tab never runs
+  `requestAnimationFrame`: a wait that polled with it said "No options
+  appeared" on every dropdown. A new wait in `src/` watches the DOM
   (`MutationObserver`) with a `setTimeout` limit.
 - **The student's submit marks the application applied (KAN-374).** The
   extension never clicks, presses or sends a form's Submit; it only reads
@@ -1411,8 +1360,8 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   also need the page's hint after the answer, within 5 minutes. A job
   system with no `SUBMIT_REQUESTS` row (Workday, Eightfold, Rippling: no
   submit request of theirs is recorded) is marked from the page's hint
-  alone (its confirmation notice), weaker but no worse than before the
-  proof; a page script there can fake it. Add a row only from a recorded
+  alone (its confirmation notice), which is weaker: a page script there
+  can fake it. Add a row only from a recorded
   submit request. `webRequest` shows no install warning (Chrome's permissions
   list gives none; the hosts are already in `host_permissions`, which it
   also needs, for the request and its initiator), so adding it doesn't
@@ -1443,7 +1392,7 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   fakes only localhost (the API and webapp), so a test file run by hand
   can open a real posting in a batch tab with the fake student's profile
   and read what the form shows. It never submits; never commit one that
-  runs in CI. This is how Stripe's form-less link was found.
+  runs in CI.
 - **Tests** (`test/batch.extension.spec.ts`; KAN-373's resume, Skip,
   Workday slot and sign-in in `test/batch-sessions.extension.spec.ts`,
   with fake Workday tenants and sign-in pages in `fake-job-systems.ts`;
@@ -1503,10 +1452,7 @@ already on the form, and a queued job would open again in the next batch.
   link, else `POST /jobs/added-by-link` with `track_only` and the company
   and title the Fill engine reads (an added job, ADR 0008, as Apply's
   `record_applied`), then `POST /jobs/{id}/applied`, unless the stage is
-  already applied or later. Before, a tab nobody tracked marked nothing,
-  and Track on WorkIt shows only for a listed job, so a submit on a job
-  WorkIt doesn't list (Simbe Robotics' Lever form, 2026-11-03) never
-  reached the tracker. A filled tab still offers Track on WorkIt for a
+  already applied or later. A filled tab still offers Track on WorkIt for a
   listed job (`trackState` reads only a tab with a job as tracked). A tab
   the extension never filled is never marked: `batch/submitted` answers
   `untracked`, and the page says nothing. A page that names no company or
@@ -1588,12 +1534,12 @@ what storage looks like across versions.
   the extension. The popup's "Set Up WorkIt" button opens the same page
   on demand. **That page's own "I Already Have One" button is what keeps
   a finished student's route to onboarding's Practice step alive**
-  (`frontend/CLAUDE.md`'s Architecture section, `EXTENSION_STEP_PATH`):
-  this `install.js` no longer opens `/onboarding/applicant?step=extension`
-  directly the way it did before KAN-495, so if `/extension-setup` ever
-  sends a signed-in visitor to plain `/login` instead of that path, a
-  student who already finished onboarding lands on `/home` with no way
-  back to Practice (found in review, KAN-495).
+  (`frontend/docs/screens.md`, Applicant onboarding, and
+  `frontend/src/app/extension-setup/page.tsx`):
+  `install.js` opens only `/extension-setup`, so if that page ever sends a
+  signed-in visitor to plain `/login` instead of that path, a student who
+  already finished onboarding lands on `/home` with no way back to
+  Practice.
 - **Storage has a schema version** (`workit_storage_version`). Every
   install and update runs `migrateStorage`: each migration after the
   stored version, in order, once. **A change to what a stored key holds
@@ -1624,8 +1570,7 @@ asked on the form that first needs it, in that tab's panel (`overlay.js`'s
 `moments.js`'s `claimMoment` keeps which were shown in `chrome.storage.local`
 (`workit_moments`, by applicant id), one claim at a time, so five tabs
 finishing together show it once. A student who passes it by answers it in
-the webapp's Application Info (KAN-550; in Settings, `/settings/<part>`,
-since 2026-12-21) instead.
+the webapp's Application Info (in Settings, `/settings/<part>`) instead.
 
 - **The self-identification, on the first form that asks it.** Onboarding
   never asks gender, Hispanic or Latino, race, veteran or disability
@@ -1659,12 +1604,9 @@ since 2026-12-21) instead.
   batch); once its last one shows an answer it says `batch/written`, and
   whether Claude wrote any. When no batch tab still waits and Claude wrote
   for this batch, the tab that finished last asks for samples (Add Samples
-  opens the webapp's `/auto-apply/info#writing-samples`, Application Info's
-  Writing Samples, since KAN-550; the webapp forwards it to
-  `/settings/files#writing-samples` since Application Info moved into
-  Settings, 2026-12-21, so the extension needs no change;
-  `/profile#writing-samples`, which versions before it open, forwards
-  there too; Skip closes it), once, and
+  opens the webapp's `/auto-apply/info#writing-samples`, which forwards to
+  `/settings/files#writing-samples`, as does `/profile#writing-samples`,
+  which older versions open; Skip closes it), once, and
   never for a student who has some (`GET .../writing-samples`). A batch the
   student wrote all by hand doesn't ask: the samples are only for their
   Claude's style card.
@@ -1680,13 +1622,9 @@ since 2026-12-21) instead.
 
 `src/background/webapp-session.js` reads the signed-in session straight out
 of the WorkIt webapp's own `sb-*` cookie, via the `cookies` permission.
-**This replaced an earlier approach** — an independent sign-in
-(`auth.js` hitting Supabase's REST token endpoint directly, plus Google
-sign-in through `chrome.identity.launchWebAuthFlow`) — once asked for
-sign-in to go through the webapp instead. That earlier code is gone, not
-commented out; its reasoning is kept here rather than as dead code, and
-it's a reasonable fallback to reach for again if the cookie-reading
-approach turns out not to hold up (see Open Items).
+If that stops holding (Open items: a `@supabase/ssr` upgrade), the fallback
+is the extension's own sign-in it had before: Supabase's REST token
+endpoint, and Google through `chrome.identity.launchWebAuthFlow`.
 
 **Why `httpOnly` doesn't block this.** `frontend/src/lib/supabase/
 cookies.ts` sets `httpOnly: true` on every session cookie specifically so
@@ -1719,19 +1657,13 @@ in `frontend/node_modules`, not guessed:**
   extension can't import.
 
 **Reads cookies with `chrome.cookies.get({ url, name })`, one name at a
-time — never `getAll`.** Live-tested against a real signed-in session:
-`chrome.cookies.getAll()` came back empty under every filter shape tried
-(by `url`, by `domain`, by bare `name`, with no filter at all) despite
-`chrome.permissions.contains` confirming the host permission was actually
-granted and the cookie visibly present in DevTools — while `get()` with the
-exact cookie name found it every time. Since every cookie name this file
-needs is already known (the fixed key, plus its numbered chunks), there was
-never a real reason to enumerate with `getAll` in the first place; `get()`
-sidesteps whatever that was rather than depending on `getAll` getting
-fixed. `getCookie()` also always passes a real path (`${origin}/`), not a
-bare origin with no path at all — only confirmed working against an actual
-page path (`/dashboard`) during that same live test, so the bare-origin
-case is avoided rather than assumed safe.
+time — never `getAll`.** Against a real signed-in session,
+`chrome.cookies.getAll()` came back empty under every filter shape, with
+the host permission granted and the cookie present, while `get()` with the
+exact name found it every time. Every name this file needs is known (the
+fixed key and its numbered chunks), so nothing needs `getAll`.
+`getCookie()` always passes a real path (`${origin}/`): only a page path
+was confirmed to work, so a bare origin is avoided.
 
 **The extension never rotates the token; the webapp does, on request
 (KAN-465).** Supabase rotates the refresh_token on each use. If this
@@ -1795,41 +1727,34 @@ the row names the signed-in sender, who alone can read it back. The popup's Requ
 the host alone, no account in the row. The off switch (KAN-467) reads `GET
 /extension/config` (`routers/extension_config.py`), public and sent with no
 token: it names only the job systems turned off (its `link_pattern` is for
-WorkIt Auto Apply; the extension knows a system by the engine's `jobOf`). The Rules table (KAN-756's
+the WorkIt app; the extension knows a system by the engine's `jobOf`). The Rules table (KAN-756's
 contract, KAN-773; `src/background/rules.js`) is `POST /extension/rules/token`
 with the posting's link, then `GET /extension/rules` with that site token
 (`routers/extension_rules.py`): the account's watermarked copy of the
 engine's table for that one job system, below. Every fill sends `POST
 /fill-events` (KAN-476, `routers/fill_events.py`; "Fill numbers" below):
 counts and error names only, with the sender for the backend's daily cap.
-The rest are older:
 
-`src/background/api.js` mostly calls endpoints that already exist for the
-webapp: `GET /auth/me`, `GET /applicants/{id}/profile`, `GET
+`src/background/api.js` otherwise calls the webapp's own endpoints, with
+the same Bearer token: `GET /auth/me`, `GET /applicants/{id}/profile`, `GET
 /applicants/{id}/bank`, `GET /applicants/{id}/preferences`, `GET
 /applicants/{id}/autofill-answers`, `GET /applicants/{id}/resumes`, `POST
 /applicants/{id}/resumes` (Upload Resume on the Resume/CV row's card,
 KAN-424, the Resumes page's own upload), `GET
 /applicants/{id}/built-resumes` (plus `.../built-resumes/{id}/render`), and
-batch apply's `GET /applicants/{id}/applications/next`. All were already
-reachable with a Bearer token before the extension called them. One route
-exists only for this extension, `GET .../resumes/{resume_id}/bytes`,
-explained in its own section below, with why no existing endpoint was
-safe/usable from here. A third is batch
-apply's `PUT .../applications/{job_id}/fill` (KAN-370): the stage is the
-API's record of each tab, and no route set `needs_you` back to `queued`.
+batch apply's `GET /applicants/{id}/applications/next`. `GET
+.../resumes/{resume_id}/bytes` exists only for this extension ("Attaching
+the student's resume file" below).
 
 **The profile is fetched once at a time.** `getAutofillProfile` keeps the
-fetch under way and hands it to every caller that comes meanwhile: write
-early (`write-early.js`) fetches it as a batch starts, and a fast-loading
-tab's Plan used to ask the whole profile (eight calls, the resume's bytes
-among them) a second time beside it (KAN-369, seen on Rippling). A forced
+fetch under way and hands it to every caller that comes meanwhile, so
+write early (`write-early.js`) and a fast-loading tab's Plan never fetch
+the whole profile (eight calls, the resume's bytes among them) twice. A forced
 fetch (`force`, after an edit) never joins one under way, which may have
 started before the edit. A cached profile is used only for the account
 signed in, read from the access token's `sub` (`webapp-session.js`) with no
-API call: before KAN-312, one cached under ten minutes ago was used for
-whoever signed in next, so a second student on the same Chrome got the
-first one's name and answers. Nor does it stay on disk: a sign-out or
+API call, or a second student on the same Chrome gets the first one's
+name and answers (KAN-312). Nor does it stay on disk: a sign-out or
 another account's sign-in deletes the cached profile, each tab's switched
 résumé and the report previews (`account-data.js`, KAN-469), as soon as the
 webapp's session cookie changes (`auth.js`) or the next call reads the
@@ -1878,13 +1803,8 @@ sign-in email** (KAN-262). A seeker may apply with a different address than
 the one they sign in with, and My Profile is where they set it. Filling the
 sign-in email always would put the wrong address on every application.
 
-The backend needed **zero CORS changes** for this to work: MV3 extensions
-with a target host listed in `manifest.json`'s `host_permissions` bypass
-CORS entirely for fetches made from the background service worker — the
-browser trusts the extension's declared permission instead of requiring the
-server to opt in. This is standard, documented Chrome extension behavior,
-not something this prototype had to build. See Open Items for the one
-caveat (this is unverified against a live Chrome instance — see below).
+The backend needs **no CORS change**: the service worker's fetches to a
+host in `manifest.json`'s `host_permissions` bypass CORS.
 
 ## The Rules table from the API (KAN-773): fetched on posting open, memory only
 
@@ -2016,7 +1936,7 @@ the bank, with no new input: `experience_facts.prior_internships_count`
   and country (`address_line1`, `address_city`, `address_state`,
   `postal_code`, `address_country`). `engine.js`'s `homeAddress` gives
   them as `identity.home_address`, and the backend's `engine_profile.py`
-  builds the same for WorkIt Auto Apply: change the two together
+  builds the same for the WorkIt app: change the two together
   (`backend/tests/test_engine_profile.py` compares them, student by
   student). **The city, state and country are one place.** With any of the
   three given, none comes from the Profile's location, which may be
@@ -2027,11 +1947,7 @@ the bank, with no new input: `experience_facts.prior_internships_count`
   (through `homePlace`, with a stand-in city): a US state by name or code
   is its code and brings United States, "U.S." or "USA" is United States
   (the engine's sanctions rule reads only that), and a region abroad stays
-  as written ("Georgia" in the country Georgia is never GA). Until
-  2026-12-09 the location was the only source: one that is empty, or that
-  `homePlace` does not read ("Brooklyn", "Brooklyn NY" with no comma),
-  gave none of the three, and Workable's "Include your city, region, and
-  country" field got "<street>, <ZIP>". The engine prints only the parts
+  as written ("Georgia" in the country Georgia is never GA). The engine prints only the parts
   it is given. Never fill a missing part from the ZIP code here. A fix
   report's redactor (`report.js` `profileWords`) takes the street and
   the ZIP code, never the city: it splits a value into words, and a city
@@ -2099,32 +2015,13 @@ real file input is directly targetable underneath both.
   response body (`backend/app/routers/built_resumes.py`'s
   `RenderResponse.pdf`), the same render the resume editor's own preview
   uses.
-- **A new backend route.** An uploaded resume's
-  first implementation read `GET .../resumes/{id}/file`, the webapp
-  preview's 5-minute signed Storage URL, and fetched it directly from the
-  background worker. That shipped, was reasoned as safe (MV3 background
-  workers bypass CORS for `manifest.json`'s listed `host_permissions`,
-  which cover this API's origins), and was even checked live: a
-  cross-origin `fetch()` to this project's `/storage/v1/object/sign/...`
-  endpoint from the webapp's own tab came back `type: "cors"` — a real,
-  readable response, not the `TypeError: Failed to fetch` a true CORS
-  block throws. **It still didn't attach from inside a real loaded
-  extension** — the one check that manual test couldn't stand in for.
-  Signed Storage URLs live on Storage's own domain, outside this
-  extension's `host_permissions` entirely, so that fetch answers to
-  whatever CORS policy the Storage bucket itself has — and the live
-  failure says that policy allows the webapp's own origin (which my manual
-  test used) without necessarily allowing a `chrome-extension://` one. The
-  fix was the one this section used to name as a fallback: `GET
+- **An uploaded resume's bytes come from the API's own origin**: `GET
   /applicants/{id}/resumes/{resume_id}/bytes`
   (`backend/app/routers/resumes.py`'s `get_resume_file_bytes`) downloads
-  the file server-side (Supabase's Python client, no browser CORS
-  involved) and returns the raw bytes from this API's own origin instead
-  — an origin `host_permissions` already trusts, so there is no third
-  party's CORS policy left to depend on. `background/api.js`'s
-  `apiFetch`/`apiFetchBinary` now share one `apiRequest` helper (session
-  check, Bearer header, base URL) so this one binary-response endpoint
-  didn't need its own copy of that logic.
+  the file server-side. Never fetch the signed Storage URL (`GET
+  .../resumes/{id}/file`) from the extension: Storage's CORS refuses
+  `chrome-extension://` origins, and its domain is outside
+  `host_permissions`.
 - **Best-effort, like the visa-filter fallback above.** No resume, or any
   fetch failure along the way, collapses to the same thing — `resume:
   null` — rather than failing the whole profile load over one field. The
@@ -2167,8 +2064,7 @@ essays, and its drafts but a file; `engine.js`'s `planRows`), and the
 overlay lists each as "needs_writing" (`lib-status.js`). **WorkIt calls
 no model for them**, on any tab: the student's own Claude writes them
 through the connector, or the student pastes their own on the webapp's
-Written Answers page, exactly as on a batch tab (below). The server's
-essay-answer route (KAN-164) is gone.
+Written Answers page, exactly as on a batch tab (below).
 
 - **A saved answer fills first.** The Plan's Answer bank (`GET
   .../answer-bank?company=`) fills any question the student (or their
@@ -2203,8 +2099,7 @@ essay-answer route (KAN-164) is gone.
   is that field's row, once** (KAN-513, the engine's `plan.handed`,
   `planRows`'s `handed`): red, with the Plan's reason ("The form asks you
   to accept its AI policy. Answer it yourself."), and pressing it goes to
-  the field as any row does. Before, the field showed twice, a "Left for
-  you" note and its row under Need Your Answer. Only a handoff that is no
+  the field as any row does, never also a "Left for you" note. Only a handoff that is no
   field's (a posting that speaks to AI agents, a honeypot, a screener)
   stays a "Left for you" note. Tests: `test/handed-off.extension.spec.ts`.
 - **A letter for an upload goes up as a PDF.** An optional cover letter
@@ -2236,10 +2131,10 @@ click** (`event.isTrusted`, through `ui.js`'s `trusted`, which `button()`
 and row-card buttons use): Disconnect Claude, Send report, a Choose a Resume row, Upload Resume, the job card, Tailor,
 Fill Again, Next job / Next tab, Looks right, Keep, Rewrite, Save answer,
 Stop and Skip, Skip this job, I submitted this, I didn't submit this,
-the essay banner's Generate, the self-ID Save. The marks' root (`marks.js`, the ring) is closed too. Tests: the test copies of the extension
+the self-ID Save. The marks' root (`marks.js`, the ring) is closed too. Tests: the test copies of the extension
 (`loaded-extension.ts` `openPanel`, over `CLOSED_ROOT_FILES`: panel.js and marks.js) open both roots, since Playwright's
 locators can't reach a closed one; `loadExtension(..., { closedPanel: true })`
-keeps them closed (`test/panel-closed.extension.spec.ts`). There is no bottom-right card any more, and the toolbar
+keeps them closed (`test/panel-closed.extension.spec.ts`). The toolbar
 popup has no fill controls. The whole panel is white, the body as well as
 the header (a gray body made every card read as a gray slab); its cards keep
 their borders. The header holds WorkIt's logo as the webapp draws it (the
@@ -2262,12 +2157,12 @@ slot by name, `panel.slot(name)`, and adds its styles with
 | `coverage` | the coverage badge before a fill (Fully supported, Partly supported, Not supported) and its one line | coverage.js |
 | `primary` | the one big button, fixed at the panel's bottom; `panel.setPrimary({ label, onPress, secondary })` or `panel.fillButton(label)` | Autofill This Page / Fill this step (launcher.js), then primary.js: "Next: N need you", Review and submit, Go to Save and Continue, Fill Again's question |
 | `tab:<id>` | a tab's body; `panel.addTab({ id, label })` adds one, the strip shows from two | `tab:autofill`, the only one (KAN-424): overlay.js's summary, essay banner, moment cards, parts and rows |
-| `settings` | the settings view, shown by the ⋯ menu's Settings in place of the tab's body (`panel.showSettings`; `panel.onView(hook)` hears it open) | panel-settings.js: Claude connection, Open the panel by itself, Report a problem, Workday Sign-Up, Back |
+| `settings` | the settings view, shown by the ⋯ menu's Settings in place of the tab's body (`panel.showSettings`; `panel.onView(hook)` hears it open) | panel-settings.js: Claude connection, Open the panel by itself, Send fill numbers, Report a problem, Workday Sign-Up, Back |
 | `report` | Report a problem, shown in place of the tab's body; open it with `window.WIA.reportCard.open({ trigger, field })` | report.js: the preview, Which field is wrong?, the note, Exactly what WorkIt sends, Send report, Back |
 | `check` | Check before Submit, shown in place of the tab's body; `window.WIA.presubmit.open()` | presubmit.js: every answer on the page, flagged first, Back |
 
 **The frame (KAN-369 Q4-Q6).** Top to bottom: the header (WorkIt, ⋯,
-Close: Close is the old Collapse, `data-collapse`); the batch line, job
+Close, `data-collapse`); the batch line, job
 card and tab strip, fixed (they never scroll, in every state but signed
 out, where panel-states.js hides the tabs); the tab's body or a view
 (settings, report), which scrolls (`.scroll`); and the `primary` slot,
@@ -2287,8 +2182,7 @@ open it with `menuItem(host, name)` (test/loaded-extension.ts).
 
 **One view (KAN-424).** The shell makes one tab, Autofill, so the strip
 (the webapp's segmented control, `.tabs`, which `addTab` shows from two)
-stays hidden. The Resume tab (KAN-399) and the Answers tab (KAN-400) are
-gone: a student rarely switches résumés mid-fill, and a written answer is
+stays hidden. There is no Resume or Answers tab: a student rarely switches résumés mid-fill, and a written answer is
 a field like the rest, only one that asks more of them. The résumé's
 actions are the Resume/CV row's card (resume-card.js, "The résumé's card"
 below) and the written answers a box in the list (card-written.js,
@@ -2314,8 +2208,8 @@ job page outside a batch shows only the edge tab, with Autofill This Page
 behind it; other pages show nothing. The student's press on Autofill This
 Page opens it (it is open already).
 
-**The edge tab** replaces the old "WorkIt" pill: Close (the header's
-×, `data-close` kept for older tests) leaves it on the right edge. It is
+**The edge tab**: Close (the header's ×, `data-close` kept for older
+tests) leaves it on the right edge. It is
 dragged up and down (a move under 4 px is a press, which opens the panel);
 its ⋯ menu has **Hide until next visit** (this page only: the next page
 load shows it again), **Hide on this site** and **Hide everywhere**
@@ -2342,8 +2236,7 @@ answers). A job page with no shell yet gets one, open; any other tab gets
 its popup back and opened. Signed out, the popup is one line ("Sign in
 to WorkIt to fill job applications.") and **Sign In to WorkIt** (KAN-424):
 the popup reads the session each time it opens, so it needs no Check Again
-button, and it no longer explains that the extension borrows the website's
-sign-in. Off job pages the popup shows who is signed in and is
+button. Off job pages the popup shows who is signed in and is
 **tailored to what the student is doing, not to whether the website is
 open** (KAN-424, `background/popup-home.js`, `popup/home`), with that
 case's one next step as its button: during a batch, "Your Batch", its
@@ -2395,10 +2288,8 @@ walk). One purple button at the panel's bottom (KAN-369 Q5):
   an answer**: it never moves on past a mistake and never leaves the tab.
   "of 3" counts every field that has been red on this page since the fill
   (`seenRed`), so the first number climbs as the student answers them. It
-  replaced "Next: 3 need you" (KAN-396), which ran Next Thing: each press
-  moved on whether the field was answered or not, and in a batch tab went
-  to another tab while this one still had open mistakes; its words also
-  read like "next job". Next Thing itself is Alt+N's (below). What the
+  never runs Next Thing, which moves on whether the field was answered or
+  not and leaves the tab with open mistakes; Next Thing is Alt+N's (below). What the
   button answers shows under it (`[data-said]`).
 - **Review and submit** once nothing is red (amber guesses may be left:
   Alt+N still walks them): opens **Check before Submit** (below), and
@@ -2420,15 +2311,14 @@ walk). One purple button at the panel's bottom (KAN-369 Q5):
   button reads (so a batch tab with nothing left still walks on to the
   next tab). Tests press it with `globalThis.workitCommand`
   (`pressNextThing` in test/loaded-extension.ts).
-- **There is no count line** (KAN-424). The Autofill tab's `.summary`
-  ("Required 12 of 14 filled · 3 need you · 1 waiting on Claude") said
-  the button's count again; the checklist's box titles and folded lines
-  (groups.js) carry the counts now, by the same rules.
+- **There is no count line** (KAN-424): it said the button's count again.
+  The checklist's box titles and folded lines (groups.js) carry the
+  counts, by the same rules.
 - **Fill Again** is the ⋯ menu's; it asks once, over the button, "This
   replaces what you changed on this page.", with Fill Again and Cancel;
   Cancel changes nothing.
-- Outside a batch the fill now reads back the student's edits too
-  (content-script.js `watchEdits`, which only a batch ran before), so a row
+- Outside a batch the fill reads back the student's edits too
+  (content-script.js `watchEdits`), so a row
   they answer stops being open and the button can reach Review and submit;
   their answers are still saved only in a batch (keepOwn, card-guess.js).
 - While a Workday step fills, the button reads "Filling…", disabled; the
@@ -2441,7 +2331,7 @@ iframe) gets the edge tab and the panel inside the iframe, and its Autofill
 This Page fills that frame (`panel/fill` uses `sender.frameId`). The
 company page itself, like any host the manifest doesn't list, gets
 nothing: no edge tab, and the toolbar icon opens the popup, which has no
-fill controls since KAN-394.
+fill controls.
 
 Tests: `test/panel-primary.extension.spec.ts` ("Answer 1 of N" against
 the red box, staying on the first red field; Alt+N; Review and submit
@@ -2633,8 +2523,8 @@ report.js everywhere it is: `CONTENT_SCRIPT_FILES` and `SHELL_FILES`) and `src/b
   sentence with Try again (or the same button, which retries), never a
   status code or the route's raw words.
 - **No answer, and too old** (KAN-466): `api.js`'s `apiRequest` gives every
-  call a time limit (20 s; 60 s for a file's bytes or an upload, 90 s for an
-  essay draft). A call past it, a network error ("Failed to fetch") and a
+  call a time limit (20 s; 60 s for a file's bytes or an upload, 10 s for the
+  Rules table). A call past it, a network error ("Failed to fetch") and a
   5xx with no words of the route's all say "WorkIt didn't answer. Try again
   in a minute." Every call sends `X-WorkIt-Extension: <manifest version>`;
   the API answers 426 below its `MIN_EXTENSION_VERSION` (default 0.0.0,
@@ -2672,8 +2562,8 @@ after panel.js everywhere panel.js is (`CONTENT_SCRIPT_FILES`,
   logo when the API has one (in a 40 px tile; gone if the page won't load
   it), the title on up to two lines, then one line of company, place (`location_label`) and pay ("$45–$55 an
   hour"), and the Match score as a small ring
-  (purple) with its band (four since 2026-11-10: Weak, Fair from 40, Good
-  from 65, Excellent from 80, as frontend/src/lib/match.ts; Store 1.0.7), and "You applied on Oct 25" at the applied
+  (purple) with its band (Weak, Fair from 40, Good from 65, Excellent
+  from 80, as frontend/src/lib/match.ts: change both together), and "You applied on Oct 25" at the applied
   stage. No application, or signed out: the engine's `jobNames` read gives
   title and company only. No score: no ring. **A job WorkIt has is a link**
   (KAN-424): the whole card (`.job[role=link]`, Enter too) opens its job
@@ -2777,7 +2667,7 @@ show its sentence ("You've sent a lot of reports today. Try again
 tomorrow."). The toolbar popup's Report a problem sends the page's
 parts, its context and the note only (`sendReport`). **The Web Store
 listing's privacy practices must declare it** (the posting link, the form's
-structure and the student's note leave the extension): for Lisul, before
+structure and the student's note leave the extension): for the team, before
 release.
 
 ## The Autofill tab's checklist (KAN-397, KAN-369 Q1-Q3)
@@ -2805,8 +2695,7 @@ head `.section-head`). Notes (content-script.js's) stand above them.
   field ends in; ClockCountdown, Circle and CircleNotch at regular), drawn
   as a CSS mask over its token colour with the webapp's 5-unit outline
   (`groups.js`'s `glyph`, paths copied from `@phosphor-icons/react`), so the
-  panel's checklist reads as the website's icons do. Before KAN-424 they
-  were ✓, ? and ! typed into coloured circles. A field the engine
+  panel's checklist reads as the website's icons do. A field the engine
   reports filled (its `fillengine:field` done event) turns green at once;
   the fill's answer then sets every row as WorkIt read it back.
 - **Order (Q2).** The page's order: each row (a section by its first
@@ -2829,10 +2718,8 @@ head `.section-head`). Notes (content-script.js's) stand above them.
   required questions the form isn't asking now). **A filled row the
   student is working with stays in sight** above the folded line: the one
   they pressed (`data-open`, `data-current`) or one holding a row card (a
-  guess they said looks right keeps its Undo there). Before KAN-424 every
-  filled row was listed in full and red and amber rose to the top of their
-  section, which buried the two rows that mattered under twenty that
-  didn't.
+  guess they said looks right keeps its Undo there). Folding keeps the
+  rows that matter from being buried under twenty that don't.
 - **Repeated sections (Q3).** A field labelled "<Section> <n> / <part>"
   (Workday's panels, and Greenhouse's Employment block, which the engine
   labels the same way) or named "<part>--<n>" (Greenhouse's Education
@@ -2910,7 +2797,8 @@ cover letter waiting). `fake-api.ts` records each `redo` and its steer in
 `src/content/panel-settings.js` fills the `settings` slot (loaded after
 panel-top.js everywhere it is: `CONTENT_SCRIPT_FILES`,
 `SHELL_FILES`); `src/background/panel-settings.js` answers
-its messages. The gear shows it in place of the tabs; Back returns.
+its messages. The ⋯ menu's Settings shows it in place of the tab's body;
+Back returns.
 
 - **Claude**: "Your Claude is connected." with **Disconnect** (`DELETE
   /applicants/{id}/connector`, which revokes the sign-in at once, as the
@@ -2919,7 +2807,7 @@ its messages. The gear shows it in place of the tabs; Back returns.
   `/connect/claude/add`, which goes on to Claude's Add Custom Connector
   dialog). Signed out: "Sign in to WorkIt to connect your Claude." The
   state (`settings/read`, `GET .../connector`) is read again each time the
-  gear opens the view and when the student comes back to the tab.
+  view opens and when the student comes back to the tab.
   A read that fails says "WorkIt couldn't check your Claude." with **Try
   again**, which reads it again (KAN-401).
 - **Open the panel by itself** (on by default): `panel_auto_open` in
@@ -2928,7 +2816,8 @@ its messages. The gear shows it in place of the tabs; Back returns.
   collapse does; the student opens it. Outside a batch nothing opens by
   itself anyway.
 - **Report a problem**: opens the report card
-  (`window.WIA.reportCard.open()`, report.js), as the header's ⚑ does.
+  (`window.WIA.reportCard.open()`, report.js), as the ⋯ menu's Report a
+  problem does.
 - **Workday Sign-Up**: opens the extension's options page
   (`workday/signup-open`). No password field is ever in the panel: it
   lives in the employer's page.
@@ -2989,8 +2878,8 @@ opened row only), from `src/background/resume-tab.js` (`resume/tab`,
 `resume/file`, `resume/choose`, `resume/upload`). The row is the file field
 the attached résumé went into, or a file field labelled résumé or CV
 (`isResume`, from the fill's Plan that content-script.js hands over with
-`resumeCard.use(fixesOf(prepared))`). It used to be a tab of its own,
-which read as a step every application needed.
+`resumeCard.use(fixesOf(prepared))`). It is no tab of its own: a tab
+read as a step every application needed.
 
 - **Attached**: "Attached · Uploaded file" (or Built in WorkIt, Tailored
   for this job), the file's name, **Change** and **Preview** (the file,
@@ -3082,15 +2971,12 @@ was: a guess with Looks right, or a change with Save for next time. A
 failed delete says "WorkIt couldn't undo it. Try again." Tests:
 `test/batch.extension.spec.ts` (the walk, the save, Undo of a change, the
 next form), `test/greenhouse.spec.ts` (the batch skips self-ID and legal;
-Undo after Looks right ×N). Since KAN-775 the engine guesses no box that
-names arbitration (Coinbase's is the student's, Needs you), so that test
-puts its own guessed legal box in the panel to check the batch skips it;
-it had expected Coinbase's box guessed, and failed on every PR that ran
-the extension's tests after the pin moved. Since KAN-1004 (engine
-`2813a10`) the engine ticks a box only when every word of it is a kind of
-consent the student chose, so Coinbase's "may use AI tools" box is the
-student's as well, and the test puts both of its consent boxes in the
-panel.
+Undo after Looks right ×N). The engine guesses no box that names
+arbitration (KAN-775) and ticks a box only when every word of it is a
+kind of consent the student chose (KAN-1004), so Coinbase's boxes are the
+student's: that test puts its own guessed legal box and both consent
+boxes in the panel. A test that expects an engine guess breaks when the
+pointer moves; check such tests in the pointer's PR.
 
 Both of the extension's surfaces, the popup and the panel, follow
 WorkIt's design system (`frontend/docs/design.md`). **The tokens are
@@ -3114,6 +3000,9 @@ overlay uses the system font.
 
 ## Conventions
 
+- **When a fill stops,** the background service worker's console
+  (`chrome://extensions`, this extension, "service worker") shows the
+  error first.
 - **Plain scripts, shared globals, explicit load order** in `src/content/`:
   Chrome's static `content_scripts` declaration (and `chrome.scripting
   .executeScript`'s `files` array) don't support ES modules, so these files
@@ -3136,6 +3025,12 @@ overlay uses the system font.
   worker, because a service worker can be killed and restarted by Chrome
   at any time — it's the one place session state can actually live, not
   the popup (which is destroyed every time it closes).
+- **The toolbar icons are rendered from the webapp's own icon**
+  (KAN-424): `icons/icon-{16,32,48,128}.png` are
+  `frontend/public/workit-icon.svg` (the favicon's source) drawn by
+  `test/render-icons.mjs` (`node autofiller_extension/test/render-icons.mjs`,
+  after `npm --prefix autofiller_extension/test ci`). Run it again whenever
+  that SVG changes.
 
 ## The Store build and the extension ID (KAN-463)
 
@@ -3188,19 +3083,18 @@ the zip back (minified, the banner, no source map, one engine file);
 with a fake server answering `localhost:8000/health` and checks it calls only
 `api.workitjobs.ai`, answers the site's ping, opens Start batch's tabs and
 fills one.
-KAN-447's publish workflow uploads this zip; the Store version is
-`store/store.json`'s, so a release bumps it there.
+The publish workflow uploads this zip, at `store/store.json`'s version
+(`../.github/CLAUDE.md`, "Publish extension to Chrome Web Store").
 
 **One extension ID.** `manifest.json`'s `key` is the one place it is set:
 Chrome derives the ID from it (`store/extension-id.mjs`), the tests take it
 from there (`test/loaded-extension.ts`), and the website's
 `EXTENSION_ID` (`frontend/src/lib/autofill-extension.ts`) is written from it
-(`test/extension-id.spec.ts` fails while they differ). Since KAN-447
-(2026-11-03) it is the Store item's key (`nejadaaigpkenldhafhhogbmhlfhabda`);
-the dev key's ID was `cpklhdkoafegnndlafmiceehfloodjgi`. Apply's accounts
-host names the ID too (`apply-agent/src/apply/native_host.py`, `EXTENSION_ID`):
-it kept the dev key's till 2026-11-26, so Chrome refused Use My Apply
-Accounts, and `test_native_host.py`, now in CI, fails while they differ. To
+(`test/extension-id.spec.ts` fails while they differ). It is the Store
+item's key (`nejadaaigpkenldhafhhogbmhlfhabda`). Apply's accounts host
+names the ID too (`apply-agent/src/apply/native_host.py`, `EXTENSION_ID`):
+a stale ID there makes Chrome refuse Use My Apply Accounts, so
+`test_native_host.py`, in CI, fails while they differ. To
 set a key again (a person's step, with the Developer Dashboard):
 
 1. Dashboard → the WorkIt item → **Package** → **View public key**. Copy the
@@ -3214,21 +3108,10 @@ set a key again (a person's step, with the Developer Dashboard):
 
 ## Open items
 
-Flagged here rather than silently deferred — the user asked for a
-prototype open to reorganization, and this is the honest list of what that
-openness covers:
-
-- **The loaded extension's round trip is not yet confirmed live
-  (KAN-340).** The engine path (`engine.js`'s `planFill`, `fillOrder`,
-  `fieldResult`, with the bundle from `ENGINE_FILES`) filled live
-  Greenhouse forms (Arc Boat Company's, Pure Storage's, 2026-10-22) with a
-  dummy profile and sent nothing; what no test reaches is the Chrome glue:
-  `injectFill`'s MAIN-world load, `fill/plan` and `fill/field` through
-  `executeScript`, and the resume's `.../bytes` fetch. Load it unpacked,
-  sign in as a test student, run it on a Greenhouse posting with an essay
-  question, and never press Submit. If a fill stops, the background
-  service worker's console (`chrome://extensions` → this extension →
-  "service worker") shows the error first.
+- **The Store item moves to the WorkIt publisher** (KAN-1087,
+  `../docs/secrets.md`, Still open): the new item has its own ID, so the
+  manifest's `key` and every place that names the old item's ID change
+  with it.
 - **No session at all if `@supabase/ssr` or `@supabase/supabase-js` get
   upgraded.** The cookie name, the `base64-` prefix, and the chunking
   threshold are that package's internal implementation, not a published
@@ -3237,21 +3120,20 @@ openness covers:
   Worth a quick recheck against `node_modules/@supabase/ssr/src/
   cookies.ts` and `utils/chunker.ts` after any `@supabase/ssr` or
   `@supabase/supabase-js` version bump in `frontend/package.json`.
-- **Six job systems not yet checked live through the loaded extension
+- **Not every job system is checked live through the loaded extension
   (KAN-341).** Lever, Ashby, Rippling, Workable and Eightfold filled live
   forms through this fill path in a test browser, not the loaded
   extension; Workday was not filled live at all (it needs a signed-in
-  student). Auto apply takes all seven since KAN-370 (`hosts.py`).
-  Rippling has since filled two live forms end to end through a batch tab
-  of the loaded extension (KAN-369, 2026-10-25), cover letter included.
-- **One school, and no phone country.** The adapter gives the engine the
+  student). Auto apply takes every system in `SYSTEM_HOSTS`
+  (`backend/app/auto_apply/hosts.py`).
+  Rippling has filled two live forms end to end through a batch tab of
+  the loaded extension, cover letter included.
+- **One school.** The adapter gives the engine the
   latest education entry as the school; the earlier ones go only as
   `education.past_schools` (school, degree, end), which the high-school and
   "degrees completed" rules read, with `degree_level_now` (Undergraduate or
   Graduate) while the latest degree is unfinished. The bank's skills go as
-  `experience_facts.skills`, a "Languages" group first. WorkIt holds no place
-  the student lives, so Greenhouse's Country picker beside Phone is left for
-  the student.
+  `experience_facts.skills`, a "Languages" group first.
 - **"Never served" is its own answer.** WorkIt's `veteran_status` adds
   `not_veteran` ("I am not a veteran"), which answers "Are you a veteran?",
   "have you ever served?" (No) and a branch or status (N/A).
@@ -3263,14 +3145,3 @@ openness covers:
   saves the parts (`first_name`, `middle_name`, `last_name` on GET
   .../profile), the fill uses them, and a middle name goes only where a
   form asks for the full legal name.
-- **The manifest's `key` is still the dev key, not the Store item's**
-  (KAN-463). Until someone swaps it (below, "The Store build and the
-  extension ID"), a Store-installed extension has another ID and doesn't
-  answer the website.
-- **The toolbar icons are rendered from the webapp's own icon**
-  (KAN-424): `icons/icon-{16,32,48,128}.png` are
-  `frontend/public/workit-icon.svg` (the favicon's source) drawn by
-  `test/render-icons.mjs` (`node autofiller_extension/test/render-icons.mjs`,
-  after `npm --prefix autofiller_extension/test ci`). Run it again whenever
-  that SVG changes. The old `icons/icon.png`, a briefcase W from before the
-  logo, is gone.

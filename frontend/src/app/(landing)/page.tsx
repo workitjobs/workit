@@ -34,18 +34,18 @@ export const metadata: Metadata = {
 };
 
 /**
- * The page at /, redesigned in KAN-923 after Calendly's home page
- * (frontend/docs/home-page-review.md) and being redrawn section by section
- * since (frontend/docs/home-page-makeover-brief.md says what was tried):
+ * The page at /, redesigned in KAN-923 after Calendly's home page and
+ * redrawn section by section since:
  * the hero says what WorkIt is, then each section leads into the next:
  * proof the jobs are real (the logo strip), where applications get lost
  * (the problems), why WorkIt exists over the whole pipeline as four cells
  * of the drafting grid, each product in depth, and get started
  * (closing-cta.tsx), which runs into the footer. The FAQ went on 2026-11-19 (the
  * user's call); its questions are on the Help Center's page. Every
- * animation sits in a `StudioBox`; only the product sections pin. The
- * scenes this replaced (the city hero, the bridge, the pinned tour, the 3D
- * pipeline, the applications route) and three the user took out on
+ * animation sits in a `StudioBox`; nothing pins: each product section's
+ * rows open on their own (product-accordion.tsx). The city is the hero's
+ * picture again (hero-city.tsx). The scenes this replaced (the bridge, the
+ * pinned tour, the 3D pipeline, the applications route) and three the user took out on
  * 2026-11-19 (the statement and the journey, archived; the closing call
  * to action, deleted) are off the page; the archived ones' files stay. Every call to
  * action leads into the app's own sign-up, log-in or OAuth flow.

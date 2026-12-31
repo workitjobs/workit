@@ -214,7 +214,7 @@ only; and no test could run it, since the tests' throwaway database has
 no Supabase Auth. API keys pasted into Claude were also dropped:
 Anthropic's connector directory takes OAuth only.
 
-## WorkIt Auto Apply's sign-in (the desktop app, KAN-723)
+## The WorkIt app's sign-in (the desktop app, KAN-723)
 
 The desktop app gets a Supabase session of its own through the student's
 own browser, with no port (D12 of `desktop_application_auto_apply.md`,
@@ -243,7 +243,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   would sign each other out, and a reused token can end the session.
 - **WorkIt keeps the new session's id as the app's** (`app_sessions`,
   kind `app`), read from the access token's `session_id`. Only such a
-  session downloads the Fill engine: "WorkIt Auto Apply's web view",
+  session downloads the Fill engine: "WorkIt for Mac's web view",
   below, says why.
 - **PKCE makes a code useless to anyone but the app that asked.** A
   program that catches the `workit-auto-apply://` link, or a code pasted
@@ -319,7 +319,7 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   ignores them and is always on the live WorkIt. The local API's database
   needs the migration too.
 
-## WorkIt Auto Apply's web view (D36, W14)
+## WorkIt for Mac's web view (D36, W14)
 
 The app's window shows the website's own signed-in pages in a web view
 (D36 of `desktop_application_auto_apply.md`). The web view needs a
@@ -580,7 +580,7 @@ Mac would show it.
   window, and check that its web view lands on Home signed in, that a
   reload keeps it signed in, that the app's next run still downloads the
   engine, and that `/app-session` opened in Safari or Chrome shows "Open
-  WorkIt from WorkIt for Mac." (405).
+  WorkIt from the WorkIt app." (405).
 
 ### What an adversarial review should try
 
@@ -610,9 +610,12 @@ Mac would show it.
 ## Identity
 
 - **One email, one account.** A person cannot have both an applicant and a
-  company account on one email. Signup for a taken address is a 409 whichever
-  type is asked for; login for the wrong type is rejected by the frontend
-  after `/me`.
+  company account on one email. Signup for a taken address answers 201
+  with no profile made, the same answer as a new one, so it never says
+  whether an address is registered; an unconfirmed account gets its email
+  again. Only the OAuth account-type route answers 409 when the profile
+  insert hits a taken email. Login for the wrong type is rejected by the
+  frontend after `/me`.
 - **The profile id is the `auth.users` id**, with `ON DELETE CASCADE` and no
   default: deleting a user in the dashboard deletes their profile, and a
   profile cannot exist without an auth user.
@@ -662,45 +665,14 @@ Every action is in `frontend/src/lib/account-actions.ts`.
   user; the Next action then clears the cookies with a local sign-out (a
   global one would fail on the revoked session).
 
-## Turnstile bot protection (KAN-293)
+## Turnstile, password reset, Secure cookies and accepted risks (KAN-293)
 
-Cloudflare Turnstile (Managed mode) on password signup and password sign-in.
-Not on OAuth, which has its own challenge.
-
-- **Signup**: the frontend sends `captchaToken` in the request body. The API
-  verifies it server-side against `TURNSTILE_SECRET_KEY` before creating the
-  user. When the secret is unset (local dev), verification is skipped.
-- **Sign-in**: the Next server action verifies the token server-side (POST to
-  Turnstile `/siteverify`) before calling `signInWithPassword`. The secret
-  is `TURNSTILE_SECRET_KEY` in the frontend's env.
-- **The widget** (`frontend/src/components/turnstile.tsx`) loads the Turnstile
-  script via `next/script` with `render=explicit`, renders a `<div>`, and
-  Turnstile fills its hidden `cf-turnstile-response` input. When
-  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is unset, the component renders nothing.
-
-## Password reset (KAN-293)
-
-- `/login/reset-password`: email input, calls `resetPasswordForEmail` with a
-  redirect to `/auth/confirm`. Always shows "Check your email" — never
-  reveals whether the address is registered.
-- `/auth/confirm?type=recovery`: verifies the OTP, sets a session, redirects
-  to `/login/new-password`.
-- `/login/new-password`: new password form, calls `updateUser({ password })`,
-  redirects to Home (`/home`).
-
-## Secure cookie flag (KAN-293)
-
-`sessionCookieOptions` in `frontend/src/lib/supabase/cookies.ts` sets
-`secure: process.env.NODE_ENV === "production"`, so sb-* cookies are
-Secure in production and plain HTTP in local dev.
-
-## Accepted risks (KAN-293)
-
-- **Per-IP rate limiting**: not implemented. Turnstile is the bot protection
-  for now. Per-IP limiting is a follow-up after the Cloudflare cutover, where
-  Cloudflare's own rate limiting can be used.
-- **OAuth account linking with email identity**: Supabase's "Automatic linking"
-  is on. A password signup for an email that later uses Google sign-in links
-  both. With email verification on, an attacker cannot register someone
-  else's email first, because the real owner's address is never confirmed
-  for the attacker.
+These live beside the code: `backend/CLAUDE.md`, "Auth" (email
+verification, Turnstile on signup, the company gate, accepted risks) and
+`frontend/CLAUDE.md`, "Auth and the API" (Turnstile on sign-in and its
+widget, `/auth/confirm`, password reset, the Secure cookie flag). Per-IP
+rate limiting is still not set up; Cloudflare's own can add it (ADR 0004).
+Turnstile is not on OAuth, which has its own challenge. Supabase's
+"Automatic linking" is on: a password signup for an email that later uses
+Google links both, and email verification keeps an attacker from claiming
+someone else's address first.

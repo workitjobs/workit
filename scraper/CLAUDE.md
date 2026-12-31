@@ -131,9 +131,10 @@ parts are `model` (Board, Page, Job, Provider, the errors), `fetch` (requests,
    - it names a board's company on a page robots.txt allows: `name_url` and
      `read_name`, and its board page in `discovery_channels.POOL_PAGES`, so
      open-jobs' pool boards on it can be proposed (ADR 0007).
-3. Its name and domain in `hiringSystems` in
-   `frontend/src/app/(landing)/data.ts`: the landing page lists the hiring
-   systems WorkIt reads, and that list must match `PROVIDERS`.
+3. Its name and logo in `hiringSystems` in
+   `frontend/src/app/(landing)/data.ts`, once it has a logo file: the
+   landing page lists only those, and `moreHiringSystems` counts the
+   systems read but not listed ("+8 more"). Change the count with the list.
 
 Tests that fake a provider's function swap its field with the `swap_provider`
 fixture (`tests/conftest.py`): a `Provider` holds the function itself, so
@@ -143,9 +144,12 @@ Each reader's test is built from that day's real responses. Workable,
 Recruitee, BambooHR, Rippling, iCIMS and Oracle quirks: `docs/providers.md`.
 Workday's, and how its boards are read over several runs: `docs/workday.md`.
 
-**Still open:** Rippling, iCIMS and Oracle (KAN-301) are read but not on the
-landing page's `hiringSystems` yet: each needs its logo file in
+**Still open:** the systems that `data.ts`'s `moreHiringSystems` names
+(Rippling, iCIMS and Oracle since KAN-301, and others since) are read but
+not on the landing page's `hiringSystems` yet: each needs its logo file in
 `frontend/public/hiring-systems/` and a stream of real postings in `data.ts`.
+The count is behind: it says 8, and its comment leaves out Jibe,
+SuccessFactors and TikTok, which make 11.
 
 - **A 404 means the board does not exist; a 200 with an empty list means a
   real board with nothing open.** Raise `BoardNotFound` for the first, return
@@ -682,10 +686,8 @@ scraper standard-library-only.
   and rows, and preserves reviewers' corrections to proposed company names.
 - API credentials belong only in request headers, not logs or reports. The HTTP
   client retains its identifying User-Agent and rejects cross-origin redirects.
-- Common Crawl's CDX index is a board discovery source (`harvest_commoncrawl.py`,
-  the `commoncrawl` channel); the harvest script makes its own HTTP calls outside
-  the scraper's `Robots` system (see below, "Common Crawl's CDX index").
-  Unsupported ATS URLs are reported; adding readers is a separate provider change.
+- Unsupported ATS URLs are reported; adding readers is a separate provider change.
+  Common Crawl's CDX index is one source (below, "Common Crawl's CDX index").
 
 Usage and credentials: `docs/discovery.md`. How open-jobs and freehire find
 their boards, what WorkIt took from them and the 500-board pool sample:
@@ -903,19 +905,18 @@ the design they serve and its next steps):
   KAN-502). Compare it run against run to see what the rest saves.
 
 `build_boards.py` prints the unread apply links by cause, with their top hosts
-(`unread_cause`, `unread_hosts`). That table is where a new reader pays off:
-iCIMS and Oracle topped it before KAN-301.
+(`unread_cause`, `unread_hosts`). That table is where a new reader pays off.
 
-**Common Crawl's CDX index is now a board discovery source**
+**Common Crawl's CDX index is a board discovery source**
 (`harvest_commoncrawl.py`, the `commoncrawl` channel). The CDX API's
 `robots.txt` disallows query endpoints, but it is a public query service, not a
 website to crawl; open-jobs and freehire both queried it. The harvest script
 makes its own HTTP calls with `urllib.request`, paced at 1 second and honestly
 identified, outside the scraper's `Robots` system. The `commoncrawl` channel
-reads from its local output file — no HTTP at all. Run the harvest script by
-hand (`python3 harvest_commoncrawl.py`), review the diff, commit
-`commoncrawl-boards.json`. Re-run when a new crawl is published (~every 5
-weeks). No hiring system read serves a sitemap of its boards.
+reads from its local output file — no HTTP at all. The harvest runs on
+`.github/workflows/harvest-commoncrawl.yml` (the 1st and 15th of each month),
+which opens a PR with the new `commoncrawl-boards.json`; a person reviews
+the diff and merges (`.github/CLAUDE.md`). No hiring system read serves a sitemap of its boards.
 
 Limits marked in the code with `ponytail:` comments: nothing is ever closed;
 the whole store is loaded and rewritten each run; only matching postings are

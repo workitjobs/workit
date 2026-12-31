@@ -2,7 +2,7 @@
 
 Data only, no schema change. Vectors from two models cannot be compared,
 even at one width, and nothing records which model made a stored vector
-(services/matching/CLAUDE.md, "One model, everywhere"). So before the team
+(services/matching/CLAUDE.md, "One model, on one machine"). So before the team
 computer writes Qwen3 vectors (`qwen3-embedding:4b`, cut to 768 values),
 every vector already stored goes: Nomic ones from laptops and Gemini ones
 from the job alerts. The columns stay vector(768).

@@ -9,7 +9,7 @@ import { CODE, inAppNext, postedByTheApp } from "./hand-over";
 /**
  * /app-session: WorkIt Auto Apply's web view gets a website session of its
  * own (D36 of docs/desktop_application_auto_apply.md; docs/auth.md, "WorkIt
- * Auto Apply's web view"). The web view never shows /login, since Google
+ * for Mac's web view"). The web view never shows /login, since Google
  * refuses its sign-in in a web view, and can't share the app's session,
  * since Supabase rotates refresh tokens and two holders sign each other out.
  *

@@ -18,7 +18,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   and the window close. Ctrl-C does not reach Apply when it runs in the
   background, so use SIGTERM there.
 
-## WorkIt Auto Apply's window (`uv run apply app`, KAN-858)
+## The WorkIt app's window (`uv run apply app`, KAN-858)
 
 `src/apply/app_window.py`, started by `apply.student.app`: a native window
 (pywebview, WKWebView on a Mac) with no port (D11). Read the module's
@@ -261,7 +261,7 @@ docstring first.
   own: a `load_html` would stop the sign-in's poll for its link. The
   Privacy Notice's words are `PRIVACY_NOTICE`, the one copy, from
   `Bridge.legal`. `Bridge.open_legal` opens only those pages. The Privacy
-  Notice sums up `/privacy`'s WorkIt Auto Apply section and never promises
+  Notice sums up the WorkIt App section of `/privacy` and never promises
   more than it: the first-run screen it replaced said AI calls hold no
   self-identification answers and that the app never presses Submit, and
   neither was true.
@@ -535,7 +535,7 @@ docstring first.
 ## The website's pages (Option B, D36, W14)
 
 `src/apply/site_view.py`, the gate of W14 (2026-12-02): the website's own
-pages in WorkIt Auto Apply's window, in a web view that can't reach the
+pages in WorkIt for Mac's window, in a web view that can't reach the
 app's bridge. Read the module's docstring first. `tools/site_view_try.py`
 shows it in a window with a stand-in rail and bar.
 
@@ -1052,7 +1052,7 @@ screenshot of the page it stopped on.
 
 ## The student page (`window/`, KAN-867)
 
-The page WorkIt Auto Apply's window shows (design doc, W5). It is built
+The page the WorkIt app's window shows (design doc, W5). It is built
 for a student, not from `dashboard_page.py`.
 
 - **One screen, one pile.** Everything that waits on the student is a
@@ -1402,7 +1402,7 @@ for a student, not from `dashboard_page.py`.
   jobs: a Needs You tile on Apply ("Answer", "Fix", "Review and Submit",
   `Listed.opens`), or a card in Find jobs.
 - **Notifications and the Dock badge.** While the window is behind, a
-  macOS notification titled "WorkIt Auto Apply" names each form newly
+  macOS notification titled "WorkIt" names each form newly
   waiting and what it asks ("Amazon: sign in needed", "Stripe: ready to
   submit"), at most one a minute (`Dashboard._tell`). The Dock icon's badge
   (`app_window.badge`, through pyobjc on a Mac) is the number of to-dos
@@ -1411,7 +1411,7 @@ for a student, not from `dashboard_page.py`.
   runs as Python, so the Dock showed Python's blank-page icon and the menu
   bar said "Python". `app_window.look_like_the_app` sets WorkIt's logo
   (`assets/app-icon.png`, the built app's icon) as the Dock icon and
-  "WorkIt Auto Apply" as the menu bar's name, before the window starts. The
+  "WorkIt" as the menu bar's name, before the window starts. The
   built app's bundle gives both itself, so the Student build skips it.
 - **The heading** (`headline`) counts the questions waiting, not the jobs
   that ask them, and with only stopped jobs left it says how many didn't go

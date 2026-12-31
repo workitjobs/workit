@@ -9,6 +9,7 @@
     "start": "npm --prefix frontend run start",
     "lint": "npm --prefix frontend run lint",
     "lint:fix": "npm --prefix frontend run lint:fix",
+    "test": "npm --prefix frontend run test",
     "typecheck": "npm --prefix frontend run typecheck",
     "format": "npm --prefix frontend run format",
     "format:check": "npm --prefix frontend run format:check",

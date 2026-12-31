@@ -3,7 +3,7 @@
 Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to `apply-agent/`. A change in this
 area updates this file in the same PR.
 
-The tracker reads the developer's mail and lists each Application to-do (`GLOSSARY.md`) in WorkIt Auto Apply's
+The tracker reads the developer's mail and lists each Application to-do (`GLOSSARY.md`) in the WorkIt app's
 window: an online assessment (HackerRank, CodeSignal, Codility, HireVue, Karat), a form, a questionnaire, an
 interview to schedule, an account or verification step, a document request, or an offer. Each shows its company,
 role, due date, link and the mail it came from. The developer marks it Done or Dismisses it.

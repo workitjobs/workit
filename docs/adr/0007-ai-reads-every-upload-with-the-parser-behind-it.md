@@ -104,7 +104,7 @@ the beta inside the free tier's requests.
   keyword pass; the feed import should use a key from its own Google
   project.
 - Production needs `SCOUT_ENDPOINTS` set to Gemini, then Groq gpt-oss-20b
-  (`CF_API_SECRETS_JSON`); until then a failed Gemini call falls straight
+  (Infisical's `workit-prod/api`, `docs/secrets.md`); until then a failed Gemini call falls straight
   to the parser.
 - `read_with_ai` and Read It With AI's 429 and 503 are gone; the response's
   `read_by` says who read each resume.

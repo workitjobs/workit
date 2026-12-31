@@ -228,7 +228,7 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
     claude_token.add_argument("--forget", action="store_true", help="remove the kept token: back to your claude login")
     commands.add_parser("login", help="log in to WorkIt one time, in your own browser, which hands the sign-in back "
                                       "to Apply (no code to paste on a Mac), so Apply can call WorkIt as you; Apply "
-                                      "keeps the login in your keychain")
+                                      "keeps the login in its secrets file")
     commands.add_parser("upload", help="one time: send your own profile, Story bank and voice from the data folder to "
                                        "WorkIt, which WorkIt Auto Apply (`apply app` too) reads; WorkIt keeps only what "
                                        "it lacks, and your files stay for the other commands")
@@ -546,7 +546,7 @@ def _main(argv: list[str] | None, adapters: Adapters | None) -> None:
             account = workit.login(client)
         except workit.WorkItError as error:
             sys.exit(f"apply login: {error}")
-        print(f"Logged in to WorkIt as {account.email}. Apply keeps the login in your keychain (apply-workit).")
+        print(f"Logged in to WorkIt as {account.email}. Apply keeps the login in its secrets file (apply-workit).")
         if account.account_type != "applicant":
             print(f"That is a {account.account_type} account: the Applications Tracker needs a student account.")
     elif args.command == "import-sheet":

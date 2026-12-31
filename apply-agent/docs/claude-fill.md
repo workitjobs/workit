@@ -26,9 +26,9 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   snapshot ("Please try again", "Verify") don't stop it.
 - Claude's "blocked" on a page that shows a provider sign-in ("Sign in using Google" and the like) is
   a Needs sign-in Handoff, read by plain code, never Claude's free-text reason (KAN-763,
-  `docs/sign-in.md`). Its pause goes on by itself once Lisul signs in.
+  `docs/sign-in.md`). Its pause goes on by itself once the student signs in.
 - Only what the drive guard blocked during that drive stops it. A block of
-  an earlier drive was its Handoff already: after Lisul's Resume, the next
+  an earlier drive was its Handoff already: after the student's Resume, the next
   read or fill goes on (LinkedIn's SmartRecruiters page posts a form of its
   own while Claude reads it).
 - A careers page that embeds a Greenhouse form goes to the Greenhouse Filler
@@ -120,7 +120,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   emailed code), the account, profile and upload allowances, Ask's, the captcha frame's, the Posting's Apply's vouch (KAN-725). Apply sets it only
   with `submit_guard.control`: an event named with a per-run token (`TOKENS`), sent from a CDP isolated world
   (`Page.createIsolatedWorld`), the worker extension's isolated world (`guard.control`), or an init script
-  (`_init`) before any page code. The rehearsal guard tells Apply of Lisul's own presses (his Submit, Fill
+  (`_init`) before any page code. The rehearsal guard tells Apply of the student's own presses (their Submit, Fill
   again, Dismiss) by a console line with the token (`TELL_PREFIX`), or on a plain Worker an event the relay
   hears (`TELL_TYPE`): no page can call those, as it could call a binding. Each secret is a random value of its
   own (`TOKENS` for the controls, `TOUCHES`, `TELL`), and the install mark each guard leaves on `window`
@@ -131,17 +131,17 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   (`DRIVE_AT_OPEN`), in a live run and in a rehearsal, and `guard()` puts it on before its reload. That
   copy starts lifted, as no guard, so a Filler's own submit in a live run goes on as ever, and it takes no
   lift until it is armed (a rehearsal's `rearm()` of a page no `DriveGuard` drove leaves it as it was).
-  `DriveGuard` arms it (`arm`), with Lisul's opt-ins (`optSms`, `optMarketing`, from his tick settings by
+  `DriveGuard` arms it (`arm`), with the student's opt-ins (`optSms`, `optMarketing`, from their tick settings by
   `tick_settings.opt_ins`: `optSms` is `texts`, and `optMarketing` needs `marketing` and `job_alerts` both, since
   the guard's marketing words take in job alerts; KAN-1037), by the control in the open
   document and in every other page of the context (a pop-up the page opened before), and by an init script
-  for each document after. A page that `lift()` or a `DriveGuard` set already keeps what it has, so Lisul's
-  held page stays his. Only Apply's control changes it. So a rehearsal's page never gets the drive guard's
+  for each document after. A page that `lift()` or a `DriveGuard` set already keeps what it has, so the student's
+  held page stays their. Only Apply's control changes it. So a rehearsal's page never gets the drive guard's
   full copy after its own code: PR 477's third review found a page that heard the control's name there kept
   it in `sessionStorage` and lifted the drive guard in each later document. A page opened before either
   (none that a Worker opens) gets a block-only copy (`LATE`): one evaluated after the page's code, which may
   have wrapped `addEventListener` and heard its control event's name, takes no lift and no allowance
-  (account, profile, upload, start, Ask's tick, an opt-in), so a send there is left to Lisul. A page that
+  (account, profile, upload, start, Ask's tick, an opt-in), so a send there is left to the student. A page that
   replaced a built-in the guard reads with before such a copy came defeats it. The guard takes every
   built-in it reads with before any page code, and a guard listener that throws blocks what it judged.
 - On a plain Worker the drive guard is one registration, `drive`, for every tab of the Worker, which
@@ -181,7 +181,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   (`_sections`, `clearly_education`) or at a year past `PLAUSIBLE_YEARS` (KAN-659).
 - A question Claude finds on a step (`unlisted`, then MoreQuestions) belongs to that step
   (`_found_at`). Once the fill has gone past it, its answer is never sent to a later step: TAL.net's
-  Save and Continue goes on with a required box blank, and Lisul's answer came steps later
+  Save and Continue goes on with a required box blank, and the student's answer came steps later
   (KAN-687). It is `left_behind` instead. The Worker holds the form for it ("Not filled: ... its
   answer came after the form saved its step without it"). A rehearsal lists it as left blank and,
   once held, fills it on its own step through the window's in-place fill (`docs/held-forms.md`,
@@ -191,7 +191,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   the file, sees the dialog, presses none of its buttons (Cancel drops the file, and Claude's Cancel left the
   Resume empty on 2026-11-10), and raises `attach.Consent`, a Handoff: 'Press "I understand" on the "Data
   Privacy Notice" dialog yourself ..., then press Resume'. On Resume the fill attaches again, and finds the file
-  his press let through. A dialog still open is never given another file, and the pop-up clearer
+  their press let through. A dialog still open is never given another file, and the pop-up clearer
   (`clear_pop_up`) never closes one. A cookie banner is no such dialog. On a plain Worker, Claude's
   `browser_click` refuses any button in such a dialog, and `browser_file_upload` tells Claude to stop when its
   file brought one on (`plain.tools.CONSENT`). `CONSENT` is a fixed function (`plain/fixed.py`): run `apply
@@ -219,12 +219,12 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
     `upload_origin.BLOCKED` for a picker and "a click in another site's frame" for any other press, and Claude fill
     hands the form over. The cost: Claude can press nothing in another site's frame (a Google sign-in button's frame
     too). A known job system's framed form is opened as its own page first (KAN-797, above), so this cost falls
-    only on an unknown site's frame. The guard's block is off only on a page handed to Lisul (`lift()` with its note), never for the drive
+    only on an unknown site's frame. The guard's block is off only on a page handed to the student (`lift()` with its note), never for the drive
     guard's lifted copy at open.
   - On a plain Worker, `browser_file_upload` also refuses such a frame and a tab of another origin than the drive's
     own, and the input must be the one the chooser opened for: `plain.tools` pins it in the isolated world when a
     tool's answer first shows the chooser, and a script's new input with the old one's mark gets nothing
-    (`SWAPPED`). Lisul's own pick from a tile goes where he picked it.
+    (`SWAPPED`). The student's own pick from a tile goes where the student picked it.
   - `give` refuses a pop-up with a page of another origin anywhere up its chain of openers (Playwright knows the
     opener even under COOP or `noopener`).
   - What stays open: a job system's host serves every tenant's form, so a hostile top page could embed another

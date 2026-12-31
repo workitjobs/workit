@@ -28,7 +28,7 @@ depends_on: Union[str, Sequence[str], None] = None
 # and the scheduled import deployed before it select and write both columns;
 # dropping them under that code fails GET /jobs and every import. So it is
 # applied in its own step, after the deploy, never with `upgrade head` beside
-# the role tables (backend/CLAUDE.md, Commands).
+# the role tables (backend/CLAUDE.md, Deployment).
 role_category = postgresql.ENUM(
     'software', 'data_ai', 'product', 'quant', 'hardware', name='role_category'
 )

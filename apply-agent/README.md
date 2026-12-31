@@ -3,7 +3,8 @@
 Apply fills job applications in its own Chrome windows. WorkIt's models
 write the answers and essays, or Claude does for a developer who asks for
 it. A rehearsal fills the form and stops. **A rehearsal never submits.**
-Apply runs on macOS only. Before you change code here, read `CLAUDE.md`.
+Apply runs on macOS, and the WorkIt app ships for Windows too; what the
+Windows port still lacks is in `../docs/windows_desktop.md`. Before you change code here, read `CLAUDE.md`.
 How to test the app, and what only a Developer checkout has:
 `../docs/developer_apply_agent_testing_framework.md`.
 
@@ -66,8 +67,8 @@ Needs-you answer saves there, so never upload your own data to it.
 
 Paste a job posting's link and press Start. Each form stops on its last
 page; never press Submit on a real posting in a test. Apply keeps the
-login in your keychain (`apply-workit`), never in the repo, and refreshes
-it by itself.
+login in its encrypted secrets file (`secrets.bin`, section `apply-workit`),
+whose key is in your keychain, never in the repo, and refreshes it by itself.
 
 To try a change to your own API, run it (`../backend/CLAUDE.md`,
 Commands) and set `APPLY_WORKIT_API=http://localhost:8000`. That API reads
@@ -156,38 +157,21 @@ Developer checkout's only. They need more setup than the window.
    With `APPLY_HOME` or `APPLY_PROFILES` set, use the folder that `uv run
    apply doctor` prints. A run copies this profile to the other Workers.
 
-6. Optional Keychain items. Save each one from `apply-agent/` with
-   `uv run keyring set <service> <account>`, which asks for the value:
-   - `apply-gmail`: a Gmail app password, so Apply can read Workday and
-     Greenhouse verification codes (also the code a job site emails after
-     you press Submit on a rehearsal's page: Apply types it in, and Submit
-     stays yours to press)
-     ([docs/accounts-setup.md](docs/accounts-setup.md)).
+6. Optional Keychain items, each saved from `apply-agent/` with
+   `uv run keyring set <service> <account>`:
+   - `apply-gmail`: a Gmail app password, so Apply can read verification
+     codes ([docs/accounts-setup.md](docs/accounts-setup.md)).
    - `apply-ntfy`: an ntfy topic for phone notifications
      (`./scripts/setup-wizard.sh` sets it up).
    - `apply-groq` (account `api.groq.com`) and `apply-gemini` (account
-     `generativelanguage.googleapis.com`): your own Groq and Gemini API
-     keys, only for `ask_model: groq` or `gemini`, which can't run a call
-     whose prompt moved to WorkIt; used before the `.env`'s
-     ([docs/ask-model.md](docs/ask-model.md)). Doctor's "Ask model" line
-     checks them.
+     `generativelanguage.googleapis.com`): your own model keys, only for
+     `ask_model: groq` or `gemini`, used before the `.env`'s; doctor's "Ask
+     model" line checks them ([docs/ask-model.md](docs/ask-model.md)).
 
-7. Optional: if you used a Tracker Sheet before, put its submitted applications into
-   your Applications Tracker one time. Apply first lists each add and skip,
-   and writes only when you type yes:
-
-   ```sh
-   uv run apply import-sheet
-   ```
-
-   Then you can delete the saved and queued applications of jobs that you
-   did not apply to. Apply first lists each delete and keep, and deletes
-   only when you type yes. It never deletes an application at applied or
-   later. Use `--keep <link>` for a job that you still follow:
-
-   ```sh
-   uv run apply clean-tracker
-   ```
+7. Optional: if you used a Tracker Sheet before, run `uv run apply
+   import-sheet`, then `uv run apply clean-tracker`. Each lists what it
+   would change and writes only when you type yes
+   ([docs/workit.md](docs/workit.md)).
 
 8. Optional: let the WorkIt extension in your own Chrome sign you in to the
    Workday accounts that Apply made, so Chrome saves each password in its
@@ -220,14 +204,11 @@ Chrome. Nothing is sent.
 ## Tests
 
 Install Chromium for the tests once: `uv run playwright install chromium`.
-CI runs ruff and only the fast test files (no browser, network or `claude`
-CLI). The Filler tests need Chromium, so run the ones that your change
-touches on your Mac, with `-k`: `uv run pytest tests/test_workday_filler.py
--k <name>`. Never run the full suite for a small change (over 20 minutes).
+Which tests to run, and which never to: `CLAUDE.md`, Testing.
 
 ## More setup
 
-- [docs/app-build.md](docs/app-build.md): build WorkIt Auto Apply and test
+- [docs/app-build.md](docs/app-build.md): build the WorkIt app and test
   the built app.
 - [docs/accounts-setup.md](docs/accounts-setup.md): Gmail, Keychain, Google
   sign-in.

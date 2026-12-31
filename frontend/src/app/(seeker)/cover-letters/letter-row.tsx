@@ -22,8 +22,8 @@ import { LocalDate } from "../local-time";
 
 /** Written for one job, or the student's own file: the Resumes tab's words.
  *  A letter the student pasted for a job is Tailored too: how its text came
- *  in is nothing to sort by, and WorkIt can't always tell (a letter WorkIt
- *  for Mac sent keeps only whether AI wrote it). */
+ *  in is nothing to sort by, and WorkIt can't always tell (a letter the WorkIt
+ *  app sent keeps only whether AI wrote it). */
 export type LetterType = "tailored" | "uploaded";
 
 /** The types' words, with the Resumes tab's glyphs. */

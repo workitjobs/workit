@@ -9,7 +9,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   browser or app may not be secure", KLA, 2026-11-03). So each Worker's
   Chrome starts with `--disable-blink-features=AutomationControlled`
   (`browsers.NOT_WEBDRIVER`). The keychain flags already
-  match the Chrome that Lisul signs the profile in with.
+  match the Chrome that the student signs the profile in with.
 - On Workday, Apply signs in or makes the account with email and password,
   even where the tenant offers Sign in with Google: Google asked for a
   passkey after the account pick on ASML's and KLA's tenants (2026-11-03).
@@ -17,10 +17,10 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   `orchestrator.by_filler` reads it into `WorkdayFiller(sign_in=...)`. The
   tests of the Google path set `google` (`GOOGLE` in the test files).
 - On a tenant that offers Google, Create Account's "already exists" means
-  Lisul made the account with Google, and Keychain has no password for it.
+  The student made the account with Google, and Keychain has no password for it.
   That is Needs sign-in at once (`workday.MADE_WITH_GOOGLE`), and the unused
   new password leaves Keychain (`Accounts.not_made`). Apply never presses
-  Forgot your password? there, since that mails Lisul. A tenant without
+  Forgot your password? there, since that mails the student. A tenant without
   Google still resets the password in a real run.
 - A Create Account view may say "a verification email will be sent" before
   it is sent (Xcel's). `WorkdayFiller._create_account` counts only a notice
@@ -39,11 +39,11 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   page shows such a button (by its name, or Eightfold's `candidateAuth<Provider>LoginButton` class),
   Apply signs in with Google where it is offered and `policies.yaml: provider_sign_in` is `google`
   (the default, KAN-878): plain code presses the one Google button, through the guards as its account
-  click, then picks Lisul's account (`identity.email`) in Google's chooser, in the page or the window
+  click, then picks the student's account (`identity.email`) in Google's chooser, in the page or the window
   the button opened, once, and only where that window's own URL asks for a sign-in alone
   (`provider_sign_in.with_google`, sharing `google_sign_in.py` with Workday's Google sign-in). It
   never presses Google's consent: a site's first Google sign-in shows one ("Google will share your
-  name and email ... Continue"), and that is Lisul's, once per site, after which the pause goes on by
+  name and email ... Continue"), and that is the student's, once per site, after which the pause goes on by
   itself. Round 2 of the review reached a Drive consent whose scopes no URL showed (a `login_hint`
   straight to consent, a second hop after an honest pick, a basic scope seen in another window), so
   only the chooser's own URL counts, and `include_granted_scopes` makes it unknown. Claude
@@ -56,7 +56,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   for Drive from a page's Google button, and Apply picked the account and pressed Continue on it.
 - Claude never presses Forgot password (its rules), and a mailed link that resets a password is never
   opened (`account_pages.RESETS`): a reopened form now drives account pages, and a reset can end the
-  password Lisul uses. Gmail takes a link by its words as well as its URL, so a rehearsal's `Accounts`
+  password the student uses. Gmail takes a link by its words as well as its URL, so a rehearsal's `Accounts`
   asks for none from a mail that mentions a password or a reset at all (`find_link(resets=False)`,
   `gmail.speaks_of_reset`: entities decoded, tags taken out two ways and kept (alt, title), Unicode
   folded, the subject decoded and read too). Not caught: a reset spelled with lookalike letters, or one
@@ -64,9 +64,9 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   and an honest site's mail says one of them. Rounds 3
   and 4 of the review got reset links past a word list ("Reset your password" on a bare URL, the word
   split by tags or entities, "Set" or "Update your password"). A verification mail that mentions a
-  password makes the sign-in Lisul's, the safe way to be wrong. A run's own reset (Workday's
+  password makes the sign-in the student's, the safe way to be wrong. A run's own reset (Workday's
   `_reset_password`) still reads the reset link. So is a sign-in that
-  offers no Google, and every sign-in when the policy is anything else: Lisul signs in on the page.
+  offers no Google, and every sign-in when the policy is anything else: the student signs in on the page.
   Signed in means no provider button shows and the account menu does (Eightfold's "Account manager
   for <name>", or a Sign out); Microsoft's header shows a "Sign in" button until then. The pause then
   goes on by itself (`docs/held-forms.md`). A site whose account menu has another name waits for
@@ -99,7 +99,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   the password once (`WorkdayFiller._may_exist`): the new password goes to
   Keychain first, then one Forgot your password?, and the link from Gmail;
   a reset that does not finish forgets the password. This holds on a
-  tenant that offers Google too (Lisul, 2026-11-03). A rehearsal resets
+  tenant that offers Google too (decided 2026-11-03). A rehearsal resets
   nothing: it forgets the new password and stops with `workday.MAY_EXIST`
   (`Accounts.rehearsal`), and Create Account's "already exists" stops it too
   (`accounts.NO_RESET_IN_REHEARSAL`, in `Accounts.reset_password`, which
@@ -127,13 +127,13 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   click: it is a Handoff first (KAN-703). Apply never clicks a button whose
   own text or value says submit, send, apply, finish, complete or confirm,
   whatever name Claude gave it.
-- **Lisul's own press on a sign-in step is never the application's Submit
+- **The student's own press on a sign-in step is never the application's Submit
   (KAN-688, KAN-781).** On a held page, the guard script tells Apply of each
   press whose words send. A sign-in, account or code step's press is marked
   as such (`submit_guard`'s `signInStep`), and Resume still goes on after it.
   JPMorgan's Oracle, live (2026-11-10): Oracle's code step is a form of six
   one-digit boxes with `autocomplete=off`, and its "Send New Code" says send,
-  so his sign-in there was taken for his Submit, and Resume was refused. The
+  so their sign-in there was taken for their Submit, and Resume was refused. The
   check reads the button's own form, never the words alone. A sign-in step's
   form holds nothing an application asks: a login is password boxes and at
   most one other box (the email or username); a code step is a
@@ -146,14 +146,14 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   whose words name the code ("Send New Code", "Verify") and nothing that
   sends the application, in a form with a code box or a row of digit boxes,
   is a sign-in press beside answers too (Oracle's inline code step). Words
-  that name the application, and a button on no form, are always his
-  Submit. A confirmation page after any press of his still ends Resume.
+  that name the application, and a button on no form, are always their
+  Submit. A confirmation page after any press of their still ends Resume.
   Hostile pages (`test_submit_guard_hostile.py`, `HIS_SUBMITS`) dress a
-  final Submit as a sign-in; each must stay his Submit.
+  final Submit as a sign-in; each must stay their Submit.
 - Apply asks a site for a verification code or link once per sign-in and
   never clicks Resend or Send New Code (`accounts.Accounts._wait`): a mail
   that hasn't come in about 2 minutes goes to Needs you ("Type the emailed
-  code"), and Lisul retries himself.
+  code"), and the student retries themself.
 - A Gmail search goes to IMAP as one quoted string (`gmail._quoted`). A
   phrase in quotes in the search stays escaped. Gmail can send a mail's
   INTERNALDATE before or after its body; `gmail._arrived` reads both.
@@ -362,8 +362,8 @@ address bar shows (for a Workday tenant, `acme.wd5.myworkdayjobs.com`).
 
 ## Employer account passwords in Chrome (KAN-592)
 
-Lisul's Employer account passwords reach Chrome's password manager only
-through the WorkIt extension in his own Chrome. Never through a Worker.
+The student's Employer account passwords reach Chrome's password manager only
+through the WorkIt extension in their own Chrome. Never through a Worker.
 
 - **Why not the Worker:** Playwright starts every Worker's Chrome with
   `--use-mock-keychain --password-store=basic --disable-sync`. With the mock
@@ -392,7 +392,7 @@ through the WorkIt extension in his own Chrome. Never through a Worker.
   password. The password goes only to stdout, to Chrome. Its log
   (`apply-accounts-host.log`) names the tenant and the time.
 - A rehearsal lists each account it makes in the kept Tracker (the one that
-  keeps what Lisul submits), not its throwaway one. `apply
+  keeps what the student submits), not its throwaway one. `apply
   chrome-passwords` lists the Keychain items that the Tracker lacks
   (`native_host.adopt`): the accounts that rehearsals made before KAN-592.
   `keyring` can't list items, so `cli._mac_keychain_sites` reads them from
@@ -407,16 +407,16 @@ through the WorkIt extension in his own Chrome. Never through a Worker.
 
 `src/apply/accounts_tab.py`. The tab lists each Employer account in the
 Tracker (`employer_accounts()`), newest first: company, site, login and the
-date Apply made it. Lisul uses it to sign in himself later, for example to
+date Apply made it. The student uses it to sign in themself later, for example to
 check an application's status. It is step 1 of the plan for Apply's
-passwords in Lisul's own Chrome (KAN-236). Above the list, he sets the
+passwords in the student's own Chrome (KAN-236). Above the list, the student sets the
 general job-site password.
 
 - **The general job-site password** (KAN-838; named so on 2026-12-09).
-  Lisul types one password and presses Save (`POST /accounts/password
+  The student types one password and presses Save (`POST /accounts/password
   {password}`, `AccountsTab.choose`). It is saved in the secrets file
   under the name `keychain.CHOSEN` ("all job sites"), a name that no site
-  has. In WorkIt Auto Apply it is in Auto Apply, under Job-Site Accounts,
+  has. In the WorkIt app it is in Auto Apply, under Job-Site Accounts,
   in Job-Site Sign-Up at the top of the tab (`window/src/sign-up.tsx`), not
   in Settings, under the email for new accounts: the two are what each new
   account is made with. It was under Application Info from 2026-12-09 to
@@ -442,17 +442,17 @@ general job-site password.
     one leaks it for each site made with it; Job-Site Accounts changes
     one account's own (Edit). So its form says to use it nowhere
     else, not the email's own (`NOT_REUSED`, round 13 of the review).
-  - He can change it at any time, with the same field. Only accounts made
+  - The student can change it at any time, with the same field. Only accounts made
     after that use the new one: each site keeps its own copy, which is what
     Apply signs in with.
   - A site that refuses the new account is a Handoff, which waits in Needs
     you (`Accounts.refused`). Its saved password is forgotten, since no
-    account has it. Lisul makes the account on the page himself with a
+    account has it. The student makes the account on the page themself with a
     password that the site takes.
   - The reply and the line printed never hold the password.
 - **Show password** (`POST /accounts/show {site}`, `AccountsTab.show`)
   sends that account's password to the window, which shows it in the card
-  until he presses Hide password. Until he presses it, no password is in
+  until the student presses Hide password. Until the student presses it, no password is in
   the page or its HTML. A password is never in a printed line, a Trace or
   a Record. The rule that kept every password out of the page (KAN-591)
   is gone: the page is the window's own, behind its token, and the
@@ -474,9 +474,9 @@ general job-site password.
   clipboard only while the click lasts, and refuses a write made after an
   awaited reply.
   Apply has no clipboard code, so it works on every OS. The passwords are
-  Lisul's own, and keeping one from him is not a requirement, so there are
+  The student's own, and keeping one from them is not a requirement, so there are
   no secret marks for clipboard managers and no clear after a minute: the
-  password stays on the clipboard as anything he copies does. This
+  password stays on the clipboard as anything the student copies does. This
   replaced `MacClipboard` (`osascript` and NSPasteboard, with Concealed and
   Transient marks and a clear after 60 s), which ran on the Mac only
   (KAN-850). When the window can't write the clipboard, the card says to
@@ -484,7 +484,7 @@ general job-site password.
   the clipboard does not change. W5 checks that pywebview's window lets the
   page write it on each OS.
 - Open sign-in page: the newest Posting of that site in the Tracker, opened
-  in Lisul's everyday Chrome (`captcha.to_everyday_chrome`), never over
+  in the student's everyday Chrome (`captcha.to_everyday_chrome`), never over
   DevTools: the Chrome finder's Chrome (`chrome_finder.find`) gets the
   link with no profile flag. On the Mac it goes through `open -a` and that
   Chrome's app, so Launch Services starts it as its own app: started from
@@ -492,14 +492,14 @@ general job-site password.
   with Apply's privacy permissions (a site's camera request would name
   Apply's app) and Apply's environment. On Windows and Linux the binary
   itself starts, in a session of its own. A Chrome that runs takes the
-  link as a new tab in his own profile and comes to the front; one that
+  link as a new tab in their own profile and comes to the front; one that
   doesn't run starts on it. Workday's job
   page has Sign In in its header. With no Posting, the site's home page.
   With no Chrome installed, the card says how to get it (404).
 - With no saved password (an account made with Google), Show password
   and Copy password say so (404).
 
-### In WorkIt Auto Apply: the Job-Site Accounts tab (KAN-1005)
+### In the WorkIt app: the Job-Site Accounts tab (KAN-1005)
 
 The app's window has no port, so the tab reaches its page through the
 bridge (`app_window.Bridge.accounts`, `account_password`,
@@ -568,7 +568,7 @@ never a broken call.
   never a made-up address per site).
   - **Your email for new accounts** (`AccountsTab.choose_email`,
     `keychain.NEW_EMAIL` in the Employer accounts section): Apply makes
-    each new account with it. In WorkIt Auto Apply it is in Job-Site
+    each new account with it. In the WorkIt app it is in Job-Site
     Sign-Up, at the top of Job-Site Accounts, above the general job-site
     password (2026-12-09, moved from Settings; there since 2026-12-22). With none, it uses the profile's email.
     `Accounts.login` reads it once for each Application, so the account
@@ -779,7 +779,7 @@ link and the engine's `jobOf` (Node, with no fetch); `test_preflight.py` fails o
 - Each site says Sign-in (`preflight.NEEDS`: yes, maybe, no, can't tell), Keychain (the Tracker lists an
   Employer account there, so Apply keeps its password; no password is read) and Profile (`WorkerBrowsers.signed_in`, with Worker profiles on disk). The Gmail line reads the
   Gmail app password, as `apply doctor` does, and never prints it.
-- "Sign-ins to do first" lists only what Lisul must do. A site with a Keychain password, or an account
+- "Sign-ins to do first" lists only what the student must do. A site with a Keychain password, or an account
   Apply can make with Gmail, goes under "Apply does these itself".
-- The plan puts sites that may need Lisul first, while he is there. Its pacing is turns, one site to a
+- The plan puts sites that may need the student first, while the student is there. Its pacing is turns, one site to a
   Worker, and later links `--into` the same Worker. It has no timed waits: a delay only imitates a person.

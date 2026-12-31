@@ -663,15 +663,12 @@ Rules:
   student has no AI reading left today (cap 1, 10% of the pool), the model
   fails, is slower than its wait (`MODEL_WAIT_SECONDS`, more when long),
   answers in the wrong shape, or keeps no entry the text backs. **Each model in the chain gets
-  `MODEL_TRY_SECONDS` (10), the whole reading `MODEL_WAIT_SECONDS` (20)**
-  (2026-11-19): a stalled Gemini gives way to gpt-oss-20b, not to the
-  parser. KAN-900's scoring runs set the numbers: a reading took 3.9 s on
-  Gemini (8.3 s at the slowest), 1.3 s on gpt-oss-20b (4.2 s), and Gemini's
-  503 came back within 4 s; time grows with the reply, so a two-page resume
-  on Gemini is near 10 s. The 45 s before it was set with no measurement,
-  and covered the whole chain, so a stalled Gemini held the student for
-  45 s and then gave them the parser's reading. **A long resume gets more
-  time** (KAN-1014, 2026-12-01, `extra_seconds`): each model gets 3.5 s a
+  `MODEL_TRY_SECONDS` (10), the whole reading `MODEL_WAIT_SECONDS` (20)**,
+  so a stalled Gemini gives way to gpt-oss-20b, not to the parser.
+  KAN-900's scoring runs set the numbers: a reading took 3.9 s on Gemini
+  (8.3 s at the slowest), 1.3 s on gpt-oss-20b (4.2 s), and Gemini's 503
+  came back within 4 s. **A long resume gets more time** (KAN-1014,
+  `extra_seconds`): each model gets 3.5 s a
   thousand characters it is sent, at least 10 s and at most 30 s, and the
   whole reading the same time more (at most 40 s). Gemini writes about
   1.8 s a thousand tokens and at most 1.3 tokens a character, so 2.3 s a

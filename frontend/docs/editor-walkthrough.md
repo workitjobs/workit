@@ -1,26 +1,18 @@
 # The resume editor's Getting Started walkthrough
 
-Built 2026-11-18. Code: `src/app/(seeker)/resumes/[resumeId]/walkthrough.tsx`
+Code: `src/app/(seeker)/resumes/[resumeId]/walkthrough.tsx`
 (the path and each step's cards), `walkthrough-model.ts` (the pure half: the
-steps, counts, the practice examples; tested in `walkthrough-model.test.ts`)
+steps, counts, the practice examples; tested in
+`tests/app/(seeker)/resumes/[resumeId]/walkthrough-model.test.ts`)
 and `src/components/tour.tsx` (`CoachMark`).
 
-## How it got here
+## Why one path
 
-1. **A fixed tour, one action per section** (2026-11-17): add a school, a job
-   or project, skills, then Format, Fit and Download. The user found it not
-   thought through: each step ended once one entry saved, so it assumed one
-   school, one job and one project; its Format step left the Sections tab
-   open; nothing said what a panel was for; typing on the page was never
-   shown; Add Experiences was never tried (and is empty for a new student);
-   Fit to One Page was named, never seen; the entry form had no help; and an
-   upload got no walkthrough at all.
-2. **A checklist of nine places to start**, in any order (2026-11-18). Taken
-   out the same day: it asked a new student to choose before they knew the
-   editor. A walkthrough starts at the top and goes down.
-3. **One path down the page, header first** (2026-11-18, this). Each card is
-   a line or two, and a pointing hand taps the control to press (`beacon`)
-   rather than being named in words: people will not read long cards.
+A fixed tour of one action per section assumed one school, one job and one
+project, and a checklist of places to start asked a new student to choose
+before they knew the editor. So the walkthrough is one path down the page,
+header first, and each card is a line or two with a pointing hand on the
+control to press (`beacon`): people will not read long cards.
 
 ## Where it runs
 
@@ -29,8 +21,7 @@ and `src/components/tour.tsx` (`CoachMark`).
   (`startFromResume`; the file alone is the fallback when no copy can be
   made).
 - **The toolbar's ?, Take the Tour**, runs it on any built resume's page and
-  onboarding's review (`Bar`'s `onTour`, before the panel's button; Take the
-  Tour in the title row's ⋯ until 2026-11-19). Never on Tailor's review.
+  onboarding's review (`Bar`'s `onTour`, before the panel's button). Never on Tailor's review.
 - **From 64rem only** (`useTourFits`). The phone editor's header row says to
   open the panel instead.
 
@@ -39,7 +30,9 @@ and `src/components/tour.tsx` (`CoachMark`).
 `CHAPTERS`, in the page's own order. The card opens with a brand status
 badge, "Step 3 of 9" (`Badge`): a grey "Step 3 of 9 · 1 job" line read as a
 stray caption, and its count repeated the title ("1 job added"), so the count
-is the title's alone. End Tour leaves at any step.
+is the title's alone. End Tour leaves at any step. The table has seven rows
+for nine chapters: Education, Experience and Projects are one row, a chapter
+each in `CHAPTERS`.
 
 | Step | Opens | Card | Ring on | Moves on |
 | --- | --- | --- | --- | --- |
@@ -62,9 +55,8 @@ Rules the steps keep:
   outline) glides in, its fingertip taps the control's middle, and a thin
   ring spreads from the tap to just past the control's edge and fades
   (`animate-coach-hand`, `animate-coach-wave`, one 1.6s beat; the hand still,
-  with no ring, under reduced motion). A ping that grew to twice the control
-  read as far too big (2026-11-18), and an arrow cursor and then a dot alone
-  were not the hand the user asked for. A lit section shows its row's actions without a hover, the Skills
+  with no ring, under reduced motion). A ping twice the control's size reads
+  as far too big. A lit section shows its row's actions without a hover, the Skills
   groups' + too (`lit`, `shown`).
 - **Let them try it**, and move on when they have (`advance`), 700ms after,
   so they see their action land first; a Skip is always there. Moved on in
@@ -73,9 +65,8 @@ Rules the steps keep:
 - **Smooth from step to step.** One card for the whole walk glides with the
   lit box (300ms) and its words fade in; a step scrolls only when its control
   is off screen, smoothly, with the box and card faded out while it runs and
-  back in where it lands. A card per step snapped to each new place, and an
-  instant scroll on every step moved the page under a gliding box, which read
-  as erratic (2026-11-18). A control taller than half the window (the Header,
+  back in where it lands: an instant scroll moves the page under a gliding
+  box, which reads as erratic. A control taller than half the window (the Header,
   a whole panel) counts as on screen once its top is in the window's upper
   third: judged whole, a panel a few pixels taller than the window faded out
   for a scroll that went nowhere. The check runs at once, so a step that
@@ -107,8 +98,7 @@ control with none (a line on the page, `[data-box$=".bullet"]`), with a
 fallback. **The lit box glides only from one step to the next** (for 350ms
 after the step changes) and otherwise sticks to its control every frame:
 with the glide always on, it trailed the control by 300ms and slid about.
-**The screen holds still while a step shows** (2026-11-18, the user's
-call): the wheel and a touch drag scroll nothing, since a scrolled panel
+**The screen holds still while a step shows** (the user's call): the wheel and a touch drag scroll nothing, since a scrolled panel
 carried the lit box and its card up with it. Each step instead scrolls its
 own control into view as it opens (the ring's, else the lit one): a short
 one to the middle of its panel, one taller than half the window (the

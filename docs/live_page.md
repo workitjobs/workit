@@ -41,9 +41,8 @@ PDF takes the HTML page's place.
   compiled PDF. The HTML page is only what the student watches while
   typing. ADR 0002 stays, except its line that the preview always shows
   the PDF.
-- **It cuts the wait the student sees, not the compiles.** Saves still
-  wait for `SAVE_AFTER_MS` with no typing, and each one still compiles
-  once. Compiling less often is a separate choice, and it can be made
+- **It cuts the wait the student sees, not the compiles.** A typed line
+  compiles once, when the student leaves it (below, "Built so far"). Compiling less often is a separate choice, and it can be made
   without the HTML page.
 - **One view, one wording.** The HTML page draws the same view the PDF
   does (`build_view`, `backend/app/services/resume_view.py`), with each
@@ -117,22 +116,12 @@ Built so far (option A, the typed line only):
   move's strips and a hide's band slide over `MOTION_MS` (200 ms, ease
   out) where they jumped in one frame; with reduced motion they jump.
 - **Fit to One Page is an edit like the others** (KAN-584): the editor
-  sends its copy and the measure of the PDF it shows (each render answers
-  its points, text area and shrinks beside the boxes) to `POST
-  .../fit/plan`, which compiles nothing and answers the cuts that fit by
-  prediction. The editor renders and saves them as any hide, so they close
-  up on the page about one round trip after the click; while the new PDF
-  is still over one page, it asks for the next cycle, without painting that
-  PDF: only the final one paints, so a prediction a line short shows one
-  render, not two. Before, Fit compiled
-  the page the editor already showed, read the resume from the database,
-  compiled again to confirm, wrote, and read the choices back, all before
-  the page changed: two compiles and about ten reads. Measured on a laptop
-  (2026-11-03): the cuts left the page 0.42 s after the click, and a
-  two-cycle fit ended at about 2.2 s. While it runs, the button reads
-  "Fitting…" and the bar "Fitting to One Page…", and Undo, Redo and
-  opening a line wait for the last cycle: the page stays in view rather
-  than under a modal, since its cuts closing up are the progress.
+  sends its copy and the shown PDF's measure to `POST .../fit/plan`,
+  which compiles nothing, then renders and saves the cuts as any hide;
+  only the final PDF paints. While it runs, the button reads "Fitting…"
+  and the bar "Fitting to One Page…", and Undo, Redo and opening a line
+  wait for the last cycle, with no modal. The cycles are in
+  `cut_to_one_page.md` ("The editor fits cycle by cycle").
 - **A page setting's compile is skipped when a newer one is next in the
   queue** (each is a full replacement), so five quick clicks on a size
   compile twice, not five times. Every click still saves. A skipped step
@@ -162,16 +151,9 @@ Built so far (option A, the typed line only):
   other editor tabs in the browser, which read the resume again once
   shown and idle; a tab back after 5 minutes away asks when the resume
   last changed and reads it again only if it changed meanwhile.
-- **Measured from a laptop against the shared database:** one round trip
-  about 66 ms, loading a resume's view 560 to 730 ms, a compile 410 to
-  500 ms (2026-10-28). A line went from about 2.7 to 3.5 s (save, then
-  render) to about 2.3 s (one request, compile beside the write), then to
-  about 1.8 s (render and save apart), then to about 0.7 s (the render
-  reading no database, 2026-10-29). Before that last step the render's
-  request waited 1.7 s on the server, most of it the sign-in check's and
-  the resume's rows, each read over a new connection, since the local API
-  keeps none open (`DB_POOL_SIZE` 0); now it waits 0.55 to 0.66 s, most of
-  it the compile.
+- **Measured from a laptop against the shared database** (2026-10-29):
+  a line takes about 0.7 s, most of it the compile, since the render reads
+  no database.
 
 Still open for step 1:
 
@@ -185,24 +167,11 @@ Still open for step 1:
 - Show and a wording switch show nothing until the PDF lands; a section
   a hide empties keeps its heading, and a skill line keeps its wrap, until
   then.
-- The time of one compile alone on the deployed API. A compile is nearly
-  all CPU, 0.41 CPU seconds in a laptop's 0.42 s of waiting (KAN-524,
-  2026-11-02), and the Container has 1/4 vCPU
-  (`backend/cloudflare/wrangler.jsonc`). Measured on the live site that
-  day, signed in, in the browser: the editor's page, whose load holds one
-  compile, took 5.2 to 6.7 s in 9 of 11 loads and 13 and 19 s in the other
-  two; the Resumes page, with no compile, took 0.4 to 0.8 s. So a compile
-  there is likely several seconds, and every edit that renders waits for
-  it: a revert, an Undo past the kept PDFs, and Fit to One Page twice or
-  more. Undo and Redo with kept PDFs still wait for any render ahead of
-  them in the queue. `/health/db?timing=true` showed three bands the same
-  day, about 12, 47 and 75 ms, against the 8 to 30 ms expected from ENAM, so
-  the three Containers may not be alike. **Now measurable** (KAN-1061):
-  each render answers `Server-Timing: compile;dur=<ms>`, which an edit's
-  request shows in the browser's Network panel. The same change trimmed
-  the two cache files every compile read whole (about 40% of its CPU:
-  0.9 s an edit in a container held to 1/4 CPU, from 1.5 s) and made the
-  editor's first page one TeX pass
+- The time of one compile on the deployed API, likely several seconds:
+  a compile is nearly all CPU and the Container has 1/4 vCPU
+  (`backend/cloudflare/wrangler.jsonc`), and every edit that renders waits
+  for it. Each render answers `Server-Timing: compile;dur=<ms>` (KAN-1061),
+  shown in the browser's Network panel
   (`backend/app/services/resume_render/CLAUDE.md`).
 
 ## Step 2, under consideration: edit in place on a page Typst draws

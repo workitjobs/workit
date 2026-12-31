@@ -10,9 +10,9 @@ POST /fill-events  FillEventRequest (app/schemas/fill_events.py)
      account a UTC day (services/daily_caps.py, KAN-478). Kept 90 days: the daily purge
      (services/retention.py, KAN-482) deletes older ones.
 GET  /admin/fill-health  ?days=1..90 (default 14)&engine_version=
-     Per job system per day (UTC): fills, the share with no failed field,
-     the needs-you rate (needs-you fields over all fields) and the top error
-     names, plus every engine version the period names. Admins only
+     Per job system per day (Eastern, queries/admin_days.py): fills, the share with no failed field,
+     the needs-you rate (needs-you fields over the fields not skipped by
+     choice) and the 3 most common error names, plus every engine version the period names. Admins only
      (WORKIT_ADMINS, 403 to anyone else), as /admin/fill-reports.
 """
 

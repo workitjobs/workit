@@ -2,7 +2,7 @@
 
 `workit_scraper/sections.py` splits a job posting's description into the sections
 its headings name. This file has the measurements behind its patterns and rules,
-and the decision still open about which sections WorkIt keeps.
+and the decision about which sections WorkIt keeps.
 
 ## Why split at all
 

@@ -36,9 +36,6 @@ This fills screens that already exist but have no data today:
 - The **Calendar** (`(seeker)/calendar/`): interviews, deadlines, offers.
 - The detail panel's timeline.
 
-`frontend/src/app/(seeker)/tracker.ts` says it plainly: "Interviewing,
-offer and dated events are not stored yet." This feature stores them.
-
 ## Non-goals (pilot)
 
 - Sending, editing, deleting or labelling any email. Read only.
@@ -53,12 +50,9 @@ offer and dated events are not stored yet." This feature stores them.
 
 ### Where it lives
 
-**Email has its own page, the Inbox (`/inbox`).** The first plan put
-emails only on existing screens; built that way, an email table stacked on
-the Applications Tracker read as a second, worse copy of the applications
-list, hid the list below the fold, and showed jobs instead of messages. A
-design critique (2026-10-27) moved email to a page of its own, laid out as
-a mailbox:
+**Email has its own page, the Inbox (`/inbox`)**, laid out as a mailbox
+(design critique, 2026-10-27): an email table on the Applications Tracker
+read as a second, worse copy of the applications list.
 
 | Piece | Where |
 |---|---|
@@ -109,11 +103,8 @@ Inbox      [Status ▾]
 
 (Bold rows are unread on white; ░ marks a read row's grey fill.)
 
-The Calendar page and Home's Next Up, Up Next and Waiting were
-hidden because the tracker stored no dated events (the sidebar's Calendar
-line is commented out, and `src/proxy.ts` sends `/calendar` to the
-Home). Events typed by hand (flow 6) bring them back before Gmail
-does.
+Events typed by hand (flow 6) feed the Calendar before Gmail does;
+Home's Next Up, Up Next and Waiting stay archived.
 
 ### 1. Connect Gmail
 
@@ -449,24 +440,14 @@ Under the $200 a month budget.
 
 ## Build order
 
-1. **Built: the stages and events by hand.** Migration `a7d3e5f1c2b4`
-   (the three stages, `application_events`); the stage menu and
-   the timeline's Create Event and Delete on an application's page;
-   the timeline, the Calendar (back in the sidebar) and Home's
-   Interviewing number read them. Useful without Gmail. The migration is
-   merged to `main` in its own PR and applied by the user before the
-   deploy. **Not done in step 1:** editing an event (delete and add it
-   again), and Home's Next Up, Up Next and Waiting, still archived
-   (`frontend/docs/screens.md`, Seeker Home).
-2. **Built: the email screens that need no Google.** The Inbox (`/inbox`,
-   a list and a reading pane), the one-line notice on the Applications
-   Tracker, the Emails tab on each application's page, `GET .../emails`,
-   the filing rule (`needs_review`, `file_email`), the three routes above, and Settings > Integrations
-   as a design (Gmail and Google Calendar rows, each Connect disabled and
-   marked Coming Soon). They show
-   nothing until something proposes an event. Still to do: the
-   Applications Tracker's prompt card, which waits for Connect Gmail to
-   work, and Home's Next Up, Up Next and Waiting.
+1. **Built: the stages and events by hand** (migration `a7d3e5f1c2b4`).
+   Not done: editing an event (delete and add it again), and Home's Next
+   Up, Up Next and Waiting, still archived (`frontend/docs/screens.md`,
+   Seeker Home).
+2. **Built: the email screens that need no Google**, and Settings >
+   Integrations as a design (each Connect disabled, Coming Soon). Still to
+   do: the Applications Tracker's prompt card, which waits for Connect
+   Gmail.
 3. **Google projects and Connect Gmail:** `gmail_connections` and the
    Gmail columns (a migration), the consent flow, the callback, encrypted
    keys, Disconnect. **Submit for verification now.**
@@ -520,10 +501,11 @@ an MCP tool for updates, Gmail push, Outlook and forwarding.
   routes, the schedule.
 - `frontend/CLAUDE.md` and `frontend/docs/screens.md`: Connect Gmail, the
   Updates list, the callback route.
-- `tracker.ts`'s header: dated events are now stored.
-- `docs/architecture.md`: Gmail as a new outside service.
 - The root `CLAUDE.md`'s pointer to this file: from "draft" to "built", and
   what was built.
 - `GLOSSARY.md`: **Update** (a proposed change from one email) and
   **Application event** (one dated thing on an application).
 - The Privacy page: the Gmail section and the Limited Use sentence.
+- Still wrong since step 1: the headers of `frontend/src/app/(seeker)/tracker.ts`
+  and `applications/data.ts` say interviewing, offer and dated events "are
+  not stored yet"; step 1 stores them.

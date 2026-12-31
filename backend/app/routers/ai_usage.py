@@ -4,14 +4,15 @@ what each model has left (queries/ai_usage.py), for the page at
 /admin/ai-usage.
 
 GET /admin/ai-usage  ?days=1..90 (default 14)
-    The last `days` whole days (UTC), today included. Kept in memory for 10
+    The last `days` whole days (Eastern, queries/admin_days.py), today included. Kept in memory for 10
     minutes per `days`, as /admin/scrape-health, so `read_at` says when it
     was read. A call is one model asked once (services/ai_calls.py), so a
     refusal and the next model's answer are two.
-    `upload`: Resume Upload's AI readings today against their share of the
+    `upload`: Resume Upload's AI readings today (the students' UTC limit day,
+    admin_days.limit_day) against their share of the
     daily pool, and a student's cap a day.
     `mac_cap`: the tokens a student may use a day in the Mac app.
-    `days`: per UTC day and feature with a call, the calls.
+    `days`: per Eastern day and feature with a call, the calls.
     `features`: per feature (null: a call that named none), its calls,
     tokens read and written, what they would cost at MODEL_PRICES (null
     when no model it used has a price) and the models it used.

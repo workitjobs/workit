@@ -9,11 +9,12 @@ order inside a section differs:
 - **A resume with a job posting** (every tailored resume) is cut by rank:
   what the posting cares about least goes first.
 - **A resume with no job posting** (a generated or base resume) is cut by
-  position: the bottom entry and the last bullet go first, as today.
+  position: the bottom entry and the last bullet go first, as before
+  KAN-320.
 
 Sections give way in a fixed order, the least needed first: Awards,
 Certifications, Leadership, Projects, Experience. Skills and Education
-can now be cut too, each on its own schedule, opened as more of those
+can be cut too, each on its own schedule, opened as more of those
 entries go. It checks the page after every single cut by
 prediction, not by rendering: it renders once at the start, predicts each
 cut's effect from that render's boxes, and renders once at the end to
@@ -63,17 +64,17 @@ same resume forever.
 the floors if they must (stage 4, under "Floors"), until the page fits.
 At the very worst only the header is left, and it fits.
 
-This replaces today's batches: no cuts taken by `lines_over`, no
-`FIT_ROUNDS` limit, and no put-back renders (`FIT_PUT_BACK`). The
+This replaced the batches before KAN-320: no cuts taken by `lines_over`,
+no `FIT_ROUNDS` limit, and no put-back renders (`FIT_PUT_BACK`). The
 prediction stops at the first cut that fits, so it overshoots by at most
 its own error, about one line.
 
 ### One read, one write
 
-Today each round saves its cuts and reads the resume back
-(`update_choices`, then `load_view`) before it renders: two database round
-trips per round, and a failed render can leave half a fit saved. The new
-loop touches the database twice in all:
+Before KAN-320 each round saved its cuts and read the resume back
+(`update_choices`, then `load_view`) before it rendered: two database
+round trips per round, and a failed render could leave half a fit saved.
+The loop touches the database twice in all:
 
 - **One read, at the start:** the resume's view (`load_view`: its choices
   and the bank they point at), its posting when `job_posting_id` is set,
@@ -179,13 +180,13 @@ stage 3 has cut ("The schedules"). Awards and Certifications are deleted
 entirely early, at 10%; the student's school and skills go only once
 most of the rest is gone.
 
-This reverses a lesson in `backend/CLAUDE.md`: today every section gives a
-little before any section gives a lot, because emptying one section first
+This reversed an older lesson: before KAN-320 every section gave a
+little before any section gave a lot, because emptying one section first
 left a long resume lopsided. Here that is the intent: Leadership matters
 less than Projects, and Projects less than Experience.
 
-Coursework has no rule of its own any more. Today it was the first cut
-whenever the resume had Experience; now it stays with its Education entry
+Coursework has no rule of its own any more. Before KAN-320 it was the
+first cut whenever the resume had Experience; now it stays with its Education entry
 and goes only when that entry goes.
 
 In this note, a **skill line** is one group as it prints ("Languages:
@@ -237,7 +238,7 @@ bullet 0 and gives no level 2, so it uses the position order instead.
 
 ### With no job posting: by position
 
-- **Bullets:** an entry's last bullet first, as today; the bottom entry's
+- **Bullets:** an entry's last bullet first; the bottom entry's
   bullets before the top entry's.
 - **Entries:** the bottom entry of the section first.
 - **Skills:** the last skill of a wrapped line first; a whole skill line,

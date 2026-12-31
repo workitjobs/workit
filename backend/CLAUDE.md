@@ -22,67 +22,60 @@ scraper stays stdlib-only; the backend uses it as a library. Three tables
 (`scraper_schedules`, `scraper_tasks`, `job_sources`) track board catalogs,
 task leasing and which boards list which jobs. **It is a copy, as Scout's
 is, rebuilt on the next `uv run` after a change** (`cache-keys` in
-`../scraper/pyproject.toml`, KAN-1066): without them the copy kept the
-scraper as it was when the venv was built, so a long-lived checkout such
-as the team computer's ran old scraper code, and it left out
-`learned_headings.json`, so the worker filed fewer page headings than a
-scrape run. `checked_websites.csv` sits beside the package, not in it, so
-`app/scraper/rows.py` reads it from the repo, as `schedules.py` reads
-`boards.csv`, and the image copies both.
+`../scraper/pyproject.toml`, KAN-1066): without them a long-lived checkout
+such as the team computer's ran old scraper code and lacked
+`learned_headings.json`. `checked_websites.csv` sits beside the package,
+not in it, so `app/scraper/rows.py` reads it from the repo, as
+`schedules.py` reads `boards.csv`, and the image copies both.
 
 ### Scraper cycle phases
 
 **The cycle runs in two phases** (KAN-733). Phase 1 reads each board's
 listing, keeps what the shortlist may keep (`rows.may_keep`: by title, or by
 a description the list sent; no page fetches) and publishes through
-`import_feed` (rows.py, below). Providers that return descriptions inline (Lever,
-Ashby, Recruitee) stamp `description_version` on their `job_sources` rows
-during phase 1 (`update_sources`). Phase 2, after all boards,
-fetches description pages only for postings whose `description_version` is
-NULL or below `PAGE_VERSION`, and only for a posting stored in
-`job_sources.posting` (one the shortlist may keep). **Which pages first**
-(KAN-1066): jobs in the US (a `job_locations` row with `US`), then jobs with
-no known place, then the rest, newest first in each (`posted_at`, else
-`first_seen_at`); before, the oldest board's oldest postings went first.
-**Workday has its own share**: `WORKDAY_PAGES_PER_CYCLE` (600, ten minutes
-at the one record a second a slowed Workday allows) beside
-`MAX_DESCRIPTIONS_PER_CYCLE` (500) for every other system together, so its
-backlog (19,566 Workday postings with no page in December 2026) never takes
-their turn. **Each hiring system reads in its own threads**
-(`DESCRIPTION_WORKERS`, 8 a system) with the cycle's shared `Robots`: in one
-pool of 8, Workday pages waiting out their pace held every thread. **No page
-read starts `PAGES_SECONDS` (10 minutes) after phase 2 starts**, so phase 2
-and the closures fit the 30-minute lease it renews as it starts; the rest
-wait for the next cycle, first in line. Each
-success stores the page with the posting, stamps the source and writes
-every row of its board again from the stored postings (`rows.republish`);
-a failure increments `description_attempts` without
-stamping `description_version`, so the posting is retried on the next cycle
-up to `MAX_DESCRIPTION_ATTEMPTS` (3) times before it gives up. **A 429, or a
-page the cycle had no time for, uses no try** (`HELD`, `NOT_READ`): a 429
-says the host is busy, not that the page is broken, and three of them gave
-a Workday page up for good. The summary counts them
-(`descriptions_held`, `descriptions_left`). **Pages are written as they
-come in**, `DESCRIPTION_BATCH_SIZE` (50) to a transaction
-(`descriptions._write`), and **a batch that fails is rolled back alone**:
-its pages keep their stamps and tries, so they are read again next cycle,
-the phase goes on with the next batch, and the run fails
-(`page_batches_failed`), as phase 1's writer does with a batch of boards.
-The first real worker cycle (2026-12-15) read every page before writing
-any, then wrote the batches in turn: its first batch failed, and the some
-600 pages it had read for ten minutes were lost. A crash outside a batch
-(`errors: ["pages"]`) still leaves closure detection to run. A page is read for the posting as
+`import_feed` (rows.py, below). Providers that return descriptions inline
+(Lever, Ashby, Recruitee) stamp `description_version` on their
+`job_sources` rows during phase 1 (`update_sources`). Phase 2, after all
+boards, fetches description pages only for postings whose
+`description_version` is NULL or below `PAGE_VERSION`, and only for a
+posting stored in `job_sources.posting` (one the shortlist may keep).
+**Which pages first** (KAN-1066): jobs in the US (a `job_locations` row
+with `US`), then jobs with no known place, then the rest, newest first in
+each (`posted_at`, else `first_seen_at`). **Workday has its own share**:
+`WORKDAY_PAGES_PER_CYCLE` (600, ten minutes at the one record a second a
+slowed Workday allows) beside `MAX_DESCRIPTIONS_PER_CYCLE` (500) for every
+other system together, so its backlog never takes their turn. **Each
+hiring system reads in its own threads** (`DESCRIPTION_WORKERS`, 8 a
+system) with the cycle's shared `Robots`: in one shared pool, Workday
+pages waiting out their pace held every thread. **No page read starts
+`PAGES_SECONDS` (10 minutes) after phase 2 starts**, so phase 2 and the
+closures fit the 30-minute lease it renews as it starts; the rest wait for
+the next cycle, first in line. Each success stores the page with the
+posting, stamps the source and writes every row of its board again from
+the stored postings (`rows.republish`); a failure increments
+`description_attempts` without stamping `description_version`, so the
+posting is retried on the next cycle up to `MAX_DESCRIPTION_ATTEMPTS` (3)
+times. **A 429, or a page the cycle had no time for, uses no try**
+(`HELD`, `NOT_READ`): a 429 says the host is busy, not that the page is
+broken. The summary counts them (`descriptions_held`,
+`descriptions_left`). **Pages are written as they come in**,
+`DESCRIPTION_BATCH_SIZE` (50) to a transaction (`descriptions._write`),
+and **a batch that fails is rolled back alone**: its pages keep their
+stamps and tries, so they are read again next cycle, the phase goes on,
+and the run fails (`page_batches_failed`), as phase 1's writer does.
+Reading every page before writing any lost some 600 pages to one failed
+batch (2026-12-15). A crash outside a batch (`errors: ["pages"]`) still
+leaves closure detection to run. A page is read for the posting as
 stored, so it has what the list said (Rippling's work model, a Workday
-posting's places). Description is pure enrichment: it never filters
-a posting out.
+posting's places). Description is pure enrichment: it never filters a
+posting out.
 
 **A page stored read with no description is never read again by itself**:
 its stamp is current. When a reader fix finds text that one hiring system's
 pages were missing, mark only those rows unread (`description_version`
 NULL, `description_attempts` 0) in a data migration, as `775d206d9d01` does
 for SuccessFactors' empty pages (KAN-1066). Raising `PAGE_VERSION` instead
-reads every system's kept pages again, about 13,000 in December 2026,
-Workday's among them, while Workday's unread pages are the backlog.
+reads every system's kept pages again, Workday's backlog among them.
 
 ### Each row is the scheduled scrape's own (KAN-1066)
 
@@ -90,29 +83,22 @@ Workday's among them, while Workday's unread pages are the backlog.
 (`app/scraper/rows.py`): `store.carry` puts each posting's stored page
 back on the fresh listing, `shortlist.pick` makes the roles across the
 batch's boards and `feed.row` writes each, the same three calls
-`__main__.py` makes before `feed.json`. It once built rows from
-`job_postings`' columns and the bare listing, which lost what only a page
-or the whole board gives. Before, on a board's next change: a Greenhouse
-or Workday job lost its description, pay, work style and places, since
-its list sends no page; an intern whose page said full time became new
-grad; no job had a logo or website; Workday's exact date, a job's places
-from its page's offices, the company's work style and one row for a
-Workday job on two careers sites were all gone. **What the store kept, two
-columns keep** (`44bba7e46be1`): `job_sources.posting`, each kept
-posting as the store writes it (`Job.to_row`, its page included; NULL for
-one the shortlist cannot keep, so phase 2 reads no page for it), and
-`scraper_schedules.site`, the board's `logo`, `website`, `address` and
-`logo_version` as the store's maps hold them, a key present once read.
+`__main__.py` makes before `feed.json`. Rows built from `job_postings`'
+columns and the bare listing lost what only a page or the whole board
+gives (descriptions, pay, places, logos, one row per Workday
+requisition). **What the store kept, two columns keep** (`44bba7e46be1`):
+`job_sources.posting`, each kept posting as the store writes it
+(`Job.to_row`, its page included; NULL for one the shortlist cannot keep,
+so phase 2 reads no page for it), and `scraper_schedules.site`, the
+board's `logo`, `website`, `address` and `logo_version` as the store's
+maps hold them, a key present once read.
 **No posting is SQL NULL, never the JSON value null, and a reader asks
 `rows.KEPT`** (`jsonb_typeof(js.posting) = 'object'`), never `posting IS
 NOT NULL`. A plain JSONB column writes Python's None as the JSON null,
-which `IS NOT NULL` lets through: the first real worker cycle (2026-12-15)
-stored one for each of some 292,000 listed postings not kept
-(`bulk_update_sources`), phase 2's `republish` read one as a posting and
-crashed (`stored_job(None)`), and phase 1's next batches would have too
-(`stored_postings`). Both columns are `JSONB(none_as_null=True)` now, a
-write binds the column's own type (`_STAMP_OK`, the site update), and
-`a4c9e2f7d1b6` clears the nulls already stored. Tests:
+which `IS NOT NULL` lets through: the first real cycle stored one for each
+of some 292,000 postings not kept, and phase 2 crashed on one
+(2026-12-15). Both columns are `JSONB(none_as_null=True)`, and a write
+binds the column's own type (`_STAMP_OK`, the site update). Tests:
 `test_a_json_null_posting_is_no_posting_to_any_reader`,
 `test_a_listed_posting_not_kept_stores_no_posting`.
 **A board's site is read once**, in the reader's thread with the cycle's
@@ -126,18 +112,16 @@ cycle's new and changed jobs get their vectors and keywords** after the
 lease is released (`_embed_and_read_keywords`: the import's `_embed_jobs`
 and `_extract_keywords` with `KEYWORDS_PER_RUN`, on the cycle's own ids);
 without them a job the worker wrote never reached matching or Tailor.
-**One job per Workday requisition across batches**: a run picks every
-board at once, the worker 50 at a time, so a job on two of a company's
-careers sites in two batches was two rows. Now a batch's Workday postings
-are picked with the stored copies of their requisitions on the tenant's
-other sites (`rows._copies_elsewhere`), and the students' site leads as in
-the scrape. **A listed job the pick does not show closes as the scrape's
-import closes it** (`rows.unshown`, `feed.closings`' rule): `replaced` when
-another copy of its requisition leads, `filtered_out` when the shortlist no
-longer keeps it (a new title, `unkept` in `_write_batch`, or its page). It
-stayed published: still listed, it was never gone from its board.
-Tests: `tests/test_scraper_rows.py`. **Still open**: the worker never
-closes for `board_gone`.
+**One job per Workday requisition across batches**: the worker picks 50
+boards at a time, so a batch's Workday postings are picked with the stored
+copies of their requisitions on the tenant's other sites
+(`rows._copies_elsewhere`), and the students' site leads as in the scrape.
+**A listed job the pick does not show closes as the scrape's import closes
+it** (`rows.unshown`, `feed.closings`' rule): `replaced` when another copy
+of its requisition leads, `filtered_out` when the shortlist no longer keeps
+it (a new title, `unkept` in `_write_batch`, or its page). Tests:
+`tests/test_scraper_rows.py`. **Still open**: the worker never closes for
+`board_gone`.
 
 **`scrape.yml` runs the worker when the repo variable `SCRAPER` is
 `worker`** (KAN-1066; the switch, the fallback and what a run keeps are in
@@ -145,21 +129,17 @@ closes for `board_gone`.
 (`app/scripts/scrape_worker.py`):
 - **exits 1 only when the cycle failed as a whole** (`failure`): more than
   half the boards read failed, the lease was lost, phase 2 crashed
-  (`errors`), or a batch could not be written (`batches_failed` for boards,
-  `page_batches_failed` for pages; each phase goes on past it,
-  "Reader/writer architecture" below and "Scraper cycle phases" above). It exited 1
-  when any board failed, and some fail every cycle, so every scheduled run
-  would have shown red. A held lease is no failure: another cycle is doing
-  the work.
+  (`errors`), or a batch could not be written (`batches_failed`,
+  `page_batches_failed`). Some boards fail every cycle, so exiting on any
+  failure would show every run red. A held lease is no failure: another
+  cycle is doing the work.
 - **has a dry run that reads**: every due board is read and each batch
   written and rolled back, so the summary counts what a cycle would write
   (`jobs_changed`) and the pages due (`descriptions_due`); it adds no
-  board from `boards.csv` (`synced` counts them), takes no lease (it stops
-  while a cycle holds one, `lease_held`), reads no company site or page and
-  closes nothing, since those follow the writes it undid (before the
-  backfill, a dry run would read some 5,000 sites to throw them away). It stopped before reading,
-  after writing `boards.csv`'s new boards and the lease: a PR's dry run
-  would have put the PR's boards in production.
+  board from `boards.csv` (`synced` counts them; a PR's dry run must not
+  put its boards in production), takes no lease (it stops while a cycle
+  holds one, `lease_held`), reads no company site or page and closes
+  nothing, since those follow the writes it undid.
 - **writes `--metrics`**, the summary beside `boards_without_domain` read
   from the database (the scrape's `feed.without_domain`), the file the
   company-websites job reads, **and `--report`**, the cycle as a Markdown
@@ -167,23 +147,20 @@ closes for `board_gone`.
 
 **The scrape's store is copied in once, at the switch**
 (`app/scripts/backfill_worker_store.py`): each posting `jobs.json` may
-keep, page and all, into `job_sources` (a row added where the worker never
-listed it), and each board's logo, website and address into
-`scraper_schedules.site`, filling only what is empty, in one transaction.
-Without it the columns start empty, so the first cycles read every
-company's site again and hold every job the scrape wrote until its page is
-read again (`_with_pages_kept`): about 39,000 pages at 1,100 a cycle. It
-refuses once the worker keeps a posting of its own (newer than the store)
-or while a cycle holds the lease. Tests: the store's section of
+keep, page and all, into `job_sources`, and each board's logo, website and
+address into `scraper_schedules.site`, filling only what is empty, in one
+transaction. Without it the first cycles read every company's site again
+and hold every job the scrape wrote until its page is read again
+(`_with_pages_kept`). It refuses once the worker keeps a posting of its
+own or while a cycle holds the lease. Tests: the store's section of
 `tests/test_scraper_rows.py`.
 
 **The catalog sync upserts in batches of `SYNC_BATCH` (1,000) boards**
-(`app/scraper/schedules.py`), in the cycle's one transaction. asyncpg takes
+(`app/scraper/schedules.py`), in the cycle's one transaction: asyncpg takes
 32,767 bind parameters a statement and a board is 8, so one INSERT of the
-whole catalog failed past 4,095 boards: with 5,047 in `boards.csv`, every
-cycle stopped at its first step, a dry run too (2026-11-23). A new column
-on `scraper_schedules` with a Python-side default adds one parameter a
-board. Tests: `tests/test_scrape_worker.py` syncs 4,200 boards.
+whole catalog fails past 4,095 boards. A new column on `scraper_schedules`
+with a Python-side default adds one parameter a board. Tests:
+`tests/test_scrape_worker.py` syncs 4,200 boards.
 
 ### Reader/writer architecture and batch writes
 
@@ -192,31 +169,27 @@ its own lane** (KAN-1066, as the scrape's `__main__._lane`): its own queue
 of due boards, least recently read first (`worker._lanes`), and up to
 `BOARD_WORKERS` (4) async reader tasks that read them over the network in
 a shared thread pool (no database), compare fingerprints in memory and
-put results on a results queue. In one queue for every system, a Workday
-hold or Lever's one-second Crawl-delay kept all four readers from
-Greenhouse. **A lane with a budget starts no board once it has run out**
+put results on a results queue. In one shared queue, a Workday hold or
+Lever's one-second Crawl-delay kept all four readers from Greenhouse.
+**A lane with a budget starts no board once it has run out**
 (`Provider.budget_s`: Workday, Oracle, Eightfold and Jibe have 12 minutes);
-each board left keeps its schedule as it was, so it is due, and first in
-its lane, next cycle (`boards_deferred` in the summary). **And no board's
-read goes on past `READS_SECONDS`** (15 minutes from phase 1's start, for
-every lane, as the scrape's `READS_UNTIL_S`): the reader hands
-`read_board` a `_ReadsUntil`, whose `pace` raises once the time is up, so
-a read that pages stops at its next page, and no lane starts a board after
-it. A read stopped so is left for the next cycle as one never started: the
-cycle's clock stopped it, not the board, so it counts no failure and never
-rests the board. **A retry is a new start**: a board whose read failed
-for a passing reason (timeout, connection, incomplete) is read again only
-while its lane may still start boards. On the first worker dry run
-(2026-12-14) the budget only stopped Workday starting boards: three of
-some 2,100 postings each, started near its end, read on under Workday's
-429 slowdown (a request every 4 seconds) for 46 minutes past it, each one
-twice after an "incomplete" first read, and phase 1 took 58 minutes, not
-the lanes' 9 to 15. Keep `READS_SECONDS` above every budget
-(`test_no_lane_budget_reaches_past_the_cycles_reads`), and above the
-slowest lane without one (Lever, 8 minutes for all 378 boards that day).
-The limit only stops a read: Workday's pace and its 429 holds stay as
-they are. **Still open:** a board cut short every cycle stays first in
-its lane and never rests; watch `boards_deferred` in the run's table.
+each board left keeps its schedule, so it is due, and first in its lane,
+next cycle (`boards_deferred` in the summary). **And no board's read goes
+on past `READS_SECONDS`** (15 minutes from phase 1's start, for every lane,
+as the scrape's `READS_UNTIL_S`): the reader hands `read_board` a
+`_ReadsUntil`, whose `pace` raises once the time is up, so a read that
+pages stops at its next page, and no lane starts a board after it. A read
+stopped so is left for the next cycle as one never started: it counts no
+failure and never rests the board. **A retry is a new start**: a board
+whose read failed for a passing reason (timeout, connection, incomplete)
+is read again only while its lane may still start boards. Without the
+limit, Workday reads started near the budget's end ran 46 minutes past it
+under Workday's 429 slowdown (2026-12-14). Keep `READS_SECONDS` above
+every budget (`test_no_lane_budget_reaches_past_the_cycles_reads`) and
+above the slowest lane without one (Lever, about 8 minutes). The limit
+only stops a read: Workday's pace and its 429 holds stay as they are.
+**Still open:** a board cut short every cycle stays first in its lane and
+never rests; watch `boards_deferred` in the run's table.
 
 One writer task collects results, batches
 them (`BATCH_BOARDS` = 50 or `BATCH_SECONDS` = 60) and writes each batch
@@ -229,11 +202,9 @@ overrides the default. **A batch that fails is rolled back and the writer
 goes on with the next** (`_writer`): its boards count as failed and keep
 their schedules, so they are read again next cycle, and the run fails
 (`batches_failed`, `scrape_worker.failure`) so a person reads the error. A
-board read fails every cycle; a batch never should. The writer stopped at
-any failed batch and counted every later board failed: on the first
-worker dry run one task-log row failed the first batch seven seconds in,
-and all 3,437 boards read counted as failed. A real cycle would have
-written nothing more for the hour. **Only a lost lease stops the writer**
+board read fails every cycle; a batch never should: stopping at one once
+counted every later board failed (a single bad task-log row, 2026-12-14).
+**Only a lost lease stops the writer**
 (H2): another cycle holds the boards, and a batch written after would race
 it.
 
@@ -244,7 +215,7 @@ that cannot take the lease exits immediately with `lease_held: true`. A
 dry run takes none and checks it (`lease_held`). The table has one row, as
 the migration seeds it: `take_lease` takes every free row and
 `release_lease` frees its own, so a second free row stays held after a
-cycle (the tests' `_seed_cycle_lease` once added one).
+cycle.
 
 **Unchanged boards** (D2): when the computed fingerprint matches the stored
 one, the board's kept jobs are identical. `import_feed` and
@@ -262,11 +233,8 @@ in-memory queue. **Every row `bulk_log_tasks` inserts carries every key**,
 None where a board has none. A multi-row INSERT takes its columns from
 the first row: a later row without one of them fails the statement
 (`CompileError ... explicitly rendered as a boundparameter`), and a later
-row's key the first lacks is dropped without a word. It added `error` only
-to a failed board's row, so a batch with a failed board first failed
-whole, and one with a done board first lost the later boards' errors from
-the admin page's scrape health. A new multi-row INSERT builds its rows the
-same way (`bulk_update_sources` does). Tests:
+row's key the first lacks is dropped without a word. A new multi-row
+INSERT builds its rows the same way (`bulk_update_sources` does). Tests:
 `test_the_task_log_takes_rows_with_and_without_an_error`, against
 Postgres. Source tracking (`update_sources`) records every URL the
 board listed (with its `external_id`), not just the shortlisted ones that
@@ -285,11 +253,11 @@ every enabled board (two complete reads without it,
 `last_seen_at < prior_read_at`) and supported by no other enabled board is
 closed with reason `gone_from_board`. **An unchanged board touches only
 the postings its last read listed** (`touch_unchanged_sources`:
-`last_seen_at` at or after its `last_read_at`). It touched every row the
-board ever listed, so a job the board dropped looked listed again after
-each unchanged read and never closed while the board stayed the same
-(KAN-1066). A surge guard (the feed import's
-`_MASS_CLOSE_SHARE` and `_MASS_CLOSE_FLOOR`, imported, not copied) refuses
+`last_seen_at` at or after its `last_read_at`): touching every row it
+ever listed kept a dropped job from closing while the board stayed the
+same (KAN-1066). A surge guard (the feed import's
+`MASS_CLOSE_SHARE` and `MASS_CLOSE_FLOOR` in `app/scraper/constants.py`,
+imported, not copied) refuses
 mass closures. Tests: `tests/test_closures.py`.
 
 ### Bandwidth-saving mechanisms
@@ -310,11 +278,6 @@ read-then-write race); `has_kept` is sticky (once true, never resets);
 `has_kept`. `--full` bypasses both mechanisms but not health rest
 (`rest_until`). Tests: `tests/test_scrape_worker.py`.
 
-**Not PostgREST, deliberately.** Queries go to Postgres directly over asyncpg,
-because the job search needs ltree containment and trigram ranking, which
-PostgREST's filter syntax expresses badly. `supabase-py` is installed only for
-**Storage** and the **Auth admin API**; `get_supabase()` in `app/db.py` builds
-that one service-role client. Database queries always go through SQLAlchemy.
 
 ## Commands
 
@@ -350,18 +313,16 @@ uv run python -m app.scripts.purge_old_data  delete rows past app/services/reten
 uv run python -m app.scripts.clock_check     how far production's API clock is from this computer's, from /health's server_time, KAN-1027 (--url for another API, --samples; reads only)
 uv run python -m app.scripts.scrape_worker   one scraper worker cycle: sync catalog, take lease, read boards, batch-write results (--dry-run reads every due board and rolls back every write; --full bypasses quiet board stagger and fingerprint rest; --workers N overrides the 4 readers per hiring system; --metrics FILE, --report FILE; exits 1 only when the cycle failed as a whole; writes the shared database: scrape.yml or the user runs it, never Claude)
 uv run python -m app.scripts.backfill_worker_store ../scraper/jobs.json  copy the scrape's store into the worker's empty postings and sites, once, at the switch to the worker, KAN-1066 (--dry-run rolls back; refuses, exit 2, once the worker keeps postings; scrape.yml's `backfill` input runs it; never Claude)
-uv run python -m app.scripts.publish_engine publish --key <file> [--min-app <version>]  minify a Fill engine build (needs `npm ci --prefix autofiller_extension/store` once), put its copyright notice first, sign it and put it last in the ApplyEngine bucket for WorkIt Auto Apply, KAN-836 (`publish-engine.yml` runs it on each merge that moves the engine pointer; --min-app defaults to app/scripts/engine_min_app.txt; --dry-run uploads nothing; `make-key <file>` makes the signing key once; writes Storage: CI or the user runs it, never Claude)
+uv run python -m app.scripts.publish_engine publish --key <file> [--min-app <version>]  minify a Fill engine build (needs `npm ci --prefix autofiller_extension/store` once), put its copyright notice first, sign it and put it last in the ApplyEngine bucket for the WorkIt app, KAN-836 (`publish-engine.yml` runs it on each merge that moves the engine pointer; --min-app defaults to app/scripts/engine_min_app.txt; --dry-run uploads nothing; `make-key <file>` makes the signing key once; writes Storage: CI or the user runs it, never Claude)
 uv run python -m app.scripts.embed_banks     the bank job, KAN-726: listen and embed stale banks until stopped (--once sweeps once); the team computer only, with EMBEDDING_PROVIDER=ollama (app/services/matching/CLAUDE.md); it runs from its own checkout there, so a merge reaches it only after "After a merge to main" in docs/scraper_gh_action/plan.md
 python3 scripts/fetch_tectonic.py              Tectonic + warm, trimmed cache into vendor/ (resume PDFs; once per checkout, again for KAN-1061's faster compile)
 uv run python scripts/build_education.py       data/schools.tsv and data/fields_of_study.tsv from IPEDS, Hipo and CIP (yearly; --src DIR builds from files)
 ```
 
-The container image builds from the repo root, not here (Deployment):
-`docker build --platform linux/amd64 -f backend/Dockerfile -t workit-api .`
+The container image builds from the repo root, not here (Deployment).
 
 Migrations: read `alembic/CLAUDE.md` before writing one; it has the offline
-`--sql` check that needs no credentials. Never run `alembic init` again: it
-overwrites `alembic/env.py` and its schema filters.
+`--sql` check that needs no credentials.
 
 ### The feed import
 
@@ -389,22 +350,10 @@ module docstring has the steps.
   needs no move. It never moves onto a link another posting holds. Tests:
   `tests/test_import_takeover.py`.
 - **It refuses (exit 2, nothing written) when `job_roles` lacks a slug the
-  aliases name**, which is what it does before the role migrations
-  (`362182aaa4fd`, `ab07572bba38`) are applied. The API reads those tables and
-  the weighted `fts` index (`a70c641b2f99`) too, so those migrations are
-  applied before the code that reads them deploys. Otherwise every scheduled
-  import fails, and the Jobs page's role filter and search answer 500.
-- **`824f0b2e3d84` goes on *after* the deploy, alone.** It drops KAN-172's
-  `roles` and `role_category` columns, which the code before KAN-155 selects
-  on every `GET /jobs` and writes on every import. The order is: apply up to
-  `a70c641b2f99`, merge and deploy, then `uv run alembic upgrade head`. A plain
-  `upgrade head` before the deploy takes the live Jobs page and the scheduled
-  import down.
-- **KAN-233's contract is two migrations around one deploy.** Apply
-  `aa97037c00e5` (moves the rows), merge and deploy, then `uv run alembic
-  upgrade head` for `188c8c2d7c14` (drops the old levels). `188c8c2d7c14`
-  before the deploy fails every Experience filter and count on the live Jobs
-  page (`app/models/CLAUDE.md`, KAN-233).
+  aliases name**, as on a database without the role migrations. A
+  migration that seeds what the import or the API reads goes on before the
+  code that reads it deploys; otherwise every scheduled import fails, and
+  the Jobs page's role filter and search answer 500.
 - **Each close records why** (`job_postings.closed_reason`, KAN-412):
   `gone_from_board`, `board_gone`, `filtered_out` or `replaced`, from the
   scraper's `closings.json` beside the feed (`--closings` names another),
@@ -481,15 +430,14 @@ module docstring has the steps.
 - **An auto apply test seeds a hiring system's `apply_url`** (Greenhouse in
   most; `_seed_posting(database, url)` in `tests/test_sent_resumes.py`): the
   queue refuses every host not in `app/auto_apply/hosts.py` with a 404 (a
-  job board's posting with the reason, KAN-376). Tests seeding `example.com`
-  fail because of the host rule; they skip without the local
-  container, so only CI caught it (2026-10-17). Run them with the container
-  up before pushing a change to auto apply's queue.
+  job board's posting with the reason, KAN-376), so a test seeding
+  `example.com` fails. These tests skip without the local container, so
+  run them with it up before pushing a change to auto apply's queue.
 - **A test that counts rows by day keeps each row on its day at any hour.**
-  Count back from the start of a day, never back from "now" by hours: one
-  row seeded an hour before "yesterday, this time" landed on the day before
-  whenever CI ran between 00:00 and 01:00 UTC, and the Resume Reading test
-  failed (2026-12-06). An admin read's day is an Eastern one, so seed from
+  Count back from the start of a day, never back from "now" by hours: a
+  row seeded an hour before "yesterday, this time" lands on the day before
+  when CI runs between 00:00 and 01:00 UTC. An admin read's day is an
+  Eastern one, so seed from
   `admin_days.period_start` and name a day with `admin_days.today`; a day
   less 24 hours is two Eastern days back once a year, the evening the
   clocks go forward.
@@ -547,7 +495,7 @@ uv run pytest
 - **Cleanup:** after each test, every table the migrations left empty is
   emptied, `auth.users` included, and its ids count from 1 again. Only the
   tables with rows are touched, by `DELETE` with foreign keys off:
-  `TRUNCATE` of all 64 took 162 ms a test, this takes 24 ms (KAN-1168).
+  `TRUNCATE` of every table took about 7 times as long a test (KAN-1168).
   Seeded tables (`job_roles`, `countries`, `states`) keep their rows; a
   test that changes a seeded row must put it back.
 - **Write them `async def` with `pytestmark = pytest.mark.anyio`** (anyio's
@@ -596,14 +544,14 @@ Find files with a directory listing; these are the rules for where code goes.
   feature picks a size there; it never builds an `LLM` itself, so the
   `SCOUT_*` settings stay the one place a model is named
   (`../scout/CLAUDE.md`, "Which model, where").
-- **WorkIt Auto Apply's Send report** (`routers/apply_reports.py`, D26,
+- **The WorkIt app's Send report** (`routers/apply_reports.py`, D26,
   KAN-837): `POST /apply-app/reports` keeps a report from the app's
   support form (a category, the student's words, whether WorkIt may email
   them, and an Application's Record and masked Trace if they include
   one); admins read them, with the student's email, under
   `/admin/apply-reports` and `DELETE` one once its problem is fixed, so the
   table has no retention period (`services/retention.py` says why).
-- **WorkIt Auto Apply's Model route** (`routers/apply_app.py`, KAN-723,
+- **The WorkIt app's Model route** (`routers/apply_app.py`, KAN-723,
   `../docs/desktop_application_auto_apply.md`, W1) runs the desktop app's
   `ask`s. **`POST /apply-app/ask` builds each prompt on the server** (D5):
   the app sends a kind and its data, and `app/apply_prompts/` holds each
@@ -622,7 +570,12 @@ Find files with a directory listing; these are the rules for where code goes.
   **Until Apply's calls send kinds, each ported prompt has a copy in
   `apply-agent/`; a change goes into both in the same PR**
   (`apply-agent/docs/prompts-and-gates.md`, which lists the prompts already
-  gone from Apply). The guides live only here: Apply classifies
+  gone from Apply). **The Question-type guides have two copies here, and
+  they drift**: `apply_prompts/answering/types/` (`apply_prompts/guides.py`)
+  serves the Model route and `GET /apply-app/types`;
+  `auto_apply/type_guides/` (`auto_apply/question_types.py`) serves the
+  connector, plans and written answers. Merging them into one is still
+  open. Apply classifies
   questions and checks plans with their front matter, which it fetches
   from `GET /apply-app/types` (`guides.served`) and keeps in its data
   folder, so a change reaches every app with the deploy.
@@ -677,12 +630,12 @@ Find files with a directory listing; these are the rules for where code goes.
   builds live in the private `ApplyEngine` Storage bucket (made in the
   dashboard), `<sha256>.js` beside `builds.json`, put there only by
   `app.scripts.publish_engine`, which puts its copyright notice first
-  (`NOTICE`, 2026-11-28: the submodule's `dist/engine.js` has none) and signs each with WorkIt's Ed25519
+  (`NOTICE`: the submodule's `dist/engine.js` has none) and signs each with WorkIt's Ed25519
   engine key; `.github/workflows/publish-engine.yml` runs it on each merge
   that moves the engine pointer (`.github/CLAUDE.md`, "Publish the Fill
   engine"). The server never checks a signature: the app does, with the
   public key compiled in, so a bucket someone else wrote to still runs
-  nothing. **WorkIt Auto Apply's profile is WorkIt's** (W11, 2026-11-24):
+  nothing. **The WorkIt app's profile is WorkIt's** (W11):
   `GET /apply-app/profile` answers the student's Fill engine profile and
   policies, built from what WorkIt holds exactly as the extension builds
   them (`queries/engine_student.py` reads the rows its routes answer,
@@ -701,22 +654,22 @@ Find files with a directory listing; these are the rules for where code goes.
   /apply-app/profile` keeps what the student answered in the app's Needs
   you, by question (`answered_questions`) or as a fact by dotted key
   (never `files.*`), in `fill_profile`, under WorkIt's own fields, so the
-  extension fills them too. **The Story bank and voice are WorkIt's too**
-  (2026-11-26): the same read answers `writing`, the Story bank built from
+  extension fills them too. **The Story bank and voice are WorkIt's too**:
+  the same read answers `writing`, the Story bank built from
   the student's writing samples and experience bank
   (`services/story_bank.py`, in Apply's layout, each entry once across
   resumes), and the style card as the voice. Nothing a fill adds joins it,
   since every essay's prompt carries all of it, and an answer to an
   essay's Essay fact never reaches WorkIt: the app keeps it in memory for
-  that one form's essay. **Every answer it keeps there has a page**
-  (2026-11-27): `GET /apply-app/answered` lists the Needs you answers and
+  that one form's essay. **Every answer it keeps there has a page**:
+  `GET /apply-app/answered` lists the Needs you answers and
   each fact of `fill_profile` that no WorkIt field holds
   (`engine_profile.workit_profile`, the same layering), for the website's
   Application Info, and the PATCH's `remove_answered` and `remove_facts`
   take one out, a section it empties too. A fact a WorkIt field holds is
   not listed: that field wins on every form, so an edit there would
   change nothing. **A Needs you fact one of the website's own fields holds
-  goes into that field** (2026-11-27, `services/workit_fields.py`): an
+  goes into that field** (`services/workit_fields.py`): an
   Application answer through `merge_answers`, My Profile's phone or a link
   set on the row, each checked by the website's own schema
   (`AutofillAnswers`, `ApplicantProfileUpdate`). The field is found by
@@ -734,7 +687,7 @@ Find files with a directory listing; these are the rules for where code goes.
   server owns, why it made no writing sample or style card
   (`samples_left_out`, `style_card_left_out`; the style card's rule is
   `import_apply_writing.card_left_out`, shared with the import), so `apply
-  upload` prints it as is (2026-11-28); an older app reads only the counts. Writing samples and the style card
+  upload` prints it as is; an older app reads only the counts. Writing samples and the style card
   follow the import's rules (`scripts/import_apply_writing.py`), only for a
   student with none. Tests: `tests/test_apply_app.py`,
   `tests/test_story_bank.py`.
@@ -883,7 +836,7 @@ Find files with a directory listing; these are the rules for where code goes.
   per row as the plan's `type`, else `question_types.classify(label)`
   (`written.question_type`), at any stage, last saved first, with the
   posting's logo and the application's stage. **And every letter WorkIt
-  Auto Apply sent** (2026-12-25): the Mac app never writes
+  Auto Apply sent**: the Mac app never writes
   `written_answers`; it keeps what a form sent in `sent_applications` at the
   student's Submit, a letter's whole text even when the form took a PDF, so
   its letters never reached the tab. A sent answer keeps no field kind, so
@@ -896,57 +849,36 @@ Find files with a directory listing; these are the rules for where code goes.
   page's Download and keeps nothing (`services/resume_render/letter.py`).
   `name` is in the query because a form's question key can hold a slash.
 - **Problem reports from the extension's panel** (KAN-403, fix reports
-  KAN-369; `routers/fill_reports.py` over `queries/fill_reports.py`, table
-  `fill_reports`, migrations `c4e1a9f2d803`, `e5b8d2a7c914`): `POST
-  /fill-reports` stores what the student previewed and sent: job system,
-  the posting's link, Fill engine version, what opened the card
-  (`trigger`), the context (extension version, browser, the engine's
-  recognition of the page), each field's structure and what the fill did
-  with it (name, label, kind, options, selector, visible, source, the
-  planned answer's shape such as `text:12`, status, reason with values out,
-  read-back, error, marked, edited), the timeline (steps, errors, stacks)
-  and the form's HTML with values out (`html`, at most `HTML_MAX`), and
-  their note. **The row names its sender** (`account_id`, cascading with
-  the account): a student lists their own (`GET /fill-reports/mine`) and
-  reads one of theirs (`GET /fill-reports/{id}`; another's is 404). Values
-  never reach it by design: the extension takes them out before the
+  KAN-369; `routers/fill_reports.py` over `queries/fill_reports.py`; the
+  router's docstring is the contract, `../docs/fill-reports.md` the
+  brief's format). **The row names its sender** (`account_id`, cascading
+  with the account), and a student reads only their own (another's is
+  404). **Values never reach it**: the extension takes them out before the
   preview; every model forbids other keys, the shapes are patterns, and
-  `scrub` replaces what still looks like an email or a phone in every
-  free text. The body is read in chunks and refused past `BODY_MAX` (413),
-  never whole. The link is http or https with no sign-in and no fragment,
-  and its query keeps only the params that name the posting
-  (`schemas/fill_reports.py` POSTING_PARAMS), each an id.
-  **Admins** are the emails or account ids on `WORKIT_ADMINS`
-  (`app/config.py`; `deps.get_admin`, 403 to anyone else): there is no
-  admin role in the database. They list (`GET /admin/fill-reports`, newest
-  first, `?job_system=&status=&engine_version=&signature=`), see them
-  grouped (KAN-478: `GET /admin/fill-report-groups`, one line per
-  `signature`, "<job system>:<field kind>:<error>" of the first field that
-  went wrong, else the first marked one as `Marked`, stored on the row by
-  `schemas/fill_reports.py`'s `signature_of`, migration `b2d4f6a8c013`,
-  with its count and engine versions), read, triage (`PATCH`, status new /
-  triaged / fixed and a note) and export a report: `GET
-  /admin/fill-reports/{id}/brief` is the Markdown fix brief
-  (`services/fill_brief.py`, format in `../docs/fill-reports.md`;
-  `tests/fixtures/fill_brief.md` is a golden copy, so a format change
-  updates both), `.../fixture` the form's HTML as a text/plain download
-  (never served as HTML: it is an employer page's markup). `uv run python
-  -m app.scripts.fill_report <id>` (or `--latest`) writes the brief, the
-  fixture, its question set and the report to `fill-reports/` (gitignored)
-  and names the engine commit the report's engine version was built from.
-  Tests: `tests/test_fill_reports.py`, `tests/test_fill_report_briefs.py`,
-  `tests/test_fill_report_groups.py`.
+  `scrub` replaces what still looks like an email or a phone in every free
+  text. The body is read in chunks and refused past `BODY_MAX` (413),
+  never whole. **Admins** are the emails or account ids on
+  `WORKIT_ADMINS` (`app/config.py`; `deps.get_admin`, 403 to anyone else):
+  there is no admin role in the database. A group is a `signature`
+  (`schemas/fill_reports.py`'s `signature_of`, stored on the row). The
+  brief (`services/fill_brief.py`) has a golden copy,
+  `tests/fixtures/fill_brief.md`, so a format change updates both; the
+  fixture is a text/plain download, never served as HTML, since it is an
+  employer page's markup. `uv run python -m app.scripts.fill_report <id>`
+  writes the brief, the fixture, its question set and the report to
+  `fill-reports/` (gitignored) and names the engine commit the report's
+  engine version was built from. Tests: `tests/test_fill_reports.py`,
+  `tests/test_fill_report_briefs.py`, `tests/test_fill_report_groups.py`.
   **Admin alerts** (KAN-478, `services/fill_report_alerts.py`, run by
   `app/scripts/send_fill_report_alerts.py` hourly from the job alerts' EC2
-  crontab, migration `c5e7a9b1d024`): a group (signature) none of whose
-  reports an alert has named (`alerted_at`) emails the emails on
-  `WORKIT_ADMINS` through `services/email.py`, at most once an hour, then
-  stamps its reports. No admin's send accepted (no IAM role, SES sandbox
-  refusing an unverified address) stamps nothing, so the next run retries.
-  The migration stamps the reports already stored. Links use `WEB_URL`.
+  crontab): a group (signature) none of whose reports an alert has named
+  (`alerted_at`) emails the emails on `WORKIT_ADMINS` through
+  `services/email.py`, at most once an hour, then stamps its reports. No
+  admin's send accepted (no IAM role, SES sandbox refusing an unverified
+  address) stamps nothing, so the next run retries. Links use `WEB_URL`.
   Tests: `tests/test_fill_report_alerts.py`.
   **Daily caps per account** (KAN-478, `services/daily_caps.py`, table
-  `daily_counts`, migration `bafdca0d9501`): 30 fix reports, 50 job
+  `daily_counts`): 30 fix reports, 50 job
   system requests and 2,000 fill events (KAN-476) a UTC day
   (`FILL_REPORT_DAILY_CAP`, `JOB_SYSTEM_REQUEST_DAILY_CAP`,
   `FILL_EVENT_DAILY_CAP`); the next is a 429 whose sentence the
@@ -956,60 +888,33 @@ Find files with a directory listing; these are the rules for where code goes.
   `Capped` kind, its `<kind>_daily_cap` setting and its sentence.
   Tests: `tests/test_daily_caps.py`.
 - **Fill numbers** (KAN-476, decided in KAN-454; `routers/fill_events.py`
-  over `queries/fill_events.py`, table `fill_events`, migration
-  `a7f3c9e1d476`): after every fill, single or batch, the extension sends
-  `POST /fill-events` with the job system, the engine's and the
-  extension's versions, `mode`, the field counts (`fields`, `filled`,
-  `guessed`, `needs_you`, `failed`), the error names with a count each
-  (fix reports' `ErrorName`) and `duration_ms`; optionally `step` (int) and
-  `final_step` (bool), which Workday's one event per step carries (migration
-  `d6f8b0c2e135`), and `skipped_by_choice`, the fields left blank because
-  their category is switched off (not in `needs_you`). **Never a value, an answer
+  over `queries/fill_events.py`; the router's docstring is the contract):
+  one event after every fill, single or batch. **Never a value, an answer
   or a link**: every part is a pattern, a count or a listed name, and any
   other key is 422. The row names no account; each account sends at most
-  `FILL_EVENT_DAILY_CAP` (2,000) a UTC day through `take_daily` (the
-  `fill_event` kind; 429 past it, which the extension drops).
-  It is on for every student; the extension's settings have the opt-out.
-  **Kept 90 days**: KAN-482's daily purge deletes older rows
-  (`services/retention.py` RETENTION's `fill_events` rule). Admins read
-  `GET /admin/fill-health?days=&engine_version=`: per job system per day
-  (Eastern, below), fills (a Workday walk once: events with `final_step` false don't
-  count), `clean_share` (pages, i.e. events, with no failed field),
-  `needs_you_rate` (needs-you fields over all fields less those skipped by
-  choice) and the top 3 error names, plus the
-  period's engine versions for the filter. A job system that breaks shows
-  as its `clean_share` dropping that day. Tests: `tests/test_fill_events.py`.
+  `FILL_EVENT_DAILY_CAP` a UTC day through `take_daily` (the `fill_event`
+  kind). Kept 90 days (`services/retention.py`). `GET /admin/fill-health`
+  counts a Workday walk once (events with `final_step` false don't count)
+  and leaves the fields skipped by choice out of `needs_you_rate`. Tests:
+  `tests/test_fill_events.py`.
 - **Resume reading for admins** (KAN-953, `routers/resume_reading.py` over
-  `queries/resume_readings.py`'s `reading_health`): `GET
-  /admin/resume-reading?days=` behind `get_admin`, as `/admin/fill-health`.
-  For the last `days` days (Eastern, below), today included, it answers the reading
-  log's rows as counts: per day by reader, why the parser's reading was
-  saved (most first), the model readings' median time, each model that
-  replied with its readings, median time and tokens, today's AI readings
-  against the day's limit (the pool row of `ai_usage_counters` for
-  `parsing`, and `ai_daily_pool * ai_parsing_share`), and the newest 50
-  readings. **Nothing of a student but the account id leaves it**: the log
-  holds no resume text, and the test checks the answer for the student's
-  name and email. **It keeps no answer in memory** (the scraper's route
-  does): the log is small and every period is its own read, since a median
-  cannot be cut from a longer period's answer. **A model's cost is its
-  tokens at `MODEL_PRICES`** (`Settings.prices`: JSON, a model's name to
-  its input and output dollars a million tokens; `docs/secrets.md`), null
-  for a model with no price: WorkIt's free tiers charge nothing, so the
-  page shows what the same readings would cost on a paid plan. A value
-  that is not that JSON is no prices, never an error. A new API setting
-  also joins `FORWARDED` in `cloudflare/src/index.ts`, or the container
-  never sees it. **`accuracy` is the newest run in
-  `data/reading_scores.json`** (`services/reading_scores.py`): a committed
-  record of the scoring runs the team keeps (KAN-900's
-  `app.scripts.reading_score`), totals only, so a run on real resumes is
-  safe to commit. A file, not a table, because a score belongs to the code
-  it scored: a new one reaches the page when its change deploys. The first
-  run was copied in by hand from KAN-900's notes; the scoring command does
-  not write the file yet (KAN-954). Tests:
-  `tests/test_resume_reading_health.py`.
-- **Every admin read counts Eastern days** (2026-12-11, the user's call,
-  in place of UTC; `queries/admin_days.py`): a day starts at midnight in
+  `queries/resume_readings.py`'s `reading_health`; the router's docstring
+  lists the answer). **Nothing of a student but the account id leaves
+  it**: the log holds no resume text, and the test checks the answer for
+  the student's name and email. **It keeps no answer in memory**: the log
+  is small, and a median cannot be cut from a longer period's answer. **A
+  model's cost is its tokens at `MODEL_PRICES`** (`Settings.prices`: JSON,
+  a model's name to its input and output dollars a million tokens;
+  `docs/secrets.md`), null for a model with no price: WorkIt's free tiers
+  charge nothing, so the page shows what the same readings would cost on a
+  paid plan. A value that is not that JSON is no prices, never an error.
+  **`accuracy` is the newest run in `data/reading_scores.json`**
+  (`services/reading_scores.py`), totals only, so a run on real resumes is
+  safe to commit: a file, not a table, because a score belongs to the code
+  it scored. **Still open:** the scoring command does not write the file
+  yet (KAN-954). Tests: `tests/test_resume_reading_health.py`.
+- **Every admin read counts Eastern days** (the user's call,
+  2026-12-11; `queries/admin_days.py`): a day starts at midnight in
   New York, `America/New_York`, so "today" on an admin page is the team's
   today. A read groups by `admin_days.day_of(column)` (on `timestamptz`
   columns only: a column without a zone would be read as Eastern) and
@@ -1024,23 +929,16 @@ Find files with a directory listing; these are the rules for where code goes.
   `app.scripts.reading_report` (`readings_by_day`) still counts UTC days.
   Tests: `tests/test_admin_days.py`.
 - **AI use for admins** (KAN-439, `routers/ai_usage.py` over
-  `queries/ai_usage.py`): `GET /admin/ai-usage?days=` (1 to 90, 14 by
-  default) behind `get_admin`, as `/admin/fill-health`. It answers the
-  period's calls per day by feature, each feature's and each model's calls,
-  tokens and cost (`MODEL_PRICES`, as Resume Reading), each model's limits
-  now, the 100 heaviest accounts (`ACCOUNTS`) and today's AI readings
-  against their pool (`ai_usage_counters`' `parsing` pool row, the one
-  feature limit a student meets today). **It reads the AI call log**
-  (`ai_calls` and `ai_model_limits`, migration `cbc1516aedd3`;
+  `queries/ai_usage.py`; the router's docstring lists the answer). **It
+  reads the AI call log** (`ai_calls` and `ai_model_limits`;
   `app/models/CLAUDE.md`), which records every try at a model the
   deployed API makes:
   - **Only the deployed API and the scheduled import record**
     (`RECORD_AI_CALLS`, off by default; `cloudflare/wrangler.jsonc`'s vars
     and `scrape.yml` turn it on). A laptop's API writes to the production
     database too (`../docs/secrets.md`), so with the log on everywhere a
-    teammate testing Tailor 30 times showed as 30 students' Tailor calls
-    (2026-12-12, before it shipped). A laptop's calls on the same key are
-    still in Groq's own limits, never in WorkIt's counts.
+    teammate's test calls would count as students'. A laptop's calls on the
+    same key are still in Groq's own limits, never in WorkIt's counts.
   - **Scout's `LLM` reports each try** (`../scout/CLAUDE.md`, "Each try is
     reported"), and `services/models.py` hands it `services/ai_calls.py`'s
     `record` for all three sizes, so **a call site only names its feature**
@@ -1071,8 +969,8 @@ Find files with a directory listing; these are the rules for where code goes.
     Delete Account calls `services/ai_calls.forget_account` before it
     deletes the auth user, which moves the account's rows onto the rows
     with no account (`queries/ai_calls.fold_account`, one upsert) and
-    deletes its own. Without it the cascade took them, and a past week's
-    totals dropped when a student left. It never stops the deletion; on a
+    deletes its own, so a past week's totals never drop when a student
+    leaves. It never stops the deletion; on a
     failure, or an account deleted in Supabase's dashboard, the cascade
     takes them as before.
   - **Limits**: Groq sends `x-ratelimit-*` on every answer (requests a day,
@@ -1095,122 +993,81 @@ Find files with a directory listing; these are the rules for where code goes.
   which reached `_cost` as a `Decimal` and failed against a float. The
   answer is kept 10 minutes per `days` (`KEEP_SECONDS`, `forget()`), as
   every admin read since Scrape Health. **Not recorded:** embeddings (no
-  chat model) and WorkIt Auto Apply's own calls from a Developer checkout
+  chat model) and the WorkIt app's own calls from a Developer checkout
   with `ask_model: claude`. The Model route's cap still counts in
   `model_usage`; `ai_calls` only shows its calls as `mac`. Tests:
   `tests/test_ai_usage_admin.py`, `tests/test_ai_calls.py`.
 - **The scraper's health for admins** (KAN-879, `routers/scrape_health.py`
-  over `queries/scrape_health.py`): `GET /admin/scrape-health?days=`
-  behind `get_admin`, as `/admin/fill-health`. It answers the enabled
-  boards now (all, failing, resting and stale),
-  the backlog (tasks pending and claimed, and the oldest pending one's
-  time: a worker that stopped leaves its tasks pending, which no finished
-  read shows), the enabled boards per hiring system with how many were
-  ever read,
-  per day (Eastern, below) per hiring system the board reads done and failed with
-  their mean seconds and the jobs first seen, up to 25 failing boards
-  with their last error, and the window's failed reads by reason
-  (`error_groups`: the error's text before its first ": ", with the
-  boards and reads that failed for it and the newest read as an example).
-  **Group failed reads by the reason, never the whole error**: the text
-  after it holds one board's values ("oversized: 5123 listings"), so each
-  board would be its own group. **The reasons list holds boards the
-  failing list lacks**: a failed publish marks its task failed but never
-  calls `record_failure` (`worker._checkpoint_board`), so on 2026-11-15 the
-  page showed 2 failing boards while 90 reads had failed, 88 for one
-  cause. **The page prints `scraper_tasks.error` as it is stored**, so
-  `_sanitize_error` (`scraper/tasks.py`) is the only guard: it masks
-  credential-like `key=value` pairs (quoted too, and the token after
+  over `queries/scrape_health.py`; the router's docstring lists the
+  answer). **Group failed reads by the reason, never the whole error**:
+  the text after the first ": " holds one board's values ("oversized: 5123
+  listings"), so each board would be its own group. **The page prints `scraper_tasks.error` as it is
+  stored**, so `_sanitize_error` (`scraper/tasks.py`) is the only guard: it
+  masks credential-like `key=value` pairs (quoted too, and the token after
   `Bearer`) and a URL's password. A new shape of secret gets a case in
-  `tests/test_scrape_worker.py` first. **An answer field no page reads
-  is removed**: `open_jobs` counted over all of `job_postings` on every
-  fill for a caption that was gone (2026-11-23). **It reads only the worker's own tables**
-  (`scraper_schedules`, `scraper_tasks`, `job_sources`) and
-  `job_postings`: no new table, no migration, and the worker writes
+  `tests/test_scrape_worker.py` first. **An answer field no page reads is
+  removed**: one unread count read all of `job_postings` on every fill.
+  **It reads only the worker's own tables** (`scraper_schedules`,
+  `scraper_tasks`, `job_sources`) and `job_postings`: the worker writes
   nothing for it. A board is failing when `consecutive_failures` is above
   0, and stale when unread for `STALE_AFTER` (2 days) or never read.
   **The answer is kept in memory for 10 minutes per `days`**
-  (`KEEP_SECONDS`, per process; `forget()` for tests), with `read_at`, so
-  many opens cost one read: `job_postings` is costly to read whole. Every
-  admin read added later is kept the same way, and gets no Refresh.
-  `last_import_at` is the newest `job_postings.updated_at`, the trace of
-  the scheduled feed import (`scrape.yml`), which the worker has not
-  replaced yet: **delete it and the page's line when the worker takes
-  over.**
-  **Still open:** `scraper_tasks` has no retention rule, so the days it
-  can show are as many as the table holds. Tests:
+  (`KEEP_SECONDS`, per process; `forget()` for tests), so many opens cost
+  one read: `job_postings` is costly to read whole. Every admin read added
+  later is kept the same way, and gets no Refresh. `last_import_at` is the
+  newest `job_postings.updated_at`, the trace of the scheduled feed import
+  (`scrape.yml`): **delete it and the page's line when the worker takes
+  over.** **Still open:** `scraper_tasks` has no retention rule, so the
+  days it can show are as many as the table holds. Tests:
   `tests/test_scrape_health.py`.
 - **Job system requests from the extension's popup** (KAN-369,
-  `routers/job_system_requests.py`, table `job_system_requests`, migration
-  `d8a3f5c1e7b2`): `POST /job-system-requests {"host"}` stores the host of
-  a job page WorkIt can't fill when the student presses Request this job
-  system. Only a bare lower-case host name is taken (any other key, a
-  scheme, port or path is 422); the row names no account, though sending
-  needs a sign-in. The team ranks the next job systems with `SELECT host,
-  count(*) FROM job_system_requests GROUP BY host`; nothing reads it in the
-  app. Tests: `tests/test_job_system_requests.py`.
-- **The uninstall survey** (KAN-471, `routers/uninstall_answers.py`, table
-  `uninstall_answers`, migration `4403f420a47c`): removing the extension
-  opens the webapp's `/uninstalled`, whose one question goes to `POST
-  /uninstall-answers {"reason", "detail"?, "version"?}`. **The one write
-  route with no sign-in**, so it is capped twice: `PER_SENDER_PER_DAY` per
-  sender (the address the webapp's server forwards as `x-workit-client-ip`,
-  counted in memory as a hash and never stored; per process, and a direct
-  caller can set the header) and `PER_DAY` for everyone, counted in the
-  table, the bound that always holds. 429 past either. The row names no
-  account or address; a reason the CHECK doesn't list is 422 first. The
-  team reads `SELECT reason, count(*) FROM uninstall_answers GROUP BY
-  reason`. Tests: `tests/test_uninstall_answers.py`.
-- **The per-job-system off switch** (KAN-467, `routers/extension_config.py`,
-  table `disabled_job_systems`, migration `a7c3e9d1f467`): when a job
-  system's markup changes and fills break, an admin turns it off with `PUT
-  /admin/disabled-job-systems/{job_system}` (the Fill engine's id,
-  `hosts.py` `JOB_SYSTEMS`; any other is 422) and on again with `DELETE`,
-  both behind `get_admin` (`WORKIT_ADMINS`, as fix reports). `GET
-  /extension/config` is public and answers `{"disabled_job_systems":
-  [{"job_system", "name", "link_pattern"}]}`; the extension reads it every 15
-  minutes and fills none of them, with no Store release. `link_pattern`
-  (`hosts.py`) is for a client with a link and no engine: WorkIt Auto Apply's
-  Find jobs, which offers none of their jobs. The list lives in the database,
-  not in config: the backend's small settings are env vars
-  (`app/config.py`), but changing one needs a redeploy
-  (Infisical's `workit-prod/api`), and an admin must flip this in minutes. The queue
-  reads the same list: the matches (`JobFilters.disabled_job_systems`, by
-  `FORM_URL`, so a job board's posting naming a Workday form counts as
-  Workday's) and `queue_applications` leave those postings out, and an Auto
-  Apply click on one is 404 "WorkIt can't fill Workday right now. Try this
-  job again later." Applications already queued stay; the extension's tab
-  for one needs the student. The Jobs page's Auto Apply button still shows.
-  Each system's link pattern is `hosts.py` `SYSTEM_URL_PATTERNS`, written
-  for Python's re and Postgres's `~*` alike (the Greenhouse one uses a
-  negative lookahead, which both take). Tests:
+  `routers/job_system_requests.py`; its docstring is the contract): only a
+  bare lower-case host name is taken, and the row names no account, though
+  sending needs a sign-in. Nothing in the app reads it; the team ranks the
+  next job systems from the table. Tests:
+  `tests/test_job_system_requests.py`.
+- **The uninstall survey** (KAN-471, `routers/uninstall_answers.py`; its
+  docstring is the contract). **The one write route with no sign-in**, so
+  it is capped twice: `PER_SENDER_PER_DAY` per sender (counted in memory
+  as a hash, never stored; per process, and a caller can set the header)
+  and `PER_DAY` for everyone, counted in the table, the bound that always
+  holds. The row names no account or address. Tests:
+  `tests/test_uninstall_answers.py`.
+- **The per-job-system off switch** (KAN-467, `routers/extension_config.py`;
+  its docstring is the contract): an admin turns a job system off when its
+  fills break, and the extension stops filling it within 15 minutes, with
+  no Store release. **The list lives in the database, not in config**: a
+  setting change needs a redeploy, and an admin must flip this in minutes.
+  `link_pattern` (`hosts.py`) is for a client with a link and no engine
+  (the WorkIt app's Find jobs). The queue reads the same list: the matches
+  (`JobFilters.disabled_job_systems`, by `FORM_URL`, so a job board's
+  posting naming a Workday form counts as Workday's) and
+  `queue_applications` leave those postings out, and an Auto Apply click
+  on one is a 404 whose sentence the student reads. Applications already
+  queued stay, and the extension's tab for one needs the student; the Jobs
+  page's Auto Apply button still shows. Each
+  system's link pattern is `hosts.py` `SYSTEM_URL_PATTERNS`, written for
+  Python's re and Postgres's `~*` alike (the Greenhouse one uses a negative
+  lookahead, which both take). Tests:
   `tests/test_job_system_off.py`.
 - **The Rules table, one job system at a time** (KAN-756,
   `routers/extension_rules.py` over `queries/rules.py`,
-  `services/rules_table.py` and `services/rules_watermark.py`, tables
-  `rules_tokens` and `rules_fetches`, migration `b3d8e6f1a756`): the Fill
+  `services/rules_table.py` and `services/rules_watermark.py`): the Fill
   engine's per-job-system selectors, wordings and patterns plus its answer
-  rules (KAN-745), served after sign-in instead of shipped. The router's
-  docstring is the contract. **Source of truth is the engine**: its build
-  writes `bundledRules()` to the submodule's `dist/rules-table.json`, which
-  this API reads at start (`RULES_TABLE_PATH`) and the image copies at the
-  same path; never a copy here, which would drift. Without the submodule the
-  app starts and both routes answer 503. Nothing here names the table's
-  version or fields beyond `answers` and `systems`, so the engine's next
-  schema version is a submodule bump. Since engine v0.3.35 (schema version 2,
-  KAN-755) a site's data also holds its field-kind maps (`kinds`) and
-  timeouts (`timeouts`), and the engine takes a served site only whole
-  (every name, or `{}`, which it then refuses to fill): the cut keeps the
-  site whole, and the watermark touches only strings and patterns. **Two steps**: `POST
-  /extension/rules/token {"url"}` names the job system from the posting's
-  link (`hosts.py` `job_system_of`; a host on none, or a system the table
-  lacks, is 422) and answers a site token, kept only as its sha256 and good
-  for `RULES_TOKEN_MINUTES` (5) for that account and job system; `GET
-  /extension/rules` with `X-WorkIt-Site-Token` (and the account's Bearer)
-  answers the table `loadRules` takes, cut to that one site, and logs the
-  fetch (account, site, time) in `rules_fetches`. Stored tokens, not signed
-  ones, because this API signs no token (Auth). **Capped** per account a UTC
-  day (`RULES_TOKEN_DAILY_CAP`, `RULES_FETCH_DAILY_CAP`, 400 each).
+  rules (KAN-745), served after sign-in instead of shipped, one site at a
+  time after a short-lived site token. The router's docstring is the
+  contract (the two steps, the caps, the codes). **Source of truth is the
+  engine**: its build writes `bundledRules()` to the submodule's
+  `dist/rules-table.json`, which this API reads at start
+  (`RULES_TABLE_PATH`) and the image copies at the same path; never a copy
+  here, which would drift. Without the submodule the app starts and both
+  routes answer 503. Nothing here names the table's version or fields
+  beyond `answers` and `systems`, so the engine's next schema version is a
+  submodule bump. The engine takes a served site only whole (schema
+  version 2, KAN-755), so the cut keeps the site whole, and the watermark
+  touches only strings and patterns. **Site tokens are stored, as sha256,
+  not signed**, because this API signs no token (Auth). Every fetch is
+  logged in `rules_fetches` (account, site, time).
   **Watermarked per account**: the order of a CSS selector list's parts,
   one never-matching `[data-v-<10 hex>]` part per site, and equivalent regex
   spellings (` ` or `[ ]`, `\d` or `[0-9]`, `\s+` or `\s{1,}` outside a
@@ -1287,7 +1144,7 @@ Find files with a directory listing; these are the rules for where code goes.
   must use `typed_text` too. No feed reads an added job: `LISTED` leaves
   it out of the Jobs page, search, Scout and every `postings.listed`
   caller. Status `unlisted` is unused (models/CLAUDE.md). Tests:
-  `tests/test_added_jobs.py`, `tests/test_unlisted_postings.py`. A Sent
+  `tests/test_added_jobs.py`, `tests/test_tracked_added_jobs.py`. A Sent
   resume (`services/sent_resumes.py`) and `mark_applied` take an open
   posting or one `postings.tracked_by` the student (KAN-544): a scraped
   posting they have an application on, added or closed by the feed since.
@@ -1304,7 +1161,7 @@ Find files with a directory listing; these are the rules for where code goes.
   back. Tests: `tests/test_tracker.py`.
 - **What each application sent** (W11, `routers/sent_applications.py`,
   table `sent_applications`, `models/applications.py`'s
-  `Sent_Application`): WorkIt Auto Apply's applied write keeps each
+  `Sent_Application`): the WorkIt app's applied write keeps each
   question and the answer it filled and read back (`ai` on one AI wrote;
   never a password, PIN or SSN answer), so no Record of it stays on the
   student's Mac, and the application's page shows it under What You Sent.
@@ -1388,7 +1245,9 @@ Find files with a directory listing; these are the rules for where code goes.
   **Every written question has a Question type** (KAN-369, Apply's
   essay writer made general): `auto_apply/question_types.py` classifies a
   question into one of 15 types or `general`, and each type's guide is a
-  file in `auto_apply/type_guides/` whose front matter code reads (its
+  file in `auto_apply/type_guides/` (the copy the connector reads; the
+  Model route reads `apply_prompts/answering/types/`, and the two drift)
+  whose front matter code reads (its
   summary, company link, default length, match patterns and slots) and
   whose body is guidance `get_next_application` hands out as data (each
   question its type and default length, `guides` by type). A question's
@@ -1452,7 +1311,7 @@ Find files with a directory listing; these are the rules for where code goes.
   (`answer_bank._unsupported`: `checks.problems` and the truth check,
   plain code), and names no company WorkIt knows
   (`answer_bank.companies_named`), flagged `review` for the student.
-  WorkIt Auto Apply's PATCH names its form by `job_id` (a WorkIt job, whose
+  The WorkIt app's PATCH names its form by `job_id` (a WorkIt job, whose
   company the server reads itself), else by the `company` it holds for the
   posting, and learns the bank's version from `GET
   /apply-app/usage`, which it asks before each Application. The companies WorkIt knows (`queries.fetch_company_names`)
@@ -1470,9 +1329,9 @@ Find files with a directory listing; these are the rules for where code goes.
   (`DELETE .../answers`) takes the answer out of the bank too. The
   extension plans every form with the bank, so a saved question never
   reaches their Claude. Seam-2 tests:
-  `tests/test_connector_saved_answers.py`, `tests/test_answer_bank.py`. Seam-2 tests:
-  `tests/test_connector_checks.py`. The writing samples are KAN-384's;
-  until then `pipeline.writing_samples` holds none. **Which job postings it takes is
+  `tests/test_connector_saved_answers.py`, `tests/test_answer_bank.py`,
+  `tests/test_connector_checks.py`. The writing samples are KAN-384's
+  (`written.writing_samples` reads `writing.sample_texts`). **Which job postings it takes is
   one list, `app/auto_apply/hosts.py`** (every hiring system the Fill engine fills, KAN-370): the matches
   and `queue_applications` require its SQL form (`AUTO_APPLY_SUPPORTED` in
   `queries/jobs/filters.py`) and `JobListing.auto_apply` its Python form,
@@ -1583,9 +1442,7 @@ Find files with a directory listing; these are the rules for where code goes.
   panel's resume switch on an added job works. **A closed posting's
   description stays readable to the students who track it** (KAN-1163):
   `GET /applicants/{id}/applications/{job_id}` returns it, with what it
-  asks for (`requirements`, KAN-1162), and the list leaves both out. The application page said it was gone while
-  `job_postings` still held it, for 77 of 79 closed postings on
-  2026-12-25.
+  asks for (`requirements`, KAN-1162), and the list leaves both out.
 - **Identity fields load through `app/services/identity.py`**
   (`load_identity`), for Scout's model seam and the bank embedding alike.
   A resume's header prints them from `built_resumes.load_header_identity`
@@ -1602,8 +1459,8 @@ Find files with a directory listing; these are the rules for where code goes.
   (`resume_view.custom_key`), the page prints them by
   `resume_render.printed_order`, Fit cuts them first, and import makes a
   Lines section for each heading the parser keeps (`ParsedResume.others`)
-  and each extra section the AI reading returns as `custom` (2026-12-01;
-  a parser section of the same heading adds nothing,
+  and each extra section the AI reading returns as `custom` (a parser
+  section of the same heading adds nothing,
   `bank_import._same_heading`), at most five. An import stamps
   each section it makes with `clock_timestamp()`: under `now()`, the
   transaction's start, one import's sections tied and the bank listed them
@@ -1712,46 +1569,27 @@ Find files with a directory listing; these are the rules for where code goes.
   Updated Resume names the row after the new file again. Tests:
   `tests/test_bank_import.py`.
 - **The model reads every upload first, the parser behind it** (KAN-732,
-  `../docs/adr/0007-ai-reads-every-upload-with-the-parser-behind-it.md`;
-  it reverses ADR 0003's "only when the student asks"). Upload, the
-  preview, Import Updated Resume and Import Again all read through
-  `services/resume_reading.py`'s `read_upload`, on the default model size:
-  while the student has a `PARSING` use left today (cap 1, 10% of the
-  pool), `bank_import.read_resume` asks the model, checks every field it
-  wrote against the resume's text (`_backed`), and takes project links,
-  the words of any bullet the seam put a placeholder in
-  (`with_own_wording`) from the parser's reading, and a project's link
-  from the file's links behind its words (KAN-896), then combines the two
-  entry by entry (`with_parsers_reading`: what the model left out comes
-  from the parser, and the model's value wins where both have one); the merge rules are
-  in `app/utils/CLAUDE.md`, "The model reads first". It saves the parser's reading when no use is
-  left, the model fails or runs past `MODEL_WAIT_SECONDS` (20; each model
-  in the chain gets `MODEL_TRY_SECONDS`, 10, then the next is asked; a long
-  resume gets 3.5 s a thousand characters, up to 30 s a model,
-  `extra_seconds`), its reply
-  fails the schema, or the text backs none of its entries. Only a model
-  reading counts a use, committed with the bank writes (the preview
-  commits it alone). No 429 and no 503: the limit and a failure both mean
-  the parser. **Every reading adds a row to the reading log** (KAN-898,
+  `../docs/adr/0007-ai-reads-every-upload-with-the-parser-behind-it.md`).
+  Upload, the preview, Import Updated Resume and Import Again all read
+  through `services/resume_reading.py`'s `read_upload`, on the default
+  model size. The prompt, the checks against the text, the merge with the
+  parser's reading, the cap and the waits are `app/utils/CLAUDE.md`, "The
+  model reads first". Only a model reading counts a `PARSING` use,
+  committed with the bank writes (the preview commits it alone). No 429
+  and no 503: the limit and a failure both mean the parser's reading.
+  **Every reading adds a row to the reading log** (KAN-898,
   `resume_readings`, `app/models/CLAUDE.md`): `read_upload` writes the
-  route, the reader, the reason `read_resume` gives for saving the
-  parser's reading (`Reading.reason`), the time, the counts and the model's
-  fields the check dropped (`checked_drafts`, `unbacked_skills`), the model
-  that replied and its tokens (KAN-955: `complete_json`'s `answered`,
-  through `Reading.model`, `input_tokens` and `output_tokens`), never the
-  text, with the use, so a failed save keeps neither; the reason changes
-  nothing the reading saves. `app.scripts.reading_report` counts them by
-  day, reader and reason (KAN-806 needs those numbers). Tests:
-  `tests/test_resume_readings.py`. **Every test gets an unreachable model** (`tests/conftest.py`'s
+  route, the reader, the reason the parser's reading was saved
+  (`Reading.reason`), the time, the counts, the model's fields the check
+  dropped, the model that replied and its tokens, never the text, with the
+  use, so a failed save keeps neither. `app.scripts.reading_report` counts
+  them by day, reader and reason. Tests: `tests/test_resume_readings.py`.
+  **Every test gets an unreachable model** (`tests/conftest.py`'s
   `_model_down`) unless it installs its own: without it, a test's upload
-  asked the real model the root `.env` names. The prompt and checks are in
-  `services/bank_import.py`; the rules are in `app/utils/CLAUDE.md`, "The
-  model reads first". Tests: `tests/test_bank_import.py` (the upload's
-  writes, the merge, Import Again, no identity data or contact block in the
-  prompt, a failed reply saves the parser's reading and counts nothing, the
-  check against the text, the cap and the share, the confirm's one reading).
-  Tailor's one-time read of an upload that owns nothing, and a frozen sent
-  resume's snapshot, still read with the parser alone.
+  asked the real model the root `.env` names. Tests:
+  `tests/test_bank_import.py`. Tailor's one-time read of an upload that
+  owns nothing, and a frozen sent resume's snapshot, still read with the
+  parser alone.
 - **Uploads from before KAN-240 are not backfilled.** Their facts reach the
   bank only when the student clicks Import Again; the Jobs page's empty-bank
   card offers it in one click.
@@ -1818,8 +1656,8 @@ Find files with a directory listing; these are the rules for where code goes.
   against each other.
   The rules for typed text (a GPA is a number, the label typed back is
   dropped, a link gets `https://`) live there and nowhere in the browser:
-  until KAN-391 `model.ts` held them, and a GPA it could not read was
-  dropped without a word; now both routes answer 422 with the reason.
+  both routes answer 422 with the reason, so nothing typed is dropped
+  without a word.
   Tests: `tests/test_resume_lines.py` and the KAN-391 part of
   `tests/test_resume_editor.py`.
 - **The editor writes a resume's choices in one PATCH**
@@ -1854,8 +1692,7 @@ Find files with a directory listing; these are the rules for where code goes.
   every unset field as null, had its hides refused by the render (422).
   The plan answers with `response_model_exclude_none`; `/fit` drops nulls
   from `undo` only (`FitResponse`'s serializer), since its render must keep
-  null page settings such as `body_size`, which the route-wide flag dropped
-  (CI, 2026-11-03). A cut never leaves an entry with no bullets:
+  null page settings such as `body_size`, which the route-wide flag dropped. A cut never leaves an entry with no bullets:
   the cut of an entry's last bullet takes the entry (the last school
   keeps its bullet instead). A tailored resume is cut by its posting's rank
   (`fit_scores`: `tailor.rank_shown` on the wording the resume shows, and
@@ -1880,9 +1717,8 @@ Find files with a directory listing; these are the rules for where code goes.
 - **Only a send is a sent resume; a download keeps nothing** (KAN-267).
   The editor's Download takes `GET .../built-resumes/{rid}/render` (the PDF,
   base64, with its `file_name`), `.../docx` or `.../tex` (the PDF's LaTeX
-  source) and stores nothing. Every
-  download was kept as a sent resume (KAN-208) until then, PDF or Word,
-  which filled the bucket with files no employer saw. **Apply** (KAN-220)
+  source) and stores nothing: keeping every download filled the bucket
+  with files no employer saw. **Apply** (KAN-220)
   is `POST /applicants/{id}/sent-resumes` with `job_posting_id`, now
   required (422 without it), and exactly one of `built_resume_id` or
   `uploaded_resume_id` (422 otherwise; 404 for a posting the Jobs page does
@@ -1952,20 +1788,15 @@ Find files with a directory listing; these are the rules for where code goes.
 - **The resume limit is 5 uploads** (`services/built_resumes.py`'s
   `check_room`, called by upload before anything is written; 409 with the
   reason). Built resumes (base and tailored) and sent resumes do not count,
-  so Generate, and Tailor's Generate, are never refused for it. Base
-  resumes counted until KAN-268.
+  so Generate, and Tailor's Generate, are never refused for it.
 - **A student's only resume is the default** (`services/built_resumes.py`'s
   `default_if_only`): upload, Generate (Tailor's too) and both deletes call
   it, so the last resume left after a delete takes the star. With two or
-  more it changes nothing. Before it, a student with one resume and no star
-  click had no default, and auto apply attached nothing. **Every kind
-  counts: uploaded, base and tailored.** It counted base resumes only
-  until KAN-267, from before a tailored resume could be the default
-  (KAN-268): a tailored resume left alone kept an empty star, and beside
-  one upload the upload took the star on every add or delete
-  (`tests/test_built_resumes.py`). It is not
-  backfilled: an older account with one resume and no default gets it on
-  its next add or delete.
+  more it changes nothing; without it a student with one resume and no
+  star click had no default, and auto apply attached nothing. **Every kind
+  counts: uploaded, base and tailored** (`tests/test_built_resumes.py`).
+  It is not backfilled: an older account with one resume and no default
+  gets it on its next add or delete.
 - **Every model feature counts its daily uses through `app/services/usage.py`**
   (KAN-210): `uses_left` before the call (429 at 0), `count_use` only after
   it succeeds, so a failed or rejected call costs the student nothing.
@@ -1993,119 +1824,23 @@ Find files with a directory listing; these are the rules for where code goes.
   route here can look live when no student can reach it: **check those
   switches and the route's callers in `frontend/` before calling a model
   feature live.**
-- **Intake** (KAN-213) is `routers/intake.py` (`POST /intake/turn`) over
-  `services/intake.py`, which holds its frozen system prompt. **Hidden on
-  the website since 2026-11-07** (`FILL_WITH_SCOUT_LIVE`, KAN-732): no
-  screen opens it, and the route stays for its return. It uses
-  Scout's model chain (`get_llm`) and `LLM.complete_json` with the bank's
-  entry schema (`schemas/intake.py`'s `IntakeDraft` is `EntryCreate` with an
-  optional title), and stores nothing said: the browser sends this entry's
-  chat and the card, edits included, every turn. Rules, each with a test in
-  `tests/test_intake.py`: at most `MAX_FOLLOW_UPS` (3) questions per entry,
-  counted from the assistant lines the browser sends after the student
-  first speaks (an opening question before that is not a follow-up;
-  the bank page keeps its opener out of the chat it sends anyway), and a fourth question
-  is replaced by a fixed wrap-up line; a reply that fails the schema, or
-  drafts another section, is an `error` line and does not count; a field
-  the model echoes as an identity placeholder (`[link]`) keeps the card's
-  value; each turn's context says what `title` and `organization` hold in
-  the section (`FIELD_MEANINGS`, matching the card's labels), because
-  without it a live model put the university in Education's organization.
-  The prompt also says one answer can fill several fields, with examples:
-  gpt-oss-120b put all of "PennyWise, a budgeting app for my CSE 316 class"
-  in the title, and asked a student who had said "I was a research
-  assistant in Professor Smith's AI lab" for their title and organization.
-  The test set's `title=` cases check the split.
-  The context also lists the facts the section needs (`_NEEDS`) that the
-  card has ("never ask about these") and lacks ("ask about these, and
-  about nothing else"). `_NEEDS` is what application forms take plus what a
-  resume line needs (2026-10-14): Greenhouse requires a school's degree,
-  discipline and start and end months, and a job's company, title, start
-  and end or "current", so "dates" means a start and an end or "present".
-  No hiring system asks for a project's, club role's or award's dates, so
-  intake does not; `frontend/src/app/(seeker)/experiences/sections.ts` keeps the
-  same list for the bank's warnings and visits. The system prompt asks only
-  the listed facts ("every other field is optional, never ask for it"):
-  it used to order every section's questions as title, organization, dates,
-  so a live model asked a finished project for its team. It also writes
-  bullets from the first answer that says what the student did, rather
-  than asking for one. Education's include the GPA, so a school imported without one gets asked
-  for it. A degree said only by its level ("bachelor's") is listed as still
-  missing, with a note to ask once which one (Bachelor of Science or of
-  Arts) and keep it if the student does not know; `_has` still counts it,
-  so the `READY` guard below ends the visit rather than asking again
-  (KAN-812). The GPA is optional (`_OPTIONAL`): a card without one still counts
-  as complete, so after the student declines it the `READY` guard below
-  ends the visit instead of asking again. Two code
-  guards back the prompt, each with a test, because the local 4B model
-  ignored it: a field the card had that the reply blanks keeps the card's
-  value (`_keep_filled`, the three end-date fields as one), so saving a
-  visit to an imported entry cannot erase it; and when the card had every
-  needed fact before the turn and still has them, the reply becomes the
-  fixed `READY` line with `done`, so the model gets one turn to ask what
-  came of the work and no more. The draft reads a `null` list as empty and
-  a blank text field as `null` (`IntakeDraft`'s validators): Groq's
-  gpt-oss-120b sent `"coursework": null` and `"organization": ""` on most
-  leadership turns, and each failed the whole turn as "the wrong shape".
-  For the same reason a blank list item (`"bullets": [""]`) is dropped, and
-  an `end_kind` of `month` or `expected` with no `end_month` becomes no
-  end: "summer 2024" got both.
-  **A minor or a concentration the model writes into the major goes to its
-  own field** (`_study_apart`, KAN-891, the upload's rule:
-  `resume_parser.split_study`), so a school's card keeps the major alone,
-  which a form's Discipline asks for.
-  **The code reads a month the model drops** (`_fill_dates`, for sections
-  that need dates): when the card still lacks its dates after the reply, a
-  month and year in the student's latest line ("August 2023", "Aug 2025",
-  "2023-08", "8/2023") fills them if the reading is unambiguous: one month
-  for the one missing part (a start earlier than the end, an end not before
-  the start, "expected" when it is in the future), two for both, or "still"
-  or "currently" for a job still going. A lone month on an undated entry
-  stays the model's to ask about, since it could be either end. When the
-  code fills the dates, or the card holds them and the model's line still
-  asks a date question, the line becomes the next missing fact's `_ASK`
-  question, or `READY`. Groq's gpt-oss-20b, the chain's second model,
-  dropped "I started in August 2023" one turn in three and asked "What
-  month and year did you start?" again; it and Gemini also asked for an end
-  the card already had (2026-10-14). `_fill_title` does the same for a
-  role said in passing, in Experience and Leadership only ("I was a backend
-  intern at Initech", "I served as the treasurer of the Robotics Club"),
-  when the model leaves the title empty: a live model filled Initech and
-  asked "What was your official title for that role?" (2026-10-14).
-  **A line that names a bank entry fills the card from it** (`bank_match`,
-  `_from_bank`): the route loads the student's bank, and when the latest
-  line holds a telling word of an Experience, Projects or Leadership
-  entry's title and of its organization ("the IEEE Micromouse lead" finds
-  the project "Micromouse" at "Stony Brook IEEE"), that entry's
-  organization, location, dates and bullets go into the card's empty
-  fields, and WorkIt's line becomes "I filled in what your bank has on …"
-  plus the first fact still missing. When several match, the one sharing
-  the most telling words with the line wins (a tie fills nothing): "robot"
-  in both "Autonomous Maze Navigation Robot" and "CNN-Powered Object
-  Detection Robot" made "the autonomous maze navigation robot" a guess
-  that filled nothing (2026-10-14). A
-  word list (`_GENERIC`) keeps "intern" or "club" from matching alone. An
-  entry whose title has no telling word never matches: a leadership entry
-  titled "hi" at "Stony Brook Robotics Club" matched "for my robotics team"
-  in a project's visit and put the club on the project. Copies (same
-  section, title and organization, as an import saved "as new" leaves)
-  match as one entry: a bank holding "Autonomous Maze Navigation Robot"
-  twice filled nothing. The matched entry's bullets go in when the card had
-  none before the turn, over any the model wrote that turn: speech input
-  heard "Thomas Mays navigation robot", the model wrote a bullet from it,
-  and that bullet kept the bank's out (2026-10-14).
-  **The code matches, not the model, on purpose**: given the bank in its
-  context, gpt-oss-120b copied the club and left the dates, and told to
-  name the matching entry's number it never did. Code matching also keeps
-  the bank out of the prompt, which matters on Groq's free tier (8,000
-  tokens a minute for gpt-oss-120b).
-  **The reply is NDJSON like Scout's, but not streamed token by
-  token, on purpose**: the draft is one JSON object that must pass the
-  schema and the section check, and a fourth question is swapped for the
-  wrap-up line, all before the student reads a word. Streaming the reply
-  first would show text that a rejected answer then contradicts, and lose
-  the chain's failover once text has gone out. The reply is one short
-  sentence, so the wait is the model's, not the stream's. **The prompt wording is still open**: tune it with
+- **Intake** (KAN-213) is `routers/intake.py` (`POST /intake/turn`, its
+  docstring the contract) over `services/intake.py`, which holds its
+  frozen system prompt. **Hidden on the website since 2026-11-07**
+  (`FILL_WITH_SCOUT_LIVE`, KAN-732); the route stays for its return. It
+  stores nothing said: the browser sends the entry's chat and card every
+  turn. Each rule (the follow-up cap, the facts a section needs, the code
+  guards behind the prompt: `_keep_filled`, `READY`, `_fill_dates`,
+  `_fill_title`, `_study_apart`, `bank_match`) has a test in
+  `tests/test_intake.py` and a comment on the failure it prevents; read
+  both before changing one. `_NEEDS` and
+  `frontend/src/app/(seeker)/experiences/sections.ts` keep one list of
+  the facts each section needs: change both. **Code matches a bank entry,
+  not the model, on purpose**: given the bank, a live model copied the
+  wrong fields, and the bank in the prompt spends Groq's free-tier tokens.
+  **The reply is NDJSON but not streamed token by token**: the draft must
+  pass the schema and the section check before the student reads a word.
+  **Still open:** the prompt wording; tune it with
   `app.scripts.intake_test_set` against a live model, and re-run that
   script before a new endpoint joins the chain.
 - **A keyword reads as a resume prints it** (`keywords.resume_case`, in
@@ -2171,12 +1906,6 @@ Find files with a directory listing; these are the rules for where code goes.
     (`queries/applications.keep_saved`, the Save button's insert, `ON
     CONFLICT DO NOTHING`), so the job leaves the Jobs page; a job already
     queued or applied keeps its stage, and a failed run saves no job.
-    **Jobs tailored before this were backfilled** by the one-time data
-    migration `b6d2e8f4a1c7` (its `BACKFILL`, tested in
-    `tests/test_tailored_jobs_saved.py`): a `saved` row per tailored resume
-    whose posting is still listed, dated when it was tailored, no other
-    stage moved. Its downgrade does nothing: its rows match saves made
-    after it.
   - **One tailored resume per posting; a second run replaces it in place**.
     The run keeps the resume's row (its id, name, star), and once the model
     has answered clears what the last run and the student's edits made
@@ -2216,8 +1945,7 @@ Find files with a directory listing; these are the rules for where code goes.
     and wording, and only its shown skills. `prompt` and `propose` number
     the handles from the same view, or b3 would name two bullets. A run
     never adds an entry or bullet the resume hides, so a pick keeps its
-    focus and length. `on_resume`, the bank cut to what shows, was a
-    second copy of the view's rule and is gone.
+    focus and length.
   - **A keyword the student does not pick is never written in.** Picked
     skills (`skills` in the run's body; only missing keywords count, any
     other name is ignored) go on the tailored resume only, as its own
@@ -2309,33 +2037,25 @@ Find files with a directory listing; these are the rules for where code goes.
   `docs/email-sending.md`), so a real send to an
   address SES hasn't individually verified is rejected the same
   best-effort way. The AWS/EC2-side setup (SES identity, the IAM role,
-  the instance, the crontab) is a human runbook, run by hand, not code:
-  the steps are in PR #172's description, not committed here, since
-  they're one-time ops setup rather than something future code changes.
+  the instance, the crontab) is a one-time runbook in PR #172's
+  description, not committed here.
   Gated by `applicant_profiles.job_alerts_enabled`, the
   Settings opt-in, default off. One applicant's failure (empty bank, a
   bounced email) is caught and counted, never stopping the run;
   `--dry-run` builds and reports every digest, writing and sending
-  nothing. **The email's design** (KAN-790): a purple rounded frame with the
-  student's own hand-and-handle photo above it (`_BRIEFCASE_HANDLE_PATH`,
-  cropped to the hand and bracket and keyed to alpha so it reads against
-  the frame or a dark-mode inbox alike — KAN-924, replacing the earlier
-  hand-authored SVG placeholder once the real photo was available, then
-  moved from a data URI to a hosted file the same day: Gmail strips
-  `data:` images from every mail it receives, any format, same as
-  Outlook.com and Yahoo, which is why the WorkIt mark beside it was
-  already hosted too), a colored match-score badge (the same bands as the Jobs
-  page's ring), a company logo or initial, and up to three tags: work
-  style, job type, and a degree level read live from the posting's own
-  description text (`_degree_label`) — WorkIt stores no such field, so
-  rather than a migration, `_fetch_descriptions` pulls description text for
-  just the picked batch after `build_digest` (never widening
-  `LISTING_COLUMNS`, which every other `fetch_recommended` caller pays
-  for). Only an explicit "degree"/"pursuing" phrase next to the level
-  counts; a bare mention (a founder's bio, a lab name) is left untagged on
-  purpose, since a missed tag is far cheaper than a wrong one. Tests:
-  `tests/test_job_alerts.py`, `tests/test_notifications.py`,
-  `tests/test_email.py`.
+  nothing. **The email's design** (KAN-790): a purple rounded frame with
+  the student's own hand-and-handle photo above it
+  (`_BRIEFCASE_HANDLE_PATH`, keyed to alpha so it reads on a dark-mode
+  inbox too), hosted, never a data URI: Gmail, Outlook.com and Yahoo strip
+  `data:` images. A colored match-score badge (the Jobs page's ring's
+  bands), a company logo or initial, and up to three tags: work style, job
+  type, and a degree level read from the posting's description
+  (`_degree_label`; `_fetch_descriptions` reads the text for the picked
+  batch only, never widening `LISTING_COLUMNS`, which every other
+  `fetch_recommended` caller pays for). Only an explicit
+  "degree"/"pursuing" phrase next to the level counts: a missed tag is far
+  cheaper than a wrong one. Tests: `tests/test_job_alerts.py`,
+  `tests/test_notifications.py`, `tests/test_email.py`.
 - **Notices to every user** (KAN-483, `services/notices.py`;
   `docs/email-sending.md` has the SES and DNS steps). `scripts/send_notice.py`
   sends one notice to every active account (applicants plus active company
@@ -2400,9 +2120,6 @@ Find files with a directory listing; these are the rules for where code goes.
   has written one (`config.default_scraper_feed()`; `SCRAPER_FEED` overrides).
   It must validate against `app/schemas/jobs.py`: refresh it in the same
   commit as any change there.
-- **The schema notes in `../docs/`** (`resume.md`, `avatar.md`,
-  `job_posting.md`, `auth.md`) are design rationale, never the source of truth
-  for schema.
 
 ## Conventions
 
@@ -2462,19 +2179,19 @@ Find files with a directory listing; these are the rules for where code goes.
   settings go in `connect_args`; passed to `create_async_engine()` they raise
   `TypeError`. `hide_parameters=True` keeps statement values out of error text
   in deployed logs (KAN-283). Debug with the SQL, never by turning it off.
-- **CI runs the whole migration chain** on an empty Postgres before the
-  database tests, so two heads or a broken migration fail the PR. **Still
-  open:** `alembic check` (model drift) is not a CI gate yet
-  (`alembic/CLAUDE.md`).
+- **Not PostgREST, deliberately.** Queries go to Postgres directly over asyncpg,
+  because the job search needs ltree containment and trigram ranking, which
+  PostgREST's filter syntax expresses badly. `supabase-py` is installed only for
+  **Storage** and the **Auth admin API**; `get_supabase()` in `app/db.py` builds
+  that one service-role client. Database queries always go through SQLAlchemy.
 
 ## Deployment
 
 **Production is a Cloudflare Container** at `api.workitjobs.ai` (ADR 0004,
 KAN-295): `Dockerfile` here, behind the small Worker in `cloudflare/`, on
-Workers Paid. **Vercel is retired** (2026-10-29): its project (Root Directory
-`backend`, the app one Vercel Function from `[tool.vercel] entrypoint` and
-`vercel.json`) still builds each PR until KAN-296 deletes it, and both files
-go then. A change needs to work on Cloudflare only.
+Workers Paid. A change needs to work on Cloudflare only: `vercel.json` and
+`[tool.vercel]` in `pyproject.toml` serve only the retired Vercel project
+(root `CLAUDE.md`) and go with it in KAN-296.
 
 - **The image builds from the repo root**, `docker build --platform
   linux/amd64 -f backend/Dockerfile -t workit-api .`, because `../scout` is a
@@ -2520,11 +2237,10 @@ go then. A change needs to work on Cloudflare only.
   no secret.
 - **The containers run in eastern North America, beside the database**
   (Supabase is us-east-1): `constraints.regions: ["ENAM"]` in
-  `wrangler.jsonc`. Unconstrained, Cloudflare placed them on the West Coast
-  (traffic left at LAX and PDX), each database round trip took 150 ms, and
-  pages took 3–9 s (2026-10-21). A location hint on the Durable Object does
-  not move its container: the two need not share a location. The Worker
-  still gives the objects `locationHint: "enam"`, so the hop to the
+  `wrangler.jsonc`. Unconstrained, Cloudflare placed them on the West
+  Coast, each database round trip took 150 ms, and pages took 3–9 s. A
+  location hint on the Durable Object does not move its container. The
+  Worker still gives the objects `locationHint: "enam"`, so the hop to the
   container stays short; a hint places an object only when it is first
   made, so changing it needs new names (now `enam-N`).
 - **Secrets are Worker secrets set by CI** (`wrangler secret bulk` with
@@ -2536,15 +2252,14 @@ go then. A change needs to work on Cloudflare only.
   default applies. **A new setting the API reads must join `FORWARDED`**,
   and one that is no `vars` entry also gets its `API_<NAME>` line in `deploy.yml`'s
   "Set runtime secrets" step (CI checks the two match, KAN-1106), or
-  the container never sees it: the connector's `CONNECTOR_*` were left out,
-  so production's OAuth issuer and MCP address read `http://localhost:8000`
-  and no student's Claude could sign in (KAN-377, found 2026-10-31). A public
+  the container never sees it (a missing `CONNECTOR_*` once left
+  production's OAuth issuer on `http://localhost:8000`, KAN-377). A public
   value (the connector's two URLs) is a `vars` entry in `wrangler.jsonc`,
   forwarded the same way; never also put its name in `workit-prod/api`,
-  since a var and a secret cannot share a name. **A container keeps the environment it
-  started with**, and an `Api` object that finds its container running
-  attaches to it as it is, so after a secret change one instance went on
-  answering with the old values (2026-10-21). `Api.fetch` therefore stores
+  since a var and a secret cannot share a name. **A container keeps the
+  environment it started with**, and an `Api` object that finds its
+  container running attaches to it as it is, so after a secret change an
+  instance goes on answering with the old values. `Api.fetch` therefore stores
   the Worker version (`version_metadata`) its container started under and
   destroys a container from any other version before serving: the first
   request to each instance after a deploy (usually the cron's ping) pays a
@@ -2562,13 +2277,12 @@ go then. A change needs to work on Cloudflare only.
   each size runs on the default chain. The
   `AI_*` usage limits are optional (defaults in `app/config.py`).
   `WORKIT_ADMINS` names who reads fill reports; unset, no one can.
-  `DESKTOP_APP_DEVELOPERS` names who gets WorkIt Auto Apply's prompts
+  `DESKTOP_APP_DEVELOPERS` names who gets the WorkIt app's prompts
   (`/apply-app/prompt`) and who has no Usage cap (KAN-1048); unset, no one
   does.
   `TURNSTILE_SECRET_KEY` turns on signup's CAPTCHA check, and goes in only
   with the web build's `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: without the site
-  key the form sends no token, and every signup answers 400. Neither was
-  forwarded before 2026-10-31, so production signup ran with no CAPTCHA.
+  key the form sends no token, and every signup answers 400.
   The job-alert digest's `AWS_REGION`, `SES_FROM_EMAIL` and `WEB_URL` are
   not the container's: the digest runs on EC2 (`../.github/CLAUDE.md`, Job
   alerts). **Never
@@ -2618,318 +2332,31 @@ go then. A change needs to work on Cloudflare only.
   (`docs/scraper_gh_action/plan.md`, Decision 3 and "After a merge to
   main"). The runner's scrape needs none of this: each run checks out the
   commit it runs.
-- **KAN-834's migrations go on around one deploy, in two commands.**
-  Its `b7e4c2a9d816` adds `answer_banks`, which the new code reads for
-  every Answer bank read and save, and `d6a2f8c41e07` adds
-  `sent_applications` and `form_questions` (what each application WorkIt
-  Auto Apply filled sent); its `c3f9a1d27b6e` drops
-  `applicant_profiles.fill_answers`, which the old code selects with every
-  profile read. So no one `upgrade head` is safe: before the deploy it
-  drops a column the running code reads (every signed-in request 500), and
-  after it the new code runs without its table (the extension's bank reads
-  and saves, the Written Answers page's saves, WorkIt Auto Apply's PATCH and
-  `GET /apply-app/usage` 500). The order, once the PR has merged (never from
-  its branch: `alembic/CLAUDE.md`):
-  1. `uv run alembic upgrade d6a2f8c41e07` right away. It only adds two
-     tables, empty until the new code writes them, so the old code never
-     meets them.
-  2. Let the deploy finish.
-  3. The one-time save of what Apply's old sync left in `fill_answers`
-     into each student's Answer bank: a script run by hand and deleted,
-     never committed. Skipped, those answers are lost with the column.
-  4. `uv run alembic upgrade head` for `c3f9a1d27b6e`, which sits on
-     `d6a2f8c41e07`.
-  `b7e4c2a9d816` sits on `b3e7a1c9d452` (the added jobs' catalog logos),
-  which sits on `756dd185aedb` (the scraper's cycle leases), so step 1
-  applies `main`'s migrations before it first where they are not yet
-  applied. It sat on `a9d4c2e7f893` until main's scraper migrations took
-  that place (2026-11-26), then on `756dd185aedb` until main's
-  `b3e7a1c9d452` took that one (2026-11-27): two revisions on one parent
-  made two heads each time, and `upgrade head` refused to run.
-- **Apply `f45841235b98` (`job_postings_feed_idx`, KAN-916) once its PR
-  has merged, never from its branch.** A revision that `main` lacks breaks
-  every teammate's Alembic (`alembic/CLAUDE.md`). It follows KAN-915's
-  `c48811c7e5af`, so `upgrade head` takes that one first. It only adds an
-  index, so the deploy may land before or after it. Until it is applied,
-  each feed page still sorts every listed job (about 50 ms in Postgres) and
-  the Auto Apply Supported filter runs its regular expressions on every
-  listed job (1.25 s a page).
-- **The resume reading group's four migrations came to `main` ahead of
-  their code** (KAN-888 to KAN-898): `74b507514e4a` (`resume_readings`,
-  KAN-898), `d0f6c68dae1d` (`bank_entries.minors` and `.concentration`,
-  KAN-891), `e4bac6ea0c32` (`bank_entries.link_on_title`, KAN-892) and
-  `a9d4c2e7f893` (`bank_entries.organization_note`, KAN-893), one line on
-  `f45841235b98`. They were applied to the shared database on 2026-11-22
-  from the group's local branch, before any file was on `main`, so every
-  Alembic command from `main` failed with "Can't locate revision" until
-  this PR (`alembic/CLAUDE.md`, "Commit the migration in the same PR that
-  applies it"). No model maps the table or the columns yet, so `alembic
-  check` lists them until the group's code merges. The running code
-  ignores them; `d0f6c68dae1d` also moved each minor and specialization
-  out of a school's `field_of_study`, which then holds the major alone.
+- **A migration and the deploy that needs it go in a fixed order**
+  (`app/models/CLAUDE.md`, "A new column reaches the database before the
+  model that maps it"; `alembic/CLAUDE.md`). A migration that only adds
+  what the new code maps or reads (a table, a nullable or defaulted
+  column, an enum value, an index) goes on before the deploy: the running
+  code never meets it, and deployed first, every route that maps it
+  answers 500. One that drops what the running code reads goes on after
+  the deploy, alone. One that moves data the old and new code read
+  differently goes on right before the deploy (as `0e7b3c9d5a21` does,
+  `models/CLAUDE.md`): long before or after it, a save is lost or a read
+  fails. A change that needs both is two migrations around one
+  deploy, applied by revision (`uv run alembic upgrade <rev>`, deploy, then
+  `upgrade head`), as KAN-834 and ADR 0005 did. A migration goes to `main`
+  in its own PR before it is applied, never from its branch, and
+  `uv run alembic heads` prints one before it merges. A migration on a
+  table `models/bank.py` maps, or a change to what the bank job imports,
+  also needs the bank job pulled and restarted (above).
+- **KAN-834's two migrations** (applied) are the pattern: `uv run alembic
+  upgrade d6a2f8c41e07` (adds `sent_applications`, `form_questions`), the
+  deploy, a one-time hand-run save of `applicant_profiles.fill_answers`
+  into each student's Answer bank (skipped, those answers are lost with
+  the column), then `upgrade head` for `c3f9a1d27b6e`, which drops it.
 - **`GET /jobs` reads `job_postings`**, filled by the import on a schedule
   (`../.github/CLAUDE.md`). A deploy changes no jobs, and an empty table is an
   empty feed, not an error.
-- **`5cc3189af108` (`job_applications`) goes on before the deploy that reads
-  it.** Every `GET /jobs` sent with an applicant's token queries that table, so
-  deploying first makes the Jobs page answer 500 for every signed-in
-  applicant. The new table is unused by the running code, so applying it early
-  is safe. It comes after the resume builder's `bb8c9c6dee0b`, not before: the
-  shared database already held that chain when KAN-232 merged without its
-  table, so this order lets `upgrade head` still create it there. A local
-  database that applied `5cc3189af108` first reads the resume builder's tables
-  as applied; recreate it from `upgrade head`.
-- **`17ea74fa4573` (the `saved` stage, KAN-261) goes on before the deploy
-  that writes it.** It only adds an enum value, so the running code never
-  meets it and applying it early is safe; deployed first, every Save button
-  answers 500. Applied to the shared database on 2026-10-18, with KAN-240's
-  `3f7a2c9d1e84` under it, after KAN-240's deploy.
-- **Apply `c785e96ac011` (KAN-275) just before the deploy that drops
-  `not_ruled_out`.** It clears every saved `not_ruled_out` visa preference
-  and narrows the CHECK to `sponsors`. Until the deploy, the old
-  onboarding's "Hide Jobs That Rule Me Out" tile fails its save on the
-  CHECK. Deployed first is worse: the new `JobPreferences` refuses a saved
-  `not_ruled_out`, so every such seeker's Jobs page answers 500 until the
-  migration runs.
-- **`3aa342c5a064` (`job_applications.sent_resume_id`, KAN-267) goes on
-  before the deploy that writes it**, after `5a6e419367b8`: the model maps
-  the column, so deployed first, every application insert answers 500. It
-  only adds a nullable column, a unique key and a foreign key (and fills
-  the column for applied rows), so applying it early is safe. **It reached
-  the shared database on 2026-10-21 before its file was committed**, by
-  the shell slip `alembic/CLAUDE.md` records: until the file is on `main`,
-  Alembic against the shared database fails for anyone without it.
-- **Apply `5a6e419367b8` (`resume_snapshots`, KAN-267) before the deploy
-  that writes it**, after `d642d93fcfbc`. The model maps
-  `sent_resumes.snapshot_id`, so deployed first, every Apply and auto apply
-  resume answers 500. It only adds a table, a nullable column and a CHECK
-  the existing rows meet, so applying it early is safe.
-- **Apply `7c2e9a4b1f63` (`bank_entry_sources`, `bank_skill_sources`,
-  KAN-343) before the deploy that writes them.** The models map both
-  tables, so deployed first, every upload, Import Again and `GET /bank`
-  answers 500. It only adds two tables, so applying it early is safe.
-- **`b9e2c4d6f8a1` drops `resumes.embedding`**, the contract half of
-  KAN-212: apply it only where the code that stopped mapping the column
-  (`d89a4ef`, on `main` since KAN-212) is deployed. Applied first, an older
-  deploy's upload INSERT names the column and fails.
-- **`89d598a1667d` (KAN-298's notifications) came to main ahead of its
-  code**, with the merge revision `c4e8a2f6d1b3` joining it to
-  `a7d3e5f1c2b4` (both branch off `b9e2c4d6f8a1`). It was applied to the
-  shared database from KAN-298's open branch (`alembic/CLAUDE.md`, "Commit
-  the migration in the same PR that applies it"), so its file came to main
-  first, unchanged. KAN-298's models have since merged, so main maps
-  `notifications` and `applicant_profiles.job_alerts_enabled` again and
-  `alembic check` is clean of them.
-- **Apply `a7d3e5f1c2b4` (the stages after applied and
-  `application_events`, KAN-413) before the deploy that writes them.** It
-  only adds enum values and a table, so the running code never meets
-  them; deployed first, the Applications Tracker, an application's page and
-  Home's numbers answer 500 for every student (they ask for the new
-  stages and `GET .../events`). The Jobs page and matches keep working
-  either way: their applied-job filter names only the stages before applied
-  (`dto.BEFORE_APPLIED`, the models' CLAUDE.md). Merge the migration to
-  `main` in its own PR first, then apply it, then test the branch.
-- **Apply `d0f6c68dae1d` (`bank_entries.minors` and `.concentration`,
-  KAN-891) before the deploy that maps them.** Every entry INSERT names the
-  columns and every bank read selects them, so deployed first, uploads,
-  Import Again, Add, the Experiences page, Generate and every resume answer
-  500. It adds a list with a default, a nullable column and a CHECK, and
-  moves each minor and specialization joined into a school's
-  `field_of_study` out to them (the parser's rule, tested against it in
-  `tests/test_minors.py`). The old code then reads the major alone and
-  ignores the new columns, so applying it early is safe. **The resume
-  reading group's four migrations are one line** (KAN-888 to KAN-898,
-  written in parallel on `36d339a2d6b4`, chained when merged, and moved
-  onto `f45841235b98`, KAN-916, when main was merged in, since two heads
-  fail `upgrade head`): `74b507514e4a` (KAN-898), then this one, then
-  `e4bac6ea0c32` (KAN-892), then `a9d4c2e7f893` (KAN-893). All four go to
-  `main` in their own PR first, then are applied with one `uv run alembic
-  upgrade head`, then the code merges.
-  `models/bank.py` changed, so the bank job needs a pull and a restart
-  after the merge (below); its old code ignores the columns.
-- **Apply `a9d4c2e7f893` (`bank_entries.organization_note`, KAN-893)
-  before the deploy that maps it.** Every entry INSERT names the column
-  and every bank read selects it, so deployed first, uploads, Import
-  Again, Add, the Experiences page, Generate and every resume answer 500.
-  It only adds a nullable column, so applying it early is safe. It sits on
-  `e4bac6ea0c32` (KAN-892), the last of the resume reading group's line
-  (above). `models/bank.py` changed, so the bank job needs a pull and a
-  restart after the merge (below); its old code never reads the column, so
-  the order between the two is free once the migration is on.
-- **Apply `f4c7a2d9b318` (`bank_entries.tools`, KAN-738) before the deploy
-  that maps it.** Every entry INSERT names the column and every bank read
-  selects it, so deployed first, uploads, Import Again, Add, the
-  Experiences page, Generate and every resume answer 500. It only adds a
-  column with a default, so applying it early is safe. It sits on
-  `c9e4a1d7b498` (custom sections, KAN-498), so `upgrade head` applies that
-  one first where it is not yet applied. `models/bank.py`
-  changed, so the bank job needs a pull and a restart after the merge
-  (below); its old code ignores the column, so the order between the two
-  is free once the migration is on.
-- **Apply `e4bac6ea0c32` (`bank_entries.link_on_title`, KAN-892) before
-  the deploy that maps it**, for the same reason as `f4c7a2d9b318` above:
-  every entry INSERT names the column and every bank read selects it, so
-  deployed first, uploads, Import Again, Add, the Experiences page,
-  Generate and every resume answer 500. It only adds a boolean with a
-  default of false, so applying it early is safe and every resume prints
-  as before. It sits on `d0f6c68dae1d` (KAN-891), in the resume reading
-  group's line (above). `models/bank.py` changed, so the bank job needs a
-  pull and a restart after the merge (below); its old code ignores the
-  column.
-- **Apply `7b59d19d13a8` (`job_applications.apply_by`) and `0d8dd3b7d8fd`
-  (`application_events.ends_at`), KAN-429's two, before the deploy that
-  maps them.** The models select each column with every row, so deployed
-  first, the Applications Tracker, the Calendar, Home, every
-  application's events and auto apply's queue answer 500. They only add a
-  nullable date, a nullable timestamp and a CHECK every row meets, so
-  applying them early is safe. They go to `main` in their own PR first,
-  then are applied, then KAN-429 merges.
-- **Apply `dc36d2d2321c` (`application_events.read_at`, KAN-427) before
-  the deploy that maps it.** The model selects the column with every event
-  row, so deployed first, the Inbox, the Calendar and every application's
-  events answer 500. It only adds a nullable column and marks the emails
-  already decided as read, so applying it early is safe. It goes to `main`
-  in its own PR first, then is applied, then KAN-427 merges.
-- **Apply `bd730e8ab454` (`job_postings.closed_reason`, KAN-412) as soon as
-  it merges.** It only adds a nullable column and a CHECK every row meets, and
-  no code maps it yet, so it is safe for every deploy. The import that writes
-  it (why a scraped job closed) follows in its own PR, whose dry-run scrape
-  check and every scheduled import fail on a database without it; and the
-  model maps it, so a company job's insert fails there too.
-- **`d9b579e66623` (`job_postings.company_domain`, KAN-442) went on before
-  the code that maps it** (applied to the shared database on 2026-10-29).
-  The model selects the column with every listing and the import writes it,
-  so a database without it fails every `GET /jobs` and every scheduled
-  import.
-- **Apply `c9e4a1d7b498` (custom sections, KAN-498) before the deploy
-  that maps it.** The model names `bank_entries.custom_section_id` on every
-  entry insert, so deployed first, every upload, Import Again and Add entry
-  answers 500, and `GET /bank` too (it reads `bank_custom_sections`). It
-  only adds an enum value (`ADD VALUE`, in its own autocommit block), a
-  table and a nullable column with a CHECK every row meets, so applying it
-  early is safe. It sits on `06edf44926a1` (the merge of KAN-733's
-  `b27f4b974d5c` and KAN-726's `e8c3f1a7b925`), so `upgrade head` applies
-  those too where they are not yet applied. **Pull
-  and restart the bank job right after the deploy** (Deployment, "The bank
-  job does not deploy on merge"): its old code reads every entry through
-  `load_bank`, and its `bank_section` has no `custom`, so once a student
-  adds a custom entry, every sweep that reaches that bank fails and stale
-  banks wait until the restart.
-- **`8bf848bb95e5` (`applicant_preferences.custom_roles`, KAN-270) went on
-  before the code that maps it** (applied to the shared database on
-  2026-11-17). The model selects the column on every preferences read and
-  write, so a database without it fails onboarding's Find Jobs, Settings'
-  Job Preferences, My Profile's preferences and the Jobs page's first
-  visit. It only adds a column with a default and a CHECK every row meets.
-  It sits on `57e574a6f597` (below).
-- **`57e574a6f597` renames `ai_ml_engineer` to "AI/ML Engineer"** (KAN-270,
-  applied to the shared database on 2026-11-17). It changes one
-  `job_roles.name` and no schema; the slug every preference, link, job tag
-  and the role resolver use stays. A database without it still shows "AI
-  Machine Learning Engineer", which wraps onto two lines on onboarding's
-  role tile.
-- **Apply `0e7b3c9d5a21` (saved filters, KAN-1104) right before the deploy
-  that reads it.** It adds `saved_filters`, `saved_filter_roles` and
-  `saved_filter_places` and copies each student's `applicant_preferences`
-  row in as their default saved filter (`app/models/CLAUDE.md`, "Saved
-  filters"). It only adds: the API before it never reads the new tables,
-  and the API after it never reads the old ones. Deployed first, the new
-  API finds no saved filter for anyone, so the Jobs page opens with no
-  filters and Top Matches look at every job until it runs. Applied long
-  before, a student who saves Job Preferences on the old API meanwhile
-  loses that save, since the copy already ran. A later migration drops the
-  three old tables.
-- **Apply `a3c6e9f1b274` (`built_resumes.page_settings`, KAN-435) as soon as
-  it merges.** It only adds a JSONB column whose default `{}` is Jake's own
-  page, and no code maps it yet, so it is safe for every deploy. The Format
-  menu follows in its own PR. Its model selects the column with every built
-  resume, so a database without it fails every built resume route.
-- **Batch apply's migrations (KAN-369, `d1a7c3e5f902` through
-  `f4a8c1d6e273`) are on main ahead of their code**, so they can be applied
-  before the deploy that maps them. The models map
-  `applicant_profiles.location` and `experience_banks.removed_skills`, so
-  deployed first, every signed-in student request answers 500. They only
-  add tables and nullable or defaulted columns (and re-key the new
-  `company_briefs`), so applying them early is safe. Until batch apply's
-  models merge, `alembic revision --autogenerate` proposes dropping its
-  tables and columns: delete those lines from any migration it writes.
-- **Apply `a3d7f1c9e2b4` (`bank_skills.built_resume_id`, resume-local
-  skills) before the deploy that maps it.** Every skill insert names the
-  column, so deployed first, uploads, Import Again and Add skill answer
-  500. It only adds a nullable column, a check every row meets and
-  indexes, so applying it early is safe. It sits on `c8f2a4e6b913`, which
-  goes on after ADR 0005's deploy (below), so apply both in that order.
-- **ADR 0005 is two migrations around one deploy.** Apply `b5e1c3a7d920`
-  (adds `resume_id` to `bank_entries` and `bank_skills`, fills it from
-  single-source rows, swaps the skill name index) before the deploy: the
-  models map the column, so deployed first, every bank read and upload
-  answers 500. Then merge and deploy, then `uv run alembic upgrade head`
-  for `c8f2a4e6b913`, which drops the source tables; applied before the
-  deploy, the running code's `GET /bank` and uploads answer 500. An entry
-  that came from several uploads stays unowned and shows under no upload
-  until Import Again.
-- **`9e4b2d7a5c18` (drops `bank_skill_links`, KAN-216's skill links) goes
-  on only AFTER the deploy that stopped reading it.** The code before it
-  queries the table on every bank load, so applying it first makes the
-  Experiences page, Generate, Tailor and Scout answer 500. The order:
-  `uv run alembic upgrade 7c2e9a4b1f63`, merge and deploy, then `uv run
-  alembic upgrade head`. Skill links were removed because nothing used
-  them: an upload never wrote one, and Tailor, the resume view, Generate,
-  Scout, the recommender and the embedding all ignored them. A skill is
-  one list per student.
-- **Apply `74b507514e4a` (`resume_readings`, KAN-898) before the deploy
-  that writes it.** Every upload, parse preview, Import Updated Resume and
-  Import Again adds a row, so deployed first, each answers 500. It only
-  adds a table, so applying it early is safe. It sits on `f45841235b98`
-  and reached `main` before the code did (the KAN-888 group's migrations).
-  The bank job runs none of the reading code and never reads the table,
-  so it needs no pull or restart for it.
-- **Apply `4c07869c8bf9` (`resume_readings.model`, `input_tokens`,
-  `output_tokens`, KAN-955) before the deploy that writes them.** The row
-  each reading adds names the three columns, so deployed first, every
-  upload, parse preview, Import Updated Resume and Import Again answers
-  500. All three are nullable and old code never names them, so applying
-  it early is safe. The bank job needs no pull or restart for it either.
-  It sits on `c3f9a1d27b6e` (W11's drop of `fill_answers`). It sat on
-  `b3e7a1c9d452` until main's `b7e4c2a9d816` took that parent
-  (2026-11-30): two revisions on one parent made two heads. It was not
-  applied anywhere then, so the move was safe.
-- **Apply `e6a2c8f4b015` (`bank_skills.position`, KAN-816) before the
-  deploy that maps it.** The model selects the column with every skill and
-  `load_bank` orders by it, so deployed first, `GET /bank`, uploads,
-  Import Again, Add skill, Generate and every resume answer 500. It only
-  adds a nullable column (null is a skill never ordered, listed as before),
-  so applying it early is safe. It goes to `main` in its own PR first (the
-  branch's first commit), then is applied, then KAN-816 merges.
-  `models/bank.py` and `services/bank.py` changed, so the bank job needs a
-  pull and a restart after the merge (above); its old code never reads the
-  column, so the order between the two is free once the migration is on.
-- **Apply `d8f3b6a1c947` (`built_resume_skills.group`, KAN-586) before
-  the deploy that maps it.** The model selects the column with every skill
-  choice, so deployed first, every built resume, Generate, Tailor and the
-  editor answer 500. It only adds a nullable column (null is the bank's
-  group, so every row prints as before), so applying it early is safe. It
-  sits on KAN-436's `c5e1a9d3b724` (`applicant_profiles.resume_header_extra`),
-  so `upgrade head` applies that one first; both go to `main` before either
-  is applied (`alembic/CLAUDE.md`, "Commit the migration in the same PR").
-- **Apply `d642d93fcfbc` (`resumes.text_hash`, KAN-267) before the deploy
-  that writes it.** The model maps the column, so every upload's INSERT
-  names it: deployed first, every upload answers 500. It only adds a
-  nullable column and an index, so applying it early is safe.
-- **Apply `0457dddf041a` (name parts, KAN-326) before the deploy that maps
-  them**. The model selects `first_name`,
-  `middle_name` and `last_name` with every account row, so deployed first,
-  every signed-in request fails, `get_current_account` included. It only
-  adds nullable columns and fills them from `full_name`, so applying it
-  early is safe. A branch with these models cannot run against the shared
-  database until it is applied, so merge the migration to `main` in its own
-  PR first, then apply it, then test the branch.
-- **Apply `a7d3e5c1b942` (`autofill_answers`, KAN-283) before the deploy
-  that reads it.** It sits on KAN-262's `9d3f6b1e4a72`
-  (`applicant_profiles.contact_email`), which sits on `c785e96ac011`. It
-  only adds a table, so the running code never meets it and applying it
-  early is safe; deployed first, onboarding's Continue answers 500 and the
-  Profile step never loads saved answers.
 - **A new answer bank key needs the API live before the web** (KAN-299).
   The schema forbids keys it does not know (`extra="forbid"`, which catches
   a mistyped key), so a web that sends a new one to an older API gets a 422
@@ -2940,62 +2367,12 @@ go then. A change needs to work on Cloudflare only.
 - **When the feed gains a column: migration, then import, then deploy.** An
   import against the older schema fails on the unknown column and, being one
   transaction, writes nothing.
-- **Apply `bb8c9c6dee0b` with or after KAN-202's review fixes.** It only
-  changes two foreign keys (no column the code maps), so either order
-  works. Before it, a hard-deleted posting still cascades to tailored
-  resumes and their bullet variants.
-- **Apply `c3e5a7b9d146` (`writing_samples`, `style_cards`, KAN-384)
-  before the deploy that reads them.** It only adds tables, so applying it
-  early is safe; deployed first, the connector's get_next_application and
-  the writing-samples routes answer 500.
-- **Apply `b6d2e8f4a1c7` (KAN-217's backfill of tailored jobs to saved)
-  right after the deploy that makes a Tailor run save its job**, or just
-  before it: data only, no schema change, so either order is safe. Until
-  it runs, every job tailored before that deploy stays on the Jobs page
-  with a Tailored chip and is missing from the Tracker. It sits on
-  `a1b2c3d4e5f6` (the scraper worker's tables), so `upgrade head` applies
-  that one too where it is not yet applied.
-- **Apply `f2b8d6c4a913` before deploying KAN-217.** It adds
-  `bank_bullet_variants` and `built_resume_bullets.variant_id`, which the
-  model maps, so Generate's inserts fail on a database without it.
-- **Apply `e1c4a7b9d215` before deploying KAN-215.** It adds
-  `job_postings.keywords` and `keywords_hash`, which the model maps, so
-  company job creation and the feed import fail on a database without them.
-- **Apply `3f7a2c9d1e84` only AFTER deploying KAN-240.** It drops
-  `resumes.parsed_json`, which the code before KAN-240 names in every
-  upload's INSERT, so applying it first makes every resume upload answer
-  500. The order: merge and deploy, then `uv run alembic upgrade head`. The
-  Chrome autofiller still reads
-  `parsed_json` through `GET .../resumes/{id}`, which now returns no such
-  key; its owner is moving it to the bank (`../autofiller_extension/`, not
-  ours to change).
-- **Apply `5753545063f3` before deploying KAN-207.** It adds
-  `applicant_profiles.default_built_resume_id`, which the model maps, so the
-  new code's signup INSERT fails on a database without it
-  (`app/models/CLAUDE.md`, "A new column reaches the database...").
-- **`c48811c7e5af` (KAN-915's two indexes) is safe before or after its
-  deploy.** It only adds `job_postings_embedding_hnsw_idx` and
-  `job_postings_updated_at_idx`, `CONCURRENTLY`, so the API and the import
-  keep running while it builds (with 128 MB of `maintenance_work_mem`,
-  which it sets for its own session along with no `statement_timeout`).
-  Until it is applied, the new code still scores right, as slowly as
-  before: the planner sorts every vector. **Both indexes are already on
-  the shared database** (built 2026-11-18 with the migration's own
-  statements, outside Alembic, to measure KAN-915 before it merged: the
-  HNSW index in 71 s, 72 MB; the btree in 0.6 s). So `upgrade head` there
-  finds them, skips them (`IF NOT EXISTS`) and only records the revision.
-- **`vercel.json`'s build command fetches Tectonic** (pinned, SHA-256
-  checked) and warms its cache into `vendor/`, which the function bundles.
-  A build that cannot fetch it fails rather than shipping without TeX
-  (`app/services/resume_render/CLAUDE.md`). Only the retired Vercel builds run
-  it; it goes with the Vercel project (KAN-296).
 - **`../scout` is installed as a non-editable path source.** uv copies it into
   site-packages at build time; an editable install would point at a folder the
-  function (or the image's final layout) need not have.
+  image's final layout need not have.
 - **The container keeps 5 connections open.** `DB_POOL_SIZE` (`app/config.py`) is 0 by default, which is
   `NullPool`, and the Dockerfile sets 5. Under `NullPool` in the container
-  every request spent ~1 s opening its connection, and pages took 3–9 s
-  (2026-10-21). The retired Vercel Function kept `NullPool`, being short-lived.
+  every request spent ~1 s opening its connection, and pages took 3–9 s.
   `max_overflow` equals the pool size, so two instances hold at most 20
   Supavisor clients, which still pools them onto a few Postgres backends. `pool_pre_ping` and
   `pool_recycle` replace a connection Supavisor has dropped.
@@ -3016,8 +2393,8 @@ Supabase Auth dashboard setting: it has the flow, the dashboard settings and
 why each rule exists.
 
 - **The desktop app's session is a new Supabase session, made by
-  `app/services/app_sign_in.py`** (KAN-723, W5; `../docs/auth.md`, "WorkIt
-  Auto Apply's sign-in"): the website's `/app-sign-in` gets a one-time code
+  `app/services/app_sign_in.py`** (KAN-723, W5; `../docs/auth.md`, "The WorkIt
+  app's sign-in"): the website's `/app-sign-in` gets a one-time code
   bound to the app's PKCE challenge, and the app trades it with its
   verifier at `POST /apply-app/session`. The service-role key makes a magic
   link's token (`generate_link`, no email), and Auth's `/verify` trades it,
@@ -3028,7 +2405,7 @@ why each rule exists.
   says `paste` only for `deps.is_admin`: a student's page shows no code,
   so nobody can be talked into sending one.
 - **WorkIt keeps every session it makes, and only the app's downloads the
-  Fill engine** (D28, D36; `../docs/auth.md`, "WorkIt Auto Apply's web
+  Fill engine** (D28, D36; `../docs/auth.md`, "WorkIt for Mac's web
   view"): each trade keeps the new session's `session_id` in
   `app_sessions` with its kind, `app` or `web_view`, and the engine's two
   routes and `POST /apply-app/web-view-code` take only an `app` session
@@ -3039,9 +2416,9 @@ why each rule exists.
   `POST /apply-app/web-view-session`; a web view session can't start an
   app sign-in (403). A session WorkIt didn't make (any browser's) is on
   no row, so it downloads nothing either.
-- **Signup goes through `POST /auth/signup`, never `supabase.auth.signUp()`**,
-  so the account type lands in `app_metadata` (only the service-role key can
-  write it). If any profile write fails, the route deletes the auth user it
+- **Signup is `POST /auth/signup`, never `supabase.auth.signUp()`** (root
+  `CLAUDE.md`, Auth; only the service-role key writes `app_metadata`). If
+  any profile write fails, the route deletes the auth user it
   just made; every write sits inside that one `try`.
 - **Whoever acts on a token verifies its signature**, in one place, used by
   every protected route but one: `get_current_account` (`app/deps.py`), which reads `Authorization: Bearer` (never a cookie) and verifies against
@@ -3051,10 +2428,8 @@ why each rule exists.
   logs its cause** (`app/security.py`, `CLOCK_LEEWAY_S`, KAN-1019). PyJWT
   allows none by default and refuses a token whose `iat` is later than this
   server's clock. A sign-in sends its token here within a second of
-  Supabase making it, so from the deploy at 8:58 PM EST on 2026-12-03,
-  which changed no sign-in code, every Google sign-in on production
-  answered 401 while older tokens passed: the new containers' clocks ran
-  behind Supabase's. Every 401 says only "Not authenticated.", so
+  Supabase making it, so containers whose clocks ran behind Supabase's
+  refused every new sign-in (2026-12-03). Every 401 says only "Not authenticated.", so
   `decode_access_token` logs a warning with the error's class and, for a
   token not yet valid or expired, how many seconds off its `iat` or `exp`
   is (`Token rejected: ImmatureSignatureError (iat +4 s from this server's
@@ -3080,10 +2455,10 @@ why each rule exists.
 - **Derive identity from the verified token**, never from a client-supplied
   `company_id`, `profile_id` or role. Company-scoped endpoints check for an
   active membership; role checks are Python guards.
-- **Authorization is Python.** SQLAlchemy's role bypasses RLS, so a policy
-  written against it is dead code that reads as a security control. RLS stays
-  enabled with no policies on every table; data a screen needs goes through an
-  endpoint here, never through a policy that "opens up" a table.
+- **Authorization is Python** (root `CLAUDE.md`, Auth): a policy written
+  against SQLAlchemy's role is dead code that reads as a security control, so
+  data a screen needs goes through an endpoint here, never through a policy
+  that "opens up" a table.
 - **The Next proxy is not a security boundary.** This API is reachable without
   Next, so every endpoint checks for itself.
 - **"Allow new users to sign up" stays ON** in the Supabase dashboard, or
@@ -3133,7 +2508,8 @@ Still open:
 
 Accepted risks (KAN-293):
 
-- Per-IP rate limiting: Turnstile is the only bot protection for now. Per-IP
-  limiting is a follow-up after the Cloudflare cutover.
+- Per-IP rate limiting: Turnstile is the only bot protection for now. The
+  Cloudflare cutover is done, so Cloudflare's rate limiting can add it; none
+  is set up yet.
 - OAuth account linking: with email verification on, an attacker cannot
   confirm someone else's email, so automatic linking is safe.

@@ -62,7 +62,7 @@ Each step is one PR and works without the next.
   the plan's type nor the label's class is a column. Ordered by
   `answered_at`, last saved first. `own` is in the response but the tab
   does not show it yet. Tests: `backend/tests/test_pasted_answers.py`.
-- **WorkIt for Mac's letters too** (built 2026-12-25, no migration). The app
+- **The WorkIt app's letters too** (built 2026-12-25, no migration). The app
   saves nothing in `written_answers`: at the student's Submit it sends each
   question and answer to `sent_applications`, a letter as its whole text even
   when the form took it as a PDF. The tab read `written_answers` alone, so

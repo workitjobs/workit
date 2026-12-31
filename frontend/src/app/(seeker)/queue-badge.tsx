@@ -13,7 +13,7 @@ const noChanges = () => null;
  * in the queue, queued and needs-you alike. It is the queue's one status
  * outside the Auto Apply page, on every page and in both of the Jobs page's
  * views, at no cost in layout: a right column beside the Jobs page's cards
- * was tried the same day and taken out (docs/auto_apply_in_jobs.md). One
+ * was tried the same day and taken out. One
  * came back from 102rem of page (KAN-1132, ./jobs/feed-columns.tsx), with
  * a queue card that rereads on the same changes as this count.
  *
