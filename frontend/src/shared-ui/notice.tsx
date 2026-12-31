@@ -22,10 +22,16 @@ import { cn } from "./cn.ts";
  * more: the browser's Connect page once WorkIt Auto Apply is connected
  * (app-sign-in/sign-in-form.tsx, KAN-934), where a bare green line under the
  * title read as loose text, not a status.
+ *
+ * `tone="blocked"` (red) is for what stops the student's next step until
+ * they act: in the desktop app's queue and Jobs page, why Auto Apply could not start, such
+ * as no general job-site password yet (KAN-1172). The amber band read as
+ * grey there, and students pressed Auto Apply again without reading it.
  */
 const TONES = {
   attention: { band: "bg-warning-tint/60 border-warning/25", icon: "text-warning" },
   done: { band: "bg-positive-tint/60 border-positive/25", icon: "text-positive-ink" },
+  blocked: { band: "bg-danger-tint border-danger/40", icon: "text-danger" },
 };
 
 export function Notice({

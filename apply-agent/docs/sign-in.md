@@ -503,7 +503,7 @@ general job-site password.
 
 The app's window has no port, so the tab reaches its page through the
 bridge (`app_window.Bridge.accounts`, `account_password`,
-`change_password`, `general_password`, `choose_password`, `change_email`,
+`change_password`, `general_password`, `choose_password`, `clear_password`, `change_email`,
 `choose_email`, `add_account`), as Auto Apply's Job-Site Accounts tab
 (`window/src/job-site-accounts.tsx`; a section of Settings until
 2026-12-09), but for `general_password`, `choose_password` and
@@ -513,7 +513,11 @@ password and the email for new accounts, is set in Application Info
 Change beside it: the email in use (the profile's, read from WorkIt's
 answers, until another is chosen), and the password as dots until the
 student presses them or the eye (`general_password`,
-`AccountsTab.general`), as a row of the tab does. Only the window's own
+`AccountsTab.general`), as a row of the tab does. The password's Clear
+(KAN-1172; `clear_password`, `AccountsTab.clear`) unsets it, so Start
+runs nothing until a new one is set; each account keeps its own. It is
+its own call, not `choose_password("")`: an empty Save, such as the
+developer dashboard's with its box left empty, stays a refusal. Only the window's own
 page reaches the bridge (D36), as for Show password, and the student
 typed the password. No account need hold a copy of it: a student may set
 it before any account is made, or change it after. The part

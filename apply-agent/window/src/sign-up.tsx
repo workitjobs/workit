@@ -2,8 +2,8 @@
 // Job-Site Accounts tab (job-site-accounts.tsx) since 2026-12-22, the user's call: it was a part of the window's own
 // Application Info, and the Mac app's web view now shows the website's Application Info, which has no such part. The email for new accounts is the profile's until the student picks another (AccountsTab.choose_email). The
 // general job-site password (accounts.Accounts.new_password) starts unset and is mandatory: Auto Apply never makes up a
-// password, so Start runs nothing until it is set (accounts_tab.AccountsTab.unready). Each shows in a box with a Change
-// beside it; the password's box shows dots until the student presses them or the eye (app_window.Bridge.general_password),
+// password, so Start runs nothing until it is set (accounts_tab.AccountsTab.unready); Clear unsets it again (KAN-1172).
+// Each shows in a box with a Change beside it; the password's box shows dots until the student presses them or the eye (app_window.Bridge.general_password),
 // as the Job-Site Accounts tab does. Each account keeps its own copy of both, which that tab changes. Both live in the
 // encrypted file on this Mac, as every job-site password does, never on WorkIt: the website's Workday Sign-Up keeps its
 // own in the extension.
@@ -151,6 +151,12 @@ function GeneralPassword({ app, set, rule, saved }: { app: App; set: boolean; ru
             </div>
           }
           change={() => (setOpen(true), setLine(""), setShown(null))}
+          more={
+            // Clear (KAN-1172): back to unset, so Start runs nothing until a new one is set. Accounts keep their own.
+            <Button size="sm" onClick={() => app.clear_password!().then(() => (setShown(null), saved()), (e: Error) => setLine(e.message))}>
+              Clear
+            </Button>
+          }
           line={line}
         />
       )}

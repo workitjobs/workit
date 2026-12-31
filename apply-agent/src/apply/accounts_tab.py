@@ -151,6 +151,15 @@ class AccountsTab:
             raise Refused("Apply did not save the password. Unlock Keychain and try again.", 502) from None
         return "Saved. Apply uses this password for each new account. Accounts made before keep their own."
 
+    def clear(self) -> str:
+        """Unset Lisul's general job-site password (KAN-1172), so Start runs nothing until one is set again. Accounts
+        made before keep their own. Its own call, not choose(""): an empty Save must stay a refusal, not a clear."""
+        try:
+            self._keychain.forget(CHOSEN)
+        except RuntimeError:
+            raise Refused("Apply did not clear the password. Unlock Keychain and try again.", 502) from None
+        return "Cleared. Auto Apply starts no run until you set a new one. Accounts made before keep their own."
+
     def change(self, site: object, password: object) -> str:
         """Save the password Lisul uses now on the listed account at `site`: one he set on the site itself (a reset,
         a change), so Apply's next sign-in there uses it. Only a site in the Employer accounts list; any password the

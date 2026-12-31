@@ -223,10 +223,11 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
   const startPicks = chosen.filter(startable);
   return (
     <>
-      {/* The notices over the queue, in the website's amber band: what stops a run, or waits on the student. */}
+      {/* The notices over the queue, in the website's amber band: what waits on the student. What stops a run, such as
+          no general job-site password yet, is red (KAN-1172): in amber it read as grey and went unread. */}
       <div className="mb-4 flex flex-col gap-3 empty:hidden">
         {warn && <Notice Icon={WarningIcon}>{AI_UP}</Notice>}
-        {stopped && (chromeMissing(stopped) ? <ChromeNotice line={stopped} /> : <Notice Icon={WarningIcon}>{stopped}</Notice>)}
+        {stopped && (chromeMissing(stopped) ? <ChromeNotice line={stopped} /> : <Notice Icon={WarningIcon} tone="blocked">{stopped}</Notice>)}
         {v.stopped.length > 0 && (
           <Notice
             Icon={WarningIcon}
