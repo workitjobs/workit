@@ -43,11 +43,16 @@ on:
       - "backend/app/scripts/scrape_worker.py"
       - "backend/app/scripts/backfill_worker_store.py"
 
-# One run at a time: two imports at once would race on the same rows, and two
-# scrapes would double the load on every board.
+# One scheduled or manual run at a time: two imports at once would race on
+# the same rows, and two scrapes would double the load on every board.
+# GitHub keeps one run waiting per group and cancels the one already waiting,
+# so a PR run in this group cancelled the waiting scheduled run, and waited
+# hours itself behind the team computer's run (2026-12-19). A PR run is a dry
+# run on GitHub's runner that writes nothing, so it gets a group per PR, and
+# a newer push cancels the PR's older run.
 concurrency:
-  group: scrape-jobs
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('scrape-jobs-pr-{0}', github.event.pull_request.number) || 'scrape-jobs' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
