@@ -406,6 +406,9 @@ with the failure it prevents.
   the user asks. When no Mac is online, it says so and waits for the user.
 - Pre-PR review and bug hunts use the `pr-review` skill
   (`.claude/skills/pr-review/`).
+- **Before you add or change a test, use the `write-tests` skill**
+  (`.claude/skills/write-tests/`): it walks the feature's workflow, finds what
+  each step still needs tested, and sees each new test fail once.
 - To decide which tests to keep, group or cut, use the `test-review` skill
   (`.claude/skills/test-review/`), only when the user asks for it. A test that checks
   anticipated behaviour stays.
