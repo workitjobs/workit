@@ -84,8 +84,9 @@ jobs:
     # (`BOARDS_UNTIL_S`) and every board's read ends by 40 (`READS_UNTIL_S`), so a
     # run should end within about 50 minutes with its import; this
     # is headroom. Keep it well under the 3-hour schedule: one run at a time, so a
-    # stuck run holds the next one back until it is cut off.
-    timeout-minutes: 90
+    # stuck run holds the next one back until it is cut off. A PR's run reads a few
+    # boards (about 25 seconds), so 15 minutes stops one that hangs.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 90 }}
     steps:
       - name: Check the way
         run: |

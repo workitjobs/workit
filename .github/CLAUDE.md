@@ -661,7 +661,7 @@ only writes the rows that changed. Twelve of those minutes are Workday's (KAN-13
 its boards are read for a fixed share of each run and take about four runs to go
 round, page reads stop 20 minutes in (`PAGES_UNTIL_S`), no lane starts a board
 after 30 (`BOARDS_UNTIL_S`) and no board's read goes past 40 (`READS_UNTIL_S`),
-which keeps the job inside its 90-minute timeout
+which keeps the job inside its 90-minute timeout (15 on a PR)
 (`scraper/CLAUDE.md`, "Page reads have a deadline too"): a run cut off by the
 timeout saves no store, so the next one repeats it. The scraper runs with `-u`, so
 a slow run's log shows where it is.
