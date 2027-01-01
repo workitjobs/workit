@@ -126,7 +126,10 @@
     progress.begin({ stay: Boolean(stepped) });
     try {
     for (;;) {
-      if (prepared && begun && stepped.stepId() !== begun) return { ...prepared, written: [...written.values()], state };
+      const before = prepared;
+      const isLeft = () => Boolean(begun) && stepped.stepId() !== begun;
+      const leftStep = () => ({ ...(before ?? prepared), step: before?.step ?? {}, written: [...written.values()], state });
+      if (before && isLeft()) return leftStep();
       prepared = await send({ type: "fill/plan", extra, state });
       if (!prepared.ok && stepped) {
         return { unplanned: prepared.status === 401 ? "Sign in from the extension popup first. " : "" };
@@ -190,6 +193,8 @@
         shown.add("_basic");
         note("_basic", BASIC.label, BASIC.reason);
       }
+      // Left while it planned: the plan may be the next step's, where it would type over the student's saved answers.
+      if (isLeft()) return leftStep();
       state = prepared.state;
       const { questions, answers, rows } = prepared;
       if (!extra.length) progress.found(questions.length);

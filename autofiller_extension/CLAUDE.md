@@ -140,8 +140,9 @@ builds it: `dist/engine.js` is committed in the engine repo.
   (the student went back to it, or it loaded again; `workday.filledBefore`,
   session storage) gets only its empty fields filled, so the student's
   saved answers stay. A fill whose step is left while it fills stops
-  planning there (`workday.stepId`), so the step shown next is the step
-  loop's to fill. The extension never presses
+  planning there (`workday.stepId`, read before and after each Plan), so the step shown next is the step
+  loop's to fill. Read only before, a Plan that began as the student went
+  back read their saved step and typed over it (KAN-1168). The extension never presses
   Submit. **Fill to Review** (KAN-369, `workday-walk.js`, Apply's walk): in
   a batch tab, and outside one once the student presses the panel's Fill to
   Review (kept for the tab in sessionStorage), a filled step with nothing

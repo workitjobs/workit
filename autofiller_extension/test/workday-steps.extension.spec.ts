@@ -12,6 +12,7 @@ import { FakeApi } from "./fake-api";
 import { FakeWorkdays } from "./fake-job-systems";
 import { STEPS, type Field, type Step } from "../fill-engine/test/fake-workday";
 import { loadExtension, sendFromWebapp, signIn, webapp, type Handler, type Loaded, saveWorkdaySignup } from "./loaded-extension";
+import { AUTOFILL_OFF_KEY } from "../src/shared/autofill-categories.js";
 
 let loaded: Loaded | undefined;
 test.afterEach(async () => {
@@ -141,6 +142,24 @@ test("a step named as the one before it (two Application Questions, as Workday n
   ]];
   await walk([...STEPS.slice(0, 3), more, ...STEPS.slice(3)], true);
 });
+/**
+ * Resolves as the extension begins its next Plan, which then waits 1 s before it reads the page: the student goes back
+ * in that gap. Without it only a slow computer hit the gap, and WorkIt typed over their saved answers (KAN-1168).
+ */
+async function nextPlanBegins({ worker }: Loaded): Promise<void> {
+  await worker.evaluate((key) => new Promise<void>((begins) => {
+    const storage = (globalThis as any).chrome.storage.local;
+    const get = storage.get.bind(storage);
+    storage.get = async (keys: unknown) => {
+      if (keys === key) {
+        begins();
+        await new Promise((wait) => setTimeout(wait, 1_000));
+      }
+      return get(keys);
+    };
+  }), AUTOFILL_OFF_KEY);
+}
+
 
 for (const inPlace of [false, true]) {
   test(`a step the student goes back to keeps their own answers${inPlace ? " (drawn in place)" : ""}`, async () => {
@@ -168,6 +187,7 @@ for (const inPlace of [false, true]) {
     await first.fill("Tess");
     await tab.locator("[data-automation-id=pageFooterNextButton]").click();
     await tab.waitForURL(workdays.url(0, 2), { timeout: 30_000 });
+    if (inPlace) await nextPlanBegins(loaded);
     await expect(overlay(tab).locator(".row").filter({ hasText: "Resume/CV" }).first()).toBeAttached({ timeout: 60_000 });
     // Back on My Information (Workday shows what was saved): WorkIt doesn't put its own answer back.
     if (inPlace) await tab.evaluate((url) => (window as any).__fakeGo(url), workdays.url(0));
