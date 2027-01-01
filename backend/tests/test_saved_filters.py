@@ -13,8 +13,9 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import get_session
+from app.db import get_engine, get_session
 from app.deps import get_current_account
 from app.main import app
 from app.schemas.auth import AccountType, AuthenticatedAccount
@@ -311,6 +312,23 @@ async def test_rename_update_and_make_default(student):
     assert listed == {"One": False, "Remote Only": True}
     # The older route reads the default.
     assert (await student.get(PREFERENCES)).json()["location"] == []
+
+
+@pg
+async def test_a_save_answers_even_when_another_tab_deletes_it_right_after(student, database, monkeypatch):
+    one = (await student.post(SAVED, json={"name": "One", "filters": BODY})).json()
+    commit = AsyncSession.commit
+
+    async def commit_then_delete(self):
+        await commit(self)
+        async with get_engine().begin() as other_tab:
+            await other_tab.execute(text("DELETE FROM saved_filters"))
+
+    monkeypatch.setattr(AsyncSession, "commit", commit_then_delete)
+    changed = await student.patch(f"{SAVED}/{one['id']}", json={"name": "Renamed"})
+    assert (changed.status_code, changed.json()["name"]) == (200, "Renamed")
+    made = await student.post(SAVED, json={"name": "Two", "filters": BODY})
+    assert (made.status_code, made.json()["filters"]) == (201, one["filters"])
 
 
 @pg

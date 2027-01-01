@@ -124,6 +124,8 @@ async def post_saved_filter(
         filter_id = await create_saved_filter(
             session, applicant_id, body.name, body.filters, make_default=body.make_default
         )
+        # Read while the student is locked: after the commit another tab can delete it.
+        saved = await fetch_saved_filter(session, applicant_id, filter_id)
         await session.commit()
     except HTTPException:
         raise
@@ -135,7 +137,7 @@ async def post_saved_filter(
         await session.rollback()
         logger.exception("Saving a filter failed", extra={"applicant_id": str(applicant_id)})
         raise HTTPException(500, "Failed to save the filter")
-    return await fetch_saved_filter(session, applicant_id, filter_id)
+    return saved
 
 
 @router.patch(_ONE, response_model=SavedFilter)
@@ -158,6 +160,8 @@ async def patch_saved_filter(
             values=body.filters,
             make_default=bool(body.is_default),
         )
+        # Before the commit, as in post_saved_filter.
+        saved = await fetch_saved_filter(session, applicant_id, filter_id)
         await session.commit()
     except SavedFilterGone:
         await session.rollback()
@@ -169,7 +173,7 @@ async def patch_saved_filter(
         await session.rollback()
         logger.exception("Changing a saved filter failed", extra={"applicant_id": str(applicant_id)})
         raise HTTPException(500, "Failed to change the filter")
-    return await fetch_saved_filter(session, applicant_id, filter_id)
+    return saved
 
 
 @router.delete(_ONE, status_code=204)
