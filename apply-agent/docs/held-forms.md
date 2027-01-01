@@ -176,6 +176,11 @@ goes on from the step that the page shows.
   Workday Filler says so until the page shows an application step (on
   Workday's or Google's sign-in page), so Resume never signs in or asks
   for a code. The why shows on the button, and the pause stays.
+- **A pause before the form's questions were read** (a sign-in on the way to the form) resumes from
+  any page but Google's (`ResumeCheck.from_posting`): the Filler goes on from the page as it is, and
+  on Workday's own sign-in page it signs in itself. On Google's page Apply types nothing, so Resume
+  says `worker.GOOGLE_FIRST` and the pause stays. Before KAN-1139 a Resume pressed there waited 30 s,
+  then failed the fill.
 - **Signing in carries on by itself (KAN-670).** A form paused at a sign-in goes on with no Resume
   and no Fill again once Lisul has signed in on the page. The check is the Filler's `signed_in(page)`,
   the one its own sign-in makes, so the fill from there signs in no more: Workday's `_on_step`, and
@@ -1060,7 +1065,7 @@ and the filled form was lost. Which systems time out, after how long, and from w
 **Tests.** `tests/test_keepalive.py` (in CI; its browser cases skip there without Chromium): the table and the
 generic rules, the warning and ended words, the names never pressed, the Keeper's turns on a fake page (generic
 ping, host change, timeout address, the site's own address), a fake Oracle form whose session dialog gets only
-Continue, the dialogs of Taleo, SuccessFactors, iCIMS, a TAL.net-like site and an unknown site each getting only
+Continue, the dialogs of SuccessFactors, iCIMS, a TAL.net-like site and an unknown site each getting only
 their stay press, warning words with no dialog role getting none, the expiry told through `_Kept.hold` with Fill
 again after, the ping on loopback with its cookie (and the own address, same origin only), and the same press and
 ping on a plain Worker, and the Submit held after a stay press until the Dismiss. `tests/test_into.py -k session`: Fill again on a form whose session ended.

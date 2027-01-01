@@ -172,7 +172,8 @@ class GenericFiller:
         self._alerts: set[str] = set()  # the alerts the page showed before Apply filled anything
         self._asked: tuple[dict[str, str], Answers] = ({}, {})
         self._attests: set[str] = set()  # the attestations and signatures: the student's own to tick (KAN-676)
-        self.picked: list[tuple[str, str]] = []  # (label, option) of each choice the model picked, for the Record
+        self.model_picks: list[tuple[str, str]] = []  # (label, option) of each choice the model picked, for the Record.
+        # Not `picked`: the Worker calls that name as a method (apply.fillers), and a list there failed every form.
         self.posting_text = ""
         self.names: tuple[str, str] = ("", "")
 
@@ -474,7 +475,7 @@ class GenericFiller:
             return None  # no model's pick (the usage limit's too): the field is the student's, as one code can't match
         if place is None:
             return None
-        self.picked.append((label, options[place]))
+        self.model_picks.append((label, options[place]))
         return options[place]
 
     def _read_back(self, page: Page, field: Field, put) -> object:

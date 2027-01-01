@@ -28,6 +28,7 @@ from apply import (
     eligibility,
     essays,
     gates,
+    google_sign_in,
     other_roles,
     private,
     recording,
@@ -461,19 +462,28 @@ def _saved_draft(filler, page) -> dict:
         return {}
 
 
+GOOGLE_FIRST = "Google still asks you to sign in: sign in on its page, then press Resume"
+
+
+def _google_first(page) -> str:
+    """Why Resume can't go on from Google's sign-in page, or "" on any other: Apply types nothing there."""
+    return GOOGLE_FIRST if google_sign_in.on_google(page) else ""
+
+
 class ResumeCheck:
     """A Filler's checks on a paused page: called, why Resume can't go on now ("" when it can; `resume_blocked`);
     `signed_in(page)`, whether the page is past its sign-in (the check its own sign-in makes, so a Fill again signs
     in no more), or None when the Filler has none. A rehearsal paused at a sign-in goes on by itself once it is."""
 
     def __init__(self, filler, from_posting: bool = False):
-        self._blocked = None if from_posting else getattr(filler, "resume_blocked", None)
+        self._blocked = _google_first if from_posting else getattr(filler, "resume_blocked", None)
         self._filler = filler
 
     def from_posting(self) -> "ResumeCheck":
         """The check for a pause before the form's questions were read: Resume reads them again from the
-        Posting, which opens the application wherever he left the page (a job page, an account home), so no
-        page blocks it. Any job system."""
+        Posting, so a page that is no application step doesn't block it. Google's sign-in page does: the Filler
+        goes on from the page as it is, and there it only waited out its time and failed the fill (KAN-1139).
+        Any job system."""
         return ResumeCheck(self._filler, from_posting=True)
 
     @property

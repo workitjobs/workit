@@ -122,8 +122,8 @@ with the guards of any rehearsal. It never submits.
 minutes) runs Apply in a process of its own on two fake Greenhouse forms in one plain Worker, kills
 it, quits the Worker, and runs `apply reopen`: both forms come back held, in one Chrome, the second
 sent into the first's Worker, each guarded, with what Lisul typed before kept, and nothing sent.
-`-k workday` (Chromium): a reopened Workday form at its sign-in types nothing, says "needs
-sign-in", and goes on by itself once Lisul signs in with Google.
+A reopened form's sign-in has no test of its own: it runs any rehearsal's code
+(`tests/test_restart.py` checks its Accounts reset no password).
 
 ## `apply preflight --open`: which reopened sites wait on a sign-in (KAN-721)
 

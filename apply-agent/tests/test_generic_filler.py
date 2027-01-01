@@ -222,7 +222,7 @@ def test_a_radio_choice_code_cant_match_is_the_models_pick_and_a_none_is_the_stu
         filler = GenericFiller(pick=lambda q, options, a: asked.append((q, options, a)) or 1)
         _, readback, _ = filled(page, {"How did you hear about us?": "LinkedIn"}, filler)
         assert asked == [("How did you hear about us?", ["A friend", "Online job board"], "LinkedIn")]
-        assert readback == {"g1": "Online job board"} and filler.picked == [("How did you hear about us?", "Online job board")]
+        assert readback == {"g1": "Online job board"} and filler.model_picks == [("How did you hear about us?", "Online job board")]
     with form(html) as page, pytest.raises(FillError, match="^How did you hear about us[?]: no option fits 'LinkedIn'"):
         filled(page, {"How did you hear about us?": "LinkedIn"}, GenericFiller(pick=lambda q, options, a: None))
     with form(html) as page, pytest.raises(FillError, match="^How did you hear about us[?]: no option fits 'LinkedIn'"):
@@ -252,7 +252,7 @@ def test_a_dropdown_choice_code_cant_match_is_the_models_pick_and_code_clicks_it
         filled(page, {"How did you hear about us?": "LinkedIn"}, filler)
         assert asked == [("How did you hear about us?", ["A friend", "Online job board"], "LinkedIn")]
         assert page.get_by_role("combobox").inner_text() == "Online job board"
-        assert filler.picked == [("How did you hear about us?", "Online job board")]
+        assert filler.model_picks == [("How did you hear about us?", "Online job board")]
 
 
 def test_a_two_level_list_opens_the_group_the_model_picks_and_code_finds_the_answer_in_it():
@@ -293,6 +293,17 @@ def test_a_form_in_steps_is_filled_a_step_at_a_time_to_its_last_and_never_sent()
         assert [q.label for q in questions] == ["First name", "Major"]
         assert readback == {"g1": "Test", "g2": "Physics"} and filler.shown_so_far == readback
         assert page.evaluate("window.sent") is None
+
+
+def test_a_form_whose_pages_never_end_is_a_handoff_at_the_page_limit():
+    # Fault: a form that goes round its pages for good (a Next that leads back) is filled and pressed on forever.
+    html = """<form onsubmit="event.preventDefault()"><div id=step></div></form><script>window.pages = 0;
+      function go() { window.pages += 1; step.innerHTML = '<label>Question ' + window.pages
+        + ' <input name=q' + window.pages + '></label><button type=button onclick="go()">Next</button>'; } go();</script>"""
+    with form(html) as page:
+        with pytest.raises(Handoff, match="without reaching the form's last"):
+            filled(page, {}, GenericFiller(max_steps=3))
+        assert page.evaluate("window.pages") == 3
 
 
 @pytest.mark.parametrize("after", [1, 2], ids=["before the second field", "before Next"])

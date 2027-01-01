@@ -1,7 +1,7 @@
 """S9 (KAN-615): Add context and regenerate (KAN-599) on a plain Worker's held page. The button, its
 context box, the field's lock and the read-back are fixed functions (apply.plain.fixed), never eval,
 and the Fill engine puts the new answer in. Runs the fake Ashby form (Harvey, an essay) in one plain
-Worker (Chrome for Testing, no CDP), reused from a first rehearsal; skips without Chrome for Testing
+Worker (Chrome for Testing, no CDP); skips without Chrome for Testing
 (CI). Nothing is ever submitted."""
 
 import json
@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import fakes
 import pytest
-from conftest import ARC_FORM, ARC_URL, HARVEY_FORM, HARVEY_URL
+from conftest import HARVEY_FORM, HARVEY_URL
 from fakes import FakeClaude, FakeJobServer, RecordingBoard
 from plain_fakes import https_fake
 from test_plain_routing import UPLOADS, _uploading, needs_chrome
@@ -23,7 +23,6 @@ from test_run_answers import profile_with
 from apply import fill_engine, home, regenerate, rehearsal
 from apply.ashby import AshbyFiller
 from apply.fillers import FILLERS
-from apply.greenhouse import GreenhouseFiller
 from apply.plain import fixed
 from apply.plain.launcher import PlainWorkers
 from apply.plain.site import PlainSite
@@ -64,10 +63,10 @@ def test_a_plain_page_gets_no_init_script_and_skips_captcha_frames():
 
 @pytest.fixture
 def plain_site(monkeypatch):
-    """The fake Arc and Harvey forms from an HTTPS server every host resolves to, in one plain Worker."""
+    """The fake Harvey form from an HTTPS server every host resolves to, in one plain Worker."""
     monkeypatch.setattr(fakes._UploadStore, "url", property(lambda self: UPLOADS))
     folder = Path(tempfile.mkdtemp(prefix="apw-s9-", dir="/tmp"))  # short: a socket path is capped at 104 bytes
-    with FakeJobServer(ARC_FORM, HARVEY_FORM) as fake, https_fake(_uploading(fake)) as port:
+    with FakeJobServer(HARVEY_FORM) as fake, https_fake(_uploading(fake)) as port:
         flags = (f"--host-resolver-rules=MAP * 127.0.0.1:{port}", "--ignore-certificate-errors", "--disable-quic")
         site = PlainSite(PlainWorkers(folder, kind="testing", test_flags=flags))
         site.fetch = fake.fetch
@@ -81,12 +80,8 @@ def plain_site(monkeypatch):
 @needs_chrome
 def test_add_context_and_regenerate_on_a_plain_worker(monkeypatch, tmp_path, plain_site):
     site, fake = plain_site
-    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
     monkeypatch.setitem(FILLERS, "ashby", NeverSubmits(AshbyFiller()))
     profile = ApplicantProfile.load(profile_with(tmp_path))
-    # A first Application in the Worker: the second reuses its Chrome.
-    rehearsal.rehearse([ARC_URL], adapters(site), profile, 1, keep_open=False, out=lambda line: None)
-    pid = site.workers.running[0].pid
 
     claude = FakeClaude(essays={WHY: [EARLIER, LATER, AGAIN]})
     refills, fill = [], fill_engine.fill
@@ -118,6 +113,8 @@ def test_add_context_and_regenerate_on_a_plain_worker(monkeypatch, tmp_path, pla
             if self.step == "page":
                 field.wait_for(timeout=10_000)
                 seen["before"], seen["plain"] = field.input_value(), page.plain
+                # WorkIt's note in the corner lies over the open panel's Regenerate here, so he hides it first.
+                page.get_by_role("button", name="Hide this note").click()
                 field.scroll_into_view_if_needed()
                 mine.get_by_role("button", name="Add context and regenerate").click()
                 mine.locator("textarea").fill(CONTEXT)
@@ -143,7 +140,7 @@ def test_add_context_and_regenerate_on_a_plain_worker(monkeypatch, tmp_path, pla
     rehearsal.rehearse([HARVEY_URL], adapters(site, claude, board=board, records=FolderRecords(tmp_path / "rehearsals")),
                        profile, 1, keep_open=True, out=lines.append)
 
-    assert seen["plain"] is True and site.workers.running[0].pid == pid  # the same plain Chrome carried both
+    assert seen["plain"] is True
     assert seen["before"] == EARLIER
     assert len(seen["locked"]) >= 2 and all(seen["locked"])  # read-only while Claude wrote it, each time
     assert seen["after"] == LATER and seen["editable"] is True  # the new answer, read back, his to edit

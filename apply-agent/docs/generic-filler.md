@@ -48,6 +48,8 @@ their questions from their APIs, which the saved form's server doesn't answer.
 `GenericFiller` has the Filler shape (`fillers.py`). Its form stays open from its Question set to its last step, so
 `orchestrator.by_filler` runs it on `OnePage`. In the Student build it takes the place of `ForTheStudent` (KAN-855),
 which held a form with no Filler unfilled. A Developer checkout keeps Claude fill.
+Its attributes take no name `fillers.py` lists as optional: the Worker calls those. A list named `picked` failed every
+form the generic Filler filled, with "'list' object is not callable" (KAN-1139).
 
 | Control | Plain code |
 |---|---|
