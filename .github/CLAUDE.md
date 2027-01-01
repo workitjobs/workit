@@ -768,8 +768,10 @@ before are in
   Infisical's `workit-prod/api` sync writes (`../docs/secrets.md`); the step
   passes it as `DATABASE_URL`. The scrape, the purge and the job alerts read
   the API's `API_*` copies, never a second copy of the same value: one
-  change in `/api` reaches the API and every workflow. Without it the run
-  fails at the import step and says so.
+  change in `/api` reaches the API and every workflow. Without it a run
+  fails at the import step and says so, except a PR's: Dependabot's and a
+  fork's get no secrets, so theirs warns first, scrapes and skips the import.
+  Before, they scraped for over an hour and then failed.
 - **The keyword pass's model** (`backend/CLAUDE.md`, The feed import):
   `SCOUT_ENDPOINTS_SMALL` is a plain value in the workflow, the computer's
   own Ollama (`qwen3.5:9b` at `localhost:11434`), since it holds no key; the

@@ -75,6 +75,8 @@ jobs:
       # repo variable, else the scrape and import. A PR run follows the
       # variable, so it proves the way that runs on the schedule.
       SCRAPER: ${{ (inputs.scraper && inputs.scraper != 'as set' && inputs.scraper) || vars.SCRAPER || 'scrape' }}
+      # False on a PR that gets no secrets, Dependabot's or a fork's: it scrapes and skips the import.
+      HAS_DATABASE: ${{ secrets.API_DATABASE_URL != '' }}
     # A cancelled run saves no store, so the next one repeats its work: every
     # scheduled run from 2026-10-28 to 10-29 hit 30 minutes reading posting pages
     # and none imported. The scraper now stops starting page reads 20 minutes in
@@ -91,6 +93,9 @@ jobs:
             scrape|worker) echo "Scraping with: $SCRAPER" ;;
             *) echo "::error::SCRAPER is '$SCRAPER'; set it to worker or scrape."; exit 1 ;;
           esac
+          if [ "$HAS_DATABASE" != true ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "::warning::This PR gets no database secret, so its run skips the import (and a worker cycle)."
+          fi
 
       - uses: actions/checkout@v7
 
@@ -156,6 +161,7 @@ jobs:
       # The import, or the worker's cycle: one step, so both read the same
       # secrets and settings.
       - name: Write to Supabase
+        if: env.HAS_DATABASE == 'true' || github.event_name != 'pull_request'
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.API_DATABASE_URL }}
