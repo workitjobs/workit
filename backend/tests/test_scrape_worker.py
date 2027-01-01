@@ -279,6 +279,34 @@ async def test_a_dry_run_reads_every_board_and_writes_nothing(
     assert tuple(written.one()) == (0, 0, 0, 1, 0, 0)
 
 
+async def test_a_sample_reads_only_so_many_boards_of_each_hiring_system(
+    database, boards_csv, monkeypatch
+):
+    from workit_scraper.board_read import BoardRead, ReadStatus
+
+    boards_csv.write_text(
+        "ats,token,company\n"
+        + "".join(f"{ats},{n},Co\n" for ats in ("greenhouse", "lever") for n in "abc"),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(schedules, "BOARDS_CSV", boards_csv)
+    async with get_engine().begin() as conn:
+        await _seed_cycle_lease(conn)
+        await schedules.sync_catalog(conn, boards_csv)
+    read = []
+
+    def listing(board, robots=None):
+        read.append((board.ats, board.token))
+        return BoardRead(ReadStatus.OK, jobs=[]), [], 1.0
+
+    monkeypatch.setattr(worker, "read_board_listing", listing)
+
+    summary = await worker.run_cycle(get_engine(), dry_run=True, per_system=2)
+
+    assert sorted(read) == [(ats, n) for ats in ("greenhouse", "lever") for n in "ab"]
+    assert summary["due_count"] == 4
+
+
 async def test_a_dry_run_stops_while_a_cycle_holds_the_lease(
     database, boards_csv, monkeypatch
 ):

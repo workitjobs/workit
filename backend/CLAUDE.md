@@ -368,7 +368,8 @@ overwrites `alembic/env.py` and its schema filters.
 **Claude never runs it against a shared database**, same rule as `alembic
 upgrade`. The user runs it, `--dry-run` first. It upserts on `apply_url`, so a
 re-run is safe, and it refuses (exit 2, nothing written) to close more than
-half the published scraped jobs at once unless given `--allow-mass-close`. The
+half the published scraped jobs at once unless given `--allow-mass-close`.
+`--partial` is for a feed of only some boards (a PR's run): it closes nothing. The
 module docstring has the steps.
 
 - **It is the only way scraped jobs enter the database**, because it runs the

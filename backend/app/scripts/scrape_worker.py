@@ -125,12 +125,15 @@ async def main(
     dry_run: bool = False,
     full: bool = False,
     workers: int = BOARD_WORKERS,
+    per_system: int | None = None,
     metrics: Path | None = None,
     report_to: Path | None = None,
 ) -> int:
     engine = get_engine()
     try:
-        summary = await run_cycle(engine, dry_run=dry_run, full=full, workers=workers)
+        summary = await run_cycle(
+            engine, dry_run=dry_run, full=full, workers=workers, per_system=per_system
+        )
         print(json.dumps(summary, indent=2, default=str))
         if metrics is not None:
             payload = {
@@ -166,6 +169,10 @@ if __name__ == "__main__":
         help=f"Readers per hiring system (default: {BOARD_WORKERS})",
     )
     parser.add_argument(
+        "--per-system", type=int, choices=range(1, 101), metavar="N",
+        help="Read at most N due boards of each hiring system (default: all)",
+    )
+    parser.add_argument(
         "--metrics", type=Path,
         help="Write the summary and the boards without a website to this JSON file",
     )
@@ -175,6 +182,6 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     sys.exit(asyncio.run(main(
-        dry_run=args.dry_run, full=args.full, workers=args.workers,
+        dry_run=args.dry_run, full=args.full, workers=args.workers, per_system=args.per_system,
         metrics=args.metrics, report_to=args.report,
     )))

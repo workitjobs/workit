@@ -30,8 +30,8 @@ on:
         description: "Worker only: copy jobs.json's postings and sites in first (once, at the switch)"
         type: boolean
         default: false
-  # A change to the scraper, the import or this file runs the whole path once,
-  # with the import always a dry run, so it is proven before it merges.
+  # A change to the scraper, the import or this file runs the whole path once on
+  # a few boards, with the import always a dry run, so it is proven before it merges.
   pull_request:
     branches: [main]
     paths:
@@ -120,12 +120,16 @@ jobs:
         working-directory: scraper
         # `python`, not `python3`: setup-python names it so on every OS, and
         # Windows has no python3.
-        run: python -u -m workit_scraper ${{ inputs.full && '--full' || '' }}
+        # A PR's run reads a small fixed list in place of every board (KAN-1168).
+        env:
+          BOARDS: ${{ github.event_name == 'pull_request' && 'pr_boards.csv' || 'boards.csv' }}
+        run: python -u -m workit_scraper --boards "$BOARDS" ${{ inputs.full && '--full' || '' }}
 
       # Saved only after a scrape that finished, so a crashed run can't hand the
-      # next one a half-written store.
+      # next one a half-written store. Never a PR's: its next run would rest the
+      # boards this one read, and test less.
       - name: Save the scraper's store
-        if: env.SCRAPER == 'scrape'
+        if: env.SCRAPER == 'scrape' && github.event_name != 'pull_request'
         uses: actions/cache/save@v6
         with:
           path: scraper/jobs.json
@@ -172,11 +176,11 @@ jobs:
           # so does a PR's run, which is the PR's code.
           RECORD_AI_CALLS: ${{ github.event_name != 'pull_request' && 'true' || 'false' }}
           DRY_RUN: ${{ (github.event_name == 'pull_request' || inputs.dry_run) && '--dry-run' || '' }}
-          # A PR run starts from an empty store (the runner's cache is the
-          # team computer's, which a Linux runner cannot read), so its feed
-          # is partial and the import's guard refuses it. Its import is a
-          # dry run that rolls back, so it may pass the guard (.github/CLAUDE.md).
-          MASS_CLOSE: ${{ github.event_name == 'pull_request' && '--allow-mass-close' || '' }}
+          # A PR's feed holds only pr_boards.csv's jobs, so its import closes
+          # none of the others, not even to roll it back. The worker takes a
+          # few boards of each hiring system from the database instead.
+          PARTIAL: ${{ github.event_name == 'pull_request' && '--partial' || '' }}
+          PER_SYSTEM: ${{ github.event_name == 'pull_request' && '2' || '' }}
           FULL: ${{ inputs.full && '--full' || '' }}
           BACKFILL: ${{ inputs.backfill && 'true' || '' }}
         run: |
@@ -199,11 +203,11 @@ jobs:
             # The worker exits 1 only when the cycle failed as a whole; its
             # metrics.json and the run page's table are written either way.
             uv run python -u -m app.scripts.scrape_worker ${FULL:+"$FULL"} ${DRY_RUN:+"$DRY_RUN"} \
-              --metrics ../worker-run/metrics.json --report "$GITHUB_STEP_SUMMARY"
+              ${PER_SYSTEM:+--per-system "$PER_SYSTEM"} --metrics ../worker-run/metrics.json --report "$GITHUB_STEP_SUMMARY"
           else
             # import_jobs retries its own transaction when the connection
             # drops, and never the keyword pass after it (paid Scout calls).
-            uv run python -m app.scripts.import_jobs ../scraper/feed.json ${DRY_RUN:+"$DRY_RUN"} ${MASS_CLOSE:+"$MASS_CLOSE"}
+            uv run python -m app.scripts.import_jobs ../scraper/feed.json ${DRY_RUN:+"$DRY_RUN"} ${PARTIAL:+"$PARTIAL"}
           fi
 
       # Named as the scrape's artifact and holding its metrics.json, which the

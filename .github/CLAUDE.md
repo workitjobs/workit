@@ -738,15 +738,15 @@ API at exact times (`scraper/docs/coverage.md`, "Later").
 team computer with Ollama, picked by its `workit-scraper` label; PR runs
 stay on `ubuntu-latest`, since the repo is public and a PR run executes the
 PR's code. With no such runner online, a scheduled run waits in the queue
-and none runs. **A PR run starts from an empty store and passes
-`--allow-mass-close`**: the store's cache is written by the Windows
-computer, and a Linux runner cannot restore it (`enableCrossOsArchive` is
-off), so a PR run reads every board from scratch, runs out of time with
-about a third left, and its feed would close half the live jobs. The
-import's guard refused it ("This feed would close 21561 of 39365", PR 853,
-2026-12-14), so a PR run of the old way failed for that alone. A PR
-run's import is a dry run, which rolls back, so passing the guard there
-writes nothing; scheduled and manual runs keep the guard. The job runs bash on both (a Windows runner needs Git for
+and none runs. **A PR run reads about 20 small
+boards** (`scraper/pr_boards.csv`, KAN-1168; the worker takes two of each
+hiring system, `--per-system`), not all 5,000: full reads took 70 to 90
+minutes of GitHub's time each, from an empty store every time. Its import
+is `--dry-run --partial`, so it closes none of the jobs the sample lacks,
+and it saves no store. It proves the scrape and the import work together; a
+problem on one company's board, or at full size, shows on the next
+scheduled run. A board on the list that disappears is one failed line, not a
+failed run: replace it. The job runs bash on both (a Windows runner needs Git for
 Windows' bash on its PATH) and calls `python`, not `python3`, which Windows
 lacks. A Windows runner also needs the machine's PowerShell policy at
 `RemoteSigned`: Windows' default blocks `setup-python`'s installer script,
@@ -761,7 +761,7 @@ The job sets `PYTHONUTF8=1`: Windows' default output encoding (cp1252)
 failed the import's report on a place name, after the import had worked.
 The setup (the runner
 and the bank job), why every import embedded 0
-before, and a shorter PR run not yet taken up are in
+before are in
 `../docs/scraper_gh_action/plan.md`.
 
 - **Secret:** `API_DATABASE_URL`, the API's own pooler URL, which
