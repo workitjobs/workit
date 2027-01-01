@@ -35,7 +35,10 @@ jobs:
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm test
+      # The typecheck step above checked the types: the build need not do it again (next.config.ts).
       - run: npm run build
+        env:
+          TYPES_CHECKED: "true"
 
   # The Chrome Web Store package (KAN-463): store/build.mjs fails if any packaged file names localhost,
   # vercel.app or "Prototype", and the specs read the zip back and check the website calls the
