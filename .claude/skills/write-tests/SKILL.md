@@ -5,17 +5,20 @@ description: Decide which tests a change needs, then write them. Use before addi
 
 # Write tests
 
-Two aims:
+The goal is a small set of useful tests that run fast, so that nobody has to cut
+them later. Walk the feature's **workflow** and write a test only for a behaviour
+that no test checks yet. Each test goes **red** when its own behaviour breaks.
 
-1. **Enforce the feature.** Walk its **workflow** and write one test for each
-   behaviour that no test checks yet. Each test goes **red** when its own
-   behaviour breaks.
-2. **Find bugs, as a QA engineer does.** **Grill** the feature with tests that
-   try to break it. Take the expected result from what the feature is meant to
-   do: the code may be wrong.
+Work as a QA engineer does: **grill** the feature with tests that try to break
+it, and take the expected result from what the feature is meant to do, since the
+code may be wrong. The bugs this finds are a bonus.
 
 Keep every test that enforces the feature or found a real bug. Drop a case that
 the real workflow can never reach, and go on to the next.
+
+**Match the effort to the change.** Test the part of the feature that the change
+touches, and aim for about 5 minutes. Walk the whole feature only when it is new
+or the user asks for its whole test suite.
 
 Read the folder's `CLAUDE.md` first for its fixtures and commands. Its stricter
 test rules win over this skill.
@@ -26,7 +29,7 @@ test rules win over this skill.
 
 Follow the code from what starts the feature (a click, a request, a schedule) to
 its last result (a reply, a saved row, a file), and number the steps. Mark the
-steps to test: those the change touches, or all of them for a whole test suite.
+steps that the change touches: only those get tests.
 
 For each marked step, list:
 
@@ -73,8 +76,9 @@ rule, extend it. Write a new test only for what is left.
 ### 4. Write simple, fast tests
 
 - **One behaviour, one test,** named as its rule, such as
-  `test_another_student_cannot_read_the_written_answers`. The same check on many
-  inputs is one test that names the input that failed.
+  `test_another_student_cannot_read_the_written_answers`. The same rule on many
+  inputs or routes, such as "another student is refused" on six routes, is one
+  test that names the one that failed. Different rules stay separate.
 - **Start at the step under test.** Seed only the rows it needs, act once, and
   check the result in a few plain lines. One test may run the whole workflow, to
   check that the steps connect.
