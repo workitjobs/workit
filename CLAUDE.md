@@ -409,8 +409,8 @@ with the failure it prevents.
 - **Write only useful tests.** A test is useful when it fails because a
   behaviour that someone needs has broken.
   - **Test what the change touches:** its rules, its result, and the corner
-    cases the code must handle, such as a limit, another student's data, a
-    repeated request, or a failure halfway.
+    cases the code must handle, such as a limit, another student's data, the
+    same request twice or two at once, or a failure halfway.
   - **Search first.** If a test already checks the behaviour, add nothing. If
     one almost does, extend it.
   - **Test the real code.** Fake only what is outside the app, such as a model
