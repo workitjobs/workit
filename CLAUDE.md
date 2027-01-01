@@ -406,6 +406,22 @@ with the failure it prevents.
   the user asks. When no Mac is online, it says so and waits for the user.
 - Pre-PR review and bug hunts use the `pr-review` skill
   (`.claude/skills/pr-review/`).
+- **Write only useful tests.** A test is useful when it fails because a
+  behaviour that someone needs has broken.
+  - **Test what the change touches:** its rules, its result, and the corner
+    cases the code must handle, such as a limit, another student's data, the
+    same request twice or two at once, or a failure halfway.
+  - **Search first.** If a test already checks the behaviour, add nothing. If
+    one almost does, extend it.
+  - **Test the real code.** Fake only what is outside the app, such as a model
+    or a paid service. Never test a fake's reply, a library, or a value that no
+    rule asks for.
+  - **See it fail once.** Break the behaviour, run the test, then undo the
+    break. A test that still passes is useless: fix it or delete it.
+  - **One rule, one test.** The same rule on many inputs or routes is one test
+    that names the one that failed. Different rules stay separate.
+  - **Keep it fast.** Use the cheapest level that reaches the rule, share slow
+    results such as a PDF, and wait for an event, never a fixed time.
 - To decide which tests to keep, group or cut, use the `test-review` skill
   (`.claude/skills/test-review/`), only when the user asks for it. A test that checks
   anticipated behaviour stays.
