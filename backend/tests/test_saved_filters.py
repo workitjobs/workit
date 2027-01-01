@@ -177,6 +177,17 @@ def test_a_save_names_an_unknown_role_or_place_and_writes_nothing(client, known,
     assert session.statements == []
 
 
+def test_half_a_unicode_character_is_refused_with_a_422(client):
+    # The refusal repeats the input, and UTF-8 can't encode this half (main.py validation_error).
+    http, session = client
+    res = http.post(
+        SAVED, content=r'{"name": "\ud800", "filters": {}}', headers={"content-type": "application/json"}
+    )
+    assert res.status_code == 422
+    assert res.json()["detail"][0]["loc"] == ["body", "name"]
+    assert session.statements == []
+
+
 # Against real Postgres ---------------------------------------------------------
 
 
