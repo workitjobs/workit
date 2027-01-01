@@ -447,6 +447,10 @@ module docstring has the steps.
 
 ### Tests
 
+- **What makes a test useful** is in the root `CLAUDE.md`, Conventions.
+- **Check database performance by counting queries, never by time:** run the code
+  with a few rows and with many, and the number must stay the same. A time
+  limit fails on a busy computer.
 - **Never test what an AI prompt says.** Test behaviour (what a reply saves,
   counts or refuses), not wording. The tests that no identity data reaches
   the model stay (`../scout/CLAUDE.md`, Tests).
