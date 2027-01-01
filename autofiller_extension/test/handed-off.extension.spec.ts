@@ -3,7 +3,7 @@
 // Before, the panel showed it twice: a "Left for you" note and the field's
 // row under Need Your Answer. Anduril's saved Greenhouse form, with two of
 // its questions renamed as Lockheed's Postgraduate field of study (a list
-// with no N/A) and an AI policy, opened by the student (no batch).
+// with no N/A) and a question on AI help, opened by the student (no batch).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -13,10 +13,10 @@ import { loadExtension, signIn, webapp, type Handler, type Loaded } from "./load
 
 const ANDURIL = "greenhouse-anduril";
 const POSTGRAD = "question_13130330007";
-const POLICY = "question_13130331007";
+const AI_HELP = "question_13130331007";
 const RENAMED: Record<string, { label: string; values: string[] }> = {
   [POSTGRAD]: { label: "Field of Study in your Postgraduate degree", values: ["Computer Science", "Mathematics"] },
-  [POLICY]: { label: "AI Policy for Application", values: ["I have read and accept"] },
+  [AI_HELP]: { label: "Did you use AI to help you with this application?", values: ["Yes", "No"] },
 };
 
 let loaded: Loaded;
@@ -56,10 +56,10 @@ test("a field handed to the student is one row, with the Plan's reason, and no L
 
   await expect(hostOf(page).getByText("Left for you")).toHaveCount(0);
   await expect(hostOf(page).getByText(RENAMED[POSTGRAD].label)).toHaveCount(1);
-  await expect(hostOf(page).getByText(RENAMED[POLICY].label)).toHaveCount(1);
+  await expect(hostOf(page).getByText(RENAMED[AI_HELP].label)).toHaveCount(1);
   const box = hostOf(page).locator('.box[data-box="needs-you"]');
   await expect(box.locator(`.row[data-key="${POSTGRAD}"] .reason`)).toHaveText("You have no graduate study and it offers no N/A. Answer it yourself.");
-  await expect(box.locator(`.row[data-key="${POLICY}"] .reason`)).toHaveText("The form asks you to accept its AI policy. Answer it yourself.");
+  await expect(box.locator(`.row[data-key="${AI_HELP}"] .reason`)).toHaveText("It asks whether AI helped with this application. Answer it yourself.");
 });
 
 test("pressing the row scrolls to its field and focuses it; a click the page makes does nothing", async () => {
@@ -69,14 +69,14 @@ test("pressing the row scrolls to its field and focuses it; a click the page mak
   await page.locator("#first_name").focus();
 
   // A click and an Enter no student made (the test copy's root is open, so a script can reach the row).
-  await rowOf(page, POLICY).locator(".label").evaluate((label: HTMLElement) => {
+  await rowOf(page, AI_HELP).locator(".label").evaluate((label: HTMLElement) => {
     label.click();
     label.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   });
-  await expect(page.locator(`#${POLICY}`)).not.toBeFocused();
+  await expect(page.locator(`#${AI_HELP}`)).not.toBeFocused();
   await expect(page.locator("#first_name")).toBeFocused();
 
-  await rowOf(page, POLICY).locator(".label").click();
-  await expect(page.locator(`#${POLICY}`)).toBeFocused();
-  await expect(page.locator(`#${POLICY}`)).toBeInViewport();
+  await rowOf(page, AI_HELP).locator(".label").click();
+  await expect(page.locator(`#${AI_HELP}`)).toBeFocused();
+  await expect(page.locator(`#${AI_HELP}`)).toBeInViewport();
 });

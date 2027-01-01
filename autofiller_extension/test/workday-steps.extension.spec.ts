@@ -58,12 +58,11 @@ async function answerLeft(tab: Page, steps: Step[], n: number): Promise<string[]
 }
 
 // What the made-up profile has no answer for, which the student answers: a
-// country (not in the profile), and a terms box, which WorkIt never ticks for
-// the student. Whether they worked for the company is No: a tie the profile
+// country (not in the profile). WorkIt ticks the terms box (POLICIES.tick,
+// KAN-1037). Whether they worked for the company is No: a tie the profile
 // doesn't record is assumed not to exist (engine v0.3.51).
 const LEFT: Record<string, string[]> = {
   "My Information": ["Country"],
-  "Voluntary Disclosures": ["Yes, I have read and consent to the terms and conditions"],
 };
 
 /**
@@ -114,7 +113,7 @@ async function walk(steps: Step[], inPlace: boolean): Promise<void> {
 
   expect(workdays.saved(0)).toMatchObject({
     "legalName--firstName": "Test", "legalName--lastName": "Person", phoneNumber: expect.stringContaining("555"),
-    authorized: "Yes", sponsorship: "No", veteranStatus: "I am not a protected veteran",
+    authorized: "Yes", sponsorship: "No", veteranStatus: "I am not a protected veteran", acceptTermsAndAgreements: true,
     // The résumé reached Workday's uploader.
     resumeAttachments: { name: "resume.pdf" },
   });
@@ -142,6 +141,7 @@ test("a step named as the one before it (two Application Questions, as Workday n
   ]];
   await walk([...STEPS.slice(0, 3), more, ...STEPS.slice(3)], true);
 });
+
 /**
  * Resolves as the extension begins its next Plan, which then waits 1 s before it reads the page: the student goes back
  * in that gap. Without it only a slow computer hit the gap, and WorkIt typed over their saved answers (KAN-1168).
@@ -159,7 +159,6 @@ async function nextPlanBegins({ worker }: Loaded): Promise<void> {
     };
   }), AUTOFILL_OFF_KEY);
 }
-
 
 for (const inPlace of [false, true]) {
   test(`a step the student goes back to keeps their own answers${inPlace ? " (drawn in place)" : ""}`, async () => {
@@ -187,8 +186,8 @@ for (const inPlace of [false, true]) {
     await first.fill("Tess");
     await tab.locator("[data-automation-id=pageFooterNextButton]").click();
     await tab.waitForURL(workdays.url(0, 2), { timeout: 30_000 });
-    if (inPlace) await nextPlanBegins(loaded);
     await expect(overlay(tab).locator(".row").filter({ hasText: "Resume/CV" }).first()).toBeAttached({ timeout: 60_000 });
+    if (inPlace) await nextPlanBegins(loaded);
     // Back on My Information (Workday shows what was saved): WorkIt doesn't put its own answer back.
     if (inPlace) await tab.evaluate((url) => (window as any).__fakeGo(url), workdays.url(0));
     else await tab.goto(workdays.url(0));

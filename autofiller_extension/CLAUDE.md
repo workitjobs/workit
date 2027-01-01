@@ -983,9 +983,9 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   for their Claude again. The extension never answers it itself. Test:
   `test/connector.extension.spec.ts`.
   **A follow-up is decided again once its parent is answered**: a parent
-  question sent to Claude ("Are you currently working with Amplify?")
-  has no answer at plan time, so its follow-up ("If a contingent worker,
-  which agency...?") waits too. Each poll while rows wait, the tab asks
+  question sent to Claude ("Have you worked for a school district?")
+  has no answer at plan time, so its follow-up ("If yes, please
+  provide...") waits too. Each poll while rows wait, the tab asks
   `fill/moot` (the engine's `notCalledFor` over what the form now shows,
   Claude's and the student's answers alike) and a follow-up the answer
   doesn't call for stops waiting: skipped "Not needed", or filled N/A
