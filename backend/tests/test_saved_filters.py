@@ -98,6 +98,16 @@ def test_a_name_is_trimmed():
     assert NewSavedFilter(name="  Remote  ", filters=FilterValues()).name == "Remote"
 
 
+def test_a_nul_character_is_refused_in_a_name_and_a_typed_role():
+    # Postgres text can't hold one, so a save answered 500.
+    for made in (
+        lambda: NewSavedFilter(name="a\x00b", filters=FilterValues()),
+        lambda: FilterValues(custom_role=["UX\x00 Researcher"]),
+    ):
+        with pytest.raises(ValidationError):
+            made()
+
+
 def test_no_change_can_unset_a_default():
     # Another becomes the default instead, so a student always has one.
     with pytest.raises(ValidationError):

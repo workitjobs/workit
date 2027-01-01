@@ -91,8 +91,12 @@ class FilterValues(BaseModel):
 # menu stays one short list.
 MAX_SAVED_FILTERS = 5
 
-# A saved filter's name: trimmed, 1 to 60 characters (a CHECK too).
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+# A saved filter's name: trimmed, 1 to 60 characters (a CHECK too), and no NUL
+# character, which Postgres text can't hold.
+Name = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=r"^[^\x00]*$"),
+]
 
 
 class SavedFilter(BaseModel):
