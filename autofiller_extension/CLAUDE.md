@@ -364,7 +364,8 @@ builds it: `dist/engine.js` is committed in the engine repo.
   by the test) from a WorkIt-shaped profile, checking what each field shows
   and that nothing was submitted. Run: `npm --prefix autofiller_extension/test ci`,
   then `npm --prefix autofiller_extension/test test` (Chromium:
-  `npx playwright install chromium` once).
+  `npx playwright install chromium` once). The specs share nothing, so
+  `-- --workers=4` runs four browsers at once, in about 10 minutes.
 
 ### Move the engine pointer
 

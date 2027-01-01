@@ -215,9 +215,10 @@ moves the pin to an engine commit whose committed `dist/` differs from what its
 `src/` builds: that check must never wait for a Mac. The `extension` job runs only on a PR touching `autofiller_extension/`
 (the engine pointer included) or `mac-tests.yml`: the `place` job
 (`dorny/paths-filter`) decides, and a skipped job counts as passed. The whole
-suite is about 40 minutes on the runner's one worker, so PRs get the smoke
+suite is about 40 minutes on one worker, so PRs get the smoke
 set (an 8-minute limit, KAN-736) and `workflows/extension-nightly.yml` runs
-every spec, the `speed.extension.spec.ts` timing harness too, every night at
+every spec on 3 workers, but not the `speed.extension.spec.ts` timing harness
+(it checks nothing and runs only with `SPEED_OUT` set, KAN-1168), every night at
 07:41 UTC (and by hand: `gh workflow run extension-nightly.yml`). Both need
 `FILL_ENGINE_TOKEN`, as `extension-store-build` does, and are skipped
 without it. Both need a Mac (the nightly's is GitHub's `macos-latest`): on Linux, Chromium
