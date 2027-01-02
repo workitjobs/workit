@@ -22,6 +22,7 @@ from apply import (
     chrome_host,
     cover_letter,
     gates,
+    linux_setup,
     native_host,
     resume_check,
 )
@@ -104,6 +105,8 @@ class Machine:
     usage: Usage | None = None  # read only when asked (`--usage`): reading it costs a tiny Haiku call
     native_hosts: Path = native_host.CHROME_HOSTS  # where everyday Chrome's host manifests go (chrome_host.folder)
     system: str = sys.platform  # the OS the checks read Chrome for: its version, and where it finds a host
+    window_libraries: Callable[[], str] = linux_setup.window_libraries  # on Linux, what the window loads
+    secret_service: Callable[[], str] = linux_setup.secret_service  # on Linux, where the secrets file's key lives
     registry: object = None  # on Windows, winreg (None) or a test's stand-in: where Chrome finds a host
     resume_check: Callable = resume_check.compare  # the resume against policies.yaml's resume_source
     # A provider's API key, by its name in ask_model.PROVIDERS; never printed.
@@ -111,7 +114,7 @@ class Machine:
 
 
 def diagnose(machine: Machine) -> list[Check]:
-    checks: list[Callable[[Machine], Check | list[Check]]] = [_claude, _ask_model, _chrome, _engine, _chromium, _workers, _facts, _resume_gate, _resume_source, _gmail, _records, _live_runs, _workit, _writes, _tracker, _accounts_host]
+    checks: list[Callable[[Machine], Check | list[Check]]] = [_claude, _ask_model, _chrome, _window_libraries, _secret_service, _engine, _chromium, _workers, _facts, _resume_gate, _resume_source, _gmail, _records, _live_runs, _workit, _writes, _tracker, _accounts_host]
     return [found for c in checks for found in _safely(c, machine)]
 
 
@@ -193,6 +196,28 @@ def _chrome(machine: Machine) -> Check:
         return Check("Chrome", FAIL, f"Google Chrome isn't installed ({where})",
                      "install it from https://www.google.com/chrome/")
     return Check("Chrome", OK, version)
+
+
+def _window_libraries(machine: Machine) -> list[Check]:
+    """On Linux the system supplies what the window loads (GTK 3, WebKitGTK 4.1); macOS has its own WebKit."""
+    if machine.system != "linux":
+        return []
+    try:
+        return [Check("Window libraries", OK, machine.window_libraries())]
+    except linux_setup.Missing as missing:
+        return [Check("Window libraries", FAIL, f"`apply app` can't open its window: {missing}", linux_setup.window_fix())]
+
+
+def _secret_service(machine: Machine) -> list[Check]:
+    """On Linux the secrets file's key is in the desktop's Secret Service, which Hyprland and Sway don't start."""
+    if machine.system != "linux":
+        return []
+    try:
+        return [Check("Secret Service", OK, machine.secret_service())]
+    except linux_setup.NeedsUnlock as asks:
+        return [Check("Secret Service", WARN, str(asks))]
+    except linux_setup.Missing as missing:
+        return [Check("Secret Service", FAIL, f"{missing}, so Apply can't keep a sign-in", linux_setup.keyring_fix())]
 
 
 def _engine(machine: Machine) -> Check:

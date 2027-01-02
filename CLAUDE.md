@@ -275,7 +275,7 @@ with the failure it prevents.
   where): what stops Apply on Windows, one problem per section with its
   fix and test, and why Workers copy a WorkIt-only seed. Read it before
   porting any part of Apply to Windows.
-- `docs/linux_desktop.md` — KAN-1090, a draft: the Linux port's
+- `docs/linux_desktop.md` — KAN-1090, being built: the Linux port's
   decisions (Ubuntu, Fedora, Arch and NixOS; GNOME, KDE Plasma, Hyprland
   and Sway on Wayland, X11 on Ubuntu's GNOME only; a Nuitka folder in a
   `.deb`, an `.rpm`, the AUR and a flake), its eight-row test matrix, and

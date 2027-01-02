@@ -18,7 +18,7 @@ from fake_chrome import FakeRegistry, NoRegistry
 from fake_workit import FakeWorkIt
 from fakes import FakeMailbox, ScriptedUsage
 
-from apply import doctor, native_host, workit
+from apply import doctor, linux_setup, native_host, workit
 from apply.adapters import UsageReading
 from apply.model import Status
 from apply.orchestrator import SUBMITTING
@@ -149,6 +149,61 @@ def test_no_chrome_fails_with_how_to_install_it(tmp_path):
     assert found.level == doctor.FAIL
     assert "google.com/chrome" in found.fix
     assert "Google Chrome.app" in found.detail  # where it looked on the Mac, in any OS's path form
+
+
+def raising(error):
+    def check():
+        raise error
+    return check
+
+
+UBUNTU = {"ID": "ubuntu", "ID_LIKE": "debian"}
+
+
+def on_linux(tmp_path, monkeypatch, release=UBUNTU, **overrides):
+    monkeypatch.setattr(linux_setup, "os_release", lambda: release)
+    return machine(tmp_path, **{"system": "linux", "window_libraries": lambda: "GTK 3.24, WebKitGTK 2.54.3",
+                                "secret_service": lambda: "running and unlocked"} | overrides)
+
+
+def test_only_linux_checks_the_windows_libraries_and_the_secret_service(tmp_path, monkeypatch):
+    """Fault: a Mac's doctor failing on libraries macOS has no use for, or Linux's with no line for them."""
+    names = {"Window libraries", "Secret Service"}
+    (tmp_path / "mac").mkdir()
+    assert not names & {c.name for c in doctor.diagnose(machine(tmp_path / "mac"))}
+    found = {c.name: c.level for c in doctor.diagnose(on_linux(tmp_path, monkeypatch)) if c.name in names}
+    assert found == dict.fromkeys(names, doctor.OK)
+
+
+@pytest.mark.parametrize("release, window, keyring", [
+    (UBUNTU, linux_setup.INSTALL["apt"], linux_setup.KEYRING["apt"]),
+    ({"ID": "fedora"}, linux_setup.INSTALL["dnf"], linux_setup.KEYRING["dnf"]),
+    ({"ID": "endeavouros", "ID_LIKE": "arch"}, linux_setup.INSTALL["pacman"], linux_setup.KEYRING["pacman"]),
+    ({"ID": "nixos"}, "nix develop", "services.gnome.gnome-keyring.enable"),
+    ({}, "README.md", "README.md"),
+], ids=["ubuntu", "fedora", "like-arch", "nixos", "unknown"])
+def test_what_linux_lacks_fails_with_that_distros_command(tmp_path, monkeypatch, release, window, keyring):
+    """Fault: a missing library or Secret Service passing, or named with another distro's packages."""
+    m = on_linux(tmp_path, monkeypatch, release,
+                 window_libraries=raising(linux_setup.Missing("Namespace WebKit2 not available for version 4.1")),
+                 secret_service=raising(linux_setup.Missing("no Secret Service on the session bus")))
+    libraries, service = check(m, "Window libraries"), check(m, "Secret Service")
+    assert (libraries.level, service.level) == (doctor.FAIL, doctor.FAIL)
+    assert "WebKit2" in libraries.detail and window in libraries.fix and keyring in service.fix
+
+
+def test_a_locked_keyring_only_warns(tmp_path, monkeypatch):
+    """Fault: Sway, whose keyring waits for its first prompt, failing a check that nothing needs to fix."""
+    m = on_linux(tmp_path, monkeypatch, secret_service=raising(linux_setup.NeedsUnlock("its keyring is locked")))
+    assert check(m, "Secret Service").level == doctor.WARN
+
+
+def test_the_readme_gives_doctors_linux_commands():
+    """Fault: README.md and doctor's fix lines naming different packages."""
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    fixes = [*linux_setup.INSTALL.values(), *linux_setup.KEYRING.values(), "services.gnome.gnome-keyring.enable = true;",
+             "nix develop"]
+    assert [fix for fix in fixes if fix not in readme] == []
 
 
 def test_live_runs_on_warns_that_a_run_submits_for_real_as_the_applicant(tmp_path):
