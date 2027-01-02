@@ -115,7 +115,7 @@ def test_a_code_sent_by_text_message_is_a_handoff_before_claude_spends_a_token()
     assert claude.asked == [] and server.submissions == []
 
 
-def test_a_code_missing_after_about_two_minutes_needs_lisul_and_send_new_code_is_never_clicked():
+def test_a_code_missing_after_ten_minutes_needs_lisul_and_send_new_code_is_never_clicked():
     world = World()
     claude = FakeClaude(driver=oracle_driver)
 
@@ -125,7 +125,7 @@ def test_a_code_missing_after_about_two_minutes_needs_lisul_and_send_new_code_is
     assert row.status == "handoff"
     assert "Type the emailed code: no verification code" in row.reason
     assert server.resends == 0
-    assert world.clock.now() - NOW >= timedelta(minutes=2)
+    assert world.clock.now() - NOW >= timedelta(minutes=10)
     assert server.tried_codes == [] and claude.asked == []
 
 

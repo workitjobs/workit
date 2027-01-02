@@ -60,10 +60,10 @@ def test_nothing_is_noted_when_lisul_says_he_did_not_sign_in(tmp_path, monkeypat
     assert "Nothing" in capsys.readouterr().out
 
 
-def test_sign_in_refuses_while_a_worker_profile_is_open_in_another_browser(tmp_path, monkeypatch):
+def test_sign_in_refuses_while_a_worker_profile_is_open_in_another_browser(tmp_path, monkeypatch, browser_on):
     busy = tmp_path / "profiles" / "worker-1"
     busy.mkdir(parents=True)
-    os.symlink(f"host-{os.getpid()}", busy / "SingletonLock")
+    os.symlink(f"host-{browser_on(busy)}", busy / "SingletonLock")
 
     with pytest.raises(SystemExit, match="worker-1 open in another browser"):
         sign_in(tmp_path, monkeypatch, "\ny\n")

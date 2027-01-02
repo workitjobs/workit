@@ -465,7 +465,7 @@ CLAUDE_FILL = "apply-agent/src/apply/claude_fill.py"
 
 @pytest.mark.parametrize("old, new, changed", [
     ("        self._guard.arm()\n", "", "ClaudeFill._drive"),  # Claude drives with the guard lifted
-    ("if blocked := self._guard.blocked():", "if blocked := []:", "ClaudeFill._drive"),  # what it blocked is no Handoff
+    ("blocked = drive_blocks(self._guard.blocked()[before:])", "blocked = []", "ClaudeFill._drive"),  # what it blocked is no Handoff
     # Claude would be told the password, or an account page would be no sign-in.
     ("told = self._account_pages.told()", "told = self._account_pages.told() + str(self._accounts_password)",
      "ClaudeFill._session"),

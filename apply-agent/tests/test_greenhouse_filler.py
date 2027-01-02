@@ -353,8 +353,8 @@ def test_greenhouses_security_code_is_read_from_gmail_typed_and_the_application_
 
 
 def test_the_security_code_is_looked_for_from_both_of_greenhouses_mail_senders():
-    assert "from:" in SECURITY_CODE_SEARCH
-    assert "greenhouse-mail.io" in SECURITY_CODE_SEARCH and "us.greenhouse-mail.io" in SECURITY_CODE_SEARCH
+    senders = re.fullmatch(r"from:\((.+)\)", SECURITY_CODE_SEARCH)[1].split(" OR ")
+    assert sorted(senders) == ["greenhouse-mail.io", "us.greenhouse-mail.io"]
 
 
 def test_a_form_greenhouse_takes_at_once_needs_no_mail():

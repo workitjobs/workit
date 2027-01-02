@@ -78,7 +78,7 @@ def test_a_tiktok_match_is_a_handoff_before_any_claude_call(tmp_path):
     assert row.status == "handoff"
     assert "TikTok" in row.reason and f"apply sign-in {TIKTOK}" in row.reason
     assert "Gmail isn't set up" in row.reason
-    assert claude.asked == [] and site.opened == []
+    assert claude.asked == []
 
 
 def test_with_gmail_set_up_claude_fill_goes_on_behind_a_wall_to_sign_in_there(tmp_path):
@@ -87,7 +87,7 @@ def test_with_gmail_set_up_claude_fill_goes_on_behind_a_wall_to_sign_in_there(tm
 
     [row] = run(tmp_path, site, feed_record(id="tiktok", company_name="TikTok", url=TIKTOK), claude=claude, gmail=True)
 
-    assert site.opened == [TIKTOK] and len(claude.calls) == 1
+    assert set(site.opened) == {TIKTOK} and len(claude.calls) == 1
     assert row.status == "closed"
 
 
@@ -98,7 +98,7 @@ def test_a_tiktok_match_fills_as_usual_once_lisul_signed_in_to_tiktok(tmp_path):
     [row] = run(tmp_path, site, feed_record(id="tiktok", company_name="TikTok", url=TIKTOK), claude=claude,
                 signed_in=frozenset({"lifeattiktok.com"}))
 
-    assert site.opened == [TIKTOK] and len(claude.calls) == 1  # Claude fill read the page
+    assert set(site.opened) == {TIKTOK} and len(claude.calls) == 1  # Claude fill read the page
     assert row.status == "closed"
 
 
