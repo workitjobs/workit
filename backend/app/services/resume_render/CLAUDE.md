@@ -20,7 +20,7 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   folder, so Tectonic always ran a second pass for the new `.aux`, and
   that pass only adds hyperref's PDF outline (the section bookmarks a
   viewer's sidebar lists): the page, its text, links, boxes, points and
-  shrinks are the same after one (`test_one_pass_prints_the_same_page_without_bookmarks`).
+  shrinks are the same after one (`test_one_pass_prints_the_same_page_without_bookmarks_or_markers`).
   One pass is about 30% less compile time (175 against 255 ms on an
   M-series Mac, 2026-11-18), and on the API's 1/4-vCPU container the
   compile is nearly all of an edit's 4.5 to 5.4 s. So `POST .../render`
@@ -136,6 +136,14 @@ resume; KAN-207 renders the bank and retired the proof endpoint.
   body with `marks=False`, so the student gets Jake's own `.tex` with no
   `\wimark` lines, ready for Overleaf. It shares `_document()` with
   `render()`, so the two never print different text. It needs no Tectonic.
+- **A cover letter is `letter.py`'s `render_letter(text, identity)`**
+  (KAN-766), the one PDF here that is not a resume: Jake's document with 1in
+  margins, his header with the phone, email, LinkedIn and GitHub alone, then
+  the letter's paragraphs and line breaks. It heads a letter as the Mac app's
+  and the extension's do; change the three together. A line ends in
+  `\newline`, never `\\`, which reads a next line that opens with "[" or "*"
+  as its own argument; control characters go, since TeX fails on one. One TeX
+  pass: it has no section, so no outline. Tests: `tests/test_letter_render.py`.
 - **The Word file is `word.py`'s one plain layout**, Letter only. It is not a
   copy of Jake's look and has no template id.
 - **Boxes place the editor's click targets** (KAN-209): one `Box(item_id,

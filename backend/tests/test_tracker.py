@@ -663,3 +663,39 @@ async def test_an_end_must_follow_a_timed_start(student, database, body):
     job = await _applied(client, database)
     res = await client.post(f"/applicants/{me}/applications/{job}/events", json=body)
     assert res.status_code == 422
+
+
+# --- a closed posting's description (KAN-1163) ---
+
+
+async def test_a_closed_postings_description_stays_with_the_students_who_track_it(student, database):
+    """Fault: Job Details said a closed posting's description was gone, while job_postings still held it. And the
+    fix must open it to the students who track the job alone, never to the Jobs page or another student."""
+    client, me = student
+    job = await _applied(client, database)
+    async with database() as session:
+        await session.execute(
+            text("UPDATE job_postings SET status = 'closed', closes_at = now(), description = 'Bachelor''s degree required.'"
+                 " WHERE id = :job"), {"job": job})
+        await session.commit()
+
+    mine = await client.get(f"/applicants/{me}/applications/{job}")
+    assert mine.status_code == 200, mine.text
+    assert (mine.json()["open"], mine.json()["job"]["description"]) == (False, "Bachelor's degree required.")
+    # What it asks for comes with it (KAN-1162): GET /jobs/{id}/requirements is a 404 for a closed posting too.
+    assert [(r["kind"], r["summary"]) for r in mine.json()["requirements"]] == [("degree", "Bachelor's degree")]
+    assert (await client.get(f"/jobs/{job}/requirements")).status_code == 404
+    # The Jobs page still has no page for it, and the list still leaves descriptions out.
+    assert (await client.get(f"/jobs/{job}")).status_code == 404
+    [row] = (await client.get(f"/applicants/{me}/applications")).json()
+    assert row["job"]["description"] is None
+    assert "requirements" not in row
+
+    other = uuid.uuid4()
+    await _seed_applicant_named(database, other)
+    app.dependency_overrides[get_current_account] = lambda: AuthenticatedAccount(
+        id=other, email="kim@example.com", full_name="Kim Other",
+        account_type=AccountType.APPLICANT, onboarding_completed=True,
+    )
+    assert (await client.get(f"/applicants/{other}/applications/{job}")).status_code == 404
+    assert (await client.get(f"/applicants/{me}/applications/{job}")).status_code == 403

@@ -11,9 +11,9 @@ import { FeaturePage } from "../feature-page";
  * The pages the site shows (`featurePages`) are built at build time; any other slug is a 404, from the
  * notFound() in the page below. Not `dynamicParams = false`: once these
  * pages are prerendered, that makes an unlisted slug match no route here,
- * and Next falls through to the seeker @modal slot's [...catchAll], which
- * matches every path, so a signed-out visitor to /features/typo landed on
- * /login instead of the 404.
+ * and Next falls through to a catch-all. That was the seeker @modal slot's,
+ * so a signed-out visitor to /features/typo landed on /login instead of the
+ * 404; (landing)/[...catchAll] takes such addresses now (2026-12-24).
  */
 export function generateStaticParams() {
   return featurePages.map(({ slug }) => ({ slug }));

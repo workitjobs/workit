@@ -7,7 +7,7 @@ import { Arrive } from "./arrive";
 import { deepDiveAnchor, FEATURES, type FeatureSlug } from "./features/catalog";
 import { featureContent } from "./features/content";
 import { FeatureIcon } from "./features/feature-icon";
-import { CONTAINER, studioGround, TYPE } from "./layout-parts";
+import { CONTAINER, GLASS_SKY, studioGround, TYPE } from "./layout-parts";
 import { ProductAccordion } from "./product-accordion";
 
 /** The products the home page goes deep on, in the pipeline's order, each
@@ -25,10 +25,10 @@ const PRODUCTS = [
  * One section per product (KAN-923), after Calendly's: the feature's chip
  * and its page's headline in the serif (`TYPE.product`) over its page's
  * deep dives as rows, each with its icon and its own arrow link to that
- * deep dive, beside a square framed box (`ProductAccordion`: from lg up
- * the section pins at the screen's middle and the scroll opens each row). The copy and the still scenes are the feature
- * page's own (`features/content/`), already checked as product claims, so
- * the two pages never disagree. The box alternates sides.
+ * deep dive, beside a square framed box (`ProductAccordion`: the rows open
+ * one after another on their own). The copy and the pictures are the
+ * feature page's own (`features/content/`), already checked as product
+ * claims, so the two pages never disagree. The box alternates sides.
  */
 export function ProductSections() {
   return PRODUCTS.map((slug, i) => {
@@ -36,7 +36,7 @@ export function ProductSections() {
     const content = featureContent[slug];
     const titleId = `product-${slug}`;
     return (
-      <section key={slug} id={slug} aria-labelledby={titleId} className="py-16 sm:py-24">
+      <section key={slug} id={slug} aria-labelledby={titleId} className="py-16 sm:py-24 lg:py-32">
         <div className={CONTAINER}>
           <ProductAccordion
             heading={
@@ -69,8 +69,13 @@ export function ProductSections() {
               icon: <section.icon />,
               href: `${page.href}#${deepDiveAnchor(section.title)}`,
               visual: <section.visual />,
+              fills: section.fills,
+              turn: section.turn,
             }))}
-            ground={studioGround({ glow: page.glow })}
+            ground={studioGround({
+              glow: page.glow,
+              strength: content.sections.some((section) => section.fills) ? GLASS_SKY : undefined,
+            })}
             accent={page.glow}
             flip={i % 2 === 1}
           />

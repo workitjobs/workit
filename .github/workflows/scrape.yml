@@ -30,8 +30,8 @@ on:
         description: "Worker only: copy jobs.json's postings and sites in first (once, at the switch)"
         type: boolean
         default: false
-  # A change to the scraper, the import or this file runs the whole path once,
-  # with the import always a dry run, so it is proven before it merges.
+  # A change to the scraper, the import or this file runs the whole path once on
+  # a few boards, with the import always a dry run, so it is proven before it merges.
   pull_request:
     branches: [main]
     paths:
@@ -75,6 +75,8 @@ jobs:
       # repo variable, else the scrape and import. A PR run follows the
       # variable, so it proves the way that runs on the schedule.
       SCRAPER: ${{ (inputs.scraper && inputs.scraper != 'as set' && inputs.scraper) || vars.SCRAPER || 'scrape' }}
+      # False on a PR that gets no secrets, Dependabot's or a fork's: it scrapes and skips the import.
+      HAS_DATABASE: ${{ secrets.API_DATABASE_URL != '' }}
     # A cancelled run saves no store, so the next one repeats its work: every
     # scheduled run from 2026-10-28 to 10-29 hit 30 minutes reading posting pages
     # and none imported. The scraper now stops starting page reads 20 minutes in
@@ -82,8 +84,9 @@ jobs:
     # (`BOARDS_UNTIL_S`) and every board's read ends by 40 (`READS_UNTIL_S`), so a
     # run should end within about 50 minutes with its import; this
     # is headroom. Keep it well under the 3-hour schedule: one run at a time, so a
-    # stuck run holds the next one back until it is cut off.
-    timeout-minutes: 90
+    # stuck run holds the next one back until it is cut off. A PR's run reads a few
+    # boards (about 25 seconds), so 15 minutes stops one that hangs.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 90 }}
     steps:
       - name: Check the way
         run: |
@@ -91,10 +94,13 @@ jobs:
             scrape|worker) echo "Scraping with: $SCRAPER" ;;
             *) echo "::error::SCRAPER is '$SCRAPER'; set it to worker or scrape."; exit 1 ;;
           esac
+          if [ "$HAS_DATABASE" != true ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "::warning::This PR gets no database secret, so its run skips the import (and a worker cycle)."
+          fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -104,7 +110,7 @@ jobs:
       # The worker's backfill reads it too.
       - name: Restore the scraper's store
         if: env.SCRAPER == 'scrape' || inputs.backfill
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: scraper/jobs.json
           key: scraper-store-${{ github.run_id }}
@@ -120,20 +126,24 @@ jobs:
         working-directory: scraper
         # `python`, not `python3`: setup-python names it so on every OS, and
         # Windows has no python3.
-        run: python -u -m workit_scraper ${{ inputs.full && '--full' || '' }}
+        # A PR's run reads a small fixed list in place of every board (KAN-1168).
+        env:
+          BOARDS: ${{ github.event_name == 'pull_request' && 'pr_boards.csv' || 'boards.csv' }}
+        run: python -u -m workit_scraper --boards "$BOARDS" ${{ inputs.full && '--full' || '' }}
 
       # Saved only after a scrape that finished, so a crashed run can't hand the
-      # next one a half-written store.
+      # next one a half-written store. Never a PR's: its next run would rest the
+      # boards this one read, and test less.
       - name: Save the scraper's store
-        if: env.SCRAPER == 'scrape'
-        uses: actions/cache/save@v4
+        if: env.SCRAPER == 'scrape' && github.event_name != 'pull_request'
+        uses: actions/cache/save@v6
         with:
           path: scraper/jobs.json
           key: scraper-store-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Keep the feed and page for a week
         if: env.SCRAPER == 'scrape'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scrape-${{ github.run_id }}
           path: |
@@ -143,7 +153,7 @@ jobs:
             scraper/metrics.json
           retention-days: 7
 
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@v7
 
       - name: Install the backend
         working-directory: backend
@@ -152,6 +162,7 @@ jobs:
       # The import, or the worker's cycle: one step, so both read the same
       # secrets and settings.
       - name: Write to Supabase
+        if: env.HAS_DATABASE == 'true' || github.event_name != 'pull_request'
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.API_DATABASE_URL }}
@@ -172,11 +183,11 @@ jobs:
           # so does a PR's run, which is the PR's code.
           RECORD_AI_CALLS: ${{ github.event_name != 'pull_request' && 'true' || 'false' }}
           DRY_RUN: ${{ (github.event_name == 'pull_request' || inputs.dry_run) && '--dry-run' || '' }}
-          # A PR run starts from an empty store (the runner's cache is the
-          # team computer's, which a Linux runner cannot read), so its feed
-          # is partial and the import's guard refuses it. Its import is a
-          # dry run that rolls back, so it may pass the guard (.github/CLAUDE.md).
-          MASS_CLOSE: ${{ github.event_name == 'pull_request' && '--allow-mass-close' || '' }}
+          # A PR's feed holds only pr_boards.csv's jobs, so its import closes
+          # none of the others, not even to roll it back. The worker takes a
+          # few boards of each hiring system from the database instead.
+          PARTIAL: ${{ github.event_name == 'pull_request' && '--partial' || '' }}
+          PER_SYSTEM: ${{ github.event_name == 'pull_request' && '2' || '' }}
           FULL: ${{ inputs.full && '--full' || '' }}
           BACKFILL: ${{ inputs.backfill && 'true' || '' }}
         run: |
@@ -199,11 +210,11 @@ jobs:
             # The worker exits 1 only when the cycle failed as a whole; its
             # metrics.json and the run page's table are written either way.
             uv run python -u -m app.scripts.scrape_worker ${FULL:+"$FULL"} ${DRY_RUN:+"$DRY_RUN"} \
-              --metrics ../worker-run/metrics.json --report "$GITHUB_STEP_SUMMARY"
+              ${PER_SYSTEM:+--per-system "$PER_SYSTEM"} --metrics ../worker-run/metrics.json --report "$GITHUB_STEP_SUMMARY"
           else
             # import_jobs retries its own transaction when the connection
             # drops, and never the keyword pass after it (paid Scout calls).
-            uv run python -m app.scripts.import_jobs ../scraper/feed.json ${DRY_RUN:+"$DRY_RUN"} ${MASS_CLOSE:+"$MASS_CLOSE"}
+            uv run python -m app.scripts.import_jobs ../scraper/feed.json ${DRY_RUN:+"$DRY_RUN"} ${PARTIAL:+"$PARTIAL"}
           fi
 
       # Named as the scrape's artifact and holding its metrics.json, which the
@@ -211,7 +222,7 @@ jobs:
       # summary beside it. Kept after a failed cycle too, to measure it.
       - name: Keep the worker's metrics for a week
         if: ${{ !cancelled() && env.SCRAPER == 'worker' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scrape-${{ github.run_id }}
           path: worker-run/

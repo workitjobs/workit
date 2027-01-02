@@ -2,7 +2,7 @@
 that held it, with what it held, under the same guards, and nothing is ever submitted.
 
 The restart test runs Apply in a process of its own and kills it and its plain Worker (Chrome for Testing). It skips
-without Chrome for Testing (CI). The sign-in test runs the fake Workday in Playwright's Chromium."""
+without Chrome for Testing (CI). A reopened form signs in by any rehearsal's own code (tests/test_restart.py)."""
 
 import _thread
 import json
@@ -20,12 +20,10 @@ import fakes
 import psutil
 import pytest
 from conftest import APPLY, ARC_FORM, ARC_URL, PURE_STORAGE_FORM, PURE_STORAGE_URL
-from fake_workday import FakeWorkdayServer
 from fakes import FakeJobServer, RecordingBoard
 from plain_fakes import have_chrome_for_testing, https_fake
-from test_employer_accounts import XCEL_FORM, XCEL_URL
 from test_plain_routing import UPLOADS, _uploading
-from test_rehearse import NeverSubmits, NeverSubmittingWorkday, adapters
+from test_rehearse import NeverSubmits, adapters
 from test_run_answers import profile_with
 
 from apply import batch, cli, rehearsal
@@ -34,7 +32,6 @@ from apply.fillers import FILLERS
 from apply.greenhouse import GreenhouseFiller
 from apply.plain.launcher import PlainWorkers
 from apply.plain.site import PlainSite
-from apply.profile import ApplicantProfile
 from apply.records import FolderRecords
 
 TESTS = Path(__file__).parent
@@ -147,19 +144,3 @@ def test_each_form_comes_back_in_its_worker_with_its_record_and_guards_after_app
     assert set(new) == {ARC_URL, PURE_STORAGE_URL} and all(f["status"] == rehearsal.READY for f in new.values())
     again = {r["field"]: r for r in json.loads((Path(new[ARC_URL]["record"]) / "answers.json").read_text())}
     assert again[planted["field"]]["on_page"] == PLANTED  # what the form held came back, not a new answer
-
-
-def test_a_reopened_workday_form_at_a_sign_in_signs_in_by_itself(monkeypatch, tmp_path):
-    # KAN-878: a reopened form signs in as any rehearsal does (KAN-720 left it to Lisul). Fault: a reopened form that
-    # still stops at its sign-in, or one that sends anything.
-    monkeypatch.setitem(FILLERS, "workday", NeverSubmittingWorkday)
-    board = RecordingBoard()
-    reopening = rehearsal.Reopening([0], since={XCEL_URL: "2026-11-05 22:10"})
-    with FakeWorkdayServer(XCEL_FORM) as server:
-        [done] = rehearsal.rehearse([XCEL_URL], adapters(server, board=board), ApplicantProfile.load(profile_with(tmp_path)),
-                                    1, keep_open=False, out=[].append, reopening=reopening)
-    # Past the sign-in by itself: an account made with a Keychain password, and no sign-in stop. What the fake's step
-    # then asks is another test's.
-    assert done.outcome != rehearsal.SIGN_IN and "Needs sign-in" not in done.why, done.why
-    assert any("Reopened after Apply stopped (open since 2026-11-05 22:10)" in h for h in board.captions[0]["history"])
-    assert server.created and server.submissions == []

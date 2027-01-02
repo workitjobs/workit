@@ -4,6 +4,10 @@ import { PRICING_LIVE } from "./src/app/(landing)/pricing/live";
 import { ICON_WEIGHTS } from "./src/components/icon-weights";
 
 const nextConfig: NextConfig = {
+  // CI's frontend job sets this: its typecheck step has just checked the same
+  // files, and the build's own check took 18 of its 40 s (KAN-1168). Every
+  // other build, the deploy's too, still checks.
+  typescript: { ignoreBuildErrors: process.env.TYPES_CHECKED === "true" },
   // Next 16.4 and later match routes strictly, and `next dev` then answered
   // 404 for every page outside (seeker) (/login, /signup, /pricing, /admin):
   // it counts (seeker)/@modal's catch-all against pages of other groups

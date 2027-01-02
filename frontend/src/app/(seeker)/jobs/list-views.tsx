@@ -6,6 +6,7 @@ import { LoadFailed } from "@/components/ui/load-failed";
 import { cn } from "@/lib/cn";
 
 import { SEEKER_GUTTER } from "../gutter";
+import { BESIDE_ASIDE, FeedColumns } from "./feed-columns";
 import { FeedFallback } from "./feed-fallback";
 import { FeedHeader } from "./feed-header";
 import { FeedList } from "./feed-list";
@@ -49,12 +50,16 @@ export function JobsListFrame({
   filters,
   sort,
   extras,
+  aside,
   children,
 }: {
   drawnView: JobsView;
   filters: FeedFilters;
   sort: Sort;
   extras: ReactNode;
+  /** The right column on a wide page (./feed-aside.tsx), drawn by the
+   *  server, since it reads the queue. */
+  aside: ReactNode;
   children: ReactNode;
 }) {
   const view = useJobsView(drawnView);
@@ -72,7 +77,9 @@ export function JobsListFrame({
   }
 
   return (
-    // The Card View fills the page's column, as /search's does (2026-12-16).
+    // The Card View fills the page's column, as /search's does (2026-12-16),
+    // until the page is wide enough for a right column beside the cards
+    // (./feed-columns.tsx, KAN-1132): from there the cards stop at 80rem.
     // It stopped at --container-feed (1008px) from 2026-11-09, since a card
     // 1376px wide set its two rows of facts far apart; with the column
     // stopped, a 1512px window showed 448px of bare ground on the right. A
@@ -86,18 +93,20 @@ export function JobsListFrame({
       {/* One transition for a filter change, so the feed dims the moment the
           row starts it (./feed-transition). */}
       <FeedTransition>
-        {/* The search and filters stay put while the list scrolls. */}
-        <FeedHeader top={<JobsTopRow view={drawnView} />}>
-          <JobFilters
-            locations={options.locations}
-            facets={options.facets}
-            filters={filters}
-            sort={sort}
-          />
-        </FeedHeader>
-        {/* An empty bank's prompt to fill or import (./bank-prompt). */}
-        {bankPrompt}
-        <PendingFeed>{children}</PendingFeed>
+        <FeedColumns aside={aside}>
+          {/* The search and filters stay put while the list scrolls. */}
+          <FeedHeader top={<JobsTopRow view={drawnView} />} className={BESIDE_ASIDE}>
+            <JobFilters
+              locations={options.locations}
+              facets={options.facets}
+              filters={filters}
+              sort={sort}
+            />
+          </FeedHeader>
+          {/* An empty bank's prompt to fill or import (./bank-prompt). */}
+          {bankPrompt}
+          <PendingFeed>{children}</PendingFeed>
+        </FeedColumns>
       </FeedTransition>
     </div>
   );

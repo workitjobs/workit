@@ -33,7 +33,10 @@ import {
 
 import { ResumeAnimation } from "../animations";
 import type { FeatureContent } from "../types";
-import { BankVisual, BuildVisual, FitVisual, TailorVisual } from "../visuals/resumes";
+import { EditorVisual } from "../visuals/resume-editor";
+import { VersionsVisual } from "../visuals/resume-shelf";
+import { TailorVisual } from "../visuals/resume-tailor";
+import { ImportVisual } from "../visuals/resumes";
 
 const content: FeatureContent = {
   line: "One experience bank, a tailored resume for every job.",
@@ -60,7 +63,10 @@ const content: FeatureContent = {
         "Edit every entry in one place",
         "Your skills feed your match scores too",
       ],
-      visual: BankVisual,
+      visual: ImportVisual,
+      fills: true,
+      // Two stories, one after the other: 8.5s, then a look at the end.
+      turn: 10500,
     },
     {
       title: "Edit freely. The layout keeps up.",
@@ -72,7 +78,10 @@ const content: FeatureContent = {
       icon: CursorTextIcon,
       body: "Type on any line. Drag to reorder. Add from your experience. Restyle the whole page, or fit it to one page in a click. Undo anything.",
       points: ["The page reflows as you type", "Download as PDF, Word or LaTeX"],
-      visual: BuildVisual,
+      visual: EditorVisual,
+      fills: true,
+      // Move, add, and what that causes: 16s, then a look at the end.
+      turn: 18500,
     },
     {
       title: "Reworded for the job, never invented",
@@ -88,6 +97,10 @@ const content: FeatureContent = {
         "Undo one change, or all of them",
       ],
       visual: TailorVisual,
+      fills: true,
+      // Pick, tailor, each skill to its line, undo: 14.7s, then a look at
+      // the end.
+      turn: 17000,
     },
     // Fit to One Page, in place of "Know which resume went where": the
     // Tracker's last row says the same about the sent resume with the same
@@ -99,19 +112,24 @@ const content: FeatureContent = {
       // (frontend/docs/screens.md, Resumes): one list of every resume,
       // uploaded, generated and tailored; a tailored one shows its Target
       // Job, the posting it was made for (never the jobs it was sent to:
-      // the Tracker keeps each application's sent resume); search, Type and
-      // Company filters, Sort; the star marks the primary resume, which
-      // Auto Apply attaches when no resume is tailored to that posting
+      // the Tracker keeps each application's sent resume); a search over
+      // names and jobs, a Type filter (the Company one went on 2026-12-03),
+      // Sort; the star marks the primary resume, which Auto Apply attaches
+      // when no resume is tailored to that posting
       // (backend/app/auto_apply/queries.py, `pick_resume`). This point replaced
       // "Too long? Fit it to one page", which moved into the editing point.
       icon: FoldersIcon,
       body: "One list for every resume. Each tailored one shows its job. Search, sort and star your main one.",
       points: [
-        "Filter by type or by company",
-        "Your starred resume goes on Auto Apply's forms",
+        "Filter by type, or search by company",
+        "Auto Apply uses the one for that job, or your main one",
         "Rename, download or delete any resume",
       ],
-      visual: FitVisual,
+      visual: VersionsVisual,
+      fills: true,
+      // A new version arrives, is found by its company and downloaded:
+      // 12.8s, then a look at the end.
+      turn: 15000,
     },
   ],
   howItWorks: {

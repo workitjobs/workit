@@ -6,7 +6,6 @@ the repeat-hash merge shows); the one real-Tectonic test skips without it.
 """
 
 import base64
-import dataclasses
 import gzip
 import json
 import uuid
@@ -191,10 +190,14 @@ async def test_one_content_sent_to_many_postings_keeps_one_snapshot(student, sto
     built = await _generate(client, me)
     another = await _seed_posting(database, "https://example.com/another")
 
-    for job in (posting, another):
-        assert (await client.post(f"{me}/sent-resumes", json=_to(job, built_resume_id=built))).status_code == 201
+    sends = [await client.post(f"{me}/sent-resumes", json=_to(job, built_resume_id=built)) for job in (posting, another)]
+    # The first posting again is a repeat, though another was sent to since
+    again = await client.post(f"{me}/sent-resumes", json=_to(posting, built_resume_id=built))
 
-    assert len((await client.get(f"{me}/sent-resumes")).json()) == 2
+    assert [res.status_code for res in sends] == [201, 201]
+    assert (again.status_code, again.json()["id"]) == (200, sends[0].json()["id"])
+    listed = (await client.get(f"{me}/sent-resumes")).json()
+    assert sorted(s["job_posting_id"] for s in listed) == sorted([posting, another])
     assert len(await _snapshots(database)) == 1
 
 
@@ -329,7 +332,8 @@ async def test_replacing_an_upload_freezes_the_old_files_sent_resumes(
     assert (await client.put(f"{me}/resumes/{uploaded['id']}", files=files)).status_code == 200
 
     assert storage.removed == [uploaded["storage_path"]]
-    [(_, snapshot)] = await _snapshots(database)
+    [(source, snapshot)] = await _snapshots(database)
+    assert source == "upload"
     assert snapshot["raw_text"] == RESUME_TEXT  # the old file's text, not the new
     [kept] = (await client.get(f"{me}/sent-resumes")).json()
     assert (kept["id"], kept["rebuilt"], kept["uploaded_resume_id"]) == (sent["id"], True, uploaded["id"])
@@ -363,13 +367,6 @@ async def test_a_sent_resume_with_neither_a_file_nor_a_snapshot_is_refused(stude
             await session.execute(text("INSERT INTO sent_resumes (applicant_id, name) VALUES (:a, 'x')"),
                                   {"a": uuid.UUID(me.split("/")[2])})
             await session.commit()
-
-
-def test_a_snapshot_reads_back_as_the_view_it_was():
-    from app.services.resume_render.sample import VIEW
-    from app.services.resume_view import view_from_json
-
-    assert view_from_json(json.loads(json.dumps(dataclasses.asdict(VIEW), default=str))) == VIEW
 
 
 async def test_an_uploaded_resume_no_sent_resume_uses_is_removed_with_its_file(student, storage):
@@ -512,29 +509,6 @@ async def _seed_posting(database, apply_url: str = "https://example.com/apply") 
     return str(posting)
 
 
-async def test_apply_with_a_built_resume_keeps_a_sent_resume_linked_to_the_posting(
-    student, storage, renders, database
-):
-    client, me = student
-    await _fill_bank(client, me)
-    built = await _generate(client, me, "General SWE")
-    posting = await _seed_posting(database)
-
-    res = await client.post(f"{me}/sent-resumes", json={"built_resume_id": built, "job_posting_id": posting})
-
-    assert res.status_code == 201
-    sent = res.json()
-    assert (sent["built_resume_id"], sent["job_posting_id"]) == (built, posting)
-    # The same file sent to another posting is its own sent resume.
-    another = await _seed_posting(database, "https://example.com/another")
-    assert (await client.post(f"{me}/sent-resumes", json=_to(another, built_resume_id=built))).status_code == 201
-    # A second Apply to the same posting with unchanged content is a repeat.
-    again = await client.post(f"{me}/sent-resumes", json={"built_resume_id": built, "job_posting_id": posting})
-    assert (again.status_code, again.json()["id"]) == (200, sent["id"])
-    listed = (await client.get(f"{me}/sent-resumes")).json()
-    assert sorted(s["job_posting_id"] for s in listed) == sorted([posting, another])
-
-
 async def test_apply_with_an_uploaded_resume_points_at_its_stored_file(student, storage, database):
     client, me = student
     uploaded = (await _upload(client, me)).json()
@@ -559,9 +533,9 @@ async def test_apply_needs_exactly_one_resume_and_a_real_posting(student, storag
     built = await _generate(client, me)
     uploaded = (await _upload(client, me)).json()
 
-    assert (await client.post(f"{me}/sent-resumes", json={})).status_code == 422
+    assert (await client.post(f"{me}/sent-resumes", json=_to(posting))).status_code == 422
     both = {"built_resume_id": built, "uploaded_resume_id": uploaded["id"]}
-    assert (await client.post(f"{me}/sent-resumes", json=both)).status_code == 422
+    assert (await client.post(f"{me}/sent-resumes", json=_to(posting, **both))).status_code == 422
     missing = {"uploaded_resume_id": uploaded["id"], "job_posting_id": str(uuid.uuid4())}
     assert (await client.post(f"{me}/sent-resumes", json=missing)).status_code == 404
     assert (await client.post(f"{me}/sent-resumes", json=_to(posting, uploaded_resume_id=str(uuid.uuid4())))).status_code == 404

@@ -1,7 +1,7 @@
 "use client";
 
 import { EyeIcon } from "@phosphor-icons/react/ssr";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 
 import {
   Dialog,
@@ -10,17 +10,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/shadcn/dialog";
-import { PdfIcon } from "@/components/icons";
 import { Skeleton } from "@/components/shadcn/skeleton";
-import { RESUME_ROW } from "@/components/resume-row";
-import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { cn } from "@/lib/cn";
-import { openSentResume, type SentResume, type SentResumeFile } from "@/lib/sent-resume-actions";
-
-import { LocalDate } from "../local-time";
-import { STAGE_COLOR, STAGE_LABEL } from "../stage-colors";
+import { openSentResume, type SentResumeFile } from "@/lib/sent-resume-actions";
 
 type Viewed = { id: string; name: string; format: string };
 
@@ -57,77 +51,45 @@ export function ViewResumeButton({
   const viewer = useResumeViewer(resume);
   return (
     <>
-      <Button
-        variant={quiet ? "ghost" : "secondary"}
-        size="sm"
-        onClick={viewer.show}
-        title={`View ${resume.name}`}
-        aria-label={`View resume ${resume.name}`}
-        className={cn("max-w-full min-w-0", className)}
-      >
-        <EyeIcon aria-hidden />
-        View
-      </Button>
+      <ViewButton resume={resume} onClick={viewer.show} className={className} quiet={quiet} />
       {viewer.dialog}
     </>
   );
 }
 
-/**
- * One sent resume on an application's own page (What You Sent, KAN-317),
- * drawn in the Resumes view's row box (`RESUME_ROW`) with its file mark,
- * so a resume looks the same wherever it is listed. It opens View Resume's
- * dialog, not the editor or the file: what was sent is the snapshot, which
- * may differ from the resume today. The whole row is one target, as on
- * Resumes: the name's button stretches over it and the row lifts under the
- * pointer (`docs/motion.md`). The day line says when it was sent and its
- * kind. The one the application names (KAN-267) wears the Applied status
- * badge, the list's own (`STAGE_COLOR`), so the stage reads the same
- * everywhere; a green Applied With was one more badge style.
- */
-export function SentResumeRow({
+/** The button alone, for a caller that opens the viewer from elsewhere too
+ *  (./[jobId]/sent-resume-row.tsx). */
+export function ViewButton({
+  ref,
   resume,
-  appliedWith,
+  onClick,
+  className,
+  quiet = false,
 }: {
-  resume: SentResume;
-  appliedWith: boolean;
+  ref?: Ref<HTMLButtonElement>;
+  resume: Viewed;
+  onClick: () => void;
+  className?: string;
+  quiet?: boolean;
 }) {
-  const viewer = useResumeViewer(resume);
   return (
-    <li>
-      <div
-        className={cn(
-          "group relative",
-          RESUME_ROW,
-          "hover:border-ink-meta hover:shadow-lift ease-glide transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99]",
-        )}
-      >
-        <PdfIcon className="size-5 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <button
-            type="button"
-            aria-label={`View resume ${resume.name}`}
-            onClick={viewer.show}
-            className="text-label text-ink after:rounded-control focus-visible:after:ring-brand-ring block w-full cursor-pointer truncate text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2"
-          >
-            {resume.name}
-          </button>
-          <p className="text-note text-ink-meta">
-            Sent <LocalDate at={resume.created_at} /> · {resume.format.toUpperCase()}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5 pr-1">
-          {resume.rebuilt && <Badge tone="inert">Rebuilt</Badge>}
-          {appliedWith && <Badge tone={STAGE_COLOR.applied.tone}>{STAGE_LABEL.applied}</Badge>}
-        </div>
-      </div>
-      {viewer.dialog}
-    </li>
+    <Button
+      ref={ref}
+      variant={quiet ? "ghost" : "secondary"}
+      size="sm"
+      onClick={onClick}
+      title={`View ${resume.name}`}
+      aria-label={`View resume ${resume.name}`}
+      className={cn("max-w-full min-w-0", className)}
+    >
+      <EyeIcon aria-hidden />
+      View
+    </Button>
   );
 }
 
 /** View Resume's dialog and what opens it, for a button or a row. */
-function useResumeViewer(resume: Viewed) {
+export function useResumeViewer(resume: Viewed) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<SentResumeFile | null>(null);
   // What the frame shows: the signed link as it is, or the PDF's bytes as a

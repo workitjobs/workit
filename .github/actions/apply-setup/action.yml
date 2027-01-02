@@ -1,7 +1,7 @@
 name: Apply test setup
 description: >-
   The fill-engine pin, Python, uv and Apply's packages, for the jobs that run
-  Apply's tests (ci.yml's apply-fast on Ubuntu, apply and apply-hostile on macOS,
+  Apply's tests (ci.yml's apply-fast on Ubuntu and Windows, mac-tests.yml's apply and apply-hostile,
   apply-nightly.yml; KAN-780, KAN-837).
   Runs after the checkout, which must bring the fill-engine submodule
   (FILL_ENGINE_TOKEN): a local action can't check out its own repo. The browsers
@@ -18,13 +18,17 @@ runs:
         git -C autofiller_extension/fill-engine fetch --depth 1 origin "$PINNED"
         git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
         echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
+    # Not on a developer's own Mac: its Python works only in /Users/runner. There uv gets the one .python-version names.
     - uses: actions/setup-python@v5
+      if: runner.environment == 'github-hosted'
       with:
         python-version: "3.12"
     # uv's download cache, keyed on uv.lock (KAN-780).
     - uses: astral-sh/setup-uv@v3
       with:
-        enable-cache: true
+        enable-cache: ${{ runner.environment == 'github-hosted' }}
+        # A developer's Mac keeps uv's own cache; the default folder there is emptied after each job.
+        cache-local-path: ${{ runner.environment == 'self-hosted' && '~/.cache/uv' || '' }}
         cache-dependency-glob: apply-agent/uv.lock
     - shell: bash
       working-directory: apply-agent

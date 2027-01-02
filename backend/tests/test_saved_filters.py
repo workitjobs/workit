@@ -13,8 +13,9 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import get_session
+from app.db import get_engine, get_session
 from app.deps import get_current_account
 from app.main import app
 from app.schemas.auth import AccountType, AuthenticatedAccount
@@ -98,6 +99,16 @@ def test_a_name_is_trimmed():
     assert NewSavedFilter(name="  Remote  ", filters=FilterValues()).name == "Remote"
 
 
+def test_a_nul_character_is_refused_in_a_name_and_a_typed_role():
+    # Postgres text can't hold one, so a save answered 500.
+    for made in (
+        lambda: NewSavedFilter(name="a\x00b", filters=FilterValues()),
+        lambda: FilterValues(custom_role=["UX\x00 Researcher"]),
+    ):
+        with pytest.raises(ValidationError):
+            made()
+
+
 def test_no_change_can_unset_a_default():
     # Another becomes the default instead, so a student always has one.
     with pytest.raises(ValidationError):
@@ -164,6 +175,17 @@ def test_a_save_names_an_unknown_role_or_place_and_writes_nothing(client, known,
     ):
         assert res.status_code == 422
         assert named in res.json()["detail"]
+    assert session.statements == []
+
+
+def test_half_a_unicode_character_is_refused_with_a_422(client):
+    # The refusal repeats the input, and UTF-8 can't encode this half (main.py validation_error).
+    http, session = client
+    res = http.post(
+        SAVED, content=r'{"name": "\ud800", "filters": {}}', headers={"content-type": "application/json"}
+    )
+    assert res.status_code == 422
+    assert res.json()["detail"][0]["loc"] == ["body", "name"]
     assert session.statements == []
 
 
@@ -290,6 +312,23 @@ async def test_rename_update_and_make_default(student):
     assert listed == {"One": False, "Remote Only": True}
     # The older route reads the default.
     assert (await student.get(PREFERENCES)).json()["location"] == []
+
+
+@pg
+async def test_a_save_answers_even_when_another_tab_deletes_it_right_after(student, database, monkeypatch):
+    one = (await student.post(SAVED, json={"name": "One", "filters": BODY})).json()
+    commit = AsyncSession.commit
+
+    async def commit_then_delete(self):
+        await commit(self)
+        async with get_engine().begin() as other_tab:
+            await other_tab.execute(text("DELETE FROM saved_filters"))
+
+    monkeypatch.setattr(AsyncSession, "commit", commit_then_delete)
+    changed = await student.patch(f"{SAVED}/{one['id']}", json={"name": "Renamed"})
+    assert (changed.status_code, changed.json()["name"]) == (200, "Renamed")
+    made = await student.post(SAVED, json={"name": "Two", "filters": BODY})
+    assert (made.status_code, made.json()["filters"]) == (201, one["filters"])
 
 
 @pg

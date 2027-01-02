@@ -20,12 +20,12 @@ import { JOB_PAGE_WIDTH, JobHeaderSkeleton, JobPanel } from "./job-view";
  * width, its action bar (live: Back works while it waits), and the job's
  * cards (./job-view.tsx, JobPanel): the header as JobDetailHeader draws it
  * (the company line, the title, the buttons, the facts under their rule,
- * the match tile beside them), the tabs as bars on their rule under it,
+ * the match tile beside them), the tabs as one bar on their rule under it,
  * then Key Requirements' card and the description's first one. Tailor,
  * under this route, has its own (./tailor/loading.tsx), or a job page's
  * skeleton would stand in for it.
  *
- * THE TABS ARE BARS, NOT THE LIVE TABS (2026-12-14). Overview and Company
+ * THE TABS ARE A BAR, NOT THE LIVE TABS (2026-12-14). Overview and Company
  * sit right under a header of bars, and drawn live there they read as the
  * one finished thing on a page still loading, as a real
  * About the Role once did (frontend/CLAUDE.md, "A slow seeker page gets a
@@ -46,14 +46,13 @@ export default function JobLoading() {
   );
 }
 
-/** Overview and Company (./job-tabs.tsx) under the header's card, each tab
- *  its label's width (72px) on the tabs' 38px row, 28px apart, over the
- *  row's rule, as TabLinks draws them `ruled`. */
+/** Overview and Company (./job-tabs.tsx) under the header's card: one
+ *  pill the switch's size (36px, two 80px options), 12px over the row's
+ *  rule, as TabLinks draws them `ruled` (ui/tabs.tsx, 2026-12-21). */
 function TabsSkeleton() {
   return (
-    <div aria-hidden="true" className="border-border-subtle flex h-9.5 items-center gap-7 border-b">
-      <Skeleton className="h-4 w-18" />
-      <Skeleton className="h-4 w-18" />
+    <div aria-hidden="true" className="border-border-subtle border-b pb-3">
+      <Skeleton className="h-9 w-40 rounded-full" />
     </div>
   );
 }

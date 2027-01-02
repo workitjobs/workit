@@ -41,6 +41,9 @@ _test_url = _server.set(database=f"workit_test_{uuid.uuid4().hex[:8]}")
 os.environ["DATABASE_URL"] = os.environ["DIRECT_URL"] = _test_url.render_as_string(
     hide_password=False
 )
+# Keep connections open during a test, as the container does in production: a new
+# one costs 17 ms and a query 0.3 ms, so one per request was most of the suite (KAN-1168).
+os.environ["DB_POOL_SIZE"] = "3"
 # The connector's own addresses, as the tests call it (tests/test_connector.py's
 # API and WEB): a developer's .env pointing them at another port breaks OAuth.
 os.environ["CONNECTOR_API_URL"] = "http://localhost:8000"
@@ -84,7 +87,7 @@ async def _drop_database() -> None:
 
 async def _tables_to_clean() -> list[str]:
     # Every table the migrations left empty. The seeded ones (job_roles,
-    # locations) keep their rows, so a test can rely on them.
+    # countries, states) keep their rows, so a test can rely on them.
     db = await asyncpg.connect(_dsn(_test_url))
     try:
         names = await db.fetch(
@@ -94,16 +97,54 @@ async def _tables_to_clean() -> list[str]:
         empty = ["auth.users"]
         for (name,) in names:
             if not await db.fetchval(f'SELECT EXISTS (SELECT 1 FROM public."{name}")'):
-                empty.append(f'public."{name}"')
+                empty.append(f"public.{name}")
         return empty
     finally:
         await db.close()
 
 
-async def _truncate(tables: list[str]) -> None:
+# TRUNCATE costs the same for an empty table, and most of the tables are empty
+# after any one test: 162 ms a test for all of them, against 24 ms for this
+# (KAN-1168). `replica` turns foreign keys off for this connection, so the
+# order of the tables does not matter.
+_EMPTY_TABLES = """
+SET session_replication_role = replica;
+DO $$
+DECLARE
+    tables regclass[] := '{%s}';
+    t regclass;
+    has_rows boolean;
+BEGIN
+    FOREACH t IN ARRAY tables LOOP
+        EXECUTE format('SELECT EXISTS (SELECT 1 FROM %%s)', t) INTO has_rows;
+        IF has_rows THEN
+            EXECUTE format('DELETE FROM %%s', t);
+        END IF;
+    END LOOP;
+    -- The ids count from 1 again, as after RESTART IDENTITY.
+    FOR t IN
+        SELECT s.oid FROM pg_class s
+        JOIN pg_depend d ON d.objid = s.oid AND d.deptype IN ('a', 'i')
+        WHERE d.refobjid = ANY (tables)
+            -- CASE: Postgres may test an AND's parts in any order, and this
+            -- function fails on an index.
+            AND CASE WHEN s.relkind = 'S' THEN pg_sequence_last_value(s.oid) END IS NOT NULL
+    LOOP
+        EXECUTE format('ALTER SEQUENCE %%s RESTART', t);
+    END LOOP;
+END $$;
+"""
+
+
+async def _empty(tables: list[str]) -> None:
     db = await asyncpg.connect(_dsn(_test_url))
     try:
-        await db.execute(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE")
+        # The test's own connections: its event loop is gone, so only the server can close them.
+        await db.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+            " WHERE datname = current_database() AND pid <> pg_backend_pid()"
+        )
+        await db.execute(_EMPTY_TABLES % ",".join(tables))
     finally:
         await db.close()
 
@@ -142,12 +183,15 @@ def database(_migrated_database):
     empty is emptied again after the test."""
     from app.db import get_engine, get_sessionmaker
 
+    # A test without this fixture may have left an engine from its own event loop
+    get_sessionmaker.cache_clear()
+    get_engine.cache_clear()
     try:
         yield get_sessionmaker()
     finally:
-        asyncio.run(_truncate(_migrated_database))
-        # The engine holds no connections (NullPool), but its dialect caches
-        # per-loop state; a fresh one per test keeps tests independent.
+        asyncio.run(_empty(_migrated_database))
+        get_engine().sync_engine.dispose(close=False)
+        # Open connections belong to one event loop, so each test gets its own engine.
         get_sessionmaker.cache_clear()
         get_engine.cache_clear()
 

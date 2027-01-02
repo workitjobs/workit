@@ -56,7 +56,7 @@ export function Header() {
         {/* From lg up: 1fr | auto | 1fr grid, so the links are centered on the
           page regardless of how wide the groups on either side are. */}
         <nav
-          className="relative mx-auto flex h-[4.5rem] w-full max-w-6xl items-center justify-between gap-2 px-4 max-[359px]:gap-1 max-[359px]:px-2 sm:h-[4.75rem] sm:gap-4 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-6 lg:px-8"
+          className="relative mx-auto flex h-[4.5rem] w-full max-w-(--page) items-center justify-between gap-2 px-4 max-[359px]:gap-1 max-[359px]:px-2 sm:h-[4.75rem] sm:gap-4 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-6 lg:px-8"
           aria-label="Main"
         >
           {/* The grid's rails through the bar, and an ink square where each
@@ -110,8 +110,12 @@ export function Header() {
             <SessionSwap
               signedOut={
                 <>
+                  {/* Plain text, as the links beside it: in a grey box it
+                      competed with Get started (KAN-1126). */}
                   <div className="hidden md:block">
-                    <SecondaryButton href={site.login.href}>{site.login.label}</SecondaryButton>
+                    <Link href={site.login.href} className={NAV_ITEM}>
+                      {site.login.label}
+                    </Link>
                   </div>
                   <div className="hidden sm:block">
                     <PrimaryButton href={site.primaryCta.href}>

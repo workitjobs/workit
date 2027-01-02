@@ -56,7 +56,7 @@ WorkIt's server (D5).
 | A Filler, or a fill bug | `uv run apply rehearse <the posting's link>` and its Record (the proof), then the touched `tests/test_*_filler.py` with `-k` |
 | A prompt or the Model route (`backend/app/apply_prompts/`) | the local API with `APPLY_WORKIT_API`, or `uv run apply app --max-plan` for the same prompts on Claude |
 | The Fill engine | `APPLY_FILL_ENGINE=<your engine checkout>`, and the engine repo's own tests |
-| What the app holds (`INPUTS`, `LEAVE_OUT`, `build.DEVELOPER`, a Student-path import) | `tests/test_student_build.py`, then `python3 scripts/build_app.py` and open the app (`apply-agent/docs/app-build.md`) |
+| What the app holds (`INPUTS`, `LEAVE_OUT`, `build.DEVELOPER`, a Student-path import) | `tests/test_student_build.py`, then `python3 scripts/build_mac.py` and open the app (`apply-agent/docs/app-build.md`) |
 | A guard or a click path | `tests/test_submit_guard_hostile.py` and the adversarial review (root `CLAUDE.md`) |
 | The Worker extension's store files | `tests/test_worker_extension_store.py`, which says what to bump |
 | The engine's publish (`backend/app/scripts/publish_engine.py`) | `backend/tests/test_apply_engine.py`, its two real-esbuild tests on your Mac too (`npm ci --prefix autofiller_extension/store` first) |
@@ -71,7 +71,7 @@ every app.
 **After the merge.** The API deploys by itself. `publish-engine.yml` runs
 when the engine pointer, `engine_min_app.txt` or `publish_engine.py`
 changes: read its log for "Published". A release of the app is
-`python3 scripts/build_app.py` on `main`, a test of that app, then
+`python3 scripts/build_mac.py` on `main`, a test of that app, then
 `gh workflow run publish-app.yml --ref main` (blocked until the Apple keys,
 `docs/secrets.md`, Still open).
 
@@ -88,7 +88,7 @@ Three ways, from the fastest to the most real. Setup is in
 | Way | Command (from `apply-agent/`) | What it runs |
 |---|---|---|
 | The window from source | `uv run apply app` | The student window and first run from the checkout's code, as a Developer checkout (`build.STUDENT` False), with the Worker profiles and Records in `~/.config/apply`. No compile step. The everyday way |
-| The built app | `python3 scripts/build_app.py`, then open `build/out/WorkIt.app` | The compiled Student build, as a student gets it but signed ad hoc (`apply-agent/docs/app-build.md`) |
+| The built app | `python3 scripts/build_mac.py`, then open `build/out/WorkIt.app` | The compiled Student build, as a student gets it but signed ad hoc (`apply-agent/docs/app-build.md`) |
 | A rehearsal from the terminal | `uv run apply rehearse <link>` | One form, filled and held, with the developer parts (Claude fill, research). For a Filler fix on the real form |
 
 In the window from source, these choose where the work goes:

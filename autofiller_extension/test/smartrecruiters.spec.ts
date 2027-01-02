@@ -29,7 +29,8 @@ const FIRST_PAGE = {
 };
 
 test("a SmartRecruiters first page with a box for the student stays there, filled, and says to press Next", async ({ context }) => {
-  const page = await open(context); // the student's policies leave consent boxes to them
+  // A student who turned off privacy boxes (tick.privacy, KAN-1037): the consent stays theirs.
+  const page = await open(context, { ...STUDENT, fill: { policies: { tick: { privacy: false } } } } as typeof STUDENT);
 
   const { rows } = await settled(page);
 
@@ -41,7 +42,8 @@ test("a SmartRecruiters first page with a box for the student stays there, fille
 });
 
 test("fills both pages of a SmartRecruiters form when the first needs nothing from the student, and submits nothing", async ({ context }) => {
-  const page = await open(context, { ...STUDENT, location: "Bethlehem, PA", fill: { policies: { tick_consent_when_true: true } } } as typeof STUDENT);
+  // WorkIt's own tick defaults allow a privacy consent (POLICIES.tick).
+  const page = await open(context, { ...STUDENT, location: "Bethlehem, PA" });
 
   const { rows } = await settled(page);
 

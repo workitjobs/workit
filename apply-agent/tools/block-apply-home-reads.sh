@@ -5,15 +5,26 @@
 # time ($(echo ...), a variable set earlier): it stops the mistake, not someone set on it.
 set -u
 input=$(cat)
-if command -v jq >/dev/null 2>&1; then
-  command=$(printf '%s' "$input" | jq -r '.tool_input.command // empty') || command=
-elif command -v python3 >/dev/null 2>&1; then
-  command=$(printf '%s' "$input" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("tool_input",{}).get("command") or "")') || command=
+# A reader counts only if it ran: on Windows "python3" can be the Microsoft Store's stub, which is on the PATH but
+# only prints "Python was not found". Taken for a reader, it gave an empty command, and every read went through
+# (found on Windows, KAN-956). No reader that runs: refuse.
+read=
+if command -v jq >/dev/null 2>&1 && command=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null); then
+  read=1
 else
-  echo "block-apply-home-reads: neither jq nor python3 here, so the command can't be checked." >&2
+  for python in python3 python; do
+    if command=$(printf '%s' "$input" | "$python" -c 'import json,sys; print(json.load(sys.stdin).get("tool_input",{}).get("command") or "")' 2>/dev/null); then
+      read=1
+      break
+    fi
+  done
+fi
+if [ -z "$read" ]; then
+  echo "block-apply-home-reads: no jq or Python that runs here, so the command can't be checked." >&2
   exit 2
 fi
-line=$(printf '%s' "$command" | tr '\n' ' ')
+# Windows' jq and Python may end lines with \r\n: a \r left after ".config/apply" would hide it from the pattern.
+line=$(printf '%s' "$command" | tr '\r\n' '  ')
 
 # The data folder by any name: ~/.config/apply, $HOME/.config/apply, an absolute path, $APPLY_HOME, or Python's
 # Path.home() / ".config" / "apply".

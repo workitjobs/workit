@@ -112,7 +112,7 @@ function Board({ scene }: { scene: Scene }) {
   const n = ORDER[scene];
   // The last scene whose update has landed. Back to none when the story
   // starts over; set during render, not in an effect.
-  const [landed, setLanded] = React.useState(reduceMotion ? n : -1);
+  const [landed, setLanded] = React.useState(-1);
   const [seen, setSeen] = React.useState(n);
   if (n !== seen) {
     setSeen(n);

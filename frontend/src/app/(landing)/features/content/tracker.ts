@@ -25,8 +25,10 @@ import {
 
 import { UpdatesAnimation } from "../animations";
 import type { FeatureContent } from "../types";
-import { SentResumeVisual } from "../visuals/resumes";
-import { AskedVisual, ListVisual, StageVisual } from "../visuals/tracker";
+import { AskedVisual } from "../visuals/tracker-asked";
+import { StageVisual } from "../visuals/tracker-interview";
+import { ListVisual } from "../visuals/tracker-list";
+import { SentResumeVisual } from "../visuals/tracker-sent";
 
 const content: FeatureContent = {
   line: "Every job you save or apply to, in one list.",
@@ -56,6 +58,8 @@ const content: FeatureContent = {
       icon: ArrowsClockwiseIcon,
       body: "Save a job and it is in your list. Come back from a company’s site and WorkIt asks if you applied. One yes, and it is marked.",
       visual: AskedVisual,
+      fills: true,
+      turn: 16800,
     },
     {
       // The list arranged as a table: columns, Group By, Sort and filters
@@ -64,6 +68,8 @@ const content: FeatureContent = {
       icon: TableIcon,
       body: "Choose your columns, group by stage or company, and sort by date, match or pay. It works like the spreadsheet you know, without the upkeep.",
       visual: ListVisual,
+      fills: true,
+      turn: 14200,
     },
     {
       // Dated events added on an application's page fill the Calendar
@@ -73,12 +79,16 @@ const content: FeatureContent = {
       icon: CalendarCheckIcon,
       body: "Add an interview, an assessment or a deadline to any application. It shows on your calendar, next to the job it belongs to.",
       visual: StageVisual,
+      fills: true,
+      turn: 15200,
     },
     {
       title: "See exactly what you sent",
       icon: PaperPlaneTiltIcon,
       body: "Each application keeps the resume it went out with. Read what the recruiter saw before you walk into the interview.",
       visual: SentResumeVisual,
+      fills: true,
+      turn: 9200,
     },
   ],
   howItWorks: {

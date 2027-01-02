@@ -571,7 +571,7 @@ function Decide({ fix, ...props }: Props & { fix?: boolean }) {
   );
 }
 
-// Auto-submit (ADR 0006, a Developer checkout's policy): Apply presses Submit by itself when the wait is over, unless
+// Auto-submit (ADR 0006, the student's switch in Settings): Apply presses Submit by itself when the wait is over, unless
 // the student cancels first, or submits it now.
 // `refused`: why Submit now was refused (Decide's press).
 function Countdown({ when, submit, refused, ...props }: Props & { when: number; submit: () => void; refused: string }) {

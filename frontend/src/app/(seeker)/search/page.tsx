@@ -10,6 +10,7 @@ import { SEEKER_GUTTER } from "../gutter";
 import { JobPage } from "../jobs/[jobId]/job-page";
 import JobLoading from "../jobs/[jobId]/loading";
 import { RememberFeed } from "../jobs/[jobId]/page-actions";
+import { FeedAside } from "../jobs/feed-aside";
 import { ListingsError, ListingsSkeleton } from "../jobs/listing-card";
 import {
   feedQuery,
@@ -240,6 +241,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
       }
       // So a job's page can come back to these results.
       extras={<RememberFeed />}
+      aside={<FeedAside />}
     >
       <Suspense
         key={key}

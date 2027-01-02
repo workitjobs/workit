@@ -50,25 +50,27 @@ export function OAuthForm({
 }
 
 /** The form's submit button: disabled while the action runs, so a second
- *  click cannot post again, with `pendingLabel` in place of `label`. It
- *  wears a Last Used badge after its label when this browser last signed
- *  in with `provider` (KAN-1114): in the row, not over an edge, where it
- *  covered the button stacked above it on /login. */
+ *  click cannot post again, with `pendingLabel` in place of `label`. With
+ *  `markLastUsed` it wears a Last Used badge after its label when this
+ *  browser last signed in with `provider` (KAN-1114): in the row, not over
+ *  an edge, where it covered the button stacked above it on /login. */
 export function OAuthSubmit({
   icon,
   label,
   pendingLabel,
   provider,
+  markLastUsed = false,
   className,
 }: {
   icon: ReactNode;
   label: string;
   pendingLabel: string;
   provider: SignInMethod;
+  markLastUsed?: boolean;
   className?: string;
 }) {
   const { pending } = useFormStatus();
-  const lastUsed = useLastSignIn() === provider;
+  const lastUsed = useLastSignIn() === provider && markLastUsed;
   return (
     <button type="submit" disabled={pending} className={className}>
       {icon}

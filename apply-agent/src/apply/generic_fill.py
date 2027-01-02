@@ -151,14 +151,16 @@ class GenericFiller:
     set to its last step, so the Orchestrator runs it on OnePage."""
 
     def __init__(self, pick: Pick | None = None, next_button: PickNext | None = None, resume: Path | None = None,
-                 sms_opt_in: bool = False, marketing_opt_in: bool = False, max_steps: int = MAX_STEPS):
+                 sms_opt_in: bool = False, marketing_opt_in: bool = False, max_steps: int = MAX_STEPS,
+                 company: str = ""):
         """`pick` and `next_button` are the model's two small questions (`picker`); without them, what code can't
         match is a Needs-you item, and two possible Nexts a Handoff. `resume` is for a pop-up that asks for it before
-        the form can be used. The opt-ins are the student's policies: the drive guard refuses any other tick."""
+        the form can be used. The opt-ins come from the student's tick settings (apply.tick_settings.opt_ins): the drive guard refuses any other tick."""
         self._pick, self._next_button = pick, next_button
         self._resume = resume
         self._opt_ins = {"sms_opt_in": sms_opt_in, "marketing_opt_in": marketing_opt_in}
         self._max_steps = max_steps
+        self._company = company  # the Posting's, for the engine's attestation check
         self._guard: DriveGuard | None = None
         self._fields: dict[str, Field] = {}  # each question the fill found, by its name
         self._found_at: dict[str, int] = {}  # the step each was found on
@@ -170,7 +172,8 @@ class GenericFiller:
         self._alerts: set[str] = set()  # the alerts the page showed before Apply filled anything
         self._asked: tuple[dict[str, str], Answers] = ({}, {})
         self._attests: set[str] = set()  # the attestations and signatures: the student's own to tick (KAN-676)
-        self.picked: list[tuple[str, str]] = []  # (label, option) of each choice the model picked, for the Record
+        self.model_picks: list[tuple[str, str]] = []  # (label, option) of each choice the model picked, for the Record.
+        # Not `picked`: the Worker calls that name as a method (apply.fillers), and a list there failed every form.
         self.posting_text = ""
         self.names: tuple[str, str] = ("", "")
 
@@ -198,7 +201,7 @@ class GenericFiller:
         on, with what is not yet on the form."""
         labels = {q.name: q.label for q in questions}
         self._asked = (labels, answers)
-        self._attests = fill_engine.attestations(questions)
+        self._attests = fill_engine.attestations(questions, self._company)
         with self._driving(page):
             return self._fill(page, labels, answers)
 
@@ -472,7 +475,7 @@ class GenericFiller:
             return None  # no model's pick (the usage limit's too): the field is the student's, as one code can't match
         if place is None:
             return None
-        self.picked.append((label, options[place]))
+        self.model_picks.append((label, options[place]))
         return options[place]
 
     def _read_back(self, page: Page, field: Field, put) -> object:

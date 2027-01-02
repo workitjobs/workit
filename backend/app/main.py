@@ -176,16 +176,20 @@ async def over_daily_cap(request: Request, exc: daily_caps.OverDailyCap) -> JSON
 async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
     '''
     FastAPI's own 422, except that a non-finite number in the echoed input is
-    sent as a string. Python's JSON parser accepts Infinity and NaN, and the
-    default handler echoes them back into a response that can't encode them,
-    which turns a bad request into a 500.
+    sent as a string, and half a Unicode character ("\\ud800") as its escape.
+    Python's JSON parser accepts all of these, and the default handler echoes
+    them back into a response that can't encode them, which turns a bad
+    request into a 500.
     '''
     def finite(value: float) -> float | str:
         return value if math.isfinite(value) else str(value)
 
+    def encodable(value: str) -> str:
+        return value.encode("utf-8", "backslashreplace").decode("utf-8")
+
     return JSONResponse(
         status_code=422,
-        content={"detail": jsonable_encoder(exc.errors(), custom_encoder={float: finite})},
+        content={"detail": jsonable_encoder(exc.errors(), custom_encoder={float: finite, str: encodable})},
     )
 
 @app.get("/health")

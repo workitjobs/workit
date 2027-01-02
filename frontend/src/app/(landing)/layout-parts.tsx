@@ -19,8 +19,17 @@ import { Arrive } from "./arrive";
 export const NAV_ITEM =
   "text-ink inline-flex items-center gap-1 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-slate-900/[0.04]";
 
-/** The site's `container-page` utility. */
-export const CONTAINER = "mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8";
+/** The page's column: up to 90rem of content (`--page` in globals.css). */
+export const CONTAINER = "mx-auto w-full max-w-(--page) px-4 sm:px-6 lg:px-8";
+
+/** A picture beside its words (a product's rows, a deep dive): halves from
+ *  lg, and from xl the picture takes 7 parts to the words' 5, with a wider
+ *  gap on a big screen. The words keep 30.5rem, or a product's headline
+ *  takes three lines. `PICTURE_FIRST` is the mirrored row. */
+export const WORDS_FIRST =
+  "lg:grid-cols-2 lg:gap-x-16 xl:grid-cols-[minmax(30.5rem,5fr)_minmax(0,7fr)] 2xl:gap-x-24";
+export const PICTURE_FIRST =
+  "lg:grid-cols-2 lg:gap-x-16 xl:grid-cols-[minmax(0,7fr)_minmax(30.5rem,5fr)] 2xl:gap-x-24";
 
 /**
  * A full-width band drawn as a rounded panel inset from the window's edges,
@@ -128,6 +137,13 @@ export function SectionHeading({
   );
 }
 
+/** The search before WorkIt (problem-hub.tsx): a dusty blue, no feature's
+ *  colour and not WorkIt's violet, since its pictures show neither. Muted,
+ *  so the four features' colours arrive just below it. Seen beside a lilac,
+ *  which read as WorkIt's, a clay, which ran into the Tracker's pink, and a
+ *  flat pale blue, which read as unfinished (2026-12-24). */
+export const BEFORE_WORKIT = "#8399bd";
+
 /**
  * A box's four colours, by the feature colour it is asked for: the ground,
  * a neighbour hue for the lower left, a second neighbour for the upper
@@ -150,6 +166,9 @@ export const MESH: Record<string, [ground: string, low: string, high: string, li
   "var(--color-updates)": ["#d655b0", "#ff9274", "#9a6ff2", "#f8c8e8"],
   // WorkIt itself: violet, with blue below and magenta above.
   "var(--color-brand)": ["#7b58ec", "#4f93f6", "#c95fe2", "#cdbffa"],
+  // The search before WorkIt: dusty blue, with a grey teal below and a
+  // grey lilac above.
+  [BEFORE_WORKIT]: [BEFORE_WORKIT, "#9fc3d0", "#a3a0d2", "#dfe8f4"],
 };
 
 /**
@@ -161,6 +180,11 @@ export const MESH: Record<string, [ground: string, low: string, high: string, li
  * strength dropped.
  */
 const STRENGTH = 46;
+
+/** The strength under glass frames (hero-pipeline.tsx, the pictures that
+ *  fill their box): glass needs colour behind it to read as glass. At 85,
+ *  four boxes side by side were louder than the cards. */
+export const GLASS_SKY = 62;
 
 /**
  * A feature's ground for a `StudioBox`: a blend of neighbouring
@@ -178,8 +202,7 @@ const STRENGTH = 46;
  * white is not a gradient worth looking at; the interest is in the blend
  * between neighbours.
  *
- * Nothing writes straight on a box: text sits on a card or a pill
- * (`GroundNote`), so a scene reads the same whatever the ground's
+ * Nothing writes straight on a box: text sits on a card or a pill, so a scene reads the same whatever the ground's
  * strength. A colour with no entry in `MESH` gets the same shape from
  * mixes of itself.
  */

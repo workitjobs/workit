@@ -13,6 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from conftest import hook_command
 
 from apply import ask, cli, rehearsal, send_click
 from apply.adapters import Drive
@@ -136,7 +137,7 @@ def test_ask_mode_lets_the_fixes_through(tmp_path):
 
 def test_the_hook_runs_with_its_flags(tmp_path):
     hooks = json.loads(send_click.settings(sys.executable, ("--ask", "--message=tick I certify that it's true")))["hooks"]
-    run = lambda command, given: subprocess.run(command, shell=True, cwd=tmp_path, capture_output=True, text=True,
+    run = lambda command, given: subprocess.run(hook_command(command), cwd=tmp_path, capture_output=True, text=True,
                                                 input=json.dumps(given), check=True).stdout
     # The after-tool hook keeps what the snapshot showed; the before-tool hook judges by it, with his message.
     run(hooks["PostToolUse"][0]["hooks"][0]["command"],

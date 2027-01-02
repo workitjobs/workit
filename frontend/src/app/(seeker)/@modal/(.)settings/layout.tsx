@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { ApplicationInfo } from "../../settings/application-info/application-info";
 import { allSections } from "../../settings/sections";
 import { SettingsModal } from "../../settings/settings-modal";
 
@@ -15,7 +16,7 @@ export default function SettingsModalLayout({ children }: { children: ReactNode 
   return (
     <>
       {children}
-      <SettingsModal sections={allSections()} />
+      <SettingsModal sections={allSections()} info={<ApplicationInfo />} />
     </>
   );
 }

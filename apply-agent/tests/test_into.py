@@ -31,7 +31,8 @@ def window(tmp_path):
 
 def test_the_window_lists_itself_for_lisul_only(window):
     board, _, folder, path = window
-    assert oct(path.stat().st_mode & 0o777) == "0o600"
+    if os.name == "posix":  # Windows has no Unix modes: the file is in the user's own folder
+        assert oct(path.stat().st_mode & 0o777) == "0o600"
     assert into.windows(folder) == [{"url": board.url, "token": board.token, "pid": os.getpid()}]
 
 

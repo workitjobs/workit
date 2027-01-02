@@ -72,7 +72,7 @@ GIVEAWAY = re.compile(r"""\b(?:
   | as\ an\ AI
 )\b""", re.IGNORECASE | re.VERBOSE)
 # The tools that fill the application (Lisul, 2026-11-26): an answer naming one says it was automated, so it is
-# held at every Safety level, even when a Story bank line names one (a project of the applicant's own).
+# held whatever the settings, even when a Story bank line names one (a project of the applicant's own).
 TOOLS = re.compile(r"\b(?:WorkIt|auto[- ]?appl(?:y|ying|ied)|fill[- ]engine|Apply agent|autofill extension)\b",
                    re.IGNORECASE)
 # An opinion, preference or personality question (the answer_opinion_questions policy answers it from the closest
@@ -744,7 +744,7 @@ def asks_opinion(q: Question) -> bool:
 
 def closest(q: Question, profile: ApplicantProfile | None) -> bool:
     """Whether `q` is answered from the closest backed facts, never asked: an opinion question under the
-    answer_opinion_questions policy (the Safety level's balanced and full_auto)."""
+    answer_opinion_questions policy (on by default since KAN-1037)."""
     return profile is not None and profile.policy("answer_opinion_questions") is True and asks_opinion(q)
 
 

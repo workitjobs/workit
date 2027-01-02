@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 from pathlib import Path
 
 import pytest
@@ -133,6 +134,20 @@ KINDS: dict[str, Kind] = {
 }
 
 
+def hook_command(command: str) -> list[str]:
+    """The argv that runs a Claude Code hook's command as Claude Code does: in sh on macOS and Linux, in Git Bash on
+    Windows, which it finds beside git (code.claude.com/docs/en/hooks, "shell"). Not cmd.exe, which shell=True
+    starts there, and not the first bash on PATH, which can be WSL's."""
+    if os.name == "posix":
+        return ["/bin/sh", "-c", command]
+    git = shutil.which("git")
+    bash = next((folder / "bin" / "bash.exe" for folder in Path(git).resolve().parents
+                 if (folder / "bin" / "bash.exe").is_file()), None) if git else None
+    if bash is None:
+        pytest.skip("no Git Bash: Claude Code on Windows runs hooks in it")
+    return [str(bash), "-c", command]
+
+
 def research_form(company: str) -> tuple[list[Question], Posting]:
     form = RESEARCH_FORMS[company]
     questions = []
@@ -220,6 +235,10 @@ def no_network(request):
         pytest.fail("Reached past loopback:\n" + "\n".join(tried), pytrace=False)
 
 
+# The longest wait on a helper an earlier test left running: a test's stand-in model waits 5 s at most.
+HELPER_WAIT = 10
+
+
 @pytest.fixture(autouse=True)
 def data_folder() -> Path:
     """Each test runs on a fresh copy of the Test Person sample data in APPLY_HOME, with the
@@ -227,7 +246,12 @@ def data_folder() -> Path:
     files, briefs, the ledger, Story bank answers) is gone by the next test."""
     if home.HOME.resolve() != TEST_HOME:  # never anything but the folder this run made
         pytest.exit(f"Refusing to delete {home.HOME}: it is not the tests' own data folder.", 2)
-    shutil.rmtree(home.HOME, ignore_errors=True)
+    # An earlier test's dropped helper (stuck.beside) runs on after its test and reads the Story bank: on Windows,
+    # which deletes no open file, the rmtree below then failed the next test (test_fill_while_writing, 2026-12-24).
+    for helper in [t for t in threading.enumerate() if t.name == "beside"]:
+        helper.join(HELPER_WAIT)
+    if home.HOME.exists():  # an error names the file: Windows deletes no file a process still holds open
+        shutil.rmtree(home.HOME)
     shutil.copytree(home.SAMPLE, home.HOME)
     shutil.copy(FIXTURES / "story-bank.md", home.STORY_BANK)
     home.WORKIT = None  # a Developer command's files, unless the test makes them WorkIt Auto Apply's

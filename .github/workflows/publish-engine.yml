@@ -36,7 +36,7 @@ jobs:
     environment: auto-apply-desktop
     steps:
       # fill-engine is private: the default GITHUB_TOKEN can't read it.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0
@@ -52,18 +52,18 @@ jobs:
 
       # The app downloads the engine minified, as the WorkIt extension ships it (2026-11-28): publish_engine runs the
       # store build's esbuild, pinned by its lockfile, and checks the result in Node before it signs.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
       - name: Install the store build's esbuild
         run: npm ci --prefix autofiller_extension/store --ignore-scripts
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@v7
 
       - name: Install the backend
         working-directory: backend

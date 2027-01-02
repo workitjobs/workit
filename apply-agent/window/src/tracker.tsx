@@ -6,7 +6,8 @@
 //
 // What differs from the website, and why:
 // - Every row's Status is Applied, a pill with no menu: the window can't move a stage.
-// - A row opens nothing, so it takes no hover tint. The window has no WorkIt id for an application, so a row's Open on
+// - A row opens nothing, but takes the hover tint all the same (KAN-1174, the user's call: with none, the eye lost its
+//   row on the way to the ⋯ at the far side). The window has no WorkIt id for an application, so a row's Open on
 //   WorkIt opens the Tracker searched for its company (query.ts's ?q=), where its row is.
 // - No filters or Table Settings: with three columns there is nothing to filter, group or hide.
 import { ArrowSquareOutIcon, ArrowsDownUpIcon, CheckIcon, CloudSlashIcon, DotsThreeIcon, FlagIcon, MagnifyingGlassIcon, PaperPlaneTiltIcon } from "@phosphor-icons/react";
@@ -193,7 +194,7 @@ function Table({ rows, app, tracker, bars = 0 }: { rows: Job[]; app: AppMethods;
 
 const Bar = ({ className }: { className: string }) => <span aria-hidden className={cx("block animate-pulse rounded-control bg-hover", className)} />;
 
-// One application. It greys while its menu is open, so the eye keeps its place. Report a problem opens its form in a
+// One application. It greys under the pointer and while its menu is open, so the eye keeps its place. Report a problem opens its form in a
 // row of its own under it, across the table.
 function Row({ job, app, tracker, now }: { job: Job; app: AppMethods; tracker: string; now: number }) {
   const [reporting, setReporting] = useState(false);
@@ -205,7 +206,7 @@ function Row({ job, app, tracker, now }: { job: Job; app: AppMethods; tracker: s
   const actions = !!tracker || reportable;
   return (
     <>
-      <tr className={cx("border-t border-border", open && "bg-hover")}>
+      <tr className={cx("border-t border-border transition-colors hover:bg-hover", open && "bg-hover")}>
         <td className={TD}>
           <div className="flex min-w-0 items-center gap-3">
             <Logo company={job.company} src={job.source} size="md" />
@@ -288,7 +289,8 @@ function Menu({ label, open, setOpen, children }: { label: string; open: boolean
   };
   return (
     <div ref={root} className="relative inline-block" onKeyDown={keys}>
-      <button ref={button} aria-label={label} aria-haspopup="menu" aria-expanded={open} className={GLYPH} onClick={() => setOpen(!open)}>
+      {/* Two steps darker than the row's hover grey (KAN-1174): in GLYPH's own, the ⋯ had no fill a hovered row could show, and one step (--color-selected) was too faint. The card edge's grey is the next neutral the tokens have. */}
+      <button ref={button} aria-label={label} aria-haspopup="menu" aria-expanded={open} className={cx(GLYPH, "hover:bg-border-surface aria-expanded:bg-border-surface aria-expanded:text-ink")} onClick={() => setOpen(!open)}>
         <DotsThreeIcon weight="bold" className="size-5" />
       </button>
       {open && (

@@ -215,8 +215,8 @@ def test_a_choice_among_many_options_is_searched_for_and_reads_back():
 def test_a_texts_consent_under_the_phone_field_is_asked_and_lisul_gives_it(data_folder):
     # Patreon (seen live, 2026-10-20): Ashby puts the consent's radios under
     # Phone, not among the form's fields, so it was never asked or ticked.
-    # Lisul says yes to texts (sms_opt_in in his policies); the default is no.
-    (data_folder / "policies.yaml").write_text("sms_opt_in: true\n")
+    # Lisul says yes to texts (tick.texts, on by default since KAN-1037).
+    (data_folder / "policies.yaml").write_text("tick: {texts: true}\n")
     filler = AshbyFiller()
     profile = ApplicantProfile.load(FIXTURES / "planner-profile.yaml")
     with FakeJobServer(PATREON_FORM) as server:

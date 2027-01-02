@@ -16,8 +16,11 @@ import { cn } from "./cn.ts";
  * A quiet band (2026-11-10): a fold (the chevron turns while it is shut),
  * an optional glyph in its colour (a stage's), the name in ink and its
  * count, centred on the row's light band (`--color-well` at half, open or
- * folded alike), with the group's own action at
- * the right (Remove All on Posting Closed). A pill around the name was as
+ * folded alike), with a group's own action at the right. No page here has
+ * one: Remove All stood there on Posting Closed, far from the jobs it
+ * removed, until those got a row of their own (2026-12-25,
+ * components/closed-postings-row.tsx). WorkIt for Mac's queue still draws it
+ * (apply-agent/window/src/queue-table.tsx). A pill around the name was as
  * loud as the rows it heads, and heavier padding on top sat the words on
  * the band's floor.
  *

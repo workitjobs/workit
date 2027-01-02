@@ -209,18 +209,31 @@ export function engineCaller(run) {
 }
 
 /**
- * How WorkIt answers the questions no student fact covers. Nothing here is a
- * student's choice made for them: pay, defense roles, consent boxes and
- * cover letters stay the student's to answer. "How did you hear about this
- * job?" is WorkIt (a free-text box); a list takes WorkIt, else LinkedIn, in
- * whatever wording it gives them, before the careers site and "Job Board"
- * (Workday's prompt is searched for each in turn). WorkIt lists US roles
- * only, so a question about working abroad is No (us_roles_only).
+ * How WorkIt answers the questions no student fact covers. Pay, defense
+ * roles and cover letters stay the student's to answer. "How did you hear
+ * about this job?" is WorkIt (a free-text box); a list takes WorkIt, else
+ * LinkedIn, in whatever wording it gives them, before the careers site and
+ * "Job Board" (Workday's prompt is searched for each in turn). WorkIt lists
+ * US roles only, so a question about working abroad is No (us_roles_only).
+ * `tick` is the kinds of box the engine may tick (KAN-1037): WorkIt Auto
+ * Apply's defaults (apply-agent/policies.default.yaml), every kind but
+ * marketing and background checks. A box that names a kind left off, or one
+ * the engine doesn't know, stays the student's; an opt-in left off is
+ * answered No. The engine never ticks a legal waiver or a confidentiality
+ * agreement, and ticks a required box that only states the profile's facts.
  */
 export const POLICIES = {
   how_heard: { first: ["WorkIt", "LinkedIn"], prefer: ["job board", "other"], text: "WorkIt" },
-  marketing_opt_in: false,
-  sms_opt_in: false,
+  tick: {
+    privacy: true,
+    truth: true,
+    policies: true,
+    texts: true,
+    job_alerts: true,
+    marketing: false,
+    checks: false,
+    signatures: true,
+  },
   high_stakes_job_systems: [],
   us_roles_only: true,
 };

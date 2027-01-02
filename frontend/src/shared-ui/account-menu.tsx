@@ -60,11 +60,10 @@ import {
  * are actions (`onSelect`), and its Sign Out can be off with a reason
  * (`signOutNote`: Apply refuses it while a run goes).
  *
- * The dropdown itself is stock shadcn (./dropdown-menu.tsx) — unedited, so
- * `shadcn add` can regenerate it. It looks like WorkIt because globals.css maps
- * shadcn's role names onto WorkIt's tokens (--popover is --color-panel, and the
- * highlighted row's --accent is --color-hover), not because it was
- * restyled here.
+ * The dropdown is the shared menu (./dropdown-menu.tsx), and its rows and
+ * corner are every menu's (KAN-1161). It looks like WorkIt because globals.css
+ * maps shadcn's role names onto WorkIt's tokens (--popover is --color-panel,
+ * and the highlighted row's --accent is --color-hover).
  */
 export type AccountMenuItem = {
   label: string;
@@ -154,8 +153,15 @@ export function AccountMenu({
           anchored to its start would hang off the right edge. The width
           override replaces the stock w-(--anchor-width), which would otherwise
           size the menu to the 32px avatar and leave min-w-32 to rescue it;
-          224px fits a name and an email beside the header's photo. */}
-      <DropdownMenuContent align="end" sideOffset={8} className="w-56">
+          224px fits a name and an email beside the header's photo. A
+          passed-in trigger is a pill about that wide from lg, so there the
+          menu takes its width and the two share both edges. The 12px corner
+          is the rows' 6px plus the 6px round them. */}
+      <DropdownMenuContent
+        align="end"
+        sideOffset={8}
+        className={cn("w-56", children && "lg:w-(--anchor-width) lg:min-w-56")}
+      >
         {/* Who you are, unless the trigger already says so. A passed-in
             trigger (the seeker's) prints the name and email beside the photo
             from lg, so repeating them atop the menu there is noise; below lg
@@ -164,7 +170,7 @@ export function AccountMenu({
             needs it. */}
         {name && (
           <div className={cn(children && "lg:hidden")}>
-            <div className="flex items-center gap-2.5 px-2 py-1.5">
+            <div className="flex items-center gap-2.5 px-2.5 py-1.5">
               <Avatar name={name} src={src} className="text-note size-8" />
               <div className="min-w-0">
                 <p className="text-label text-ink truncate">{name}</p>
@@ -189,11 +195,12 @@ export function AccountMenu({
           ),
         )}
 
-        {/* A rule between the rows and Sign Out, so the one row that ends
-            the session stands apart from the ones that go somewhere. */}
+        {/* No rule above Sign Out (KAN-1161): in a menu of two or three rows
+            it cut the menu in half, and the icon and the words already say
+            which row ends the session. The one rule left is the header's,
+            between who you are and what you can click. */}
         {onSignOut ? (
           <>
-            {items.length > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem
               disabled={!!signOutNote}
               onClick={() => {
@@ -206,19 +213,16 @@ export function AccountMenu({
               {signOutLabel}
             </DropdownMenuItem>
             {signOutNote && (
-              <p className="text-note text-ink-meta px-2 pb-1.5 pl-8">{signOutNote}</p>
+              <p className="text-note text-ink-meta pr-2.5 pb-1.5 pl-8.5">{signOutNote}</p>
             )}
           </>
         ) : (
-          <>
-            {items.length > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuItem render={<LinkAs href="/login" />}>
-              <span className="text-ink flex shrink-0">
-                <SignInIcon aria-hidden className="size-4" />
-              </span>
-              Sign In
-            </DropdownMenuItem>
-          </>
+          <DropdownMenuItem render={<LinkAs href="/login" />}>
+            <span className="text-ink flex shrink-0">
+              <SignInIcon aria-hidden className="size-4" />
+            </span>
+            Sign In
+          </DropdownMenuItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

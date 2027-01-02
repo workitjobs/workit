@@ -10,6 +10,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { CompanyLogo } from "@/components/company-logo";
+import { Cursor } from "@/components/cursor";
 import { cn } from "@/lib/cn";
 import { brandfetchLogo } from "@/lib/job-logo";
 
@@ -22,7 +23,7 @@ import "./queue-scene.css";
  * (2026-12-21: one Rive file per scene, a white card of rows on a gradient
  * box, a pointer doing the one thing the scene is about), in HTML and CSS,
  * so the words stay text and the parts stay the app's. The Auto Apply
- * feature page shows it, in its `onMac` section (through
+ * feature page shows it, in its `onDesktop` section (through
  * app/(landing)/features/animations.tsx); it was first on the signed-in
  * Desktop App tab, removed the same day, since /download sells the app
  * and the feature page explains the feature (2026-12-21).
@@ -99,8 +100,9 @@ const ROWS = [
 // --- The timeline -------------------------------------------------------
 
 /** One frame: each row's phase, the row the pointer is on (null: away),
- *  whether it is pressing, and whether the steps are faded for the reset. */
-type Frame = { phases: Phase[]; at: number | null; down: boolean; fading: boolean };
+ *  whether it is over that row's button and pressing it, and whether the
+ *  steps are faded for the reset. */
+type Frame = { phases: Phase[]; at: number | null; over: boolean; down: boolean; fading: boolean };
 
 const LOOP = 16;
 const START: Phase[] = ["filling", "filling", "filling", "queued"];
@@ -108,7 +110,14 @@ const START: Phase[] = ["filling", "filling", "filling", "queued"];
 /** The pointer moves to a row's button, presses it 0.6 s later, and lets go,
  *  which moves the row on. */
 const press = (t: number, row: number, to: Phase): [number, (f: Frame) => void][] => [
-  [t, (f) => void (f.at = row)],
+  [
+    t,
+    (f) => {
+      f.at = row;
+      f.over = false;
+    },
+  ],
+  [t + 0.4, (f) => void (f.over = true)],
   [t + 0.6, (f) => void (f.down = true)],
   [
     t + 0.75,
@@ -117,6 +126,8 @@ const press = (t: number, row: number, to: Phase): [number, (f: Frame) => void][
       f.phases[row] = to;
     },
   ],
+  // The button has gone.
+  [t + 1, (f) => void (f.over = false)],
 ];
 const set =
   (row: number, to: Phase) =>
@@ -154,7 +165,7 @@ const FRAMES: { t: number; frame: Frame }[] = BEATS.reduce(
     change(next);
     return [...all, { t, frame: next }];
   },
-  [{ t: 0, frame: { phases: START, at: null, down: false, fading: false } as Frame }],
+  [{ t: 0, frame: { phases: START, at: null, over: false, down: false, fading: false } as Frame }],
 );
 /** The finished frame: all four submitted, the pointer away. */
 const FINISHED = FRAMES.findIndex(({ t }) => t === 12.0);
@@ -366,19 +377,11 @@ function Acts({ phase, pressed }: { phase: Phase; pressed: boolean }) {
   );
 }
 
-/** The student's pointer, a plain arrow. */
-function Pointer({ down, shown }: { down: boolean; shown: boolean }) {
+/** The student's pointer: an arrow on its way, a hand over a button. */
+function Pointer({ over, down, shown }: { over: boolean; down: boolean; shown: boolean }) {
   return (
     <span data-shown={shown || undefined} data-down={down || undefined} className="qs-pointer">
-      <svg viewBox="0 0 14 20" className="h-[1.375em] w-auto">
-        <path
-          d="M1 1v15.5l4.2-4 3 6.6 2.7-1.2-3-6.5H13.5Z"
-          fill="#0f172a"
-          stroke="#fff"
-          strokeWidth="1.4"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <Cursor shape={over ? "hand" : "arrow"} className="text-[0.9em]" />
     </span>
   );
 }
@@ -452,7 +455,7 @@ export function QueueScene({ className }: { className?: string }) {
           ))}
         </ul>
         <span ref={pointer} className="qs-pointer-track">
-          <Pointer down={frame.down} shown={frame.at != null && !frame.fading} />
+          <Pointer over={frame.over} down={frame.down} shown={frame.at != null && !frame.fading} />
         </span>
       </div>
     </div>

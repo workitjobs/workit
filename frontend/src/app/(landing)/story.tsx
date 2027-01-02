@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/rea
 import { cn } from "@/lib/cn";
 
 import { FitScale } from "./fit";
-import { useLoopsHeld } from "./hooks";
+import { useLoopsHeld, useMounted } from "./hooks";
 
 /**
  * A product tour stop told as a short story that loops a scene at a time,
@@ -95,12 +95,16 @@ export function Story<Id extends string>({
     return () => window.clearTimeout(timer);
   }, [inView, reduceMotion, held, step, tick, go, scenes, onEnd]);
 
-  const shown = reduceMotion
-    ? Math.max(
-        0,
-        scenes.findIndex((s) => s.id === rest),
-      )
-    : step;
+  // The server cannot know the visitor's setting and draws the first scene,
+  // so hydration must draw it too: the rest scene waits for the mount.
+  const mounted = useMounted();
+  const shown =
+    mounted && reduceMotion
+      ? Math.max(
+          0,
+          scenes.findIndex((s) => s.id === rest),
+        )
+      : step;
   const scene = scenes[shown];
 
   // Where Fit draws the story smaller (a phone draws it at about 0.66),

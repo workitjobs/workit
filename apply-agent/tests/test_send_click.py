@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 import pytest
+from conftest import hook_command
 
 from apply import send_click
 
@@ -33,7 +34,7 @@ def test_claude_runs_it_as_a_hook_from_any_folder(tmp_path):
     [hook] = json.loads(send_click.settings(sys.executable))["hooks"]["PreToolUse"]
     call = {"tool_name": CLICK, "tool_input": {"element": "Submit application"}}
 
-    out = subprocess.run(hook["hooks"][0]["command"], shell=True, cwd=tmp_path, input=json.dumps(call),
+    out = subprocess.run(hook_command(hook["hooks"][0]["command"]), cwd=tmp_path, input=json.dumps(call),
                          capture_output=True, text=True, check=True).stdout
 
     assert hook["matcher"] == send_click.ACTS

@@ -1,5 +1,5 @@
 """Draw the DMG window's background (KAN-950): assets/dmg-background.png and its @2x copy, white fading to a faint
-violet, with WorkIt's violet arrow between the app's icon and Applications where build_app.DMG_LAYOUT puts them.
+violet, with WorkIt's violet arrow between the app's icon and Applications where build_mac.DMG_LAYOUT puts them.
 
     uv run --no-project --with pillow python scripts/dmg_background.py      (from apply-agent/)
 
@@ -7,7 +7,7 @@ Run it after a change to DMG_LAYOUT, and commit both pictures. Pillow draws them
 Apply's. It draws at four times the size and scales down, for smooth edges.
 """
 
-import build_app as build  # DMG_LAYOUT and the pictures' path, kept in one place
+import build_mac as build  # DMG_LAYOUT and the pictures' path, kept in one place
 from PIL import Image, ImageDraw
 
 SCALE = 4

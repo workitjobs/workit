@@ -19,7 +19,7 @@ import { LiveForm } from "./live.tsx";
 import { AutoApply, Queue } from "./progress.tsx";
 import { Report } from "./report.tsx";
 import { topOnSwitch } from "./scroll.ts";
-import { Mode, Settings, useSettings } from "./settings.tsx";
+import { Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Applied } from "./tracker.tsx";
 import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
@@ -34,9 +34,10 @@ type Page = "home" | "progress" | "applied" | "find" | "answers" | "accounts" | 
 // Each page as the website's address for it, which lights its row on the shared rail (KAN-944, D36). Settings lights
 // none, as the website's Settings, a dialog over the page, lights none.
 const PATH: Record<Exclude<Page, "site">, string> = { find: "/jobs", progress: "/auto-apply", answers: "/auto-apply/info", accounts: "/auto-apply/accounts", home: "/auto-apply/to-do", applied: "/applications", todos: "/todos", settings: "/settings" };
-// The website's moves that go to a page the window draws itself: Auto Apply's Queue, which acts on this Mac (D36). Every
-// other page of the website's, Application Info under it too, stays the website's.
-const OWN_PAGES = ["/auto-apply"];
+// The website's moves that go to a page the window draws itself (D36): Auto Apply's Queue, which acts on this Mac, and
+// Job-Site Accounts, whose passwords are on this Mac (the tab the website draws only in the app). Every other page of
+// the website's, Application Info under Auto Apply too, stays the website's.
+const OWN_PAGES = ["/auto-apply", "/auto-apply/accounts"];
 // The bar's title, as the website's (its (seeker)/bar-title.tsx): the section's name, the page's h1 on a section's own
 // page and a plain line over a page that has its own h1 (the to-do page, Tracker's Applied, Settings, To-dos).
 const TITLE: Record<Exclude<Page, "site">, [string, boolean]> = { find: ["Jobs", true], progress: ["Auto Apply", true], answers: ["Auto Apply", true], accounts: ["Auto Apply", true], home: ["Auto Apply", false], applied: ["Tracker", false], todos: ["To-dos", false], settings: ["Settings", false] };
@@ -178,6 +179,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     const path = href.split(/[?#]/)[0];
     const under = (p: string) => path === p || path.startsWith(`${p}/`);
     if (under("/todos") && todosOn) return setPage("todos");
+    if (under("/auto-apply/accounts") && app.accounts) return setPage("accounts");
     if (under("/auto-apply") && !under("/auto-apply/info")) return toQueue();
     const own = under("/jobs") || under("/search") ? jobs ?? toQueue
       : under("/applications") ? () => setPage("applied")
@@ -258,12 +260,7 @@ export function App({ bridge }: { bridge: Bridge }) {
               pathname={site ? sitePath : PATH[page]}
               linkAs={WindowLink}
               brand={<RailMark href="/home" LinkAs={WindowLink} className="[html[data-lights]_&]:hidden" />}
-              foot={
-                <>
-                  <Mode app={app} settings={settings} />
-                  <UsageMeter usage={usage} run={state?.run} />
-                </>
-              }
+              foot={<UsageMeter usage={usage} run={state?.run} />}
             />
           </div>
           <div className={SHELL_COLUMN}>
@@ -285,8 +282,10 @@ export function App({ bridge }: { bridge: Bridge }) {
                 here stays clear, so the website shows through where a menu of the window's raises this page over it. */}
             {site && siteOut ? (
               <main id="content" tabIndex={-1} className="flex flex-1 items-center justify-center bg-app px-6 outline-none!">
-                <EmptyState Icon={SignInIcon} title="WorkIt's pages aren't signed in" titleAs="h2">
-                  The website's pages in this window need a sign-in of their own, which isn't built yet. For this try-out, sign them in from a terminal: <code>uv run apply window site-sign-in</code>.
+                {/* The website's page went to its sign-in: WorkIt gave no code for the hand-over, or the page's own
+                    session ended. The next press of a row hands over again (Bridge.show_site; 30 s after a failure). */}
+                <EmptyState Icon={SignInIcon} title="This Page Isn't Signed In" titleAs="h2">
+                  WorkIt couldn't sign this page in. Try again in a minute. If it still doesn't open, sign out and sign in again.
                 </EmptyState>
               </main>
             ) : site ? (
@@ -308,7 +307,7 @@ export function App({ bridge }: { bridge: Bridge }) {
                   {page === "answers" ? (
                     <AnswersPage bridge={bridge} />
                   ) : page === "accounts" ? (
-                    <JobSiteAccounts app={app} />
+                    <JobSiteAccounts app={app} bridge={bridge} />
                   ) : (
                     <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
                   )}
@@ -386,7 +385,7 @@ function Paused({ usage, run }: { usage: Usage | null; run?: Run }) {
 }
 
 // Usage, today's AI, at the rail's foot (2026-12-02, the user's picks, and its name, "Usage": a ring round Auto Apply's bolt, since Auto Apply is what
-// spends it, then the rail's foot, where there is room, with Mode above it). The ring fills as the day's AI is used,
+// spends it, then the rail's foot, where there is room). The ring fills as the day's AI is used,
 // amber from 80%; never a number on the rail, which read as a quota. A press opens the bell's own popover
 // (shared-ui/popover.tsx) beside the rail: what is left in words, when it starts again, and what the limit means.
 const RING = 2 * Math.PI * 12; // the ring's length: r 12 in a 28px box
@@ -416,7 +415,7 @@ function UsageMeter({ usage, run }: { usage: Usage | null; run?: Run }) {
         {/* The share used as a number and when it resets in grey at the top right, as Claude's own usage reads (the
             user's call, 2026-12-03, reversing 2026-12-02's words-only "less than half left", which said too little). */}
         <div className="flex items-baseline justify-between gap-4 border-b border-border-subtle px-3 py-2.5">
-          <PopoverTitle className="text-subtitle text-ink">Usage</PopoverTitle>
+          <PopoverTitle className="text-subtitle font-semibold text-ink">Usage</PopoverTitle>
           <span className="text-note text-ink-meta">{resetWords(usage)}</span>
         </div>
         <div className="px-3 py-2.5">

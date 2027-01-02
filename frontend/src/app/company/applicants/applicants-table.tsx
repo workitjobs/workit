@@ -26,6 +26,7 @@ const helper = createColumnHelper<typeof FEATURES, Applicant>();
 const columns = helper.columns([
   helper.display({
     id: "select",
+    meta: { className: "pr-0" },
     header: ({ table }) => <SelectAllHeader table={table} />,
     cell: ({ row }) => <SelectRowCell row={row} label={row.original.name} />,
   }),

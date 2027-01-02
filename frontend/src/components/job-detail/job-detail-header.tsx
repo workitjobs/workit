@@ -24,6 +24,9 @@ type JobDetailHeaderProps = {
    *  leaves this off and keeps "Posted …". The day is the viewer's own, set
    *  in the browser by `ClosesOn`, since `closesAt` is a full timestamp. */
   showDeadline?: boolean;
+  /** What the company line ends on, in place of the posting's own day: when a
+   *  closed one closed (an application's page). */
+  timing?: ReactNode;
   /** The status badge and Edit on the company side, at the company line's
    *  right end. The seeker page passes its bare glyphs (Save and the like,
    *  `JobCardActions`); its buttons are `buttons`, a row of their own under
@@ -88,6 +91,7 @@ export function JobDetailHeader({
   tile,
   companyHref,
   showDeadline = false,
+  timing: given,
   actions,
   rail,
   titleAs: Title = "h1",
@@ -95,14 +99,15 @@ export function JobDetailHeader({
   buttons,
 }: JobDetailHeaderProps) {
   const timing =
-    showDeadline && posting.closesAt ? (
+    given ??
+    (showDeadline && posting.closesAt ? (
       <ClosesOn iso={posting.closesAt} />
     ) : posting.postedAt ? (
       formatPosted(posting.postedAt)
     ) : (
       // A live posting its board never dated, as its card says.
       "Post date not listed"
-    );
+    ));
 
   const top = (
     <div className="min-w-0">

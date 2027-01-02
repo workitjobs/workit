@@ -363,8 +363,8 @@ def test_the_desk_copies_reveals_and_opens_with_no_click(tmp_path, monkeypatch):
     desk.reveal(Path("/a/folder"), "darwin")  # each OS's own way: test_each_os.py
     desk.open_chrome(EXTENSIONS_PAGE)  # each OS's start, in front: test_each_os.py
     assert calls[0] == (["copy"], "/a/folder")  # pyperclip: the clipboard on every OS
-    assert calls[1] == (["open", "-R", "/a/folder"], None)
-    assert calls[2][0][:2] == ["/Chrome", f"--user-data-dir={seed}"] and calls[2][0][-1] == EXTENSIONS_PAGE
+    assert calls[1] == (["open", "-R", str(Path("/a/folder"))], None)  # Windows prints it with "\\"
+    assert calls[2][0][:2] == [str(Path("/Chrome")), f"--user-data-dir={seed}"] and calls[2][0][-1] == EXTENSIONS_PAGE
     assert calls[2][1] == {"front": True}
     assert not any(a.startswith(("--remote-debugging", "--enable-automation", "--headless", "--load-extension"))
                    for a in calls[2][0])
@@ -398,6 +398,7 @@ def test_the_desk_asks_the_seeds_chrome_to_quit_and_never_kills_it(tmp_path, mon
         chrome.wait()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows' Chrome makes no SingletonLock (P3): chrome_pid reads the processes' arguments there")
 def test_the_desk_does_not_trust_a_lock_whose_pid_is_another_program(tmp_path):
     """Fault: chrome_pid trusts any live PID that the lock names. A Chrome that crashed left its lock, and the
     PID went to another program: then the seed's Chrome looks open, and every Worker profile in use."""
@@ -406,6 +407,7 @@ def test_the_desk_does_not_trust_a_lock_whose_pid_is_another_program(tmp_path):
     assert Desk(tmp_path / "none").chrome() is None
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows' Chrome makes no SingletonLock (P3): chrome_pid reads the processes' arguments there")
 def test_the_desk_knows_the_seeds_own_chrome(tmp_path, monkeypatch):
     seed = tmp_path / "plain-seed"
     seed.mkdir()

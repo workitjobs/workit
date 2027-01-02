@@ -1,5 +1,7 @@
 import type { ComponentType } from "react";
 
+import type { FaqItem } from "../faq-list";
+
 /**
  * One feature page's copy and visuals, in its own file under `content/`
  * (feature-page.tsx draws every page from one of these). The page's name,
@@ -26,15 +28,15 @@ export type FeatureContent = {
   animation: ComponentType;
   /** Three or four deep dives, text beside a visual, sides alternating. */
   sections: FeatureSection[];
-  /** The feature on WorkIt for Mac, the desktop app, after the deep dives:
+  /** The feature in the desktop app, after the deep dives:
    *  a centred heading and line over a scene of the app's own window, and
    *  a link to the Download page. Only Auto Apply has one (KAN-1126). Its
    *  claims are the app's, so its words name the app. `scene` is a client
    *  component from `../animations`, as `animation` is. */
-  onMac?: { title: string; body: string; scene: ComponentType };
+  onDesktop?: { title: string; body: string; scene: ComponentType };
   /** "How it works": three or four steps, in order. */
   howItWorks: { title: string; steps: { title: string; body: string }[] };
-  faqs: { question: string; answer: string }[];
+  faqs: FaqItem[];
   /** The closing call to action, above the sign-up buttons. */
   cta: { title: string; subtitle: string };
 };
@@ -52,4 +54,10 @@ export type FeatureSection = {
    *  animation is: no deep dive ships an empty tile. A server component;
    *  a client one would come from `../animations`, as `animation` does. */
   visual: ComponentType;
+  /** The picture fills its box, plays and loops (visuals/scene.tsx), rather
+   *  than a still scene `Fit` scales into the middle of it. */
+  fills?: boolean;
+  /** How long its row stays open on the home page, in ms, where the
+   *  picture needs longer than the others (product-accordion.tsx). */
+  turn?: number;
 };

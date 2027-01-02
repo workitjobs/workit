@@ -5,6 +5,7 @@ Tectonic and skip without it."""
 
 import asyncio
 import dataclasses
+import functools
 import uuid
 
 import pytest
@@ -246,9 +247,11 @@ def test_the_check_subtracts_measured_heights_and_counts_what_the_glue_can_give(
 
 
 async def _draw(view):
-    return await asyncio.to_thread(render, view, sample.IDENTITY, "jakes")
+    # One pass, no bookmarks: as the app draws every page Fit measures
+    return await asyncio.to_thread(render, view, sample.IDENTITY, "jakes", bookmarks=False)
 
 
+@functools.cache  # the same ids each time, so a page already compiled is not compiled again
 def _long(extra: int) -> ResumeView:
     """Jake's sample with `extra` more bullets on every entry and its jobs
     and projects twice over: two to four pages."""
@@ -279,11 +282,11 @@ def test_fit_reaches_one_page_in_two_renders_and_cuts_at_most_one_item_too_many(
         assert len(renders) <= 3, extra
         # Showing the last two cuts again runs over: the prediction stopped
         # at most one cut past the page's need
-        steps = plan(view, None, Page(render(view, sample.IDENTITY, "jakes"), view))
+        steps = plan(view, None, Page(render(view, sample.IDENTITY, "jakes", bookmarks=False), view))
         made = [c for step in steps for c in step][:len(cuts)]
         assert made == cuts
         back = apply_cuts(view, cuts[:-2])
-        assert render(back, sample.IDENTITY, "jakes").page_count == 2, extra
+        assert render(back, sample.IDENTITY, "jakes", bookmarks=False).page_count == 2, extra
 
 
 def _through_the_editor(rendered: Rendered) -> Rendered:
@@ -305,7 +308,7 @@ def test_the_editor_cycle_by_cycle_cuts_what_fit_cuts():
     for extra in (0, 3, 8):
         view = _long(extra)
         cuts, _ = asyncio.run(fit(view, None, _draw))
-        first = _through_the_editor(render(view, sample.IDENTITY, "jakes"))
+        first = _through_the_editor(render(view, sample.IDENTITY, "jakes", bookmarks=False))
         made: list[Cut] = []
         now, taken = None, 0
         while True:
@@ -313,14 +316,14 @@ def test_the_editor_cycle_by_cycle_cuts_what_fit_cuts():
             if not more:
                 break
             made += more
-            now = _through_the_editor(render(apply_cuts(view, made), sample.IDENTITY, "jakes"))
+            now = _through_the_editor(render(apply_cuts(view, made), sample.IDENTITY, "jakes", bookmarks=False))
         assert made == cuts, extra
         assert now is not None and now.page_count == 1
 
 
 def test_the_editor_cuts_nothing_from_a_one_page_resume():
     _tectonic_or_skip()
-    first = _through_the_editor(render(sample.VIEW, sample.IDENTITY, "jakes"))
+    first = _through_the_editor(render(sample.VIEW, sample.IDENTITY, "jakes", bookmarks=False))
     assert next_cuts(sample.VIEW, None, first, None, 0) == ([], 0)
 
 
@@ -335,7 +338,7 @@ def test_a_dragged_section_order_cuts_about_as_much_as_the_default_order():
         page = PageSettings(section_order=order)
 
         async def draw(v):
-            return render(v, sample.IDENTITY, "jakes", page)
+            return render(v, sample.IDENTITY, "jakes", page, bookmarks=False)
 
         cuts, rendered = asyncio.run(fit(view, None, draw))
         assert rendered.page_count == 1
@@ -357,7 +360,7 @@ def test_fit_leaves_a_one_page_resume_alone():
 
 def test_the_render_reports_its_text_area_and_each_skill_lines_start():
     _tectonic_or_skip()
-    rendered = render(sample.VIEW, sample.IDENTITY, "jakes")
+    rendered = render(sample.VIEW, sample.IDENTITY, "jakes", bookmarks=False)
     # Jake's preamble: Letter with half-inch margins top and bottom
     assert rendered.area == TextArea(top=36.0, height=720.0, right=576.0)
     rows = [p for p in rendered.points if p.name == "skillrow"]

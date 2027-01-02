@@ -898,7 +898,9 @@ Preferences (KAN-231, one set per student, `preferences.py`) on
   oldest one left the default. Every write that counts the five or moves
   the default first locks the student's `applicant_profiles` row
   (`queries/saved_filters.lock_student`, `SELECT ... FOR UPDATE`), so two
-  saves at once never make a sixth or two defaults.
+  saves at once never make a sixth or two defaults. A route reads its answer
+  before the commit, while the student is still locked: read after it, a
+  filter another tab had just deleted answered 500.
 - **The picks are kept in GET /jobs' own values** (`remote`, `full_time`,
   `summer-2027`...), so the API hands a saved set back in the query's names
   and the frontend turns it into filters with no conversion. Lists are

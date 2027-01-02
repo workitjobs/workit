@@ -1,7 +1,7 @@
 name: Apply nightly
 
 # Apply's tests marked `nightly` (pytest -m nightly): slow browser cases the
-# `apply` jobs in ci.yml skip on PRs, for time (KAN-780). Today that is the
+# `apply` jobs in mac-tests.yml skip on PRs, for time (KAN-780). Today that is the
 # submit guard's matrices on every hostile page and path, beside the one pair per
 # page that PRs run, and the control of every page but the three PRs run.
 on:
@@ -20,14 +20,14 @@ jobs:
   apply:
     needs: engine
     if: needs.engine.outputs.set == 'true'
-    # macOS, as ci.yml's apply job: a plain Worker starts through `open`.
+    # macOS, as mac-tests.yml's apply job: a plain Worker starts through `open`.
     runs-on: macos-latest
     timeout-minutes: 105
     defaults:
       run:
         working-directory: apply-agent
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0

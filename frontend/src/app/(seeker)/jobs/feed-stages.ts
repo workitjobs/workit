@@ -13,7 +13,7 @@
  * and a fresh render, which already knows, ignores the older changes, so an
  * unsave on the tracker brings the job back.
  *
- * Pure, for `node --test` (./feed-stages.test.ts): relative `.ts` imports only.
+ * Pure, for `node --test` (feed-stages.test.ts): relative `.ts` imports only.
  */
 
 import type { ApplicationStage } from "../auto-apply/actions";

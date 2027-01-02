@@ -1,7 +1,7 @@
 import {
-  BuildingsIcon,
   CalendarCheckIcon,
   ChartBarIcon,
+  HardDrivesIcon,
   TextboxIcon,
 } from "@phosphor-icons/react/ssr";
 
@@ -55,7 +55,7 @@ export function FillOpening({ rows, days }: { rows: FillHealthRow[]; days: numbe
       reason={`From ${systemName(newest.job_system)}.`}
       figures={[
         { label: "Fills", value: count(fills), Icon: TextboxIcon },
-        { label: "Job Systems", value: count(systems.length), Icon: BuildingsIcon },
+        { label: "Job Systems", value: count(systems.length), Icon: HardDrivesIcon },
         {
           label: "Most Fills",
           value: systemName(top.job_system),

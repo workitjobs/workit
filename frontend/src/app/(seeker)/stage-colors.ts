@@ -148,10 +148,9 @@ export const KIND_STAGE: Record<EventKind, StageKey> = {
 
 /**
  * Each kind's glyph, wherever an entry is drawn (the Calendar, Home's Up
- * Next, an application's timeline and its Interviews & Dates), so two kinds
- * in one stage's colour still read apart (KAN-429): Applied's paper plane and
- * Apply by's flag, an interview's chat bubbles and an assessment's clipboard. A
- * kind with a stage of its own keeps that stage's glyph.
+ * Next, an application's timeline), so two kinds in one stage's colour still
+ * read apart (KAN-429): Applied's paper plane and Apply by's flag, an
+ * interview's chat bubbles and an assessment's clipboard. A kind with a stage of its own keeps that stage's glyph.
  */
 export const KIND_ICON: Record<EventKind, ComponentType<{ className?: string }>> = {
   applied: STAGE_ICON.applied,

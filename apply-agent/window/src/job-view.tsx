@@ -28,6 +28,7 @@ import type { JobDetail, Match } from "./bridge.ts";
 import { ago, facts, tier, type RunStage } from "./find-view.ts";
 import { Badge, Bone, FactGrid, JobActions, JobGlyphs, MatchTile, Ring, Stage } from "./jobs-ui.tsx";
 import { companyFromPosting, description, requirementGroups, type Block } from "./posting.ts";
+import { TabThumb, tabClasses, tabRowClasses } from "../../../frontend/src/shared-ui/tabs.tsx";
 import { Button, cx, Logo } from "./ui.tsx";
 
 export type Tab = "overview" | "company";
@@ -211,8 +212,9 @@ function ActionBar({ split, children }: { split: boolean; children: ReactNode })
   );
 }
 
-// job-tabs.tsx, drawn as ui/tabs.tsx's tabs: Overview and Company, the open one in brand over a 3px underline, each
-// label holding its semibold width so a tab never shifts the row. One tab stop; the arrow keys move between them.
+// job-tabs.tsx, drawn with the shared tabs' parts (frontend's shared-ui/tabs.tsx): Overview and Company as the small
+// slider switch, the white thumb sliding to the open one (2026-12-21). Its own row, not TabButtons, for the panel's
+// id and aria-controls. One tab stop; the arrow keys move between them.
 function Tabs({ tab, setTab, panel }: { tab: Tab; setTab: (tab: Tab) => void; panel: string }) {
   const options: { value: Tab; label: string }[] = [
     { value: "overview", label: "Overview" },
@@ -222,7 +224,7 @@ function Tabs({ tab, setTab, panel }: { tab: Tab; setTab: (tab: Tab) => void; pa
     <div
       role="tablist"
       aria-label="Job Tabs"
-      className="flex items-center gap-7"
+      className={tabRowClasses()}
       onKeyDown={(e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
         e.preventDefault();
@@ -232,6 +234,7 @@ function Tabs({ tab, setTab, panel }: { tab: Tab; setTab: (tab: Tab) => void; pa
         requestAnimationFrame(() => list.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus());
       }}
     >
+      <TabThumb index={options.findIndex((o) => o.value === tab)} count={options.length} />
       {options.map((o) => {
         const open = o.value === tab;
         return (
@@ -245,18 +248,9 @@ function Tabs({ tab, setTab, panel }: { tab: Tab; setTab: (tab: Tab) => void; pa
             aria-selected={open}
             tabIndex={open ? 0 : -1}
             onClick={() => setTab(o.value)}
-            className={cx(
-              "relative cursor-pointer rounded-xs py-2 text-subtitle whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none",
-              "before:absolute before:inset-x-0 before:bottom-0 before:h-[3px] before:rounded-full before:transition-colors before:duration-150",
-              open ? "font-semibold text-brand before:bg-brand" : "font-medium text-ink-meta before:bg-transparent hover:text-ink hover:before:bg-border-strong",
-            )}
+            className={cx(tabClasses(open), "cursor-pointer")}
           >
-            <span className="grid">
-              <span aria-hidden className="invisible col-start-1 row-start-1 font-semibold">
-                {o.label}
-              </span>
-              <span className="col-start-1 row-start-1 text-center">{o.label}</span>
-            </span>
+            {o.label}
           </button>
         );
       })}

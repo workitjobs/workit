@@ -11,8 +11,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
-    "test": "node --experimental-strip-types --test 'src/**/*.test.ts'",
+    "lint": "eslint --concurrency=auto",
+    "test": "node --experimental-strip-types --test \"{tests,src}/**/*.test.ts\"",
     "lint:fix": "eslint --fix",
     "typecheck": "next typegen && tsc --noEmit",
     "format": "prettier --write .",
@@ -61,5 +61,8 @@
     "tailwindcss": "^4",
     "typescript": "5.9.3",
     "wrangler": "^4.151.3"
+  },
+  "overrides": {
+    "terser": "5.51.4"
   }
 }

@@ -47,10 +47,13 @@ class ApplicantProfile:
     @classmethod
     def load(cls, path: Path, policies: Path = POLICIES) -> "ApplicantProfile":
         """A policies.yaml beside the profile overrides `policies` key by key; none does in the Student build."""
-        facts = _read(path)
-        beside = path.parent / "policies.yaml"
-        rules = load_policies(policies, beside if beside.exists() and beside.resolve() != policies.resolve() else None)
-        return cls(facts, path.parent, rules, path)
+        return cls(_read(path), path.parent, load_policies(policies, _beside(path, policies)), path)
+
+    def policies_now(self) -> dict:
+        """The policies as they are kept now, read again as load() read them (the data folder's, then the one beside
+        this profile's file; WorkIt's profile has none): what Settings changed since this profile was read
+        (apply.auto_submit.chosen, KAN-1082)."""
+        return load_policies(POLICIES, _beside(self._path, POLICIES) if self._path else None)
 
     def save(self) -> None:
         """Write this process's changes into the profile's file as it is now:
@@ -176,22 +179,29 @@ def _apply(facts: dict, kind: str, key: str, value: Any) -> None:
     facts[last] = value
 
 
+def _beside(path: Path, policies: Path) -> Path | None:
+    """The policies.yaml beside a profile's file, when there is one other than `policies`."""
+    beside = path.parent / "policies.yaml"
+    return beside if beside.exists() and beside.resolve() != policies.resolve() else None
+
+
 def load_policies(path: Path = POLICIES, beside: Path | None = None) -> dict:
     """The policies, for what runs without an Applicant profile (the dry run, the Feed):
-    the defaults, then the Safety level's (apply.safety), then the data folder's policies.yaml and the one
-    `beside` the profile, key by key. The Student build reads no policies.yaml: its level is the one the window
-    keeps in app.json, and its own fixed policies (apply.build.STUDENT_POLICIES) go over the rest."""
-    from apply import safety
+    the defaults, then the window's tick settings and Auto-submit (apply.tick_settings), then the data folder's
+    policies.yaml and the one `beside` the profile, key by key (the tick settings one category at a time). The Student
+    build reads no policies.yaml: its settings are the ones the window keeps in app.json, and its own fixed policies
+    (apply.build.STUDENT_POLICIES) go over the rest."""
+    from apply import tick_settings
 
     rules = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if build.STUDENT:
-        return safety.resolve(rules, {}, safety.STATE) | build.STUDENT_POLICIES
+        return tick_settings.resolve(rules, {}, tick_settings.STATE) | build.STUDENT_POLICIES
     user: dict = {}
     if Path(path).resolve() == POLICIES.resolve() and OVERRIDE.is_file():
         user |= yaml.safe_load(OVERRIDE.read_text(encoding="utf-8")) or {}
     if beside is not None:
         user |= yaml.safe_load(beside.read_text(encoding="utf-8")) or {}
-    return safety.resolve(rules, user, safety.STATE)
+    return tick_settings.resolve(rules, user, tick_settings.STATE)
 
 
 def joins_facts(facts: dict, answer: Any) -> bool:

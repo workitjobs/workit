@@ -130,7 +130,7 @@ export function SelectionMenu({
         {icon}
         <span className="hidden @lg:inline">{label}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
+      <DropdownMenuContent align="start" className="w-52">
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

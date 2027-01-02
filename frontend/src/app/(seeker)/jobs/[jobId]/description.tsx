@@ -46,11 +46,9 @@
  * job's sections (sections.py, `EXTRA`). They show last, in one "More from the
  * posting" fold that names them, closed at first, so the job itself is what a
  * student reads first; matching never reads them. **About the Company goes to
- * the job's Company tab** where the page has one (`companyFromPosting`,
- * ./company-tab.tsx; `companyElsewhere` leaves it out here, 2026-11-10): at the
- * foot of the Overview it sat under the job, a tab away from where a student
- * looks for the company. The application page's Overview tab has no
- * Company tab, so it keeps it in the fold. Before, they were left out,
+ * the job's Company tab** (`companyFromPosting`, ./company-tab.tsx,
+ * 2026-11-10): at the foot of the Overview it sat under the job, a tab away
+ * from where a student looks for the company. Before, they were left out,
  * and with them what an employer wrote about the job under a perks heading.
  * Only the job's sections make a description "sectioned": a description stored
  * before KAN-229 with its own "Benefits" line draws as before.
@@ -292,19 +290,17 @@ export function JobDescription({
   company,
   applyUrl,
   pay = null,
-  companyElsewhere = false,
   lead,
 }: {
   text: string;
   company: string;
-  applyUrl: string;
+  /** Null once the posting has closed: its page is gone, so nothing links
+   *  to it (KAN-1163). */
+  applyUrl: string | null;
   /** The card's pay ("$50–70/hr"), shown under Pay when the text has none. */
   pay?: string | null;
-  /** A line at the top of the first card (every place the job is open in). */
+  /** A line at the top of the first card (every place the job is in). */
   lead?: ReactNode;
-  /** The page's Company tab shows About the Company (`companyFromPosting`),
-   *  so the fold leaves it out. */
-  companyElsewhere?: boolean;
 }) {
   const cut = isCut(text);
   const parsed = toBlocks(cut ? text.slice(0, -CUT.length) : text);
@@ -318,20 +314,24 @@ export function JobDescription({
     : -1;
   const blocks = firstExtra < 0 ? all : all.slice(0, firstExtra);
   const tail = firstExtra < 0 ? [] : all.slice(firstExtra);
-  const extras = companyElsewhere ? splitSection(tail, "About the Company").rest : tail;
+  // The Company tab shows About the Company (`companyFromPosting`).
+  const extras = splitSection(tail, "About the Company").rest;
   const extraNames = extras.flatMap((b) =>
     b.kind === "heading" && EXTRA_SECTIONS.includes(b.text) ? [b.text] : [],
   );
-  const fullPosting = (label: string) => (
-    <a
-      href={applyUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="text-brand hover:text-brand-hover underline decoration-current underline-offset-2 transition-colors duration-150"
-    >
-      {label}
-      <span className="sr-only"> (opens in a new tab)</span>
-    </a>
+  const fullPosting = applyUrl && (
+    <>
+      <a
+        href={applyUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-brand hover:text-brand-hover underline decoration-current underline-offset-2 transition-colors duration-150"
+      >
+        Read the full posting on {company}&apos;s site
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>
+      .
+    </>
   );
   const draw = (block: Block, i: number) =>
     drawBlock(block, i, { sectioned, company, fullPosting });
@@ -341,16 +341,16 @@ export function JobDescription({
   // before KAN-229. An employer's own subheadings stay inside their section's
   // card. The fold and the note on a cut posting close the last card.
   const cards = sectionsOf(blocks, sectioned);
-  // ITS OWN MEASURE IN THE SPLIT VIEW ONLY: 736px of 16px text, about 90
-  // characters a line (KAN-1069). The split view fills the width now, and
-  // the job's cards fill its pane (./job-view.tsx, JOB_PAGE_WIDTH), so only
-  // the text stops, since a line past about 90 characters is hard to follow;
+  // ITS OWN MEASURE WHERE THE CARDS FILL THE WIDTH: 736px of 16px text, about
+  // 90 characters a line (KAN-1069), in the split view (./job-view.tsx,
+  // JOB_PAGE_WIDTH) and on an application's page (`data-measure`). Only the
+  // text stops, since a line past about 90 characters is hard to follow;
   // the header and Key Requirements, short lines, run the pane. On its own
   // page the page is 944px and the text fills it. 16px because a line that
   // long needs the larger size.
   return cards.map((card, n) => (
     <JobCard key={n}>
-      <div className="flex flex-col gap-3 text-base in-data-split:@4xl/main:max-w-[46rem] [&>:first-child]:mt-0">
+      <div className="flex flex-col gap-3 text-base in-data-measure:max-w-[46rem] in-data-split:@4xl/main:max-w-[46rem] [&>:first-child]:mt-0">
         {n === 0 && lead}
         {card.map(draw)}
         {n === cards.length - 1 && extras.length > 0 && (
@@ -373,8 +373,7 @@ export function JobDescription({
         )}
         {n === cards.length - 1 && cut && (
           <p className="text-ink-meta text-base">
-            This is the start of the posting.{" "}
-            {fullPosting(`Read the full posting on ${company}'s site`)}.
+            This is the start of the posting. {fullPosting || "WorkIt did not keep the rest."}
           </p>
         )}
       </div>
@@ -399,7 +398,8 @@ function sectionsOf(blocks: Block[], sectioned: boolean): Block[][] {
 type DrawContext = {
   sectioned: boolean;
   company: string;
-  fullPosting: (label: string) => ReactNode;
+  /** The sentence that links to the whole posting; none to draw no link. */
+  fullPosting?: ReactNode;
 };
 
 function drawBlock(block: Block, i: number, { sectioned, company, fullPosting }: DrawContext) {
@@ -426,13 +426,17 @@ function drawBlock(block: Block, i: number, { sectioned, company, fullPosting }:
   ) : block.kind === "missing" ? (
     <p key={i} className="text-ink-meta text-base">
       {block.why === "cut" ? (
-        <>Not in the part shown here. It may be further down the posting. </>
+        <>
+          {fullPosting
+            ? "Not in the part shown here. It may be further down the posting. "
+            : "Not in the part of the posting WorkIt kept."}
+        </>
       ) : (
         // Never "not available": a heading the scraper doesn't know
         // ("Role Purpose") leaves its text in the section above.
         <>Not under its own heading in this posting. It may be in the text above. </>
       )}
-      {fullPosting(`Read the full posting on ${company}'s site`)}.
+      {fullPosting}
     </p>
   ) : (
     <p key={i} className="text-ink text-base">
@@ -477,7 +481,7 @@ export function companyFromPosting(text: string, company: string): ReactNode | n
   if (section.length === 0) return null;
   // Its own headings are subheadings, as in a sectioned description. A cut
   // or missing line never falls in it, so it links nowhere.
-  const context: DrawContext = { sectioned: true, company, fullPosting: () => null };
+  const context: DrawContext = { sectioned: true, company };
   return (
     <div className="flex flex-col gap-3 text-base">
       {section.map((block, i) => drawBlock(block, i, context))}

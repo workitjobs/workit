@@ -4,13 +4,123 @@ Loaded on top of the root `../CLAUDE.md` when working in `.github/`. The jobs
 themselves are in `workflows/*.yml`; this file holds why they are shaped that
 way and what bites.
 
+## The cost goal: as close to $0 as possible (KAN-1035)
+
+The repo will go private, and then every minute on a GitHub runner costs
+money. **The goal is a bill as close to $0 a month as possible, so Linux
+minutes count too**, not only Mac ones. GitHub Free includes $12 of runner
+time a month, about 2,000 Linux minutes for the whole organization. That is
+a limit to stay well under, not a budget to use up.
+
+- **Rates a minute** (GitHub's list, 2026-12-25): Linux $0.006, Windows
+  $0.010, macOS $0.062. Each job is rounded up to a full minute, so many
+  short jobs cost more than one longer job. A self-hosted runner's minutes
+  are free.
+- **A month at these rates** (estimated 2026-12-25 from the runs since
+  2026-11-25): about 7,800 Linux and 4,700 Mac minutes for `ci.yml`, about
+  2,200 Mac minutes for the two nightly test runs, and about 3,900 Linux
+  minutes for everything else.
+- **Before you add a job, a trigger or a schedule**, ask whether it must
+  run, whether it can run less often, and whether it can run on Linux or on
+  a self-hosted runner. Give a new job a path filter, so that a PR that
+  can't break it skips it.
+- Never save minutes by cancelling a run that deploys, publishes or writes
+  data (the next section).
+
+## Which workflows cancel an older run (KAN-1035)
+
+A run that only tests may be cancelled. A run that writes data, deploys
+production or publishes is never cancelled once it starts: that could leave
+it half done.
+
+- **Cancel:** `ci.yml` and `mac-tests.yml` (one group per PR, by the PR's number, since two
+  forks can share a branch name), `publish-extension.yml`'s PR check (a
+  group per PR) and `deploy-preview.yml` (the last run wins).
+- **Never cancel:** `deploy.yml`, `publish-app.yml`, `publish-engine.yml`,
+  `publish-extension.yml`'s publish, and every workflow that writes data or
+  opens PRs.
+- **A PR run never shares a group with a run that must finish.** GitHub
+  keeps one waiting run per group and cancels the one already waiting, and
+  `cancel-in-progress: false` protects only the active run. Two
+  still share: `scrape.yml` (KAN-1118 fixes it) and `job-alerts.yml`, where
+  the risk is low, since it has no schedule and runs rarely.
+- **No `if: always()` in `ci.yml`:** such a step keeps running after a
+  cancel. Use `!cancelled()`.
+- A cancelled run is not a failed one: the merge rule reads the newest
+  commit. Quick pushes can hide which commit broke a test, because the runs
+  between them do not finish.
+
+## The Mac tests (`workflows/mac-tests.yml`)
+
+KAN-1150, 2026-12-26: `apply`, `apply-hostile` and `extension` run on the
+developers' own Macs, self-hosted runners, never on GitHub's unless a person
+adds `run-on-github-mac` to the PR. `docs/developer_mac_runners.md` has the
+rules, the labels and a Mac's setup (`scripts/mac-runner.sh`). What a change
+here must keep:
+
+- **Only `scripts/mac-place.mjs` picks the Mac,** and an unread label fails the
+  run: it never guesses. A rule changed there changes `mac-place.test.mjs` and
+  the doc's table too.
+- **No fork's PR reaches a developer's Mac** (the `place` job's `if`). While the
+  repo is public, read an outside PR's changes under `.github/` before you
+  approve its run: it can take that line out.
+- **A step must be safe on a person's Mac,** which keeps its files between jobs:
+  no `sudo`, no write outside the checkout and the runner's folder, and
+  `runner.environment` where GitHub's Mac needs something else
+  (`actions/setup-python` works only in `/Users/runner`).
+- **`-n 3`, never `-n auto`:** a developer's Mac has 10 cores or more, and more
+  processes made plain Workers miss their timing (below).
+- The workflow's `paths:` and the `place` job's filters name the same files: a
+  path in only one of them starts nothing.
+
+## A closed PR's runs (`workflows/cancel-closed-pr.yml`)
+
+Closing a PR without a merge cancels every run of its branch that a
+`pull_request` event started, in any workflow (KAN-1150). It finds them by
+branch, so a second open PR from the same branch loses its runs too: run them
+again. A merged PR's runs go on, and a fork's are left alone (its token can
+cancel nothing).
+
 ## CI (`workflows/ci.yml`)
 
+**A draft PR runs no job in `ci.yml` or `mac-tests.yml`, on any system**
+(KAN-1035): the team treats a draft as unfinished, and drafts used 53% of
+CI's Linux minutes and 59% of its Mac minutes (200 runs, 2026-12-20 to
+2026-12-25). Run the tests on your own computer while the PR is a draft.
+Marking it ready starts a full run, and so does each push after it.
+Claude asks which one to open (root `CLAUDE.md`, Conventions).
+
+- Each job with no `needs` has `if: github.event.pull_request.draft ==
+  false`. A job that needs one of them skips with it, so a new job either
+  needs one or takes the same `if:`. A job whose own `if:` uses
+  `!cancelled()` or `always()` would run even so: add the draft check there.
+- **A required check that a filter can skip runs when `setup` fails**
+  (KAN-1168): `!cancelled()`, the draft check, then `needs.setup.result !=
+  'success'` or its filter. GitHub counts a skipped check as passed, so with
+  the filter alone a broken `setup` would let an untested PR merge.
+  `frontend` and `api-worker` have this form. Other jobs name only their filter: `setup`
+  itself is red then.
+- `ready_for_review` stays in the trigger's `types`: it is not a default
+  type, and without it marking a PR ready would start no run.
+- A skipped job counts as passed, so a draft's checks look green though
+  nothing ran. After you mark a PR ready, wait for the new run, its Mac jobs
+  too (they are not required checks), before you merge.
+- Re-running a draft's old run still skips every job, because a re-run keeps
+  the first run's event. Mark the PR ready or push instead.
+
 `scout/` has no job of its own: the backend installs it, so the backend job
-lints and tests it too. The `api-worker` job type-checks the API's Cloudflare
+lints and tests it too. **`scraper/` has none either** (KAN-1168): its tests,
+lint and format check are steps of the backend job, since a job of 18 seconds
+was billed a full minute on every PR. They run only when the `setup` job's
+`scraper` filter matches, and each path in that filter must be in the
+`backend` filter too, or the backend job never starts for it. They run
+through `uvx`, outside the backend's venv, so they still prove that the
+package needs nothing installed. The `api-worker` job type-checks the API's Cloudflare
 Worker (`backend/cloudflare/`, `npm run check`), which nothing else builds
 before the deploy on `main`, and checks that `deploy.yml` sends every
-`FORWARDED` name (Deploy to Cloudflare).
+`FORWARDED` name (Deploy to Cloudflare). It runs only on a PR that touches
+what it reads (the `api_worker` filter): the Worker's folder, `deploy.yml`,
+the check script, `.nvmrc` or `ci.yml`.
 
 The backend job runs `pgvector/pgvector:pg15` as a service on port 54330,
 the same image and port as the local test container, and sets
@@ -20,11 +130,16 @@ there, a test database that cannot be reached fails the job instead of
 skipping the tests.
 
 **The backend job runs only on a PR that touches `backend/`, `scout/`,
-`scraper/`, the fill-engine submodule's pin or `ci.yml`** (the `changes` job's `backend` filter). The API
+`scraper/`, the fill-engine submodule's pin, `.nvmrc`, `ci.yml`, the
+`actions/tectonic` action or an extension file its tests read** (the `setup` job's `backend` filter). The API
 installs both packages (`workit-scout` and `workit-scraper`, path
-dependencies in `backend/pyproject.toml`), and its tests read no other
-folder: the root `.env` is absent in CI, and the Fill engine test skips
-without the submodule. A new path dependency joins the filter too.
+dependencies in `backend/pyproject.toml`). The extension files are
+`src/background/` and `src/shared/` (`test_engine_profile.py` runs the
+extension's `engine.js`) and `store/build.mjs` (`test_apply_engine.py` reads
+its `BANNER`); until KAN-1168 the filter left them out, so a PR that broke
+those tests merged with the job skipped. The root `.env` is absent in CI, and
+the Fill engine test skips without the submodule. A new path dependency joins
+the filter too.
 **The backend job checks out the fill-engine submodule when
 `FILL_ENGINE_TOKEN` is set** (KAN-756), pinned as the other engine jobs
 pin it, and sets up Node 22: the Rules table's tests read the engine's
@@ -39,12 +154,22 @@ to the filter, or a PR that changes the file merges untested.
 The backend job runs pytest with one worker per core (`-n auto`,
 pytest-xdist). One at a time, its 2,368 tests took 6.5 of the job's 7.3
 minutes (2026-11-04): about 40% resume tests that each compile a real PDF
-(about 1 s), the rest database tests that each empty every table after
-them. Each worker imports `tests/conftest.py` on its own, so each makes and
-migrates its own randomly named database and the workers share no table.
+(about 1 s), the rest database tests that each emptied every table after
+them. Since KAN-1168 a test empties only the tables it filled, and the PDF
+tests check Tectonic once a worker, not once a test. Each worker imports
+`tests/conftest.py` on its own, so each makes and migrates its own randomly
+named database and the workers share no table.
 
 The backend job installs real Tectonic with `backend/scripts/fetch_tectonic.py`
-(kept in the Actions cache) before pytest. Because `CI` is set, the resume
+(the `actions/tectonic` action, kept in the Actions cache) before pytest.
+**`workflows/tectonic-cache.yml` saves that cache on `main`** (KAN-1168) when
+a file in its key changes. GitHub gives a PR only its own caches and `main`'s,
+and no run on `main` made one, so each PR's first run fetched Tectonic again
+(a median 63 s, against 22 s from the cache; 21 runs, 2026-12-26). From the
+cache the action only runs the script's `--check`, an offline compile. GitHub
+deletes a cache that nothing read for 7 days, and the oldest ones past 10 GB
+for the repo: `gh workflow run tectonic-cache.yml --ref main` makes it again,
+and until then a PR only runs slower. Because `CI` is set, the resume
 template text test fails, never skips, when Tectonic is missing
 (`backend/app/services/resume_render/CLAUDE.md`).
 
@@ -56,31 +181,47 @@ which the default token can't read, so the build steps run only once a
 `FILL_ENGINE_TOKEN` secret (read access to workitjobs/fill-engine) is set;
 without it they show as skipped and the job checks the extension ID only.
 The build first runs `npm ci` in `store/` for esbuild, which minifies every
-packaged script (KAN-744).
+packaged script (KAN-744). The job runs only when the `extension_store`
+filter matches: `autofiller_extension/`, `.nvmrc`, `ci.yml`, and
+`frontend/src/lib/autofill-extension.ts`, which `extension-id.spec.ts` reads.
+
+**`ci.yml`'s `setup` job answers what the other jobs ask first** (KAN-1168):
+whether `FILL_ENGINE_TOKEN` is set (its `engine` output) and which parts the
+PR touches (`dorny/paths-filter`, one output per filter). It was two jobs,
+`engine` and `changes`, of 3 and 7 seconds, and GitHub bills each job at
+least a minute. So a new question for the whole run is a step here, never a
+job. It names `contents: read` beside `pull-requests: read`: naming one
+permission removes every other, and without `contents` its checkout works
+only while the repo is public.
 
 **Without `FILL_ENGINE_TOKEN`, the engine's tests are skipped, never green.**
-`ci.yml`, `extension-nightly.yml`, `apply-nightly.yml` and `live-canary.yml` each first call
+`extension-nightly.yml` and `apply-nightly.yml` each first call
 `workflows/engine-token.yml` (a reusable workflow, job `engine`), which
 answers whether the secret is set and, when it isn't, writes "SKIPPED: ..."
-to its job summary and a warning. A job that needs the engine depends on it
-(`needs.engine.outputs.set == 'true'`), so it shows as skipped instead of a
-run of tests that did nothing. Those jobs share their setup after the
+to its job summary and a warning. `ci.yml` does the same in a step of its
+`setup` job. A job that needs the engine depends on it
+(`needs.engine.outputs.set == 'true'`, in `ci.yml`
+`needs.setup.outputs.engine == 'true'`), so it shows as skipped instead of a
+run of tests that did nothing. `live-canary.yml` checks the secret in its
+one job's first step, which fails the run without it (KAN-1168). Those jobs share their setup after the
 checkout (Node, `autofiller_extension/test`'s `npm ci`, Playwright's
 Chromium) in the composite action `actions/extension-setup`; the checkout
 stays in each job, since a local action can't check out its own repo.
 
-The `extension` job (KAN-464) runs the smoke specs listed in
+The `extension` job (`mac-tests.yml`, KAN-464) runs the smoke specs listed in
 `autofiller_extension/test/ci-smoke.txt` headless (both projects) on the
-engine the submodule pins, and first fails if that engine commit's committed `dist/` differs from
-what its `src/` builds. It runs only on a PR touching `autofiller_extension/`
-(the engine pointer included) or `ci.yml`: the `changes` job
+engine the submodule pins. `ci.yml`'s `extension-store-build`, on Linux, fails if a PR
+moves the pin to an engine commit whose committed `dist/` differs from what its
+`src/` builds: that check must never wait for a Mac. The `extension` job runs only on a PR touching `autofiller_extension/`
+(the engine pointer included) or `mac-tests.yml`: the `place` job
 (`dorny/paths-filter`) decides, and a skipped job counts as passed. The whole
-suite is about 40 minutes on the runner's one worker, so PRs get the smoke
+suite is about 40 minutes on one worker, so PRs get the smoke
 set (an 8-minute limit, KAN-736) and `workflows/extension-nightly.yml` runs
-every spec, the `speed.extension.spec.ts` timing harness too, every night at
+every spec on 3 workers, but not the `speed.extension.spec.ts` timing harness
+(it checks nothing and runs only with `SPEED_OUT` set, KAN-1168), every night at
 07:41 UTC (and by hand: `gh workflow run extension-nightly.yml`). Both need
 `FILL_ENGINE_TOKEN`, as `extension-store-build` does, and are skipped
-without it. Both run on `macos-latest` (free on a public repo): on Linux, Chromium
+without it. Both need a Mac (the nightly's is GitHub's `macos-latest`): on Linux, Chromium
 asks `accounts.google.com` on its own (which `practice.extension.spec.ts`'s
 request list catches) and a field a panel row scrolls to doesn't come into
 view (`panel-reopen`, `workday-show`), found in the Playwright image
@@ -113,9 +254,9 @@ every job now forces it explicitly right after the checkout: read the
 gitlink `git ls-tree HEAD` actually records, then `git -C
 autofiller_extension/fill-engine fetch --depth 1 origin <that SHA> &&
 checkout --detach <that SHA>`. This is the "Pin fill-engine to the commit
-this branch actually records" step in `ci.yml` (`extension-store-build`,
-`extension`), the `apply-setup` action (`ci.yml`'s `apply` and
-`apply-hostile`, and `apply-nightly.yml`), `extension-nightly.yml`,
+this branch actually records" step in `ci.yml` (`extension-store-build`)
+and `mac-tests.yml` (`extension`), the `apply-setup` action (`apply-fast`,
+`apply`, `apply-hostile` and `apply-nightly.yml`), `extension-nightly.yml`,
 `live-canary.yml`, `publish-extension.yml` and `publish-engine.yml` — seven places, one pattern. If `actions/checkout`
 ever fixes this upstream, these steps are redundant but harmless; don't
 remove them without confirming a real run's build log prints the version
@@ -148,18 +289,19 @@ The fill-engine repo has its own CI (its `.github/workflows/ci.yml`):
 typecheck, the same stale-`dist/` check, and its tests, on every PR.
 
 **Apply (`apply-agent/`, KAN-535) is three jobs side by side: `apply-fast`
-on Ubuntu, `apply` and `apply-hostile` on macOS** (KAN-837, 2026-11-17).
-**Only what needs a Mac runs on one.** The organization (GitHub Free) runs
-at most 5 macOS jobs at once, shared by every PR and the nightly runs, which
-GitHub starts hours late, into the working day. On 2026-11-17 PRs' `apply`
-and `apply-hostile` waited in the queue while Ubuntu runners stood free,
-and twice GitHub cancelled them after 15 minutes with no step run. So:
+on Ubuntu and Windows (`ci.yml`), `apply` and `apply-hostile` on a developer's Mac
+(`mac-tests.yml`)** (KAN-837, 2026-11-17; Windows since KAN-956, 2026-12-23).
+**Only what needs a Mac runs on one:** a runner takes one job at a time, on a
+Mac that someone also works on. So:
 
 - **`apply-fast` (Ubuntu)** runs `uv run ruff check .`, the fast tests and
   the tile's tests, on any PR that touches `apply-agent/`, the engine
-  pointer, the backend's `truth.py`, `ci.yml`, `engine-token.yml` or the
+  pointer, the backend's `truth.py`, `ci.yml` or the
   Apply setup actions (the `apply` output: `apply_agent` or
-  `apply_shared`). The fast tests are a fixed list of the files that need no
+  `apply_shared`), or one of the website's, extension's or scraper's files
+  that a fast test reads. Those are named one by one in `apply_agent`
+  (KAN-1168); the Mac jobs have filters of their own in `mac-tests.yml`. A fast
+  test that reads a new file outside `apply-agent/` adds it there. The fast tests are a fixed list of the files that need no
   browser, no network and no `claude` CLI. In a Linux container with 4
   CPUs (2026-11-17) they took 34 s and the tile's 57 s, against 69 s and
   60 s on the Mac runner; the one difference was
@@ -173,6 +315,20 @@ and twice GitHub cancelled them after 15 minutes with no step run. So:
   2026-11-26 `test_profile.py`'s save loop starved the threads it waited
   for and took 140 s instead of 8 s, and once past the 5 minutes. A test
   that loops until other threads finish pauses between turns.
+- **`apply-fast` runs on Windows too** (KAN-956, 2026-12-23): a matrix of
+  `ubuntu-latest` and `windows-2025` (the image `publish-app.yml`'s
+  `build-windows` uses), so both run **the same two lists**. A test that
+  can't run on Windows skips itself there with its reason (a POSIX signal,
+  the Mac's Dock or capture, Unix file modes); one that only assumed a POSIX
+  computer was fixed to run on both, never skipped. So a new file joins
+  both OS's at once, and the next Mac-only change turns Windows red before
+  a publish finds it. Its steps run in bash (Windows' default is
+  PowerShell), with `PYTHONUTF8=1` (P13 of `../docs/windows_desktop.md`)
+  and longer limits; ruff runs on Linux only; `fail-fast: false`, so a red
+  Windows run never cancels the Linux one. The checks are
+  `apply-fast (ubuntu-latest)` and `apply-fast (windows-2025)`. **Not a required check yet:**
+  it becomes one in the ruleset after a week of green PR runs, since a
+  test timed in real seconds may be flaky on the slower runner.
 - **`apply` (macOS)** runs `test_plain_focus.py`, `test_plain_guards.py`,
   `test_plain_routing.py` and `test_upload_origin.py`, the last three on a
   real plain Worker (KAN-667; `test_upload_origin.py`'s hostile upload pages
@@ -181,7 +337,7 @@ and twice GitHub cancelled them after 15 minutes with no step run. So:
   starts through `open` and the browser's `.app`; a step fails the job if
   the browser is missing, since these tests skip without it.
 - **The Mac jobs run only on a change a Mac step can read** (the
-  `apply_mac` output): the same paths as `apply-fast`, less
+  `place` job's `apply` output): the same paths as `apply-fast`, less
   `apply-agent/window/**`, the built student page, `apply-agent/docs/**` and
   Markdown under `apply-agent/`. Those have their own checks
   (`apply-window`, and `apply-fast`'s `test_app_window.py`), so a PR that
@@ -199,16 +355,19 @@ only, `apply-browsers`, which installs Chrome for Testing (cached by
 `uv.lock`). A test file that needs no browser, network or `claude` CLI joins
 `apply-fast`'s list; one that needs a plain Worker joins `apply`'s
 Plain-Worker step.
-**`test_submit_guard_hostile.py` runs in its own job, `apply-hostile`**, on a
-second runner beside `apply` (KAN-780, 2026-11-14), so a PR waits for the
-longer of the two, not their sum (the one job took 9 to 15 minutes).
-`apply-hostile` also runs `test_site_view_webkit.py` (D36, 2026-12-02): the
-website's web view in WebKit against its hostile pages, in a pywebview window
-of its own, about 11 s on a Mac. It needs a Mac's WebKit and a window, so it
-can't join `apply-fast`; its no-window half, `test_site_view.py`, does. Not yet
-seen on a runner: if a runner can't open a window, the step fails, never
-skips.
-**Its limit is 25 minutes** (KAN-780, 2026-11-10; raised from 15 on
+**`test_submit_guard_hostile.py` runs in its own job, `apply-hostile`**, apart
+from `apply` (KAN-780, 2026-11-14), so two shared Macs can take one each. On
+one Mac they run one after the other.
+**`test_site_view_webkit.py` runs in `ci.yml`'s `web-view` job, on GitHub's
+Mac** (KAN-1150, 2026-12-26; D36, 2026-12-02): the website's web view in WebKit
+against its hostile pages, in pywebview windows. It is the one PR job that spends
+Mac minutes, about $0.20 a run once the repo is private, so it runs only when the
+`web_view` filter's files change. It stays off developers' Macs: its windows take
+the focus, and with the focus forbidden macOS suspended the page and 23 tests
+failed. **A web view test that needs no window stays out of it:** the rules go in
+`test_site_view.py` (`apply-fast`, any OS), and what needs macOS's own classes in
+`test_site_view_mac.py` (the `apply` job, a developer's Mac).
+**`apply-hostile`'s limit was 25 minutes** (KAN-780, 2026-11-10; raised from 15 on
 2026-11-11, to 35 on 2026-11-13, and back to 25 on 2026-11-14): the job took 16 to 20 minutes once the hostile pages'
 plain-Worker cases ran there (it was raised to 35 for that), about 6 after
 KAN-780 (below), about 13 once the guard holes' pages ran on every CDP
@@ -219,7 +378,7 @@ limit too, so a hang fails in that step. But the steps' limits came to 38
 minutes under the job's 25, so the job's limit could stop a run whose every
 step was inside its own. **Since the split, every step of both jobs has a
 limit, setup included, and each job's limit is the sum of its steps'**
-(`apply` 34, `apply-hostile` 32): a hang fails in its own step, and the job's
+(`apply` 26, `apply-hostile` 29): a hang fails in its own step, and the job's
 limit never fires first. A step added to either job adds its limit to the
 job's.
 **CI does not run the other 28 test files**, which hold the Filler tests
@@ -230,8 +389,8 @@ minutes. Run the files that a change touches on a Mac, with `-k`
 (`apply-agent/CLAUDE.md`, Testing).
 
 Each test step has its own `timeout-minutes` and skips tests marked
-`nightly` (KAN-780). The fast tests and the hostile pages run in parallel
-(`pytest -n auto`, pytest-xdist), but plain-Worker cases always run one at
+`nightly` (KAN-780). The fast tests (`pytest -n auto`,
+pytest-xdist) and the hostile pages (`-n 3`) run in parallel, but plain-Worker cases always run one at
 a time in one process (the hostile pages' `xdist_group`, `--dist
 loadgroup`, and the plain-Worker step without `-n`): in parallel, plain
 Workers' trusted typing missed its field. The tile's tests, which time
@@ -273,7 +432,7 @@ core), but **not on the runner: 8 processes on its 3 cores were no faster**
 ran half again as long, and three plain-Worker cases missed their timing: a
 service worker's post came later than its control's 8 s and landed in the next
 test, before its guard was on, and trusted typing missed its field. So the step
-stays at one process per core. The CDP cases keep the page's time on
+stays at three processes, on a developer's Mac too. The CDP cases keep the page's time on
 Playwright's clock, where a timed send fires by that clock whatever the
 runner's speed, and three controls on every PR fail if the real time left
 after the clock is too short (`apply-agent/CLAUDE.md`, "The submit guard's
@@ -302,27 +461,34 @@ in Brandfetch's public client id from the repo secret
 `NEXT_PUBLIC_BRANDFETCH_CLIENT_ID` (Infisical's `workit-prod/github`), as
 `deploy.yml` builds the website with it. The committed page is built with it too, so a local rebuild must set it
 (`apply-agent/docs/apply-window.md`), or the diff fails. It runs only when
-the `changes` job's **`apply_window` filter** matches: `apply-agent/window/**`,
+the `setup` job's **`apply_window` filter** matches: `apply-agent/window/**`,
 the built page, `frontend/src/shared-ui/**` (the tokens and parts the page
 shares with the website, KAN-944: a change there changes the built page),
 `.nvmrc` (its Node) or `ci.yml`. It needs no fill-engine
 submodule and no Python, so it has its own filter, and an Apply change that
 leaves the page alone skips it. A change to the page alone starts no Mac
-job (`apply_mac`, above). The build is deterministic on a
+job (the `place` job's `apply` output, above). The build is deterministic on a
 Mac. A Linux build that differs from a Mac's would show here first.
 
-**Lint runs last in `apply-fast`, `backend` and `scraper`, and after a
+**Lint runs last in `apply-fast` and `backend`, and after a
 failed test step too** (`if: ${{ !cancelled() && steps.<setup>.outcome ==
 'success' }}`; 2026-11-28). Lint ran first, and a failed step skips every
 step after it, so one ruff finding (#785's, RUF059) hid `apply-fast`'s
 tests on every PR from #785 to #789: #786, #788 and #789 merged with test
 failures no run showed. A new test step in these jobs takes the same `if:`,
-so one failed step never hides the next.
+so one failed step never hides the next. The backend job's scraper steps
+leave out the setup's outcome, since they do not need `uv sync`.
 
-**No check is required to merge into `main`** (2026-11-28): the ruleset
-"Disable Push To Main" targets no branch, so `main` has no rules at all and
-a red PR merges. The root rule "merge only on a green check" is a habit
-until the ruleset targets the default branch and requires the checks.
+**Only `frontend` and `api-worker` are required to merge into `main`**
+("Main is protected", below). A PR whose other checks are red still merges,
+so "merge only on a green check" (the root `CLAUDE.md`) is a habit for them.
+
+The frontend job runs the website's tests (`npm test`, since 2026-12-24: it
+ran none before, so a broken one merged green). It runs only on a PR that
+touches `frontend/`, `.nvmrc`, `ci.yml` or the root `.editorconfig`, which
+Prettier reads (the `frontend` filter, KAN-1168): 108 of 187 PRs touched
+neither `frontend/` nor `.nvmrc`. Code there that starts to read a file
+outside `frontend/` adds that file to the filter.
 
 The frontend job runs `format:check`, so an unformatted file fails the PR.
 Run `npm run format` before pushing. Markdown docs are in
@@ -330,7 +496,7 @@ Run `npm run format` before pushing. Markdown docs are in
 
 ## Deploy to Cloudflare (`workflows/deploy.yml`, KAN-169)
 
-Every push to `main` deploys both halves to Cloudflare Workers Paid
+A push to `main` that changes either half deploys both to Cloudflare Workers Paid
 (`../docs/adr/0004-host-on-cloudflare.md`): the API job builds
 `backend/Dockerfile` into a Container behind the Worker in
 `backend/cloudflare/` (`api.workitjobs.ai`), and the web job builds the app
@@ -341,13 +507,32 @@ concurrency group (`deploy-cloudflare`), whatever its ref: a group per ref let
 a branch run and a push to `main` deploy at once, so the app could end up on
 one's code and the API on the other's.
 
+- **A push that changes neither half deploys nothing** (the workflow's
+  `paths`, KAN-1168): 134 of 299 pushes from 2026-11-16 to 2026-12-26 changed
+  neither. A new file outside those paths that the image (`backend/Dockerfile`'s
+  `COPY` lines) or the website's build reads joins the list, or a change to it
+  waits for the next deploy. **Never deploy only the half that changed** by
+  comparing with the push before: GitHub cancels the older waiting run, and a
+  change to the other half in it would never deploy.
+- **Run it by hand** (`gh workflow run deploy.yml --ref main`) after a changed
+  secret, which changes no file; after a failed deploy, or one GitHub held
+  (`action_required`), since the next push may start none; after a try of a
+  branch, to put `main` back, since the next merge may not; and after a push
+  of more than 300 files with no deploy, since GitHub matches `paths` against
+  the first 300 only.
 - **The API job checks out the fill-engine submodule** with
   `FILL_ENGINE_TOKEN`, pinned to the commit `main` records, because the image
   copies the engine's Rules table from it (`backend/Dockerfile`, KAN-756). A
   missing table fails the image build, never a deploy without it. The pin
-  step's fetch needs the token the checkout leaves in the git config, so
+  step's fetch needs the token the checkout leaves on the runner, so
   the next step removes it (KAN-1106); `persist-credentials: false` would
-  make that fetch fail on the private repo. A step that must reach
+  make that fetch fail on the private repo. **Since v6 `actions/checkout`
+  keeps the token in `$RUNNER_TEMP/git-credentials-*.config`**, and
+  `.git/config` only names that file: a removal that cleaned `.git/config`
+  alone found nothing, passed and left the token for `npm ci` (found
+  2026-12-21, before it shipped). So the step also checks that git can no
+  longer read the private repo. Read this step again at each major
+  `actions/checkout` update: no PR runs `deploy.yml`. A step that must reach
   fill-engine again goes before the removal.
 - **Secrets:** `CLOUDFLARE_API_TOKEN` (account token from the "Edit Cloudflare
   Workers" template, scoped to the WorkIt account and the `workitjobs.ai`
@@ -360,7 +545,7 @@ one's code and the API on the other's.
   API names both in its own `env`; without them wrangler stops with "you
   must be logged in" in CI. The workflow's `GITHUB_TOKEN` is
   `contents: read`, and its actions are pinned to full commit SHAs with
-  the release in a comment (`actions/checkout@<sha> # v4.4.0`), since a
+  the release in a comment (`actions/checkout@<sha> # v7.0.1`), since a
   tag can be moved to other code. To update one, take the SHA from
   `gh api repos/<owner>/<action>/git/ref/tags/<tag>` (an annotated tag
   answers with a tag object; follow it to its commit).
@@ -477,7 +662,7 @@ only writes the rows that changed. Twelve of those minutes are Workday's (KAN-13
 its boards are read for a fixed share of each run and take about four runs to go
 round, page reads stop 20 minutes in (`PAGES_UNTIL_S`), no lane starts a board
 after 30 (`BOARDS_UNTIL_S`) and no board's read goes past 40 (`READS_UNTIL_S`),
-which keeps the job inside its 90-minute timeout
+which keeps the job inside its 90-minute timeout (15 on a PR)
 (`scraper/CLAUDE.md`, "Page reads have a deadline too"): a run cut off by the
 timeout saves no store, so the next one repeats it. The scraper runs with `-u`, so
 a slow run's log shows where it is.
@@ -554,15 +739,15 @@ API at exact times (`scraper/docs/coverage.md`, "Later").
 team computer with Ollama, picked by its `workit-scraper` label; PR runs
 stay on `ubuntu-latest`, since the repo is public and a PR run executes the
 PR's code. With no such runner online, a scheduled run waits in the queue
-and none runs. **A PR run starts from an empty store and passes
-`--allow-mass-close`**: the store's cache is written by the Windows
-computer, and a Linux runner cannot restore it (`enableCrossOsArchive` is
-off), so a PR run reads every board from scratch, runs out of time with
-about a third left, and its feed would close half the live jobs. The
-import's guard refused it ("This feed would close 21561 of 39365", PR 853,
-2026-12-14), so a PR run of the old way failed for that alone. A PR
-run's import is a dry run, which rolls back, so passing the guard there
-writes nothing; scheduled and manual runs keep the guard. The job runs bash on both (a Windows runner needs Git for
+and none runs. **A PR run reads about 20 small
+boards** (`scraper/pr_boards.csv`, KAN-1168; the worker takes two of each
+hiring system, `--per-system`), not all 5,000: full reads took 70 to 90
+minutes of GitHub's time each, from an empty store every time. Its import
+is `--dry-run --partial`, so it closes none of the jobs the sample lacks,
+and it saves no store. It proves the scrape and the import work together; a
+problem on one company's board, or at full size, shows on the next
+scheduled run. A board on the list that disappears is one failed line, not a
+failed run: replace it. The job runs bash on both (a Windows runner needs Git for
 Windows' bash on its PATH) and calls `python`, not `python3`, which Windows
 lacks. A Windows runner also needs the machine's PowerShell policy at
 `RemoteSigned`: Windows' default blocks `setup-python`'s installer script,
@@ -577,15 +762,17 @@ The job sets `PYTHONUTF8=1`: Windows' default output encoding (cp1252)
 failed the import's report on a place name, after the import had worked.
 The setup (the runner
 and the bank job), why every import embedded 0
-before, and a shorter PR run not yet taken up are in
+before are in
 `../docs/scraper_gh_action/plan.md`.
 
 - **Secret:** `API_DATABASE_URL`, the API's own pooler URL, which
   Infisical's `workit-prod/api` sync writes (`../docs/secrets.md`); the step
   passes it as `DATABASE_URL`. The scrape, the purge and the job alerts read
   the API's `API_*` copies, never a second copy of the same value: one
-  change in `/api` reaches the API and every workflow. Without it the run
-  fails at the import step and says so.
+  change in `/api` reaches the API and every workflow. Without it a run
+  fails at the import step and says so, except a PR's: Dependabot's and a
+  fork's get no secrets, so theirs warns first, scrapes and skips the import.
+  Before, they scraped for over an hour and then failed.
 - **The keyword pass's model** (`backend/CLAUDE.md`, The feed import):
   `SCOUT_ENDPOINTS_SMALL` is a plain value in the workflow, the computer's
   own Ollama (`qwen3.5:9b` at `localhost:11434`), since it holds no key; the
@@ -769,8 +956,9 @@ them with those saved forms.
   - **Eightfold, Waymo:** no saved field list (Question set) to compare.
   - **SmartRecruiters:** a bot check (and its robots.txt); so is any other
     system that adds one.
-- **Secret:** `FILL_ENGINE_TOKEN`, as in CI: without it the canary job is
-  skipped and the `engine` job's summary says SKIPPED. The schedule runs only on `main`, and stops after 60 days
+- **Secret:** `FILL_ENGINE_TOKEN`: without it the job's first step fails the
+  run and says so. It fails, where CI skips, because the check is a step of
+  the one job (KAN-1168): a job whose other steps all skipped would show green. The schedule runs only on `main`, and stops after 60 days
   without a commit there (`gh workflow enable live-canary.yml`).
 - **Run it locally:** `cd autofiller_extension/test && npm ci && node
   canary/run.mjs` writes `canary-out/report.md` and `canary-out/issues/`.
@@ -860,8 +1048,10 @@ not a re-run.
   submission — store listing, screenshots, privacy-practice
   justifications — is a one-time manual step in the Dashboard; this
   workflow has nothing to push to until that exists.
-- **One run at a time**, same reasoning as the other workflows: two
-  overlapping publishes could submit two versions out of order.
+- **One publish at a time**, same reasoning as the other workflows: two
+  overlapping publishes could submit two versions out of order. The PR
+  check has a group per PR, so a PR push never cancels a waiting publish
+  ("Which workflows cancel an older run", above).
 - **Still open:** no notification when a submitted version clears (or
   fails) Google's review — that's checked by hand in the Dashboard for
   now.
@@ -940,7 +1130,7 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   esbuild tests, which CI skips (no store install there), so run them on
   your Mac. `NOTICE` names the same people as `BANNER`; a test checks it.
 - **It signs only a reviewed engine.** The pin step makes it the commit
-  `main` records, and on the pointer's PR `ci.yml`'s `extension` job
+  `main` records, and on the pointer's PR `ci.yml`'s `extension-store-build` job
   checked that this commit's `dist/` is what its `src/` builds.
 - **The script refuses a key whose public half Apply doesn't hold**
   (`PUBLIC_KEY` in `apply-agent/src/apply/engine_download.py`). Signed by
@@ -989,18 +1179,38 @@ Auto Apply downloads it (`GET /apply-app/engine`, W7 of
   4. `gh workflow run publish-engine.yml --ref main`, then check its log for
      "Published".
 
-## Publish WorkIt Auto Apply (`workflows/publish-app.yml`, KAN-941, KAN-950)
+## Publish WorkIt Auto Apply (`workflows/publish-app.yml`, KAN-941, KAN-950, KAN-859)
 
 Builds a release of the Mac app from `main` on a GitHub-hosted Apple
 Silicon Mac, signs it with WorkIt's Developer ID, has Apple notarize it,
-signs it for Sparkle, and puts it in the R2 bucket `auto-apply-desktop`
-behind https://downloads.workitjobs.ai (W8 steps 2 and 4 of
-`../docs/desktop_application_auto_apply.md`). Every installed app reads the
-feed there, `appcast.xml`, and updates itself; the website's Download for
-Mac links `WorkIt-Auto-Apply.dmg`. How a person publishes:
+signs it for Sparkle, builds the Windows app on a GitHub-hosted Windows
+computer and packs it with Velopack, and puts both in the R2 bucket
+`auto-apply-desktop` behind https://downloads.workitjobs.ai (W8 steps 2
+and 4 of `../docs/desktop_application_auto_apply.md`, P10 step 5 of
+`../docs/windows_desktop.md`). Every installed app reads its feed there,
+`appcast.xml` or `windows/releases.win.json`, and updates itself; the
+website's downloads link `WorkIt-Auto-Apply.dmg` and
+`windows/WorkIt-Auto-Apply-Setup.exe`. How a person publishes:
 `apply-agent/docs/app-build.md`, Publish a release. The workflow's comments
 give each step's mechanism; these are its rules.
 
+- **Both or neither** (KAN-859, 2026-12-22): four jobs. `prepare` makes
+  the run's one build number and refuses a commit that isn't `main`'s
+  newest; `build-mac` and `build-windows` build side by side from it and
+  upload nothing, only the files for `publish` (artifacts kept a day);
+  `publish`, on Ubuntu with the R2 keys and the Windows feed key only, starts once both pass, runs
+  every check for both, then uploads. So one run never gives Mac and
+  Windows students different commits, and one release has one number
+  (Mac build `202612221530` is Windows `0.1.0-b202612221530`). There is
+  no way to publish one OS alone, on purpose: fix or revert what broke
+  the other, then publish both. The two feeds go up seconds apart, so a
+  feed upload that fails all its tries leaves them apart until a new run.
+- **Windows releases are full packages, with no Authenticode** (for now;
+  the feed itself is signed, below): no deltas,
+  each update about 70 MB, while releases come once or twice a month (add
+  `vpk download` before the pack when they come weekly). Signing comes
+  as `vpk pack`'s own options and one secret of the environment, which
+  `build-windows` already runs in.
 - **A release is built and signed here only** (D32): the Developer ID
   certificate, the notarization key and the update key live in the
   environment, and the build is a clean checkout of `main`. The
@@ -1009,16 +1219,38 @@ give each step's mechanism; these are its rules.
 - **Every installed app installs what it publishes,** at its next check
   (at launch and each day), when the student quits, with no question.
   Test `main`'s app on a Mac first.
-- **Three refusals guard every app.** A commit that isn't `main`'s newest:
+- **The refusals that guard every app.** A commit that isn't `main`'s newest:
   a re-run of an old run would publish old code under a new build number.
   A DMG with no notarization ticket (`publish_app.py`): macOS would block
   it on every student's Mac. A build number that isn't higher than the
-  live feed's: every app would ignore it while the run passed (numbering:
-  `apply-agent/CLAUDE.md`, `CFBundleVersion`). To undo a bad build, revert
-  it on `main` and publish again.
-- **The feed goes last.** The build's own DMG, then the website's
-  `WorkIt-Auto-Apply.dmg`, then `appcast.xml`, so the feed only ever names
-  a DMG that is there. An R2 upload replaces a file whole or not at all,
+  live feed's, on either OS: every app would ignore it while the run
+  passed (numbering: `apply-agent/CLAUDE.md`, `CFBundleVersion`). A
+  Windows build whose `build-info.json` isn't this commit's release, or
+  whose `releases.win.json` names another file, size or sha256 than the
+  `.nupkg` it uploads: every app checks those, so each update would fail.
+  A live feed that can't be read: only a 404 counts as none live (the
+  first publish), so an R2 outage never skips the version check.
+  `prepare` refuses a commit that isn't `main`'s newest; `publish` again
+  refuses one that isn't on `main` (GitHub's compare: ahead or
+  identical), since "Re-run failed jobs" runs no `prepare`. Not "newest"
+  there: a merge during the build would refuse every run on a busy day,
+  and a newer published build is refused by its number anyway. To undo a
+  bad build, revert it on `main` and publish again, **never lowering
+  `pyproject.toml`'s version**: Velopack installs only a higher one, so a
+  revert of a version raise publishes a build every Windows app ignores,
+  and the Mac's with it (both or neither). Fix forward instead.
+- **Every action is pinned to a commit** (2026-12-23), with its release
+  in a comment: the `publish` job holds the R2 keys, and a moved tag
+  would run another's code there. Move a pin on purpose, in a PR.
+- **Cloudflare, in front of R2, refuses Python's `Python-urllib` agent**
+  (403 on every file, found 2026-12-23); curl, Sparkle and Velopack's
+  `ureq` pass. Code that fetches from `downloads.workitjobs.ai` with
+  `urllib` sends a `User-Agent` of its own.
+- **The feeds go last.** Each build's own file (the DMG, the Windows
+  `.nupkg`), then the website's links (`WorkIt-Auto-Apply.dmg`,
+  `windows/WorkIt-Auto-Apply-Setup.exe`), then `appcast.xml` and
+  `windows/releases.win.json`, so a feed only ever names a file that is
+  there. An R2 upload replaces a file whole or not at all,
   so the workflow retries a dropped upload freely.
 - **A declined key stops the run at once, with its fix; a missed answer
   is tried again.** Each step names the secret and what to do: a
@@ -1037,11 +1269,27 @@ give each step's mechanism; these are its rules.
   from Infisical's `workit-prod/auto-apply-desktop`
   (`../docs/secrets.md`): the five `APPLE_*` keys (the Developer ID
   certificate and its password, the notarization key, its ID and issuer),
-  `SPARKLE_PRIVATE_KEY`, and the three `R2_AUTO_APPLY_DESKTOP_*` keys of a
-  token that writes only this bucket.
+  `SPARKLE_PRIVATE_KEY`, `WINDOWS_FEED_SIGNING_KEY`, and the three
+  `R2_AUTO_APPLY_DESKTOP_*` keys of a token that writes only this bucket.
+- **The Windows feed is signed** (2026-12-23): `publish` signs
+  `windows/releases.win.json`'s bytes with `WINDOWS_FEED_SIGNING_KEY`
+  (Ed25519, `openssl pkeyutl`), checks the signature against the app's own
+  `WINDOWS_FEED_KEY` (a sparse checkout of `updates.py`) and refuses on
+  any doubt: no public half in the app, no secret, a key that isn't the
+  app's. It uploads `releases.win.json.sig` just before its feed. Every
+  Windows app downloads only an update whose version and SHA256 the
+  signed feed names (`updates.signed`): Velopack checks a package only
+  against the feed beside it on R2, so without this whoever could write
+  the bucket could put code on every Windows student's computer.
   Whoever can change a workflow on `main` can read them, so a workflow
   change gets the same review as code.
-- **Time and cost.** `macos-15` has 3 M1 cores and 7 GB. The first run
+- **Not run yet in this shape** (2026-12-22): a workflow runs only from
+  `main`, so the four jobs first run after the merge. Checked before:
+  actionlint, the Windows release build on a laptop, and the publish
+  job's checks on its files. The first two runs after the merge are the
+  Windows update test (P10 step 5).
+- **Time and cost.** `windows-2025` builds the Windows app, not measured
+  yet (a 16 GB laptop: about 7 minutes). `macos-15` has 3 M1 cores and 7 GB. The first run
   (2026-11-27, before step 2) took 10 minutes 16 seconds: 9 minutes 58
   seconds to build, then seconds to sign for Sparkle and to upload.
   The first notarized run (2026-12-22) took 32 minutes 41 seconds: 10
@@ -1144,14 +1392,25 @@ ecosystem's `directories`, or Dependabot still alerts on it but opens one
 PR per advisory. Dependabot's PRs read Dependabot secrets, not Actions
 secrets, so the jobs that need `FILL_ENGINE_TOKEN` skip on them.
 
+**Its npm PR can break the lockfile** (2026-12-24): one dropped
+`@opennextjs/cloudflare`'s own `diff`, and `npm ci` failed with "Missing:
+diff@9.0.0 from lock file". Start from `main`'s lockfile, change only the
+bumped package's entry, and check it with `npm ci`. **It also can't update a
+package whose parent pins an exact version**: its run fails with
+`security_update_not_possible`. `terser` is one (`@node-minify/terser`, under
+OpenNext, pins 5.46.0), so `frontend/package.json` sets it in `overrides`;
+drop that line once OpenNext brings 5.51.3 or later. CI never runs
+`cf:build`, so run it before merging a change to anything OpenNext uses.
+
 ## Main is protected (ruleset "Protect main", KAN-1106)
 
 `main` takes changes only through a PR: no direct push, force-push or
 deletion. A PR needs no approval (each person merges their own) but needs
-CI's `frontend` and `api-worker` checks, the two jobs that run on every PR.
+CI's `frontend` and `api-worker` checks. Each skips when its files did
+not change, and that counts as passed.
 Repo admins may bypass only through a PR ("Merge without waiting for
 requirements"), which is how a bot PR merges: a PR the workflows open with
 `GITHUB_TOKEN` (`harvest-commoncrawl.yml`, `discover-boards.yml`,
 `company-domains.yml`) starts no CI of its own. No workflow pushes to
 `main`. To require another CI job, add it to the ruleset (Settings, Rules); a job
-skipped by the `changes` filter counts as passed.
+skipped by the `setup` job's filters counts as passed.

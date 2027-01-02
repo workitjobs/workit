@@ -290,6 +290,15 @@ def test_off_the_mac_the_window_keeps_its_own_title_bar(system):
 
 
 @pytest.mark.parametrize("system", ["win32", "linux"])
+def test_off_the_mac_the_windows_own_page_has_no_lock_yet(system):
+    """Fault: the lock on the window's own page (apply.own_page) asks for pywebview's Cocoa view on another OS, where
+    the import fails and the window never opens. There the lock is still open (F4)."""
+    from apply import own_page
+
+    assert own_page.lock(system) is False
+
+
+@pytest.mark.parametrize("system", ["win32", "linux"])
 def test_off_the_mac_the_websites_view_says_it_is_the_macs_only(system):
     """Fault: a Mac's WebKit asked for on another OS (apply.site_view, D36), where the import fails with no reason."""
     from apply import site_view
@@ -690,7 +699,8 @@ def test_a_hosts_chrome_is_the_browser_above_it_read_with_no_ps(monkeypatch, tmp
     chrome = subprocess.Popen(fake_chrome.command(tmp_path / "plain-1", sys.executable, "-c", host),
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
-        assert window_capture.chrome_of(int(chrome.stdout.readline())) == chrome.pid
+        host_pid = int(chrome.stdout.readline())
+        assert window_capture.chrome_of(host_pid) == chrome.pid  # fake_chrome.PYTHON: one process, as a Chrome is
     finally:
         chrome.stdin.close()
         chrome.wait(5)
@@ -802,7 +812,7 @@ def test_on_windows_the_channel_is_a_named_pipe_one_for_each_folder(tmp_path, mo
     """Faults: the Windows channel is a Unix socket (Python on Windows has none: no plain Worker reaches Apply), two
     profiles folders share one pipe (a second Apply would take the first one's Workers' channel), or a Windows path
     reaches os.getuid, which Windows lacks (P4)."""
-    monkeypatch.delattr(os, "getuid")
+    monkeypatch.delattr(os, "getuid", raising=False)  # Windows has none to take away
     long = tmp_path / ("x" * 120)
     path = channel.socket_path(long, "win32")
     assert path == long / "workers.sock"  # no /tmp fallback: on Windows the path only names the pipe

@@ -212,12 +212,19 @@ another element: a phone's resume card picks Delete from its `⋯` menu, and
 `DeleteResumeConfirm` hangs from that menu's button. **Re-running
 `shadcn add popover` drops it**: diff the file after any `add`.
 
+#### Dropdown menu, popover and combobox are forked: a menu's room
+
+Their rows, padding and corner are WorkIt's (KAN-1161; the sizes are in
+`design.md`, "Menus"), set in `src/shared-ui/dropdown-menu.tsx`,
+`popover.tsx`, `combobox.tsx` and `check-row.tsx`. A menu drawn at a call
+site sets its width and nothing else.
+
 #### The other exception: Select is wrapped, not replaced
 
 `src/components/ui/select.tsx` is a third shape, and worth knowing about before
 you reach for `@/components/shadcn/select`. It re-exports every part of the
-vendored Select untouched and overrides exactly one thing: `SelectContent`'s
-positioning defaults.
+vendored Select untouched but for two things: `SelectContent`'s positioning
+defaults, and a menu's corner, padding and 32px rows (KAN-1161).
 
 Base UI's `alignItemWithTrigger` defaults to `true`, which is the macOS native
 select — the popup _overlaps_ its trigger so the selected row sits on top of the

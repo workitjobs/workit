@@ -38,7 +38,10 @@ export function WhyExists() {
   return (
     <section
       aria-labelledby="why-exists-title"
-      className="flex min-h-svh flex-col justify-center py-20 sm:py-28"
+      // The section is a window tall, so the room round its frame grows with
+      // the window: its rails run to the section's edges (`--rail`, cut there),
+      // where 6rem left a gap in them on a tall one.
+      className="flex min-h-svh flex-col justify-center overflow-clip py-20 [--rail:50svh] sm:py-28"
     >
       <div className={CONTAINER}>
         <div className="relative">

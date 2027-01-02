@@ -70,6 +70,7 @@ from apply import (
     stuck,
     submit_guard,
     tailored,
+    tick_settings,
     trace,
     upload_origin,
     usage,
@@ -95,6 +96,7 @@ from apply.orchestrator import (
 )
 from apply.plain.bridge import WorkerGone
 from apply.profile import ApplicantProfile
+from apply.reasons import Kind, Reason, as_json
 from apply.records import SECRET, Filled, Record
 from apply.request import resolve
 from apply.submit_guard import (
@@ -274,6 +276,14 @@ class Rehearsed:
     left_behind: tuple[tuple[str, object], ...] = ()
     no_ai: bool = False  # AI was refused at the usage limit: it wrote or checked none of this form, or only some
     overridden: str = ""  # the student's reason to send it past the Pre-submit review's holds (Send anyway)
+    # why a ready form waits, each with its kind (apply.reasons): Auto-submit reads these, never `why`'s words
+    reasons: tuple[Reason, ...] = ()
+
+    def add(self, reason: Reason) -> None:
+        """`reason` joins the form's reasons and its words together, so what Auto-submit reads and what the window
+        shows never part."""
+        self.reasons += (reason,)
+        self.why = "; ".join(filter(None, [self.why, reason.text]))
 
     def holding(self) -> str:
         """What holds Submit on the held page now: each legal problem Lisul hasn't dismissed; "" for none."""
@@ -626,10 +636,15 @@ def rehearse(
             for q, value in watch.tick(page, [q for q, _ in fields.values()]):
                 _answered_on_page(page, q, fields[q.name][1], value, adapters, n, done, out)
 
+        counting: list[_Auto] = []  # the held page's Auto-submit countdown, which holds() makes after its Keeper
+
         def session_lost(why: str) -> None:
             """The job site ended the held form's session (apply.keepalive, KAN-776): Lisul hears it at once, on the
-            tile and by phone push, and the form is held no more (Ask Claude stops). Fill again stays his."""
+            tile and by phone push, and the form is held no more (Ask Claude and Auto-submit stop). Fill again stays
+            his."""
             asker.close()
+            for auto in counting:  # a press on a page whose session is over sends nothing it should (KAN-1082)
+                auto.stop(auto_submit.SESSION_ENDED)
             adapters.board.update(n, status="handoff", why=why, askable=False, refill=True,
                                   session=f"Session ended at {adapters.clock.now():%H:%M}")
             if profile.policy("phone_push") is True and adapters.phone is not None:
@@ -664,6 +679,7 @@ def rehearse(
             # which has no Ask Claude (KAN-873). Held no more once hold() returns (unheld).
             adapters.board.update(n, again=True)
             auto = _Auto(done, adapters, profile, n, submitted_to or adapters.tracker)
+            counting[:] = [auto]
             return {"fill_again": lambda: getattr(adapters.board, "fill_again_asked", lambda k: False)(n),
                     "let_go": let_go, "sending": sending,
                     "held": lambda: done.holding(), "dismiss": lambda: done.dismiss_holds(),
@@ -1240,7 +1256,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
             _save_record(summary, stopped, stopped.filled or Filled((), {}, {}, site.screenshot(), html=site.html()),
                          adapters, shown)
             trace.event("pause", reason=stopped.reason)
-            board.update(n, status=summary.outcome, line=summary.line(), why=one_line(summary.why),
+            board.update(n, status=summary.outcome, line=summary.line(), why=one_line(summary.why), reasons=as_json(summary.reasons),
                          filled=summary.filled, asked=summary.asked, missing=list(summary.missing), resume={"ok": True},
                          only_here=here_only(summary.missing),
                          history=list(history))
@@ -1340,7 +1356,8 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
         shot = site.screenshot()
         filled = Filled((), {}, {}, shot, html=site.html()) if shot or paused is None else paused
     _save_record(rehearsed, result, filled, adapters, shown)
-    board.update(n, status=rehearsed.outcome, line=rehearsed.line(), why=one_line(rehearsed.why), no_ai=rehearsed.no_ai,
+    board.update(n, status=rehearsed.outcome, line=rehearsed.line(), why=one_line(rehearsed.why), reasons=as_json(rehearsed.reasons),
+                 no_ai=rehearsed.no_ai,
                  only_here=here_only(rehearsed.missing),
                  filled=rehearsed.filled, asked=rehearsed.asked, missing=list(rehearsed.missing),
                  drafted=[f"{q} → {a}" for q, a in result.drafted], choices=result.choices, required=result.required,
@@ -1384,7 +1401,7 @@ def _save_record(rehearsed: Rehearsed, result: Result, filled: Filled, adapters:
         for summary in shown:
             summary.record, summary.saved = rehearsed.record, saved
     except Exception as error:
-        rehearsed.why = "; ".join(filter(None, [rehearsed.why, f"Record not saved: {error}"]))
+        rehearsed.add(Reason(Kind.RECORD, f"Record not saved: {error}"))
 
 
 def _step_named(page) -> str:
@@ -1416,7 +1433,7 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
         done.missing = tuple(q for q in done.missing if q != question)
         out(f"{name} | left '{one_line(question)}' blank: you skipped it")
         adapters.board.update(n, status=done.outcome, filled=done.filled, missing=list(done.missing),
-                              line=done.line(), why=one_line(done.why))
+                              line=done.line(), why=one_line(done.why), reasons=as_json(done.reasons))
         try:
             renote(page, done.warning(), done.wrong(), done.holding())
         except Exception:
@@ -1434,8 +1451,7 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
             try:
                 from apply.rescue import Rescue
 
-                rescue = Rescue(adapters.claude, sms_opt_in=profile.policy("sms_opt_in") is True,
-                                marketing_opt_in=profile.policy("marketing_opt_in") is True)
+                rescue = Rescue(adapters.claude, **tick_settings.opt_ins(profile))
                 blank = RuntimeError("left blank: the applicant answered it in the Apply window after the form was filled")
                 # Not on the step showing: it may be on an earlier one, which a form in steps saved without it (KAN-686).
                 filled = rescue.field(page, question, answer, blank) or rescue.field(page, question, answer, blank, elsewhere=held)
@@ -1461,7 +1477,7 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
         out(f"{name} | couldn't fill '{one_line(question)}' in place ({one_line(why)}): {fix}, or press Fill again")
         # Its status again, so the window's item for it (kept when the form ended) stays as it is.
         adapters.board.update(n, status=done.outcome, filled=done.filled, missing=list(done.missing), files=done.files,
-                              line=done.line(), why=one_line(done.why))
+                              line=done.line(), why=one_line(done.why), reasons=as_json(done.reasons))
 
 
 def _engine_fill(page, done: Rehearsed, question: str, answer: "str | Path", own: str = "") -> bool:
@@ -1522,7 +1538,7 @@ def _filled_in(page, field: str, asked: list[str], answer: "str | Path", adapter
     done.filled += 1
     _record_again(done, field, answer, adapters)
     adapters.board.update(n, status=done.outcome, filled=done.filled, missing=list(done.missing), files=done.files,
-                          line=done.line(), why=one_line(done.why))
+                          line=done.line(), why=one_line(done.why), reasons=as_json(done.reasons))
     try:
         renote(page, done.warning(), done.wrong(), done.holding())
     except Exception:
@@ -1564,7 +1580,7 @@ def _record_again(done: Rehearsed, question: str, answer: "str | Path", adapters
     try:
         done.record, done.saved = adapters.records.save(saved), saved
     except Exception as error:
-        done.why = "; ".join(filter(None, [done.why, f"Record not saved again: {error}"]))
+        done.add(Reason(Kind.RECORD, f"Record not saved again: {error}"))
 
 
 class _Redo:
@@ -1624,7 +1640,7 @@ class _Redo:
             regenerate.done(page, name, "", f"Not regenerated: {redone.why}", False)
             self._out(f"{company} | couldn't regenerate '{label}': {one_line(redone.why)}")
         adapters.board.update(n, status=done.outcome, written=done.form.shown(), history=list(done.history),
-                              line=done.line(), why=one_line(done.why))
+                              line=done.line(), why=one_line(done.why), reasons=as_json(done.reasons))
 
 
 class _Ask:
@@ -1685,10 +1701,8 @@ class _Ask:
             replied(n, item["id"], state="failed", reply="The form is gone.")
             return
         replied(n, item["id"], state="working")
-        policy = self._profile.policy
         if self._guard is None or self._guard[0] != id(page):
-            self._guard = (id(page), DriveGuard(page, sms_opt_in=policy("sms_opt_in") is True,
-                                                marketing_opt_in=policy("marketing_opt_in") is True))
+            self._guard = (id(page), DriveGuard(page, **tick_settings.opt_ins(self._profile)))
         message = str(item["message"])
         # Ask Claude is a Developer checkout's (apply.build): never on the Student path.
         from apply import ask
@@ -1746,7 +1760,7 @@ def _record_asked(done: Rehearsed, changed: list[dict], adapters: Adapters) -> N
     try:
         done.record, done.saved = adapters.records.save(saved), saved
     except Exception as error:
-        done.why = "; ".join(filter(None, [done.why, f"Record not saved again: {error}"]))
+        done.add(Reason(Kind.RECORD, f"Record not saved again: {error}"))
 
 
 def _submitted_reason(done: Rehearsed) -> str:
@@ -1854,7 +1868,9 @@ def _record_reason(rehearsed: Rehearsed) -> str:
     """What the Record says of a rehearsal: not submitted, and how its Pre-submit check went."""
     if rehearsed.outcome != READY:
         return f"Rehearsal, not submitted: {rehearsed.outcome}: {rehearsed.why}"
-    reason = "Rehearsal, not submitted. Pre-submit check: " + ("failed." if "Pre-submit" in rehearsed.why else "passed.")
+    # By the reasons' kinds (KAN-1082): a hold whose words name "Pre-submit" (a question's label) is not the check's.
+    failed = any(r.kind in (Kind.CHECK, Kind.REVIEW) for r in rehearsed.reasons)
+    reason = "Rehearsal, not submitted. Pre-submit check: " + ("failed." if failed else "passed.")
     if rehearsed.missing:
         reason += f" Missing facts left blank: {'; '.join(rehearsed.missing)}."
     if rehearsed.why:
@@ -1875,7 +1891,7 @@ def _summary(posting: Posting, result: Result, site: "_Kept", tokens: int, secon
         problems=tuple(map(str, result.problems)), questions=tuple(filled.questions) if filled else (),
         where=dict(result.where),
         legal=tuple((f.field, f.why) for f in result.verification.holds_submit) if result.verification else (),
-        left_behind=tuple(result.left_behind), no_ai=result.no_ai,
+        left_behind=tuple(result.left_behind), no_ai=result.no_ai, reasons=result.reasons,
     )
 
 
@@ -1969,19 +1985,20 @@ def _close_pop_ups(page) -> None:
 class _Auto:
     """Auto-submit's countdown for one held form (apply.auto_submit): set when the form is held, if it can go by
     itself; Cancel in the window (`POST /auto-cancel`) ends it, and so does the student's own approval. `due(asked)`
-    is true when the student approved it (`asked`), or once, when the wait is over."""
+    is true when the student approved it (`asked`), or once, when the wait is over and the switch is still on."""
 
     def __init__(self, done: Rehearsed, adapters: Adapters, profile: ApplicantProfile, n: int, tracker: Tracker):
-        self._board, self._n, self._at = adapters.board, n, 0.0
-        if build.STUDENT or not auto_submit.on(profile) or done.outcome != READY:
+        self._board, self._n, self._at, self._profile = adapters.board, n, 0.0, profile
+        if not auto_submit.on(profile) or done.outcome != READY:
             return
         why = auto_submit.why_not(done, READY, profile, tracker, adapters.clock.now().date())
         if why:
             self._board.update(n, auto_said=f"Waiting for you: {why}.")
             return
-        self._at = time.monotonic() + auto_submit.WAIT_S
-        self._board.update(n, auto_at=time.time() + auto_submit.WAIT_S, auto_said="")
-        notice = auto_submit.NOTICE.format(done.posting.company, auto_submit.WAIT_S // 60)
+        wait = auto_submit.wait_s(profile)  # Settings' choice now, not the Start's
+        self._at = time.monotonic() + wait
+        self._board.update(n, auto_at=time.time() + wait, auto_said="")
+        notice = auto_submit.NOTICE.format(done.posting.company, wait // 60)
         for notifier in filter(None, [adapters.notifier, adapters.phone if profile.policy("phone_push") is True else None,
                                       auto_submit.desktop(adapters.notifier)]):
             try:
@@ -1989,11 +2006,12 @@ class _Auto:
             except Exception as failed:
                 print(f"Couldn't send the Auto-submit notice ({failed}); the Apply window shows it.", file=sys.stderr)
 
-    def stop(self) -> None:
-        """Apply changed an answer on the held page: what it shows now wasn't checked, so it waits for the student."""
+    def stop(self, said: str = auto_submit.CHANGED_SAID) -> None:
+        """The countdown ends, and the form waits for the student: Apply changed an answer on the held page (what it
+        shows now wasn't checked), or the job site ended its session (`said`)."""
         if self._at:
             self._at = 0.0
-            self._board.update(self._n, auto_at=None, auto_said=auto_submit.CHANGED_SAID)
+            self._board.update(self._n, auto_at=None, auto_said=said)
 
     def due(self, asked: bool = False) -> bool:
         if asked:  # approved by hand: the countdown ends, and the press is theirs
@@ -2008,6 +2026,9 @@ class _Auto:
         if time.monotonic() < self._at:
             return False
         self._at = 0.0
+        if not auto_submit.on(self._profile):  # turned off in Settings during the wait (KAN-1082)
+            self._board.update(self._n, auto_at=None, auto_said=auto_submit.TURNED_OFF)
+            return False
         # The dashboard claims it under its lock, so a Cancel that lands now either stops it or is refused.
         if not getattr(self._board, "auto_go", lambda k: True)(self._n):
             self._board.update(self._n, auto_said=auto_submit.CANCELLED)

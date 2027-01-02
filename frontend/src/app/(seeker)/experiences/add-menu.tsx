@@ -65,14 +65,14 @@ export function AddMenu({
           const Glyph = SECTION_ICONS[mark];
           return (
             <DropdownMenuItem key={id} onClick={onSelect}>
-              <Glyph aria-hidden className="text-ink-meta size-4" />
+              <Glyph aria-hidden className="text-ink size-4" />
               {label}
             </DropdownMenuItem>
           );
         })}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={onAddSection}>
-          <PlusIcon aria-hidden className="text-ink-meta size-4" />
+          <PlusIcon aria-hidden className="text-ink size-4" />
           Add a Section
         </DropdownMenuItem>
       </DropdownMenuContent>

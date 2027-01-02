@@ -18,7 +18,7 @@ import { cn } from "@/lib/cn";
  * line, which the caller writes.
  */
 /** The grey tile a glyph sits on beside a name: this row's, and the head
- *  of each Application Info card (auto-apply/info/card-head.tsx). The glyph
+ *  of each Application Info card (settings/application-info/card-head.tsx). The glyph
  *  on it only says what the thing is, so it is `ink-meta` at 20px
  *  (frontend/docs/design.md, an icon's colour says its job). */
 export const GLYPH_TILE = "bg-ink/5 rounded-control grid size-10 shrink-0 place-items-center";

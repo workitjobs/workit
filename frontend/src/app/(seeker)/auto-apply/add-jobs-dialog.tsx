@@ -25,6 +25,7 @@ import { openNextApplication } from "@/lib/autofill-extension";
 import { cn } from "@/lib/cn";
 
 import { queueJob } from "./actions";
+import { askForExtension } from "./extension-dialog";
 import { openedNote } from "./opened-note";
 import type { LogoSrc } from "@/lib/job-logo";
 
@@ -111,8 +112,10 @@ export function AddJobsDialog({
       onOpenChange(false);
       router.refresh();
       if (queued > 0) {
-        // The tab opens in the background; only a failure is worth a line.
+        // The tab opens in the background; only a failure is worth a line,
+        // and a missing extension is asked for (./extension-dialog.tsx).
         void openNextApplication().then((result) => {
+          if (!result.opened && result.reason === "not_installed") askForExtension({ once: true });
           if (!result.opened && (result.reason === "signed_out" || result.reason === "error")) {
             toast.show({ message: openedNote(result) });
           }

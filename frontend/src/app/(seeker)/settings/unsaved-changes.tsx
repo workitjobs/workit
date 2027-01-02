@@ -90,9 +90,9 @@ export function useLeaveGuard(): (leave: () => void) => void {
   return api ? api.guard : (leave) => leave();
 }
 
-/** Whether anything is unsaved, asked at the moment of a way out a page
- *  cannot route through `guard` first: Application Info's link clicks
- *  (auto-apply/info/unsaved.tsx). */
+/** Whether anything is unsaved, asked at the moment of a way out the
+ *  modal cannot route through `guard` first: a link in a section that
+ *  leaves Settings (./settings-modal.tsx, `useLinkGuard`). */
 export function useHasUnsaved(): () => boolean {
   const api = useContext(Unsaved);
   return api ? api.hasUnsaved : () => false;

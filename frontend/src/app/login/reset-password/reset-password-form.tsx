@@ -46,6 +46,7 @@ export function ResetPasswordForm() {
           label="Email Address"
           autoComplete="email"
           required
+          requiredMark={false}
         />
 
         {state.error && (

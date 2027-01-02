@@ -43,7 +43,7 @@ export function Footer() {
       <div className={cn(PANEL, "text-ink overflow-hidden bg-(--mk-mist)")}>
         {/* Three link columns: two a row on a phone, one row of three
             under the tagline at md, beside it from lg. */}
-        <div className="mx-auto grid w-full max-w-6xl grid-cols-2 gap-x-6 gap-y-10 px-6 pt-16 pb-14 sm:px-10 md:grid-cols-3 lg:grid-cols-[2fr_repeat(3,1fr)] lg:px-8">
+        <div className="mx-auto grid w-full max-w-(--page) grid-cols-2 gap-x-6 gap-y-10 px-6 pt-16 pb-14 sm:px-10 md:grid-cols-3 lg:grid-cols-[2fr_repeat(3,1fr)] lg:px-8">
           <div className="col-span-2 max-w-sm md:col-span-3 lg:col-span-1">
             <p className="font-display text-3xl leading-tight font-medium tracking-tight text-balance sm:text-4xl">
               {site.tagline}
@@ -72,7 +72,7 @@ export function Footer() {
           ))}
         </div>
 
-        <div className="mx-auto w-full max-w-6xl px-6 sm:px-10 lg:px-8">
+        <div className="mx-auto w-full max-w-(--page) px-6 sm:px-10 lg:px-8">
           <div className="text-ink-meta border-t border-slate-900/10 py-6 text-sm">
             <p>
               &copy; {year} {site.name}. All rights reserved.
@@ -85,7 +85,7 @@ export function Footer() {
             names WorkIt. */}
         <div
           aria-hidden="true"
-          className="mx-auto mt-4 w-full max-w-6xl overflow-hidden px-6 sm:mt-8 sm:px-10 lg:px-8"
+          className="mx-auto mt-4 w-full max-w-(--page) overflow-hidden px-6 sm:mt-8 sm:px-10 lg:px-8"
         >
           <svg
             viewBox={`0 0 ${LOGO_WORD.width} ${WORD_SHOWN}`}

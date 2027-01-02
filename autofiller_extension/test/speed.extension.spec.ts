@@ -15,7 +15,8 @@
 // <SPEED_OUT>/<prefix>-<system>.json (every run's numbers, and the last run's
 // field values and panel rows, to diff "same fields, same values" against
 // another prefix); the last test writes <prefix>-summary.md.
-// Not a check: it asserts only that each form filled and sent nothing.
+// Not a check: it asserts only that each form filled and sent nothing. So it runs only with SPEED_OUT set, never in a
+// plain run or the nightly, where it took 8.5 of 57 minutes and nobody read its numbers (KAN-1168).
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -29,6 +30,7 @@ import { loadExtension, sendFromWebapp, signIn, webapp, type Handler, type Loade
 import { HIDDEN_TIMERS, MAIN_PROBE, covered, median, sourceOf, timersBySite, workerProbe, type Timer } from "./speed-probe";
 
 const OUT = process.env.SPEED_OUT ?? join(__dirname, "test-results", "speed");
+test.skip(!process.env.SPEED_OUT, "A timing harness, not a check: set SPEED_OUT to run it");
 const PREFIX = process.env.SPEED_PREFIX ?? "baseline";
 const RUNS = Number(process.env.SPEED_RUNS ?? 5);
 const ONLY = process.env.SPEED_ONLY?.split(",");

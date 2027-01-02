@@ -149,7 +149,7 @@ const eslintConfig = defineConfig([
   {
     files: [
       "src/components/shadcn/**/*.{ts,tsx}",
-      "src/shared-ui/{sidebar,sheet,popover,separator}.tsx",
+      "src/shared-ui/{sidebar,sheet,popover,separator,switch}.tsx",
       "src/shared-ui/use-mobile.ts",
     ],
     rules: {

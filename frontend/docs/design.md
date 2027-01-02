@@ -419,9 +419,10 @@ open choices (Settled choices, near the end).
 - **A page's header row has a fixed order.** The student then finds the
   same control in the same place on every page. The title is in the top bar.
   Under it: the search on its own row where the page has one, then the
-  filters at the left, and the view switcher (a segmented control) and the
+  filters at the left, and the view switcher (a segmented control, where
+  the page has more than one view) and the
   page's actions at the right. Narrow, the row wraps, filters first. The
-  Applications Tracker and the Resumes page are the model.
+  Applications Tracker is the model.
 - **One name and one glyph per view** (`components/views.tsx`, 2026-11-11,
   the user's rule): List View (rows, one item a line), Card View (wide
   cards, one a row), Grid View (small cards, several a row) and Split View
@@ -429,7 +430,9 @@ open choices (Settled choices, near the end).
   options there, whatever its page calls its items; the same layout never
   gets a second name or glyph (the Tracker's "Table View" and the Jobs
   page's "Cards View" went). A layout none of them is joins that file
-  first.
+  first. Only the Tracker has a switch today (List and Card): the Jobs
+  page's Card View (`CARD_VIEW_LIVE`) and Documents' Grid View
+  (`GRID_VIEW_LIVE`, 2026-12-25) are archived.
 - **Check each screen at 375, 768, 1024 and 1440px, with no sideways
   scroll.** Students use phones, tablets and laptops, and WCAG 2.2 SC 1.4.10
   asks for no two-way scroll down to 320px. Only a wide table scrolls
@@ -479,6 +482,19 @@ open choices (Settled choices, near the end).
   (WCAG 2.2 SC 2.1.1 and 2.4.3). No positive `tabindex`. A group of options
   is one tab stop with arrow keys (`SegmentedToggle`, menus). Esc closes a
   dialog or a menu, and focus goes back to what opened it.
+- **A control that takes itself away hands its focus on** (KAN-1162). A
+  deleted row's trash, Remove All or a toast's Undo leaves the page as it is
+  pressed. The browser then drops the focus on the page's body, so the next
+  Tab starts at the top and a screen reader says nothing. A part of a page
+  whose controls can go takes `useKeepFocus` (`src/lib/keep-focus.ts`),
+  `tabIndex={-1}`, `outline-none` and a name: the focus goes to the nearest
+  control before the lost one, or to the part itself. The toast gives it
+  back to where it came from.
+- **A focus ring moves with the focus, never alone.** The calendar drew the
+  ring on the day the arrow keys reached and left the focus on the first
+  one, so Enter picked the wrong day: a vendored part's `ref` was made and
+  never attached. After `shadcn add calendar`, move by arrow keys, press
+  Enter and read the picked day.
 - **Colour is never the only signal.** About 1 in 12 men see some colours
   as alike (WCAG 2.2 SC 1.4.1). A stage carries its glyph as well as its
   colour; a match score carries its number; a link in running text is
@@ -559,6 +575,10 @@ open choices (Settled choices, near the end).
   **A form with a required field marks one way**: a red * on each required
   one (`RequiredMark`) and nothing on the rest, never "Optional" beside a *
   (KAN-829; Settings' old Job Preferences and onboarding's Role step did both).
+  **The auth screens mark nothing** (KAN-1126, the user's call, 2026-12-24):
+  every field there is required, so the * told nobody anything. Pass
+  `requiredMark={false}` to `<TextField>` and keep `required`. The hidden
+  company sign-up (KAN-239) has optional fields, so it keeps its marks.
   On the Jobs screens a posting is a "job" or "job posting", never a
   "role", tooltips and counts included. Labels are Title Case, tooltips
   too, in US spelling. A public page that looks like the app (a marketing
@@ -732,13 +752,18 @@ between wide empty margins once the rail freed the room, which the user
 found flawed. A block of prose keeps a readable measure, since text past
 about 90 characters a line is hard to follow: a wider page never means
 longer lines of text. **The rule for a page's
-width** (2026-11-10): the Jobs page and a posting's own page, which read one
-posting at a time, take the Cards view's column (`max-w-feed`, 944px of
-content), started at the page's left edge under the bar's title, its spare
-room on the right (KAN-1069: centred, it stood far right of the title on a
-wide screen); every other seeker page is a workspace of tables, grids or
-columns (Home, Tracker, Auto Apply, Documents, Experiences, Profile,
-Tailor) and takes `max-w-dashboard`. **A job's page is one white panel**
+width** (2026-11-10): a posting's own page, which reads one posting,
+takes the 1008px column the Cards view had until 2026-12-16 (`max-w-feed`,
+944px of content), started at the page's left edge under the bar's title,
+its spare room on the right (KAN-1069: centred, it stood far right of the
+title on a wide screen). The Jobs page's Cards view and /search's fill the
+page, and from 102rem of page stop at 80rem beside a 21rem right column
+(KAN-1132, `jobs/feed-columns.tsx`): wider than about 1280px a card only
+spreads its parts apart, and the column fills the room a cap alone would
+leave bare. Every other seeker page is a workspace of tables, grids or
+columns (Home, Tracker, one application, Auto Apply, Resumes & Letters,
+Experiences, Profile, Tailor) and takes `max-w-dashboard`. **A job's page is
+one white panel**
 (`JobPanel`, after Jobright's): the header beside the match tile, then
 Key Requirements and About the Role as sections of the same panel, ruled
 apart, at its whole width (about 95 characters at 16px). Its parts as three
@@ -770,7 +795,11 @@ and email beside it from lg, at 40px like the bar's bare ink bell
 `components/account-menu.tsx`, passed in as its `children`, and opens
 Settings and Sign Out (with the account header only below lg, where the
 block shows just the photo). Help joins them once its page has guides
-(`HELP_LIVE`, KAN-826). A "N New Roles Since Yesterday" pill used to sit
+(`HELP_LIVE`, KAN-826). **No divider between its rows** (KAN-1161, the
+user's call, 2026-12-25): one above Sign Out cut a two-row menu in half. The
+one rule left is under the account header, between who you are and what you
+can click. Its rows are 32px, as every menu's, and from lg the
+menu is as wide as the block that opens it. A "N New Roles Since Yesterday" pill used to sit
 beside it from xl; it was removed as a distraction, along with the
 `/jobs?limit=500` fetch it made on every page.
 The greeting is Home's heading. The panel's foot had a profile strength
@@ -779,7 +808,7 @@ card (a Setup ring on the rail: upload a resume, add a photo) until
 bank prompt (`(seeker)/jobs/bank-prompt.tsx`). Only messages backed by real data belong in
 the bar — deadlines go first once the tracker has a backend, and not before.
 The seeker panel holds only the search (Home, Jobs, Auto Apply,
-Application Tracker, Experiences, Documents (KAN-766), Inbox, Calendar, Profile:
+Application Tracker, Experiences, Resumes & Letters (KAN-766), Inbox, Calendar, Profile:
 the tools for applying, then what comes back, KAN-426; the Inbox is
 archived for now, KAN-428), with no caption over it. Settings and Sign Out (and Help, hidden
 until its page has guides), once its General group, live in the bar's account menu and nowhere else. The
@@ -800,7 +829,11 @@ the phone's sheet shows the same one: until 2026-11-05 the sheet showed
 longer names ("Applications Tracker"), two sets for one app. Page titles,
 the bar's title and Back links use the same names. The rail's icons draw a
 lighter line than the app's other icons (about 1.7px against 2px), which
-read heavy at 24px. The logo is the mark alone, in a 64px header. Below md it is
+read heavy at 24px. The logo is the mark alone, in a 64px header. **From xl
+(1280px windows) it is a 224px panel** (KAN-1133; from 1536px until
+2026-12-24, when no 13" or 14" MacBook showed it): rows of a 20px icon beside
+the whole name, the full logo, and the Auto Apply count at its row's end. The
+88px rail is only for a window made narrower than 1280px. Below md it is
 shadcn's sheet, with an icon beside each full name. `RailSidebarProvider`
 (`app-sidebar.tsx`) holds shadcn's provider open, so the bar's toggle shows
 below md only and opens the sheet. **The phone bar holds the toggle, the
@@ -835,10 +868,34 @@ marking; each shell passes its own groups and its bar's height as the offset),
 `hover-sidebar.tsx` (the company panel's pinned and hover states, above),
 `notifications-menu.tsx` (the bell, a popover titled Notifications with
 Mark All Read while anything is unread, then its notifications, each a
-`Link` with IconButton's focus ring and its time, a run of one kind as one
-row that counts the earlier ones, or an empty state; KAN-829) and
+`Link` with IconButton's focus ring, a run of one kind as one row that
+counts the earlier alerts, or an empty state; KAN-829. A row is its title,
+with a violet dot at the right end while unread, its body, then its time in
+grey. Rows it could not read say so, with Try Again, never "You're All
+Caught Up", and a job alert drops "Today" from its title, which went stale
+in a list that keeps old rows; KAN-1161) and
 `account-menu.tsx` (a name and email header, the shell's rows, then Sign Out;
 Sign In without `onSignOut`).
+
+**Menus** (KAN-1161, after a review of every one). The room is set once, in
+`shared-ui/dropdown-menu.tsx`, and a menu never sets its own:
+- **Every row is 32px**, 8px from its icon to its words, whether it does
+  something (Rename, Sign Out) or picks a value (a filter, a sort, a
+  select's option); 44px on a touch screen. Actions at 40px with a 12px gap
+  were tried first: the space between two lines was as tall as the text, so
+  a menu read as separate items, and one with both kinds (Saved Filters) had
+  two rhythms (the user's call, 2026-12-25).
+- **One left edge**: every row, label and note starts 10px in. The corner is
+  12px round 6px of padding, on menus, popovers, selects and comboboxes.
+- **A divider parts two kinds of thing in a long menu** (Table Settings'
+  groups, Add a Section under seven sections). A short menu has none, and
+  none ever stands over a lone red row: its colour already marks it.
+- **An icon is `text-ink`**, or red with its row. A row's ⋯ menu is `w-52`.
+
+Until then rows were 28px and 40px, icons ink and grey, corners 8, 10 and
+12px, and Table Settings' title and columns stood 2px off its other rows.
+Two keep their own rows: Apply's split button, whose rows carry a line of
+help, and the bell's list.
 
 **One stat tile** (`components/stat-tile.tsx`, KAN-828): a label in 14px
 medium ink, the figure in `--text-figure` with its unit beside it, then a
@@ -947,7 +1004,20 @@ file's:
 - **The top row** is the marketing header's box: the logo alone, a link to
   the home page. The foot row has the year, Privacy and Terms. A screen's
   line of links ("Don't have an account? Create Account") is under its
-  form, in the form's half.
+  form, in the form's half. /login has a "Download
+  desktop app" button under it, to `/download` (KAN-1126, 2026-12-24, the
+  user's pick after Claude's sign-in, name and sentence case included, over
+  a grey text link): the marketing secondary, only as wide as its words,
+  centred, 32px under the account line and in the sign-in pair's weight,
+  so it reads as an aside. Full width and semibold, it read as one more way
+  to sign in (the user's correction, the same day). The line of links under
+  every form is centred with it; with no form above it (Check Your Inbox)
+  it stays left. Only Apple's mark says it is for Macs. It offers the desktop app only:
+  Chrome's mark beside Apple's was confusing, since Chrome is the extension
+  (the user's call, the same day). Windows joins it when its build ships.
+  It is hidden on phones, which can't run the app, and with a `next`, since
+  the Mac app sends its own students here to sign in. The column's own
+  padding is smaller from lg up so that /login fits a 1024 × 768 window.
 - **Type**: the h1 is Plus Jakarta Sans 500 at `TYPE.card` (28px), left
   aligned with the fields, its line in meta grey.
 - **Buttons are the marketing pages'.** The submit is `AuthSubmit`
@@ -955,11 +1025,10 @@ file's:
   square tile, and while the form's action runs the tile's arrows keep
   passing through it. A second action beside it is the marketing
   secondary, a soft grey fill with no border (the consent page's Deny).
-  Google and LinkedIn are the marketing sign-up pair
-  (`SocialSignUpButton`, "Continue with ..."), stacked, **above** the email
-  form, over a hairline with "Or sign in with email"
-  (`components/auth-alternatives.tsx`). They were two white bordered
-  buttons under the form.
+  Google is the marketing sign-up button (`SocialSignUpButton`, "Continue
+  with Google"), **above** the email form, over a hairline with "Or sign in
+  with email" (`components/auth-alternatives.tsx`). LinkedIn stood under it
+  until 2026-12-24 (`frontend/docs/auth.md`).
 - **Fields stay the app's `TextField`**, with no leading icon: the mail and
   lock glyphs read as a template.
 - **The entrance is the home hero's, move for move** (the timeline is in
@@ -989,8 +1058,9 @@ file's:
   move those shared rules to a file of their own, so an auth screen does
   not load the whole marketing sheet.
 - **Still open:** Title Case ("Welcome Back", the app's rule) or sentence
-  case (the marketing pages'). /signup is taller than a 1024 × 768 window
-  and scrolls there (about 60px), the frame's lines growing with it. With
+  case (the marketing pages'). /signup fits a 1024 × 768 window since
+  LinkedIn's button left it; a CAPTCHA box makes either page scroll there,
+  the frame's lines growing with it. With
   Turnstile on (production), its box loads into the form after the rows
   have risen and moves the button down, as it did in the card; not seen
   locally, where the site key is unset.
@@ -1115,8 +1185,8 @@ that did not happen: amber reads as Interviewing, green as an offer. The
 resume types wore three tints until 2026-11-10, which read as statuses
 and made the grid loud; the user asked for them back on 2026-12-03, and
 the grid card's review settled it. On a resume, the honest coloured status
-is its job's stage, as Cover Letters shows a letter's; the Resumes tab
-does not read it yet. **On a card, the part that can shrink is the least
+is its job's stage, which neither Documents tab shows (Cover Letters did
+until 2026-12-25). **On a card, the part that can shrink is the least
 useful one**: Documents' grid card put its type, its company and its day
 on one line, the company shrank first, and at 500px it was gone; each now
 has its own line.
@@ -1523,7 +1593,7 @@ runs once it is gone without its action, so Undo is the write never sent.
 Application Info's Transcript, Settings' Remove Photo and Written
 Answers' Remove hold theirs (KAN-818); a held write is sent at once when
 the page unmounts, or before a new upload that it would remove. **Copy
-says so in a toast** ("Link copied.", "Cover letter copied.") wherever it
+says so in a toast** ("Link copied.") wherever it
 is, never in a tooltip or a status line beside the button (KAN-818).
 The toasts stand over every other layer (`z-60`, over the dialogs' and
 menus' `z-50`), so one raised from a dialog is not dimmed by its backdrop.
@@ -1534,17 +1604,29 @@ the server and the browser print the same.
 content looks, or one setting; **tabs** (`ui/tabs.tsx`, `TabLinks`) move
 between different content on one subject. Material Design and Nielsen
 Norman Group draw the line the same way. Tabs: a job's Overview and
-Company, an application's Your Application and Overview, and
-Documents' Resumes and Cover Letters, each a link kept in the URL, drawn as
-text with a brand underline on the open one, never the switcher's pill. A
+Company, an application's Overview, Company and What You Sent, and
+Documents' Resumes and Cover Letters, each a link kept in the URL. **They
+are drawn as the small switcher** (the user's call, 2026-12-21,
+`shared-ui/tabs.tsx`): the 36px track and a white thumb that slides to the
+open tab, over a hairline where the row stands between a header and the
+pane it switches (a job's page, an application's, the resume editor's side
+panel), and with none at a page's top (Documents; the user's call,
+2026-12-25). Until then
+they were text with a brand underline, never the switcher's pill, so the
+two never looked alike; the user found that row plain, with no motion, and
+picked the switch's slide over five animated underlines. They keep a
+tab's roles, so a screen reader still hears tabs. A
 job's tabs sit on the job panel's rule under its header (KAN-1029, 2026-12-05), over
 the pane they switch; beside Back in the action bar, 10px from it, Back and
 the two tabs read as one row of three choices, though Back leaves the page.
-An application's tabs are still beside Back (KAN-824), the one difference
-between the two pages; the posting's tab has one name on both, Overview. A
-tab is 16px: the open one semibold in brand over a 3px underline, the
-others medium in `ink-meta` (2026-11-10). At 13px in ink with a 2px
-underline they read as small print beside the job bar's 36px buttons.
+An application's tabs sit under its header card, over the view they switch,
+as on the job's own page (the user's call, 2026-12-25), and open on What You
+Sent once something was sent, since the page is about the application. A
+tab is the switch's 12px medium, the open one in ink on the thumb, the
+others in `ink-meta`. From 2026-11-10 to 2026-12-21 it was 16px, the open
+one semibold in brand over a 3px underline: at 13px in ink with a 2px
+underline they read as small print beside the job bar's 36px buttons. The
+switch is as tall as those buttons, so it holds its own beside them.
 
 **A table's cells are plain text** (2026-11-10, the Tracker, Documents and
 Auto Apply): the column's heading names a value, so a cell has no glyph of
@@ -1726,8 +1808,17 @@ screen's own `<input>`, `<textarea>` or `FIELD_CONTROL` string:
   heading row only, never up or down the page.
 - **A grouped table draws the shared heading row** (`GroupHeadingRow`): a
   fold, an optional glyph, the name in ink and its count on the row's
-  light band, and the group's own action at its right (Remove All on
-  Posting Closed).
+  light band.
+- **One row speaks for a table's closed postings** (`ClosedPostingsRow`,
+  `components/closed-postings-row.tsx`, 2026-12-25, the user's pick of
+  three): under the Posting Closed heading, what happened, whose postings,
+  then **Review** (shows the jobs under it) and **Remove All N**, bordered
+  and beside the words. Remove All stood at the heading's far right, a
+  page's width from the jobs it removed and with nothing to say why to
+  press it. A blur over the jobs was turned down: it hides what is about to
+  go and reads as a paywall. **A job hidden this way is never picked**: Select
+  All and the selection bar leave it out, or its Remove would take out jobs
+  the student cannot see. A search or a filter shows the jobs.
 - **A notice over a table is `ui/notice.tsx`**: one amber band with a
   glyph, one sentence and the actions that settle it, for something that
   waits on the student (written questions, closed postings). The Tracker's

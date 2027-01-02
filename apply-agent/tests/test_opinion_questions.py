@@ -1,5 +1,5 @@
-"""Opinion, preference and personality questions under answer_opinion_questions (the Safety level's balanced and
-full_auto): answered from the closest backed facts, never asked, never invented."""
+"""Opinion, preference and personality questions under answer_opinion_questions (on by default,
+KAN-1037): answered from the closest backed facts, never asked, never invented."""
 
 import pytest
 

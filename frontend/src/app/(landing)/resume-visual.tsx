@@ -15,7 +15,6 @@ import {
   BriefcaseMetalIcon,
   CheckIcon,
   CodeIcon,
-  CursorIcon,
   FileTextIcon,
   GraduationCapIcon,
   MedalIcon,
@@ -28,14 +27,17 @@ import { cn } from "@/lib/cn";
 
 import { candidate, resumeFeature, type BankEntry, type ResumeSuggestion } from "./feature-data";
 import { useLoopsHeld } from "./hooks";
+import { RESUME_FACE } from "./resume-face";
 import { scoreTone } from "./score-tone";
 import { GLIDE, Story, type StoryScene } from "./story";
 
 /**
  * The Resumes stop: one short story that loops, a scene at a time. Loose
- * entries from a student's experience bank gather into one pile; a template
- * is picked (Jake's); the resume writes itself in Jake's look; then a job
- * posting arrives and the same page is tailored to it, its match rising.
+ * entries from a student's experience bank gather into one pile; the resume
+ * writes itself in the app's one layout (Jake's Resume); then a job posting
+ * arrives and the same page is tailored to it, its match rising. A step
+ * where the student picked one of three templates sat between them until
+ * 2026-12-24: the app has one, and the other two were looks to come.
  * The timing, scene title and reduced motion are the shared Story's
  * (story.tsx); with reduced motion it holds the finished, tailored resume.
  */
@@ -47,7 +49,6 @@ const SCENES = [
     caption: "Everything you've done, in one experience bank",
     hold: 3800,
   },
-  { id: "template", caption: "Pick a template", hold: 3200 },
   {
     id: "generate",
 
@@ -74,7 +75,6 @@ export default function ResumeVisual() {
         // in place rather than swapping it.
         <AnimatePresence mode="wait">
           {scene === "bank" && <BankScene key="bank" />}
-          {scene === "template" && <TemplateScene key="template" />}
           {(scene === "generate" || scene === "tailor") && (
             <ResumeScene key="resume" tailored={scene === "tailor"} />
           )}
@@ -176,167 +176,7 @@ function BankScene() {
   );
 }
 
-// --- Scene 2: picking a template ---
-
-function TemplateScene() {
-  const [picked, setPicked] = React.useState(false);
-  React.useEffect(() => {
-    const timer = window.setTimeout(() => setPicked(true), 1500);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  return (
-    <motion.div
-      className="absolute inset-0 flex items-center justify-center"
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.2 } }}
-      transition={{ duration: 0.3, ease: GLIDE }}
-    >
-      {/* Drawn at thumbnail size and scaled up, so the row fills the stage
-          the way the other scenes do. The pointer's target below is
-          Jake's card at this scale. */}
-      <div className="flex scale-[1.3] items-center gap-4">
-        {resumeFeature.templates.map((template, i) => {
-          const chosen = template.id === "jakes";
-          return (
-            <motion.div
-              key={template.id}
-              className="flex flex-col items-center gap-2"
-              initial={{ opacity: 0, y: 14 }}
-              animate={{
-                opacity: picked && !chosen ? 0.4 : 1,
-                y: 0,
-                scale: picked && chosen ? 1.06 : 1,
-              }}
-              transition={{ delay: picked ? 0 : 0.1 + i * 0.08, duration: 0.35, ease: GLIDE }}
-            >
-              <div
-                className={cn(
-                  "relative h-[150px] w-[112px] rounded-lg bg-white p-2.5 shadow-[0_12px_28px_-16px_rgb(16_48_94/0.55)] ring-1 transition-[box-shadow,--tw-ring-color] duration-300",
-                  picked && chosen ? "ring-advanced ring-2" : "ring-slate-900/5",
-                )}
-              >
-                <TemplateSketch id={template.id} />
-                <AnimatePresence>
-                  {picked && chosen && (
-                    <motion.span
-                      className="bg-advanced absolute -top-2 -right-2 grid size-5 place-items-center rounded-full text-white shadow"
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      transition={{ type: "spring", stiffness: 500, damping: 24 }}
-                    >
-                      <CheckIcon className="size-3" aria-hidden="true" />
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </div>
-              <span className="text-ink text-[11px] font-medium">{template.label}</span>
-            </motion.div>
-          );
-        })}
-      </div>
-
-      {/* The pointer glides onto Jake's and clicks. */}
-      <motion.span
-        aria-hidden="true"
-        className="text-ink absolute top-0 left-0"
-        initial={{ x: STAGE_W * 0.78, y: STAGE_H * 0.82, opacity: 0 }}
-        animate={{
-          x: STAGE_W * 0.17,
-          y: STAGE_H * 0.48,
-          opacity: 1,
-          scale: picked ? [1, 0.85, 1] : 1,
-        }}
-        transition={{
-          x: { duration: 0.9, ease: GLIDE, delay: 0.5 },
-          y: { duration: 0.9, ease: GLIDE, delay: 0.5 },
-          opacity: { duration: 0.2, delay: 0.5 },
-          scale: { duration: 0.25 },
-        }}
-      >
-        {/* A white pointer with a dark edge: Phosphor fills a glyph by its weight, so
-            the fill and the outline are two glyphs stacked. */}
-        <span className="grid drop-shadow *:col-start-1 *:row-start-1">
-          <CursorIcon aria-hidden weight="fill" className="size-5 text-white" />
-          <CursorIcon aria-hidden className="size-5" />
-        </span>
-      </motion.span>
-    </motion.div>
-  );
-}
-
-/** A thumbnail of a template's layout, drawn with bars. */
-function TemplateSketch({ id }: { id: string }) {
-  const bar = (w: string, extra = "") => (
-    <span className={cn("block h-[3px] rounded-full bg-slate-300", extra)} style={{ width: w }} />
-  );
-  if (id === "jakes") {
-    // Centred name, small-caps headings over a rule, entries with dates.
-    return (
-      <div className="flex flex-col gap-1">
-        <span className="mx-auto mb-0.5 block h-[5px] w-1/2 rounded-full bg-slate-500" />
-        {bar("70%", "mx-auto bg-slate-200")}
-        {[0, 1, 2].map((k) => (
-          <div key={k} className="mt-1 flex flex-col gap-[3px]">
-            <span className="block h-[3px] w-1/3 rounded-full bg-slate-500" />
-            <span className="block h-px w-full bg-slate-400" />
-            <div className="flex justify-between">
-              {bar("45%", "bg-slate-400")}
-              {bar("20%")}
-            </div>
-            {bar("85%", "bg-slate-200")}
-            {bar("75%", "bg-slate-200")}
-          </div>
-        ))}
-      </div>
-    );
-  }
-  if (id === "modern") {
-    // A coloured side column.
-    return (
-      <div className="flex h-full gap-1.5">
-        <div className="bg-advanced-tint flex w-1/3 flex-col gap-1 rounded p-1">
-          <span className="bg-advanced/40 mx-auto size-4 rounded-full" />
-          {bar("90%", "bg-advanced/30")}
-          {bar("70%", "bg-advanced/30")}
-          {bar("80%", "bg-advanced/30")}
-        </div>
-        <div className="flex flex-1 flex-col gap-1">
-          <span className="block h-[5px] w-3/4 rounded-full bg-slate-500" />
-          {[0, 1, 2, 3, 4, 5, 6].map((k) => (
-            <span key={k}>
-              {bar(k % 3 === 0 ? "50%" : "90%", k % 3 === 0 ? "bg-slate-400" : "bg-slate-200")}
-            </span>
-          ))}
-        </div>
-      </div>
-    );
-  }
-  // Compact: two columns under a left-aligned name.
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="block h-[5px] w-2/3 rounded-full bg-slate-500" />
-      {bar("50%", "bg-slate-200")}
-      <div className="mt-1 grid grid-cols-2 gap-1.5">
-        {[0, 1].map((col) => (
-          <div key={col} className="flex flex-col gap-1">
-            {[0, 1, 2, 3, 4, 5, 6].map((k) => (
-              <span key={k}>
-                {bar(k % 4 === 0 ? "60%" : "95%", k % 4 === 0 ? "bg-slate-400" : "bg-slate-200")}
-              </span>
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// --- Scenes 3 and 4: the resume, generated, then tailored ---
-
-/** Jake's Resume is set in Latin Modern; the closest faces a browser has. */
-const JAKES_FACE = '"Latin Modern Roman", "CMU Serif", "Computer Modern", Georgia, serif';
+// --- Scenes 2 and 3: the resume, generated, then tailored ---
 
 /** The page's width; the suggestions sit in the gutters either side. */
 const PAPER_W = 320;
@@ -434,7 +274,7 @@ function ResumeScene({ tailored }: { tailored: boolean }) {
   const paper = (
     <div
       className="rounded-md bg-white px-4 py-4 text-[9px] leading-[1.4] text-slate-900 shadow-[0_18px_40px_-22px_rgb(16_48_94/0.6)] ring-1 ring-slate-900/5"
-      style={{ fontFamily: JAKES_FACE, width: PAPER_W }}
+      style={{ fontFamily: RESUME_FACE, width: PAPER_W }}
     >
       <motion.p
         {...reveal()}

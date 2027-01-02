@@ -5,7 +5,7 @@
  *
  * `--top` is the top row's height and `--foot` the foot row's (the header
  * and footer in grid-frame.tsx): change them together. The rails stand
- * where the home page's do, 0.5rem inside a 72rem bar, so the grid holds
+ * where the home page's do, 0.5rem inside a `--page` bar (globals.css), so the grid holds
  * its place from that page to this one.
  */
 .grid-bar-line,
@@ -73,7 +73,7 @@
     height: 1px;
   }
   .grid-rails {
-    inset: var(--top) max(0.5rem, calc((100% - 72rem) / 2 + 0.5rem)) 0;
+    inset: var(--top) max(0.5rem, calc((100% - var(--page)) / 2 + 0.5rem)) 0;
   }
   .grid-rails > span {
     top: 0;

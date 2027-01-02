@@ -191,6 +191,11 @@ function ToastCard({
   settle: (id: number) => void;
 }) {
   const { id } = toast;
+  // Where the keyboard's focus came from: Undo and Close take their own button
+  // away, so it goes back there, not to the top of the page. A mouse click on
+  // them moves nothing, and neither does a student who has moved on.
+  const cameFrom = useRef<HTMLElement | null>(null);
+  const card = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
   const [acting, setActing] = useState(false);
   const actions = toast.actions ?? (toast.action ? [toast.action] : []);
@@ -208,23 +213,39 @@ function ToastCard({
     };
   }, [paused, acting, toast.leaving, dismiss, id]);
 
+  function leave() {
+    const at = document.activeElement;
+    const lost = !at || at === document.body || card.current?.contains(at);
+    if (lost && cameFrom.current?.isConnected) cameFrom.current.focus();
+    dismiss(id);
+  }
+
   async function act(action: ToastAction) {
     setActing(true);
     settle(id);
     try {
       await action.onClick();
     } finally {
-      dismiss(id);
+      leave();
     }
   }
 
   return (
     <div
+      ref={card}
       onPointerEnter={() => setPaused(true)}
       onPointerLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
+      onFocus={(e) => {
+        setPaused(true);
+        const from = e.relatedTarget;
+        if (!(from instanceof HTMLElement) || e.currentTarget.contains(from)) return;
+        cameFrom.current = e.target.matches(":focus-visible") ? from : null;
+      }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false);
+        if (e.currentTarget.contains(e.relatedTarget)) return;
+        setPaused(false);
+        // Moved on by the student: nothing to give back.
+        if (e.relatedTarget) cameFrom.current = null;
       }}
       onAnimationEnd={(e) => {
         if (toast.leaving && e.target === e.currentTarget) remove(id);
@@ -252,7 +273,7 @@ function ToastCard({
         variant="inverse"
         tooltip={false}
         className="size-7 shrink-0"
-        onClick={() => dismiss(id)}
+        onClick={leave}
       >
         <XIcon aria-hidden className="size-3.5" />
       </IconButton>

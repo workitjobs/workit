@@ -1,17 +1,27 @@
 import { notFound, redirect } from "next/navigation";
 
-import { infoPart, MOVED_PARTS } from "../sections";
+import {
+  infoPart,
+  MOVED_PARTS,
+  partHref,
+  type InfoPartKey,
+} from "../../../settings/application-info/sections";
 
 /**
- * A part of Application Info, at its own address. It draws nothing: the
- * layout draws every part and shows the one the address names
- * (../layout.tsx says why). It only settles the address: a card that was a
- * page of its own (Transcript, Writing Samples, Workday Sign-Up) forwards
- * to Files & Sign-Up, and an unknown part is a 404.
+ * An address of Application Info from when it was a tab of Auto Apply
+ * (until 2026-12-21): it forwards to the part's Settings section
+ * (../../../settings/application-info/sections.ts says why), and a card
+ * that was a page of its own until 2026-11-24 (Transcript, Writing
+ * Samples, Workday Sign-Up) to Files & Sign-Up. Old links and bookmarks
+ * keep working; an unknown part is a 404.
  */
-export default async function InfoPartPage({ params }: { params: Promise<{ section: string }> }) {
+export default async function OldInfoPartPage({
+  params,
+}: {
+  params: Promise<{ section: string }>;
+}) {
   const { section } = await params;
   if (MOVED_PARTS[section]) redirect(MOVED_PARTS[section]);
   if (!infoPart(section)) notFound();
-  return null;
+  redirect(partHref(section as InfoPartKey));
 }

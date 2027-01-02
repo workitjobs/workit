@@ -185,6 +185,7 @@ export function SignupForm({ formId }: { formId: string }) {
                 autoComplete="given-name"
                 maxLength={100}
                 required
+                requiredMark={isCompany}
                 defaultValue={state.firstName}
               />
 
@@ -196,6 +197,7 @@ export function SignupForm({ formId }: { formId: string }) {
                 autoComplete="family-name"
                 maxLength={100}
                 required
+                requiredMark={isCompany}
                 defaultValue={state.lastName}
               />
             </div>
@@ -210,6 +212,7 @@ export function SignupForm({ formId }: { formId: string }) {
               autoComplete="email"
               maxLength={100}
               required
+              requiredMark={isCompany}
               defaultValue={state.email}
             />
 
@@ -223,6 +226,7 @@ export function SignupForm({ formId }: { formId: string }) {
                 label="Password"
                 autoComplete="new-password"
                 required
+                requiredMark={isCompany}
                 minLength={PASSWORD_MIN_LENGTH}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}

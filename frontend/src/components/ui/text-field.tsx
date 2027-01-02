@@ -142,6 +142,10 @@ type TextFieldProps = {
    *  LinkedIn, GitHub and website links. */
   labelIcon?: Glyph;
   labelAction?: ReactNode;
+  /** False on a form whose every field is required (the auth screens, KAN-1126):
+   *  a * on each says nothing. `required` still holds, for the browser and
+   *  for assistive tech. */
+  requiredMark?: boolean;
 } & TextInputProps;
 
 export function TextField({
@@ -150,6 +154,7 @@ export function TextField({
   labelIcon: LabelIcon,
   labelAction,
   required,
+  requiredMark = true,
   size = "default",
   ...input
 }: TextFieldProps) {
@@ -157,7 +162,7 @@ export function TextField({
     <label htmlFor={id} className={cn(LABEL_SIZE[size], LabelIcon && "flex items-center gap-2")}>
       {LabelIcon && <LabelIcon className="text-ink-meta size-4" />}
       {label}
-      {required && <RequiredMark />}
+      {required && requiredMark && <RequiredMark />}
     </label>
   );
   return (

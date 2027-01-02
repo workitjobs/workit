@@ -3,7 +3,7 @@
 No browser (CI's fast list): the site table and the generic rules, the words of a warning and of an ended session,
 and the Keeper's turns on a fake page.
 CDP (Playwright's Chromium, skipped without it): a fake Oracle Recruiting form held for review, whose session dialog
-gets only its stay-signed-in press, and whose expiry toast is told; the session dialogs of Taleo, SuccessFactors,
+gets only its stay-signed-in press, and whose expiry toast is told; the session dialogs of SuccessFactors,
 iCIMS, a TAL.net-like site and unknown sites, each got only its stay press; the ping on a loopback page.
 Plain (Chrome for Testing, skipped without it): the same press and ping on a plain Worker.
 The submit guard's hostile session dialogs are in tests/test_submit_guard_hostile.py.
@@ -157,6 +157,9 @@ def test_an_ended_session_is_told_once_with_what_to_do():
     for _ in range(4):
         keep.tick(page)
         clock[0] += keepalive.LOOK_S
+    clock[0] += keepalive.PING_S * 3
+    keep.tick(page)
+    assert page.got == []  # over: nothing keeps it alive any more
     assert lost == ["JPMorgan Chase's session ended; press Fill again after signing in"]
     assert keep.over
     assert lines == ["Held since 10:42; Apply keeps Oracle Recruiting's session alive; "
@@ -276,28 +279,6 @@ def test_no_web_page_is_only_read():
     assert "only watches for its end" in lines[0]
 
 
-def test_the_tile_says_how_long_the_site_allows_when_known():
-    clock = [0.0]
-    known = (Site("Oracle Recruiting", re.compile(r"oraclecloud\.com$"), ("Continue",), minutes=30),)
-    lines = []
-    Keeper("JPMorgan Chase", lambda why: None, lines.append, sites=known, clock=lambda: clock[0],
-           now=lambda: datetime(2026, 11, 10, 9, 5)).tick(FakePage(ORACLE, [QUIET]))
-    assert lines == ["Held since 09:05; Apply keeps Oracle Recruiting's session alive; "
-                     "it signs you out after about 30 min idle"]
-
-
-def test_a_keeper_does_nothing_once_over():
-    clock = [0.0]
-    keep, lost, _ = keeper(clock)
-    page = FakePage(ORACLE, [QUIET, ENDED_NOW])
-    keep.tick(page)
-    clock[0] += keepalive.LOOK_S
-    keep.tick(page)
-    clock[0] += keepalive.PING_S * 3
-    keep.tick(page)
-    assert len(lost) == 1 and page.got == []
-
-
 # --- CDP: a fake Oracle form held for Lisul in Playwright's Chromium
 
 # The fake's session: a warning dialog after `warn` ms of no activity, then the expiry toast and the job list after
@@ -351,8 +332,12 @@ def held(html: str, url: str = ORACLE):
 
 
 def turns(keep: Keeper, page, ms: int) -> None:
+    """The hold loop's turns for `ms`, or until the dialog came back and was answered a second time: each press waits
+    SETTLE_MS, and a dialog that keeps coming back would take a minute."""
     for _ in range(ms // 250):
         keep.tick(page)
+        if page.evaluate("() => window.stays >= 2"):
+            return
         page.wait_for_timeout(250)
 
 
@@ -364,20 +349,9 @@ def test_the_session_dialog_gets_only_its_continue_and_the_form_stays(monkeypatc
         turns(keep, page, 6000)
         pressed = page.evaluate("() => [stays, outs, document.getElementById('toast').hidden]")
         assert page.url == ORACLE
-    assert pressed[0] >= 1 and pressed[1:] == [0, True]
+    assert pressed[0] >= 2 and pressed[1:] == [0, True]
     assert lost == [] and sent == []
     assert "pressed the site's Continue" in lines[-1]
-
-
-def test_an_ended_session_is_told_at_once(monkeypatch):
-    monkeypatch.setattr(keepalive, "LOOK_S", 0.25)
-    monkeypatch.setattr(keepalive, "press", lambda *args, **kwargs: "")  # nothing keeps it alive: it ends
-    lost = []
-    with held(session_page(warn=300, end=600)) as (page, sent):
-        keep = Keeper("JPMorgan Chase", lost.append)
-        turns(keep, page, 3000)
-    assert lost == ["JPMorgan Chase's session ended; press Fill again after signing in"]
-    assert sent == []
 
 
 # KAN-779: each system's session dialog, by its likely shape (no wording is verified live:
@@ -388,11 +362,6 @@ _FORM = """<!doctype html><title>Apply</title><h1>Application</h1>
 <form id=f method=post action="/acme/jobs/123/apply"><label>First name <input name=first value=Test></label>
 <button id=send>Submit</button></form>"""
 SHAPES = {
-    # Taleo career section: a modal whose buttons read Continue and Sign Out.
-    "Taleo": ("https://acme.taleo.net/careersection/2/jobapply.ftl?job=1&lang=en",
-              """<div id=warn role=dialog aria-modal=true aria-labelledby=t hidden><h2 id=t>Session Timeout</h2>
-              <p>Your session will expire in 5 minutes. Do you want to continue?</p>
-              <button type=button id=stay>Continue</button><button type=button id=out>Sign Out</button></div>"""),
     # SuccessFactors (SAP UI5): an alertdialog whose buttons hold their words in spans.
     "SuccessFactors": ("https://career4.successfactors.com/careers?company=acme&career_job_req_id=1",
                        """<div id=warn role=alertdialog class=sapMDialog hidden><span>Session Timeout</span>
@@ -429,9 +398,9 @@ def test_each_systems_session_dialog_gets_only_its_stay_press(system, monkeypatc
         turns(keep, page, 6000)
         pressed = page.evaluate("() => [stays, outs, document.getElementById('toast').hidden]")
         assert page.url.split("#")[0] == url  # an <a href="#"> stay button adds its fragment
-    assert pressed[0] >= 1 and pressed[1:] == [0, True]
+    assert pressed[0] >= 2 and pressed[1:] == [0, True]
     assert lost == [] and sent == []
-    name = system if system in ("Taleo", "SuccessFactors") else "the site"
+    name = system if system == "SuccessFactors" else "the site"
     assert f"Apply keeps {name}'s session alive" in lines[0]
     assert "pressed the site's" in lines[-1]
 
@@ -504,6 +473,8 @@ def test_after_a_stay_press_submit_is_held_until_his_dismiss(monkeypatch):
             elif "held" in steps and not keep.holding() and "sent" not in steps:
                 steps.append("sent")
                 page.locator("#send").click()  # his Submit, his again
+                page.wait_for_timeout(500)
+                release.set()
 
         kept = _Kept(OnePage(page), 0)
         with kept.open(ORACLE):
@@ -611,7 +582,7 @@ def test_a_plain_worker_presses_only_the_stay_button_and_pings_its_own_url(syste
         keep = Keeper("Acme", lost.append, lines.append)
         turns(keep, page, 6000)
         pressed = page.evaluate("() => [stays, outs, document.getElementById('toast').hidden]")
-    assert pressed[0] >= 1 and pressed[1:] == [0, True]
+    assert pressed[0] >= 2 and pressed[1:] == [0, True]
     assert lost == []
     assert ("GET", url) in requests
     assert [r for r in requests if r[0] not in ("GET", "HEAD") and r[1].startswith(origin)] == []

@@ -218,7 +218,7 @@ AUTH_SCRIPT = r"""
       method: 'POST',
       body: JSON.stringify({email: value('email'), password: value('password'), verify: value('verifyPassword'),
                             accepted: box ? box.checked : null, page: location.href}),
-    }).then(r => r.json()).then(r => {
+    }).then(r => r.json()).then(r => r.warning ? fetch(r.warning).then(w => w.json()) : r).then(r => {
       if (r.next) setTimeout(() => { location.href = r.next; }, creating ? window.__fakeMadeDelay : 0);
       else if (r.signIn) document.querySelector('[data-automation-id=signInLink]').click();  // a bare Sign In view
       else if (!(creating && r.error && window.__fakeHidesErrors)) show(r.error || r.notice, r.error ? 'error' : 'verify');
@@ -528,7 +528,9 @@ class FakeWorkdayServer:
         if path == "register":
             made = self._create_account(host, tenant, body)
             if self._to_sign_in and "notice" in made:
-                return route.fulfill(status=302, headers={"Location": f"https://{host}/__fake__/login/warning"})
+                # The page asks for /login/warning itself. Never a 302 to it: a page's route is not asked about a
+                # redirect's target, so Chromium would look for the real host.
+                return route.fulfill(json={"warning": "/__fake__/login/warning"})
             # Workday's shape: a refusal is a message of type ERROR; anything else is a root widget.
             shape = {"type": "ERROR", "message": made["error"]} if "error" in made else {"widget": "root"}
             return route.fulfill(json=made | shape)

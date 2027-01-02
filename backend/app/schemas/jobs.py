@@ -41,11 +41,14 @@ RoleSlug = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
 # A role the student typed that the Role filter doesn't list ("UX
 # Researcher", 2026-11-16): found in job titles as whole words, in order
 # (queries/jobs/filters.py, custom_roles). Trimmed; it must hold a letter or
-# digit (the pattern is a search, not anchored), since only words are matched.
+# digit, since only words are matched, and no NUL character, which Postgres
+# text can't hold.
 # 60 characters, longer than any job_roles name.
 CustomRole = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, min_length=2, max_length=60, pattern=r"[A-Za-z0-9]"),
+    StringConstraints(
+        strip_whitespace=True, min_length=2, max_length=60, pattern=r"^[^\x00]*[A-Za-z0-9][^\x00]*$"
+    ),
 ]
 
 # How many custom roles a student keeps: the Role filter's own roles are the
@@ -85,8 +88,9 @@ class JobListing(BaseModel):
     # page draws the logo from (Brandfetch); None when the scraper found no
     # website. Defaulted so a feed.json from before KAN-442 still parses.
     company_domain: str | None = None
-    # Plain text, capped by the scraper. Scout reads it; GET /jobs leaves it out
-    # (the cards never show it). Defaulted so a feed.json written before the
+    # Plain text, capped by the scraper. Scout reads it, and so do the job's own
+    # page and one application's (GET .../applications/{job_id}, closed ones
+    # too); a list leaves it out (the cards never show it). Defaulted so a feed.json written before the
     # scraper captured descriptions still parses.
     description: str | None = None
     # The rest of the card, named after job_postings' columns. Each is None when

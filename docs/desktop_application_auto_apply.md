@@ -56,8 +56,11 @@ The app fills the forms. The student:
   window.
 
 **Apply presses Submit only on a form the student approved** (ADR 0006,
-2026-11-26; until then it never did). The Student build never
-auto-submits, `live_runs` is fixed off in it, and nothing in it can turn
+2026-11-26; until then it never did), **or, once the student turns on
+Auto-submit in Settings, on a form that needs nobody, after the wait
+they pick there (10 minutes until they pick another), which they can cancel** (KAN-1037, 2026-12-15: a switch any student can turn
+on, off by default; until then the Student build never auto-submitted).
+`live_runs` is fixed off in the Student build, and nothing in it can turn
 it on. W12 removes
 `live_runs` and Rehearsals from Apply altogether.
 
@@ -124,7 +127,7 @@ builds it.
 | D25 | **"Remove all my data"** in settings deletes the Worker profiles, the seed, Records, Traces and the app's `keyring` items. The data folder is in each OS's standard place | Mac apps have no uninstaller | W5 |
 | D26 | **"Send report"** sends one Application's Record and a masked Trace to WorkIt only when the student presses it. No automatic telemetry. As built (KAN-837): a support form ("Report a problem", from Settings or an Application's tile): a category, the student's words, whether WorkIt may email them, and, if they include one, an Application's Record and masked Trace | Testers need a way to report; privacy first | W5, W1 |
 | D27 | **Engine signing:** each build is signed with WorkIt's Ed25519 engine key by WorkIt's own CI on each merge that moves the engine pointer (`.github/workflows/publish-engine.yml` runs `backend/app/scripts/publish_engine.py`, with the key a secret of an environment that takes `main` only; 2026-11-15, it was the Fill engine's CI, then a person's hand run); WorkIt serves the build made for the nearest app version at or below the app's; the app holds only the public key | An unsigned download would let an attacker run code on every student's computer. A step in the engine's CI would need write access to WorkIt's Storage from another repo. WorkIt's CI signs only the engine a merged pointer names, which its PR's checks built, and no person's computer holds the key after setup | W7 |
-| D28 | **Certificate pinning** to the certificate authorities Cloudflare uses for `api.workitjobs.ai` and for the live Supabase Auth, which refreshes the session (2026-11-15: pinning the API alone left the refresh token readable, and with it the download), with backups. Sparkle's feed is on another host without pinning, so an update can fix the set | A proxy on the student's computer can't read the engine download | W7 |
+| D28 | **Certificate pinning** to the certificate authorities Cloudflare uses for `api.workitjobs.ai` and for the live Supabase Auth, which refreshes the session (2026-11-15: pinning the API alone left the refresh token readable, and with it the download), with backups. Sparkle's feed is on another host without pinning, so an update can fix the set. The website's web view (D36) is not pinned either: WKWebView offers no pin, and its session opens nothing the app's does (accepted 2026-12-22, the user's call, `docs/auth.md`) | A proxy on the student's computer can't read the engine download | W7 |
 | D29 | **Apply moves to the private repo `workitjobs/apply-agent`**, with its history | The WorkIt repo is public; compiling protects nothing while the source is public | W0 |
 | D30 | **The Developer checkout uses the local API** (`ask_model: workit` against localhost by default after W0). `claude` stays a developer choice. There is no staging server | Simple; keys stay only in WorkIt's `backend/.env` | W0, W1 |
 | D31 | **Developer setup is `git clone --recurse-submodules`, `uv sync`, `uv run apply app`.** The window's first run does the rest, as for a student | One path for everyone | W5, W0 |
@@ -277,7 +280,7 @@ story. The privacy page says this in general terms (KAN-848).
 | What | Where |
 |---|---|
 | The data folder: Records, Traces, the Worker profiles, the seed, the local copy of the student's data | `~/Library/Application Support/WorkIt Auto Apply` (`%LOCALAPPDATA%` on Windows, not the roaming `%APPDATA%`: a Worker profile is a Chrome profile, which Chrome keeps there too; `~/.local/share` on Linux), from `platformdirs` (`home.APP_FOLDER`) |
-| The WorkIt session; Employer account passwords (passwords Apply makes for job-site accounts) | One encrypted file in the data folder (`secrets.bin`, AES-GCM), whose key is the app's one item in the system's keychain through `keyring`: macOS Keychain, Windows Credential Manager, the Secret Service on Linux (KAN-1005, 2026-12-07: an item per password made macOS ask about each when the signer changed, and Credential Manager's 2,560-byte limit failed the account list). The student sets the general job-site password, which every new account starts with, in Auto Apply, under Application Info (mandatory and unset at first: Start runs nothing until it is set, and Apply never makes up a password, 2026-12-09). In Auto Apply, under Job-Site Accounts (the Accounts tab through the window's bridge, KAN-838, KAN-1005), the student sees each account's with Show password, copies it with Copy password (D35), and puts in one they changed on the site with Edit. Each account keeps its own email there too: Edit changes it, and Add lists an account the student has already (2026-12-08). What new accounts are made with, the email (the profile's by default) and the general job-site password, is in Application Info (2026-12-09); Keychain Access shows only the key |
+| The WorkIt session; Employer account passwords (passwords Apply makes for job-site accounts) | One encrypted file in the data folder (`secrets.bin`, AES-GCM), whose key is the app's one item in the system's keychain through `keyring`: macOS Keychain, Windows Credential Manager, the Secret Service on Linux (KAN-1005, 2026-12-07: an item per password made macOS ask about each when the signer changed, and Credential Manager's 2,560-byte limit failed the account list). The student sets the general job-site password, which every new account starts with, in Auto Apply, under Job-Site Accounts, in Job-Site Sign-Up (under Application Info from 2026-12-09 to 2026-12-22; mandatory and unset at first: Start runs nothing until it is set, and Apply never makes up a password, 2026-12-09). In Auto Apply, under Job-Site Accounts (the Accounts tab through the window's bridge, KAN-838, KAN-1005), the student sees each account's with Show password, copies it with Copy password (D35), and puts in one they changed on the site with Edit. Each account keeps its own email there too: Edit changes it, and Add lists an account the student has already (2026-12-08). What new accounts are made with, the email (the profile's by default) and the general job-site password, is in Job-Site Sign-Up (2026-12-09; at the top of Job-Site Accounts since 2026-12-22); Keychain Access shows only the key |
 | The Fill engine | Memory only, for one launch |
 
 WorkIt never holds a student's job-site passwords: a breach would expose
@@ -543,13 +546,13 @@ on a developer's Mac.
 | W5 | The app shell | W3, W4 (and W1 for sign-in and usage) | Yes | Built: sign-in (#609); the window with no port, first run, a run, Report a problem in Settings and on each Application's card, and the Student build's Tracker in the data folder (KAN-858), and a Student run's pause at the Usage cap (KAN-837), and the built app's sign-in link (KAN-833) |
 | W6 | The Worker extension on the store (spike first) | None | Yes | The spike passed; the store package is built (#570, #578). Blocked: the guards' per-run tokens (`worker-extension-todo.md`, item 0), then the first upload |
 | W7 | The engine download and its protection | W1 (sign-in) | Yes | Built (KAN-836): the two routes, the publish script, the app's download, decryption and signature check in memory, no engine file anywhere, and the pin. Each merge that moves the engine pointer publishes it (`publish-engine.yml`); the first publish passed on 2026-11-17. Open: the WorkIt extension's public copy of the engine |
-| W8 | Compile, sign, notarize, update, publish | W3, W4, W5 | Yes | Step 1 built (KAN-833): `scripts/build_app.py` compiles an app that opens on the Mac that built it, and its DMG. Sparkle and publishing are built (KAN-941, steps 3 and 4), and so are signing and notarizing (KAN-950, step 2). The first notarized release, `202612220306`, went live on 2026-12-22 (KAN-1045), signed with the Developer ID of a team member's Individual Apple membership. Left: opening it on a Mac that never built the app (the Done when), a beta channel. The download page is built: `/download` on the marketing site, the one download page since KAN-1126 (2026-12-21) took away Auto Apply's Desktop App tab (`/auto-apply/desktop`, KAN-835, which linked the DMG from KAN-950's merge); its Download for Mac links the DMG since 2026-12-22 (`DESKTOP_DOWNLOAD_URL`) |
+| W8 | Compile, sign, notarize, update, publish | W3, W4, W5 | Yes | Step 1 built (KAN-833): `scripts/build_mac.py` compiles an app that opens on the Mac that built it, and its DMG. Sparkle and publishing are built (KAN-941, steps 3 and 4), and so are signing and notarizing (KAN-950, step 2). The first notarized release, `202612220306`, went live on 2026-12-22 (KAN-1045), signed with the Developer ID of a team member's Individual Apple membership. Left: opening it on a Mac that never built the app (the Done when), a beta channel. The download page is built: `/download` on the marketing site, the one download page since KAN-1126 (2026-12-21) took away Auto Apply's Desktop App tab (`/auto-apply/desktop`, KAN-835, which linked the DMG from KAN-950's merge); its Download for Mac links the DMG since 2026-12-22 (`DESKTOP_DOWNLOAD_URL`) |
 | W9 | Company briefs in v1 | None | Yes | Not started. The Student build already does no research (#581) |
-| W10 | Legal | None | Yes | Text merged (#579; the WorkIt extension's license, #582). The license and complete notices are in W8's app, which shows both (Terms and Privacy, from sign-in and Settings): every hand entry's text is in `legal/licenses/` (KAN-833), so `build_app.py --release` passes. Left: a `/privacy` that is true of the app |
+| W10 | Legal | None | Yes | Text merged (#579; the WorkIt extension's license, #582). The license and complete notices are in W8's app, which shows both (Terms and Privacy, from sign-in and Settings): every hand entry's text is in `legal/licenses/` (KAN-833), so `build_mac.py --release` passes. Left: a `/privacy` that is true of the app |
 | W11 | The student's data | None | Yes | The Answer bank on WorkIt (2026-11-18, redesigned 2026-11-20): steps 1 to 3 built (the backend: `answer_banks`, the whole-bank read with its version, PATCH with `job_id` and its `{version, kept_out}` reply, the one rule at each save with follow-ups and the content checks, `bank_version` on the usage reply), its migration applied (checked 2026-11-28: the shared database is at `c3f9a1d27b6e`, the head); `essays.write` version 2 (`needs_applicant`) built. Apply's step 4 built (2026-11-21): the bank read into memory, the sender and every write, the version checks, the old YAML file's upload in Developer commands, the Tracker's Answers tab removed, ADR 0007 (`apply-agent/docs/adr/`). Step 5 built (2026-11-24): `PATCH .../fill-answers` gone, `fill_answers` dropped (`c3f9a1d27b6e`). Also built 2026-11-24: the Answer Bank on the website and in the app's window, one design; the app's profile from WorkIt (`GET` and `PATCH /apply-app/profile`), so the app has no profile file and no Test Person. Built 2026-11-26: the Story bank and voice from WorkIt (an Essay fact's answer never saved), and a Developer checkout's `apply upload` (`POST /apply-app/profile/upload`, only what WorkIt lacks). The extension is unchanged. Left: the old route, once no Store extension calls it; company briefs are W9's |
 | W12 | One mode: remove Rehearsals and `live_runs` | W0 | No | Not started |
 | W13 | Measure quality and model use | W1 | Yes, for the cap | Not started. Step 2's token count is parked, not merged, on branch `KAN-837-tokens-by-kind` (section W13) |
-| W14 | The website's pages in the window (D36) | W5 | Not decided | Started 2026-12-02 in parallel sessions: the gate (a page loads signed in and can't reach the bridge), the web view's own session, the website's "in the app" mode, and which Safari engine each macOS has. The rail and bar are in `shared-ui` and the window draws them (2026-12-02). The gate, the session and the in-app mode are merged into one branch, and a Developer checkout's `apply app` shows the local website's pages in the window (`APPLY_SITE_VIEW`, signed in through `/login` with the test account until the web view's session ships; `apply-agent/docs/apply-window.md`). Held until the gate passes: the job claim on WorkIt (the app and the extension never fill one job twice), the app's status on the website. Open before it ships to students (KAN-1005, 2026-12-09): Job-Site Sign-Up (the general job-site password, which Start needs, and the email for new accounts) is the window's own, and the website's Application Info has none, so with the web view no new student can start a run. Keep `/auto-apply/info` the window's own while the password is unset, or move the card to the Job-Site Accounts tab (`apply-agent/docs/apply-window.md`) |
+| W14 | The website's pages in the window (D36) | W5 | Not decided | Started 2026-12-02 in parallel sessions: the gate (a page loads signed in and can't reach the bridge), the web view's own session, the website's "in the app" mode, and which Safari engine each macOS has. The rail and bar are in `shared-ui` and the window draws them (2026-12-02). The gate, the session and the in-app mode are merged into one branch, and a Developer checkout's `apply app` shows the local website's pages in the window (`APPLY_SITE_VIEW`, signed in through `/login` with the test account until the web view's session ships; `apply-agent/docs/apply-window.md`). Held until the gate passes: the job claim on WorkIt (the app and the extension never fill one job twice), the app's status on the website. The web view's session (the hand-over, `/app-session`) is built (2026-12-03). **The Student build shows the website's pages** (2026-12-22, the user's call, KAN-944): on a Mac, the live website's, in place of the window's copies of Jobs, Tracker and Application Info, which had drifted; Job-Site Sign-Up (the general job-site password Start needs, and the email for new accounts) moved to the top of the Job-Site Accounts tab, which the website draws in the app only; the window's own page loads no other page (`apply.own_page`); the web view's traffic is not pinned (D28, accepted). Windows and Linux keep the copies until their web views (F4, KAN-1103). The web view runs no service worker (2026-12-24: one on the website's origin could answer the hand-over). The hand-over worked end to end against the live API from a Developer checkout (2026-12-24). The third adversarial review (2026-12-24) moved the code into the body of the app's own POST, closed the web view at each sign-out, kept only the website's kinds of download, and made the website's Sign Out end one browser's session (`docs/auth.md`). Still open: the same with the Student build on the live website before a publish, `queue-changed` starting a run, a toast over the website (`apply-agent/docs/apply-window.md`) |
 
 Every workstream that adds or changes a click path, or touches
 `submit_guard.py`, `plain/guards.py`, `send_click.py` or a guard flag,
@@ -581,8 +584,8 @@ code that must stay secret lands.
    README-only commit. The user says yes to the force push at that time.
 5. Add the new repo's CI (D32) and `ask_model: workit` as the Developer
    checkout's default (D30), once W1's route exists.
-6. In WorkIt: delete `apply-agent/`, remove the `apply` job from
-   `.github/workflows/ci.yml` (and `apply-nightly.yml`), and replace the
+6. In WorkIt: delete `apply-agent/`, remove its jobs from
+   `.github/workflows/ci.yml` and `mac-tests.yml` (and `apply-nightly.yml`), and replace the
    root `CLAUDE.md`'s Apply section with a pointer. Move this doc and
    ADR 0005 to the new repo; keep a short server-side note in WorkIt's
    `docs/`.
@@ -1308,8 +1311,9 @@ window:
    Terms and Privacy holds both. With that screen went the app's one way
    to show a changed text again; the license's section 13 promises a
    notice in the app before an important change, so the first such change
-   needs one. The Safety level was a step of its own until then too: it is
-   Balanced now for everyone who hasn't changed it in Settings.)
+   needs one. The Safety level was a step of its own until then too; the
+   tick settings that replaced it (KAN-1037) keep their defaults until the
+   student changes them in Settings.)
 2. Screen Recording, on a Mac only: asked once (`Quartz`'s
    `CGRequestScreenCaptureAccess`, which pywebview's pyobjc brings), or
    Not Now. Without it, Fix here's view is about two frames a second (W2).
@@ -1319,8 +1323,8 @@ window:
    the Workers run on Chrome for Testing (`plain_chrome: testing`), which
    loads the worker extension itself.
 
-Chrome and the seed are looked at again at each launch; the Safety level,
-the Screen Recording ask and the Worker count are kept in the data
+Chrome and the seed are looked at again at each launch; the tick
+settings and Auto-submit, the Screen Recording ask and the Worker count are kept in the data
 folder's `app.json`. **The Student build's data folder is
 `home.APP_FOLDER`** (D25): `home.HOME` reads `build.STUDENT` once, at
 import, which the build script writes before it compiles.
@@ -1677,14 +1681,14 @@ itself (D17, D18, D20).
   that says "Apple Silicon Macs (M1 and later), macOS 13 or later". Built:
   `/download`, the one download page (KAN-922; KAN-1126 took away the
   signed-in Desktop App tab, KAN-835, on 2026-12-21; `frontend/docs/screens.md`,
-  "WorkIt for Mac on the website"). Setting `DESKTOP_DOWNLOAD_URL` in
+  "The desktop app on the website"). Setting `DESKTOP_DOWNLOAD_URL` in
   `frontend/src/lib/auto-apply-desktop.ts` to the newest DMG's address
   (`https://downloads.workitjobs.ai/WorkIt-Auto-Apply.dmg`, KAN-950) was
   the launch: set on 2026-12-22 (KAN-1045), after the first notarized
   build, `202612220306`.
 - **Build a release in one workflow** (D32):
   `.github/workflows/publish-app.yml`, by hand from `main`, on a
-  GitHub-hosted Apple Silicon Mac: `scripts/build_app.py --release`, from
+  GitHub-hosted Apple Silicon Mac: `scripts/build_mac.py --release`, from
   step 2 the Developer ID signature and notarizing, Sparkle's signature
   (`scripts/publish_app.py`), the upload. Its keys are secrets of the
   `auto-apply-desktop` environment only (`.github/CLAUDE.md`, Publish
@@ -1695,7 +1699,7 @@ itself (D17, D18, D20).
 **Steps.**
 
 1. **Compile only. Built (KAN-833, 2026-11-21).** `python3
-   scripts/build_app.py` makes `build/out/WorkIt.app`, about
+   scripts/build_mac.py` makes `build/out/WorkIt.app`, about
    227 MB, with the compiler's ad-hoc signature, so it opens only on the
    Mac that built it. It compiles in a venv of its own with uv's Python
    3.12, with Apple's tools only, with no docstrings, and refuses an app
@@ -2146,7 +2150,7 @@ app reads it as the Fill engine's code and `apply/workit.py` do now.
     - **Every answer WorkIt stores has a page** (decided and built
       2026-11-27). The Needs you answers in `fill_profile` (by question,
       and the facts the Fill engine read from them) show on Application
-      Info under the Answer Bank, as Answers From WorkIt for Mac, with
+      Info under the Answer Bank, as Answers From the WorkIt App, with
       Edit and Remove (`GET /apply-app/answered`, `PATCH
       /apply-app/profile` with `remove_answered` and `remove_facts`), and
       in the app's Answers page with the same Edit and Remove. The style

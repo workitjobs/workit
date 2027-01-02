@@ -1,11 +1,14 @@
 import "server-only";
 
 import { connection } from "next/server";
+import { cache } from "react";
 
 import { apiGet } from "@/lib/api";
 import { extractErrorMessage } from "@/lib/auth";
+import { jobLogo } from "@/lib/job-logo";
 import { getApplicantSession } from "@/lib/session";
 
+import type { Requirement } from "../jobs/[jobId]/key-requirements";
 import type { Highlight } from "../jobs/data";
 import type { JobListing } from "../jobs/listings";
 import type { SentResume } from "@/lib/sent-resume-actions";
@@ -44,6 +47,9 @@ export type Application<Stage extends ApplicationStage = ApplicationStage> = {
   /** The sent resume it went out with (KAN-267), or null: none was sent,
    *  or it was deleted since. */
   sent_resume?: SentResume | null;
+  /** What the posting asks for: on the one application's own read alone
+   *  (GET .../applications/{job_id}), and absent from an older API. */
+  requirements?: Requirement[];
 };
 
 const UNREACHABLE = "Could not reach the server.";
@@ -105,11 +111,44 @@ export async function getApplicationStage(jobId: string): Promise<ApplicationSta
   }
 }
 
-/** How many jobs wait in the Auto Apply queue: queued ones and needs-you
- *  ones, which wait on the seeker too, as Up Next holds them. The sidebar's
- *  Auto Apply row shows it (../queue-badge.tsx). Null when it can't be read,
- *  so a failure never passes for an empty queue. */
+/** The jobs that wait in the Auto Apply queue: queued ones and needs-you
+ *  ones, which wait on the seeker too, as Up Next holds them. Read once a
+ *  request (React's `cache`): the layout's sidebar count and the Jobs
+ *  page's queue card (../jobs/feed-aside.tsx) draw in the same request, and
+ *  each read alone was a second call to the API for the same list. */
+const getQueue = cache(() => getApplications(["queued", "needs_you"] as const));
+
+/** How many jobs wait in the Auto Apply queue. The sidebar's Auto Apply row
+ *  shows it (../queue-badge.tsx). Null when it can't be read, so a failure
+ *  never passes for an empty queue. */
 export async function getQueueCount(): Promise<number | null> {
-  const { applications } = await getApplications(["queued", "needs_you"] as const);
+  const { applications } = await getQueue();
   return applications ? applications.length : null;
+}
+
+/** The queue as the Jobs page's queue card shows it: how many jobs wait,
+ *  how many of them need the student, and the newest few. */
+export type QueuePreview = {
+  count: number;
+  needsYou: number;
+  newest: { id: string; title: string; company: string; logo: (string | null)[] }[];
+};
+
+/** How many of the queue's newest jobs the card lists. */
+const PREVIEWED = 3;
+
+/** The queue's preview, or null when it can't be read. */
+export async function getQueuePreview(): Promise<QueuePreview | null> {
+  const { applications } = await getQueue();
+  if (!applications) return null;
+  return {
+    count: applications.length,
+    needsYou: applications.filter((app) => app.stage === "needs_you").length,
+    newest: applications.slice(0, PREVIEWED).map(({ job }) => ({
+      id: job.id,
+      title: job.title,
+      company: job.company,
+      logo: jobLogo(job),
+    })),
+  };
 }

@@ -17,6 +17,7 @@ import { SeekerAccount } from "./account-status";
 import { BarTitle } from "./bar-title";
 import { Greeting } from "./greeting";
 import { getQueueCount } from "./auto-apply/applications";
+import { ExtensionDialog } from "./auto-apply/extension-dialog";
 import { QueueBadge } from "./queue-badge";
 import { ScrollMemory } from "./scroll-memory";
 import { SeekerNotificationsBell } from "./seeker-notifications-bell";
@@ -63,7 +64,8 @@ import {
  * the page a flaw. So there is no pin and no peek, and the page never changes
  * width for the panel. shadcn still writes its sidebar_state cookie on a Ctrl
  * or Cmd+B; nothing reads it (the company pin has its own cookie). --sidebar-width is
- * the rail's width, so shadcn's in-flow gap beside it matches it.
+ * the rail's width, so shadcn's in-flow gap beside it matches it: 88px, and
+ * 224px from xl, where the rail is a panel of rows (KAN-1133, RAIL_WIDTH).
  *
  * THE BAR holds, below md, the toggle that opens the panel's sheet, then the
  * page's title (./bar-title.tsx) and, on the right, Scout (archived, `SCOUT_LAUNCHER_LIVE`), the
@@ -315,7 +317,12 @@ export default async function AppLayout({
           <ScrollMemory />
           <ScoutPanel />
         </div>
-        <AppModeProvider mode={mode}>{modal}</AppModeProvider>
+        <AppModeProvider mode={mode}>
+          {modal}
+          {/* Auto Apply's ask for the extension, opened by any page's Auto
+              Apply (./auto-apply/extension-dialog.tsx). */}
+          <ExtensionDialog />
+        </AppModeProvider>
       </div>
     </RailSidebarProvider>
   );

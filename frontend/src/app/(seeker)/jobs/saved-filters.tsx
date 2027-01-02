@@ -251,7 +251,7 @@ function Menu({
               ))}
             </DropdownMenuRadioGroup>
           ) : (
-            <p className="text-ink-meta max-w-64 px-1.5 py-1 text-sm">
+            <p className="text-ink-meta max-w-64 px-2.5 py-1.5 text-sm">
               Save the filters you pick to use them again. Your first saved filter opens with the
               Jobs page.
             </p>
@@ -281,7 +281,7 @@ function Menu({
             Save as New
           </DropdownMenuItem>
           {(full || !picks) && (
-            <p className="text-ink-meta max-w-64 px-1.5 pb-1 text-xs">
+            <p className="text-ink-meta max-w-64 px-2.5 pb-1.5 text-xs">
               {full
                 ? `You can keep ${MAX_SAVED_FILTERS} saved filters. Delete one to save another.`
                 : "Pick a filter in this row first, then save it here."}
@@ -289,7 +289,6 @@ function Menu({
           )}
           {current && (
             <>
-              <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={busy}
                 onClick={() => {

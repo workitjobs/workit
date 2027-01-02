@@ -1,12 +1,13 @@
 """WorkIt Auto Apply's profile is WorkIt's (W11): read at each Start, its files with it, and what the student answers
 in Needs you sent back. No profile file and no Test Person: a first launch with neither starts all the same."""
 
+import json
 import re
 from datetime import date
 
 import pytest
 
-from apply import asking, cli, essays, home, regenerate, student, writing
+from apply import asking, cli, essays, home, regenerate, student, tick_settings, writing
 from apply import workit as workit_module
 from apply.adapters import SetupError
 from apply.answer_bank import AnswerBank
@@ -28,7 +29,8 @@ class WorkIt:
         if self.down:
             raise Unreachable("api.workitjobs.ai: timed out")
         return {"profile": {"identity": {"legal_first_name": "Sam"}},
-                "policies": {"how_heard": {"text": "WorkIt"}, "high_stakes_job_systems": [], "sms_opt_in": False,
+                "policies": {"how_heard": {"text": "WorkIt"}, "high_stakes_job_systems": [], "us_roles_only": True,
+                             "tick": {"marketing": True, "privacy": True}, "auto_submit": True,
                              "cover_letter": "always"},
                 "files": {"resume": {"name": "../Sam_Resume.pdf", "uploaded_resume_id": "r1"}},
                 "writing": {"story_bank": STORY, "voice": "Short sentences. No dashes."}}
@@ -48,19 +50,24 @@ class WorkIt:
 
 def test_a_start_reads_the_profile_and_its_files_from_workit(tmp_path, monkeypatch):
     """Fault: the profile or its resume came from the Mac, WorkIt's empty list wiped one of Apply's own, the
-    extension's "WorkIt" answered "How did you hear about us?" in place of Apply's own answer, or Apply's default
+    extension's "WorkIt" answered "How did you hear about us?" in place of Apply's own answer, WorkIt's tick
+    defaults and Auto-submit undid the student's own switches in Settings (KAN-1037), or Apply's default
     `cover_letter: only_when_required` won over the student's Optional Cover Letters switch, on on WorkIt
     (KAN-1075)."""
     monkeypatch.setattr(student, "FILES", tmp_path / "files")
+    monkeypatch.setattr(tick_settings, "STATE", tmp_path / "app.json")
+    (tmp_path / "app.json").write_text(json.dumps({"tick": {"privacy": False}}), encoding="utf-8")  # Settings' switch
     profile = ApplicantProfile({}, tmp_path, {"high_stakes_job_systems": ["ashby"], "how_heard": {"text": "Company "
-                               "careers page"}, "sms_opt_in": True})
+                               "careers page"}})
 
     student.profile_from_workit(profile, WorkIt())
 
     resume = profile.get("files.resume_pdf")
     assert profile.get("identity.legal_first_name") == "Sam"
     assert resume == tmp_path / "files" / "Sam_Resume.pdf" and resume.read_bytes() == b"%PDF resume r1"  # a name only
-    assert profile.policy("sms_opt_in") is False and profile.policy("high_stakes_job_systems") == ["ashby"]
+    assert profile.policy("us_roles_only") is True and profile.policy("high_stakes_job_systems") == ["ashby"]
+    assert (profile.policy("tick.privacy"), profile.policy("tick.marketing"), profile.policy("auto_submit")) == (
+        False, False, False)
     assert profile.policy("how_heard.text") == "Company careers page"
     assert profile.policy("cover_letter") == "always"
 

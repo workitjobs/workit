@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { cn } from "@/lib/cn";
+
 /**
  * One screen's own content, in the frame round it (auth-frame.tsx for a
  * sign-in step, grid-frame.tsx for /uninstalled and /coming-soon): the h1, a subtitle, the page's body, and an optional
@@ -39,7 +41,9 @@ export function AuthCard({
   children?: ReactNode;
 }) {
   return (
-    <div className="auth-col max-w-auth mx-auto w-full py-10">
+    // Less padding from lg up, where the frame centres the column: it shows
+    // only in a short window, and there it saves a scroll (/login).
+    <div className="auth-col max-w-auth mx-auto w-full py-10 lg:py-4">
       {/* The marketing pages' `TYPE.card` (layout-parts.tsx), written out:
           that file brings a client component into a client page that
           renders this (the reset forms). The 404 copies this line. */}
@@ -50,7 +54,13 @@ export function AuthCard({
 
       <div className="auth-body">{children}</div>
 
-      {footer && <p className="auth-links text-body text-ink-muted mt-6">{footer}</p>}
+      {/* Centred under a form's full-width button; with no body above it
+          (Check Your Inbox) it stays left, with the text. */}
+      {footer && (
+        <p className={cn("auth-links text-body text-ink-muted mt-6", children && "text-center")}>
+          {footer}
+        </p>
+      )}
     </div>
   );
 }

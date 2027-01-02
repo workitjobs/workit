@@ -62,7 +62,8 @@ class Kind:
 
 def pronouns_note(pronouns: str) -> str:
     return (f"\n\n{NAME}'s pronouns are {pronouns}. Wherever you write about {NAME} in the third person "
-            "(a plan, a note, a reason), use these pronouns only.")
+            "(a plan, a note, a reason), use these pronouns only. Never write an answer for the form in the third person: "
+            f"{NAME} writes it, as \"I\".")
 
 
 def said(built: Built, data: Data) -> Built:

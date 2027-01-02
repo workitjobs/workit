@@ -316,8 +316,8 @@ class Plan:
     # Each attestation, certification or signature question, by name: its exact wording (KAN-676). Never answered,
     # by the plan, the Answer bank, Claude fill or the essay writer: Lisul ticks or signs it ("Yours to tick").
     attestations: dict[str, str] = field(default_factory=dict)
-    # Each attestation the attest_from_sources policy's rules settled from the profile's facts, by name: that fact
-    # (KAN-761). The plan answers it with the form's affirmative option; it goes on the Check before Submit list.
+    # Each box the engine ticked because the profile's facts back it, by name: that fact (KAN-761, KAN-1037). The plan
+    # answers it with the form's affirmative option; it goes on the Check before Submit list, and holds nothing.
     attested: dict[str, str] = field(default_factory=dict)
     # Optional questions for Lisul to answer or skip (KAN-759). Always empty since 2026-11-26: the engine leaves an
     # optional question no source holds blank (or No, for a Yes/No) and never asks it. Kept for an older engine.
@@ -375,12 +375,15 @@ def ticked(shown: object, question: Question | None = None) -> bool:
     return False
 
 
-def attestations(questions: QuestionSet) -> set[str]:
+def attestations(questions: QuestionSet, company: str = "") -> set[str]:
     """The names of `questions` that ask Lisul to attest, certify or sign: the engine's own pattern (asksAttestation), read
-    from each label, help text and options, in the form's order (a bare "Date" beside a signature is its date)."""
+    from each label, help text and options, in the form's order (a bare "Date" beside a signature is its date).
+    `company` is the Posting's, which the engine reads as "the company": so a box naming Visa, the employer, is no visa
+    sponsorship (KAN-1037). Without it, such a box is Lisul's."""
     listed = list(questions)
     found = call_without_page("asksAttestation", [{"name": q.name, "label": q.label, "options": list(q.options),
-                                                 "description": q.description, "kind": q.kind} for q in listed]) if listed else []
+                                                 "description": q.description, "kind": q.kind} for q in listed],
+                              company) if listed else []
     return {q.name for q, attests in zip(listed, found) if attests}
 
 

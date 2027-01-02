@@ -131,7 +131,6 @@
 .qs-pointer {
   display: block;
   opacity: 0;
-  filter: drop-shadow(0 0.15em 0.2em rgb(15 23 42 / 0.3));
   transform-origin: top left;
   transition:
     opacity 0.3s ease-out,

@@ -27,7 +27,7 @@ import { cn } from "@/lib/cn";
  * card no longer matched it, and of two directions built in the page the
  * user picked this one, the form beside a scene). A white page; the
  * grid's two rails where the home page's stand (0.5rem inside a
- * `max-w-6xl` bar), a hairline under the top row and one over the foot
+ * `--page` bar), a hairline under the top row and one over the foot
  * row, and an ink square at every crossing. From lg up the frame is two
  * halves: the form in the left one, with no card of its own (the grid's
  * cell is its card), and in the right one the home hero's four cells two

@@ -5,6 +5,7 @@ With a fake Keychain and an in-memory Tracker."""
 
 import io
 import json
+import shlex
 import struct
 import subprocess
 import sys
@@ -127,8 +128,12 @@ def test_install_writes_a_host_manifest_that_names_only_the_workit_extension_and
     assert written["name"] == "com.workit.apply_accounts" and written["type"] == "stdio"
     assert written["allowed_origins"] == [EXTENSION]
     wrapper = written["path"]
-    assert wrapper.startswith(str(home)) and oct(Path(wrapper).stat().st_mode & 0o777) == "0o700"
-    assert Path(wrapper).read_text() == f'#!/bin/sh\nAPPLY_HOME={home} exec /venv/bin/python -m apply.native_host "$@"\n'
+    assert wrapper.startswith(str(home))
+    if sys.platform != "win32":  # Windows has no Unix modes
+        assert oct(Path(wrapper).stat().st_mode & 0o777) == "0o700"
+    # quoted for sh: a Windows path's backslashes need it, a Mac temp path doesn't
+    assert Path(wrapper).read_text() == (f'#!/bin/sh\nAPPLY_HOME={shlex.quote(str(home))} '
+                                         'exec /venv/bin/python -m apply.native_host "$@"\n')
 
 
 def test_adopting_lists_each_keychain_tenant_the_tracker_lacks_once_with_its_company_from_a_row(tmp_path):

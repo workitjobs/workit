@@ -126,11 +126,11 @@ test("the student's own answer is kept when their Claude's arrives later", async
 
 test("a follow-up its parent's answer from Claude doesn't call for stops waiting", async () => {
   test.setTimeout(120_000);
-  // Amplify's "Are you currently working with Amplify?" goes to the student's Claude, so at plan time
-  // its optional "If a contingent worker, which agency..." can't be ruled out: it waits too (decision 223).
+  // Amplify's "Have you worked for a school district?" goes to the student's Claude, so at plan time
+  // its optional "If yes, please provide..." can't be ruled out: it waits too (decision 223).
   const AMPLIFY = "ashby-amplify";
-  const PARENT = "Are you currently working with Amplify Education, Inc.?";
-  const FOLLOW_UP = "If a contingent worker, which agency are you employed with?";
+  const PARENT = "Do you currently work or have you in the past 24 months worked for a local educational agency/school district or a state education agency?";
+  const FOLLOW_UP = "If yes, please provide the following information: name of the school district or state agency, name of the school , state , your role , dates of employment";
   const forms = new SavedForms([AMPLIFY]);
   const api = new FakeApi().queue({ id: "job-0", apply_url: forms.url(AMPLIFY) });
   await start(api, forms);

@@ -88,8 +88,8 @@ def _decline_cookies(page: Page) -> None:
 
 
 def sign_in(page: Page, accounts: Accounts, last_name: str, agree_to_terms: bool) -> None:
-    """From the open posting to its application form. `agree_to_terms` is
-    Lisul's policy on privacy and terms boxes (tick_consent_when_true)."""
+    """From the open posting to its application form. `agree_to_terms`: Lisul's tick settings allow both a privacy
+    policy and terms (tick.privacy and tick.policies, apply.tick_settings)."""
     email = page.locator("input[type=email]").first
     if FORM_SECTION.search(page.url):  # a form section has no email box or Apply button to wait for (KAN-680)
         return

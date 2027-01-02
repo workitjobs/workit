@@ -723,6 +723,7 @@ async def run_cycle(
     dry_run: bool = False,
     full: bool = False,
     workers: int = BOARD_WORKERS,
+    per_system: int | None = None,
 ) -> dict:
     """One full worker cycle.  Returns a summary dict.
 
@@ -733,7 +734,10 @@ async def run_cycle(
     rolls it back, and writes nothing else: no new board from boards.csv, no
     lease (it stops if a cycle holds one), no site or page read, no closure
     (those follow the batches it undid) and no vector. Its summary counts what the
-    cycle would write, and how many pages are due."""
+    cycle would write, and how many pages are due.
+
+    *per_system* reads at most that many due boards of each hiring system,
+    for a PR's dry run; the rest stay due."""
     if workers < 1:
         raise ValueError(f"workers must be >= 1, got {workers}")
 
@@ -793,6 +797,8 @@ async def run_cycle(
 
         # 3. Select due schedules (D6).
         due = select_due_from_rows(all_rows, db_now, full=full)
+        if per_system is not None:
+            due = [row for lane in _lanes(due).values() for row in lane[:per_system]]
         summary["due_count"] = len(due)
         if dry_run:
             logger.info(

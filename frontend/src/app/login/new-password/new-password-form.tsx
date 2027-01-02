@@ -53,6 +53,7 @@ export function NewPasswordForm() {
               label="New Password"
               autoComplete="new-password"
               required
+              requiredMark={false}
               minLength={PASSWORD_MIN_LENGTH}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -71,6 +72,7 @@ export function NewPasswordForm() {
               label="Confirm New Password"
               autoComplete="new-password"
               required
+              requiredMark={false}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               aria-invalid={showError || undefined}

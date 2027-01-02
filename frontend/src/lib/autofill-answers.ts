@@ -483,12 +483,14 @@ export type ScreenerKey =
   | "pending_offers";
 
 /** A screener fact: a yes/no, or a list of companies whose Yes asks which
- *  (`companies`, the follow-up's label). */
+ *  (`companies`, the follow-up's label). `note` says what Auto Apply does
+ *  with each answer, where that goes past filling the one question. */
 export type Screener = {
   key: ScreenerKey;
   label: string;
   question: string;
   companies?: string;
+  note?: string;
 };
 
 /** The screener facts, in the order forms tend to ask them. */
@@ -519,6 +521,9 @@ export const SCREENERS: Screener[] = [
     key: "non_compete",
     label: "Non-Compete",
     question: "Are you bound by a non-compete or a similar agreement?",
+    // The Fill engine ticks a required box that states this fact when the
+    // answer is No (fill-engine src/tick.ts, FACTS; KAN-1037).
+    note: "No: Auto Apply answers No and ticks a required box certifying it. Yes: Auto Apply answers Yes and asks you for any details the form wants.",
   },
   {
     key: "pending_offers",

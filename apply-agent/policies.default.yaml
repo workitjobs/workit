@@ -22,67 +22,35 @@ phone_push: false
 # itself. After that it is a Handoff. 0: no wait, a Handoff at once.
 captcha_wait_minutes: 15
 
-# Safety level: "How careful should Auto Apply be?" (apply.safety). balanced until
-# the window's Settings changes it; it sets the policies below that each level
-# names, and a key you set yourself in policies.yaml wins over its level.
-#   careful    every attestation, acknowledgment and signature is yours to
-#              tick; an opinion question no fact backs waits for you; every
-#              Ashby essay and the first 10 Applications are held; nothing
-#              auto-submits.
-#   balanced   careful, but arbitration, GDPR and privacy acknowledgments are
-#              ticked (tick_arbitration) and opinion, preference and
-#              personality questions are answered from your closest backed
-#              facts (answer_opinion_questions).
-#   full_auto  balanced, and every certification, acknowledgment, release
-#              and consent box is ticked (tick_attestations), the background,
-#              drug and reference checks an offer depends on are agreed to
-#              (willing_to_undergo_checks: true), a self-ID form's signature
-#              gets your name and today's date (sign_self_id), no essay is
-#              held only for review
-#              (hold_high_stakes_essays: false, high_stakes_job_systems: []),
-#              no Calibration run (calibration_run: 0), and a ready form
-#              auto-submits, essays and all (auto_submit, auto_submit_essays).
-# No level ever does a bot check or captcha, ticks a box aimed at bots or
-# hidden from people, invents a fact or names the tools
-# that wrote an essay, does a take-home test, or lifts company_cap or
-# daily_cap. The Student build keeps the level in its app.json instead.
-safety_level: balanced
+# Tick settings (apply.tick_settings, KAN-1037): which kinds of checkbox,
+# certification and signature Auto Apply ticks for you, one switch for each
+# category. The Fill engine reads a box only for the categories it names: one
+# that names only categories set to true is ticked, one that names a category
+# set to false is yours to tick, and an opt-in set to false is answered No
+# where the form offers a No. The window's Settings changes them (the Student
+# build keeps them in its app.json); a category you set in your own
+# policies.yaml keeps the others' defaults.
+# No setting ever ticks a box aimed at bots or hidden from people, a legal
+# waiver (arbitration, a jury or class-action waiver, a release of liability)
+# or a confidentiality agreement. And with no setting, a required box your
+# profile backs is ticked: you may work in the US, you need no sponsorship,
+# you are 18 or older, you have no non-compete (your Screener Facts answer),
+# and you can work where the job is. Each one is listed on the form's Check
+# before Submit as "Attested from sources: <fact>", and holds nothing.
+tick:
+  privacy: true      # a privacy policy, consent to process or keep your data, a GDPR notice
+  truth: true        # "I certify the information I provided is true and complete"
+  policies: true     # terms of use, an AI or interview policy, a code of conduct, at-will employment
+  texts: true        # text messages about this application
+  job_alerts: true   # job alerts, a talent community, "keep my resume on file"
+  marketing: false   # marketing emails, newsletters, promotions
+  checks: false      # background, drug and reference checks, and "are you willing to undergo" one (Yes)
+  signatures: true   # a typed-name e-signature, a self-ID form's signature and date
 
-# Set by the Safety level (here, balanced's). tick_arbitration ticks an
-# arbitration, GDPR or privacy acknowledgment that commits you to nothing
-# else; sign_self_id signs a voluntary self-ID form (Form CC-305) where it
-# must be signed; answer_opinion_questions answers "what's your favorite..."
-# from your closest backed facts instead of asking you, never inventing one.
-# tick_attestations ticks every other certification, acknowledgment, release
-# or consent box ("I certify this application is true", "I have personally
-# completed this application", background-check releases); one that states a
-# fact of yours ("I have a valid driver's license") still follows your profile.
-tick_arbitration: true
-tick_attestations: false
-sign_self_id: false
+# Opinion, preference and personality questions ("What's your favorite
+# product?") are answered from your closest backed facts instead of asking
+# you, never inventing one.
 answer_opinion_questions: true
-
-# "I certify / I agree / I acknowledge" boxes are ticked only when what they
-# certify is true of the Applicant profile. false: never tick one (each becomes
-# a Missing fact for the applicant).
-tick_consent_when_true: true
-
-# Attestations and acknowledgements ("I certify", "I attest", "I understand that
-# this role is not eligible for sponsorship") are yours to tick: Apply leaves
-# each for you (KAN-676). List rules here to let the Fill engine's plan answer
-# one whose every claim your profile's facts settle, with the form's own "I
-# Confirm" or "Yes" (KAN-761). Each such answer goes on the form's Check before
-# Submit list as "Attested from sources: <fact>", and holds a live run for you.
-#   sponsorship: you need no sponsorship now or later, and may work in the US
-#   work_authorization: you may work in the US
-#   age_18: you are 18 or older
-#   truthful_information: a statement that the application is true (only when
-#     listed by name)
-# It never signs, types a name, dates a signature, consents to a background
-# check, arbitration, terms or data processing, or opts in to texts or
-# marketing, and never answers a claim no listed rule settles. Claude never
-# ticks one on its own. For example: [sponsorship, work_authorization, age_18]
-attest_from_sources: []
 
 # Apply applies only to US roles, so "can you work in London / outside the US?"
 # is answered No (and a sponsorship question there Yes). Without this the Fill
@@ -96,10 +64,6 @@ us_roles_only: true
 # "note" pauses nothing: each such field goes on the form's "Check before
 # Submit" list, and the form goes on to its last page.
 page_gates: false
-
-# Opt-ins to texts, WhatsApp, marketing or job alerts.
-sms_opt_in: false
-marketing_opt_in: false
 
 compensation:
   # A "desired salary / compensation expectations" question in words, when the
@@ -160,13 +124,6 @@ not_engineering_titles: [
   customer, '\bit\b', information technology, 'help ?desk', technician, product manag,
 ]
 
-# The criminal background check, drug screen and reference check an offer
-# depends on ("Please indicate below if you can meet these hiring
-# requirements", Rocket Lab's): true answers Yes, false No. null: Apply has no
-# answer of yours, so each such question is a Missing fact for you. Set it in
-# your own policies.yaml to answer them all.
-willing_to_undergo_checks: null
-
 # Defense, military and ITAR roles are applied to, and questions about working
 # on them are answered Yes.
 defense_roles: true
@@ -209,8 +166,7 @@ target_role_wordings: [software engineer, software development, software]
 # held, in case the job system flags AI-written text.
 high_stakes_job_systems: [ashby]
 
-# A High-stakes essay holds its Application for your review (the Safety level:
-# false at full_auto, so it is filled and goes on like any other essay).
+# A High-stakes essay holds its Application for your review.
 hold_high_stakes_essays: true
 
 # Every Application to a Target company is held for the applicant's approval.
@@ -220,11 +176,16 @@ target_companies: []
 
 # Auto-submit (ADR 0006, apply.auto_submit): a form that needs nobody (no flag,
 # no Essay, no pause, not a Target company, a job system Apply has submitted to
-# and that emails no code) is submitted 10 minutes after it is ready, unless
-# Cancel is pressed in the Apply window. Off by default; never in the Student build.
+# and that emails no code) is submitted auto_submit_wait minutes after it is
+# ready, unless Cancel is pressed in the Apply window. Off by default: the
+# window's Settings turns it on, in the Student build too (KAN-1037).
 auto_submit: false
+# How many minutes such a form waits for a look or a Cancel before Apply
+# presses Submit. The window's Settings offers 5, 10, 15, 30 and 60
+# (tick_settings.WAITS).
+auto_submit_wait: 10
 # With auto_submit, a form with an Essay may go too, once the essay passed
-# every check (the Safety level: true at full_auto).
+# every check.
 auto_submit_essays: false
 
 # The Calibration run: the first this many Applications are all held, so the

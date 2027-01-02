@@ -169,7 +169,7 @@ def test_cli_passes_embedding_limit(monkeypatch, tmp_path):
     feed = tmp_path / "feed.json"
     assert import_jobs.main([str(feed), "--embed-limit", "100"]) == 0
     run.assert_awaited_once_with(
-        feed, dry_run=False, allow_mass_close=False, embed_limit=100,
+        feed, dry_run=False, allow_mass_close=False, partial=False, embed_limit=100,
         keywords_limit=import_jobs.KEYWORDS_PER_RUN, closings_path=None,
     )
 
@@ -180,7 +180,8 @@ def test_cli_passes_keywords_limit(monkeypatch, tmp_path):
     feed = tmp_path / "feed.json"
     assert import_jobs.main([str(feed), "--keywords-limit", "0"]) == 0
     run.assert_awaited_once_with(
-        feed, dry_run=False, allow_mass_close=False, embed_limit=None, keywords_limit=0, closings_path=None,
+        feed, dry_run=False, allow_mass_close=False, partial=False, embed_limit=None, keywords_limit=0,
+        closings_path=None,
     )
 
 

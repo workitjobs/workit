@@ -14,7 +14,7 @@ or changes it: without it, `allowed()` is False, the tile takes the extension's 
 `PERMISSION` says where Lisul turns it on. `APPLY_TILE_CAPTURE=extension` forces that path, and off the Mac
 the tile always takes it (`mode`).
 
-The built app (W8, KAN-833) builds nothing: a student's Mac has no swiftc, so scripts/build_app.py compiles the
+The built app (W8, KAN-833) builds nothing: a student's Mac has no swiftc, so scripts/build_mac.py compiles the
 helper and ships it beside the app's program (BUNDLED), signed with the app. As the app's child process it has the
 app's own Screen Recording permission, which first run asks for.
 """
@@ -36,7 +36,7 @@ from apply.home import CODE
 from apply.plain import host
 
 SOURCE = Path(__file__).with_name("window_capture.swift")
-BUNDLED_NAME = "window-capture"  # the built app's helper, beside its program (scripts/build_app.py)
+BUNDLED_NAME = "window-capture"  # the built app's helper, beside its program (scripts/build_mac.py)
 BUNDLED = CODE / BUNDLED_NAME if "__compiled__" in globals() else None
 CACHE = Path.home() / "Library" / "Caches" / "apply"
 FPS = 30

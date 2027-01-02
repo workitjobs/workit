@@ -21,16 +21,7 @@ permissions:
   contents: read
 
 jobs:
-  # Whether FILL_ENGINE_TOKEN is set: without it the canary below is skipped, and this job's summary says SKIPPED.
-  engine:
-    uses: ./.github/workflows/engine-token.yml
-    with:
-      skipped: the live canary (no live form was read)
-    secrets: inherit
-
   canary:
-    needs: engine
-    if: needs.engine.outputs.set == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -40,8 +31,20 @@ jobs:
       run:
         working-directory: autofiller_extension/test
     steps:
+      # A step, not engine-token.yml's job: that took 3 seconds and GitHub bills each job a full minute (KAN-1168).
+      # It fails the run, since a job whose steps all skipped would show as passed.
+      - name: Check that FILL_ENGINE_TOKEN is set
+        working-directory: . # the job's own folder isn't there before the checkout
+        env:
+          TOKEN: ${{ secrets.FILL_ENGINE_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::FILL_ENGINE_TOKEN is not set, so no live form was read (docs/secrets.md)."
+            echo "## NOT RUN: FILL_ENGINE_TOKEN is not set, so no live form was read." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       # The engine is the private fill-engine submodule, which the default token can't read.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0
@@ -66,7 +69,7 @@ jobs:
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node canary/run.mjs canary-out
-      - if: always()
+      - if: always() && steps.canary.outcome != 'skipped'
         run: test -f canary-out/report.md && cat canary-out/report.md >> "$GITHUB_STEP_SUMMARY" || true
 
       # One open issue per job system: a later failing run comments on it.

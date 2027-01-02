@@ -6,20 +6,22 @@ import { cn } from "@/lib/cn";
 
 import { ClosingCta } from "../closing-cta";
 import { FaqList } from "../faq-list";
+import { GetStartedButton } from "../get-started-button";
 import {
   CONTAINER,
   HERO_PILL,
   PANEL,
   PANEL_INSET,
+  PICTURE_FIRST,
   SectionHeading,
   StudioBox,
   TYPE,
+  WORDS_FIRST,
 } from "../layout-parts";
-import { EmailSignUpLink, SocialSignUpButton } from "../social-sign-up";
 import { backdrop, deepDiveAnchor, featurePages, type Feature } from "./catalog";
 import { featureContent } from "./content";
 import { FeatureIcon } from "./feature-icon";
-import { DeepDiveStage, FeatureMotion, FeatureStage } from "./feature-stage";
+import { DeepDiveStage, FeatureMotion, FeatureStage, PlayedStage } from "./feature-stage";
 import type { FeatureSection } from "./types";
 
 /**
@@ -27,7 +29,7 @@ import type { FeatureSection } from "./types";
  * catalog.ts (name, icon, colour) and its own file in content/ (the copy
  * and visuals). Top to bottom: the hero and the feature's animation from
  * the home tour, the deep dives, the feature on WorkIt for Mac where the
- * page has one (`onMac`), How it works, the other feature pages, the FAQ
+ * page has one (`onDesktop`), How it works, the other feature pages, the FAQ
  * and a closing call to action. Every visual sits on the feature's
  * own ground, the tour's backdrop in its colour.
  */
@@ -36,8 +38,8 @@ export function FeaturePage({ feature }: { feature: Feature }) {
   const ground = backdrop(feature);
   const Animation = content.animation;
   const steps = content.howItWorks.steps;
-  const onMac = content.onMac;
-  const MacScene = onMac?.scene;
+  const onDesktop = content.onDesktop;
+  const DesktopScene = onDesktop?.scene;
 
   return (
     <FeatureMotion>
@@ -55,7 +57,9 @@ export function FeaturePage({ feature }: { feature: Feature }) {
               <p className={cn(TYPE.lead, "text-ink-muted mx-auto mt-6 max-w-2xl")}>
                 {content.hero.subtitle}
               </p>
-              <SignUpButtons className="mt-8" />
+              <div className="mt-8">
+                <GetStartedButton />
+              </div>
             </div>
 
             <div className="mx-auto mt-10 max-w-5xl px-2 pb-2 sm:mt-14 sm:px-6 sm:pb-6">
@@ -68,8 +72,8 @@ export function FeaturePage({ feature }: { feature: Feature }) {
           </div>
         </section>
 
-        <section className="py-20 sm:py-28">
-          <div className={cn(CONTAINER, "grid gap-20 sm:gap-28")}>
+        <section className="py-20 sm:py-28 lg:py-32">
+          <div className={cn(CONTAINER, "grid gap-20 sm:gap-28 lg:gap-36")}>
             {content.sections.map((section, i) => (
               <DeepDive
                 key={section.title}
@@ -82,15 +86,15 @@ export function FeaturePage({ feature }: { feature: Feature }) {
           </div>
         </section>
 
-        {onMac && MacScene && (
-          <section className="pb-20 sm:pb-28">
+        {onDesktop && DesktopScene && (
+          <section className="pb-20 sm:pb-28 lg:pb-32">
             <div className={CONTAINER}>
-              <SectionHeading title={onMac.title} subtitle={onMac.body} />
+              <SectionHeading title={onDesktop.title} subtitle={onDesktop.body} />
               <StudioBox
                 ground={ground}
                 className="mt-12 flex min-h-[22rem] items-center justify-center px-3 py-10 sm:mt-16 sm:min-h-[28rem] sm:px-8"
               >
-                <MacScene />
+                <DesktopScene />
               </StudioBox>
               {/* The Download page offers the app, or says it is coming
                   while there is no build (lib/auto-apply-desktop.ts). */}
@@ -100,8 +104,8 @@ export function FeaturePage({ feature }: { feature: Feature }) {
                   className="group text-ink inline-flex items-center gap-1.5 font-medium"
                 >
                   {DESKTOP_DOWNLOAD_URL
-                    ? "Download WorkIt for Mac"
-                    : "WorkIt for Mac is coming soon"}
+                    ? "Download the desktop app"
+                    : "The desktop app is coming soon"}
                   <span
                     aria-hidden="true"
                     className="transition-transform duration-200 group-hover:translate-x-0.5"
@@ -115,12 +119,12 @@ export function FeaturePage({ feature }: { feature: Feature }) {
         )}
 
         <section className={PANEL_INSET}>
-          <div className={cn(PANEL, "bg-surface py-20 sm:py-28")}>
+          <div className={cn(PANEL, "bg-surface py-20 sm:py-28 lg:py-32")}>
             <div className={CONTAINER}>
               <SectionHeading title={content.howItWorks.title} />
               <ol
                 className={cn(
-                  "mt-12 grid gap-3 sm:mt-16 sm:grid-cols-2",
+                  "mt-12 grid gap-3 sm:mt-16 sm:grid-cols-2 lg:gap-5",
                   steps.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3",
                 )}
               >
@@ -142,10 +146,10 @@ export function FeaturePage({ feature }: { feature: Feature }) {
           </div>
         </section>
 
-        <section className="py-20 sm:py-28">
+        <section className="py-20 sm:py-28 lg:py-32">
           <div className={CONTAINER}>
             <SectionHeading title="One app for the whole search" />
-            <ul className="mt-12 grid gap-3 sm:mt-16 md:grid-cols-3">
+            <ul className="mt-12 grid gap-3 sm:mt-16 md:grid-cols-3 lg:gap-5">
               {featurePages
                 .filter((page) => page.slug !== feature.slug)
                 .map((page) => (
@@ -175,7 +179,7 @@ export function FeaturePage({ feature }: { feature: Feature }) {
           </div>
         </section>
 
-        <section className="pb-20 sm:pb-28">
+        <section className="pb-20 sm:pb-28 lg:pb-32">
           <div className={CONTAINER}>
             <SectionHeading title="Questions, answered" />
             <FaqList items={content.faqs} className="mt-12" />
@@ -201,11 +205,12 @@ function DeepDive({
   flip: boolean;
 }) {
   const Visual = section.visual;
+  const Stage = section.fills ? PlayedStage : DeepDiveStage;
   return (
     // Its anchor, which the home page's product rows link to.
     <div
       id={deepDiveAnchor(section.title)}
-      className="grid items-center gap-8 lg:grid-cols-2 lg:gap-16"
+      className={cn("grid items-center gap-8", flip ? PICTURE_FIRST : WORDS_FIRST)}
     >
       <div className={cn(flip && "lg:order-last")}>
         <SectionHeading align="left" title={section.title} subtitle={section.body} />
@@ -226,27 +231,9 @@ function DeepDive({
           </ul>
         )}
       </div>
-      <DeepDiveStage background={ground}>
+      <Stage background={ground}>
         <Visual />
-      </DeepDiveStage>
-    </div>
-  );
-}
-
-/** The hero's sign-up pair, the same as the home page's. */
-function SignUpButtons({ className }: { className?: string }) {
-  return (
-    <div
-      className={cn(
-        "flex flex-col flex-wrap items-center justify-center gap-3 sm:flex-row",
-        className,
-      )}
-    >
-      <SocialSignUpButton provider="google" />
-      <SocialSignUpButton provider="linkedin_oidc" />
-      <div className="w-full text-center sm:basis-full">
-        <EmailSignUpLink />
-      </div>
+      </Stage>
     </div>
   );
 }

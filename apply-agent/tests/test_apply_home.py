@@ -26,7 +26,7 @@ def test_apply_home_set_holds_the_data(tmp_path):
 
 
 def test_apply_home_unset_is_config_apply_in_the_home_folder(tmp_path):
-    done = apply(["trace"], {"APPLY_HOME": None, "HOME": str(tmp_path)})
+    done = apply(["trace"], {"APPLY_HOME": None, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})  # Windows' ~
     assert f"No Trace in {tmp_path / '.config' / 'apply' / 'traces'}." in done.stderr
 
 
@@ -77,9 +77,12 @@ def test_policies_in_apply_home_override_the_defaults_key_by_key(tmp_path):
     assert done.stdout == "1 25\n"  # its own cap, and the default daily cap
 
 
+ABSOLUTE = "C:/Users/someone/final/resume.pdf" if sys.platform == "win32" else "/Users/someone/final/resume.pdf"
+
+
 @pytest.mark.parametrize(("written", "resolved"), [
     ("resume.pdf", "{data}/resume.pdf"),  # relative: from the data folder the profile is in
-    ("/Users/someone/final/resume.pdf", "/Users/someone/final/resume.pdf"),  # absolute: as written
+    (ABSOLUTE, ABSOLUTE),  # absolute: as written
     ("~/final/resume.pdf", "{user}/final/resume.pdf"),  # from the home folder
 ])
 def test_a_profiles_file_paths_resolve_from_its_data_folder(tmp_path, written, resolved):

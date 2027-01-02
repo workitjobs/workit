@@ -15,7 +15,10 @@ import { DeleteAccount } from "./delete-account";
 import { SettingRow as Row } from "../setting-row";
 import { SignOutButton } from "./sign-out-button";
 
-/** The OAuth providers a seeker can link, in the order sign-in shows them. */
+/** The OAuth providers a seeker can link. LinkedIn's row shows only to an
+ *  account that already has it, to disconnect it: no sign-in screen offers
+ *  LinkedIn since 2026-12-24 (frontend/docs/auth.md), so connecting it now
+ *  would add a method with no button to use it. */
 const PROVIDERS: {
   provider: OAuthProvider;
   name: string;
@@ -73,6 +76,7 @@ export async function SecuritySection() {
         <ul className="divide-border-subtle flex flex-col divide-y">
           {PROVIDERS.map(({ provider, name, Icon }) => {
             const connected = providers.includes(provider);
+            if (provider === "linkedin_oidc" && !connected) return null;
             return (
               <Row
                 key={provider}

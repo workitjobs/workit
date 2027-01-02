@@ -8,6 +8,7 @@ fixtures/claude/limit-hit.jsonl is built from the documented limit signals
 import contextvars
 import json
 import os
+import sys
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -115,7 +116,7 @@ def test_a_call_loads_none_of_lisuls_own_claude_memory(monkeypatch, tmp_path):
 
     [(_, _, env)] = run.calls
     assert env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
-    folder = run_claude(["pwd"], "", {}).strip()
+    folder = run_claude([sys.executable, "-c", "import os; print(os.getcwd())"], "", {}).strip()  # Windows has no pwd
     assert folder.endswith("apply-claude")
     assert list(Path(folder).iterdir()) == []
 
@@ -385,6 +386,7 @@ def test_a_new_adapter_counts_none_of_the_tokens_or_refusals_of_one_deleted_befo
     contextvars.Context().run(adapters)  # one Worker's thread
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="os.killpg is POSIX only; Windows' kill_tree path (psutil's children) is not tested yet")
 def test_a_refused_group_kill_does_not_hide_how_a_stream_went(monkeypatch):
     # macOS answers EPERM to killpg when the group's leader is already exiting (seen live).
     def refuse(pgid, sig):
@@ -472,26 +474,32 @@ def test_a_coding_session_is_stopped_at_its_cap():
 def test_a_claude_that_vanished_mid_update_is_run_once_more(tmp_path):
     # Live: "Superset: claude not found in PATH" (exit 127) while Claude Code updated itself.
     flag_file = tmp_path / "updated"
-    script = f"if [ -f {flag_file} ]; then echo ok; else touch {flag_file}; echo missing >&2; exit 127; fi"
+    script = ("import pathlib, sys; f = pathlib.Path(sys.argv[1])\n"
+              "if f.exists(): print('ok')\n"
+              "else: f.touch(); print('missing', file=sys.stderr); sys.exit(127)")  # Python: Windows has no /bin/sh
 
-    assert run_claude(["/bin/sh", "-c", script], "", dict(os.environ), sleep=lambda s: None) == "ok\n"
+    assert run_claude([sys.executable, "-c", script, str(flag_file)], "", dict(os.environ),
+                      sleep=lambda s: None) == "ok\n"
 
 
 def test_a_claude_mid_update_is_retried_with_backoff_until_it_is_back(tmp_path):
     # Live (Palantir rehearsal): "claude native binary not installed" for longer than one 5 s retry.
     count = tmp_path / "tries"
-    script = (f"n=$(cat {count} 2>/dev/null || echo 0); echo $((n + 1)) > {count}; "
-              "if [ $n -ge 3 ]; then echo ok; else echo 'Error: claude native binary not installed.' >&2; exit 1; fi")
+    script = ("import pathlib, sys; f = pathlib.Path(sys.argv[1]); n = int(f.read_text()) if f.exists() else 0\n"
+              "f.write_text(str(n + 1))\n"
+              "if n >= 3: print('ok')\n"
+              "else: print('Error: claude native binary not installed.', file=sys.stderr); sys.exit(1)")
     waits = []
 
-    assert run_claude(["/bin/sh", "-c", script], "", dict(os.environ), sleep=waits.append) == "ok\n"
+    assert run_claude([sys.executable, "-c", script, str(count)], "", dict(os.environ), sleep=waits.append) == "ok\n"
     assert len(waits) == 3 and waits == sorted(waits)
 
 
 def test_a_claude_still_missing_after_about_two_minutes_gives_up():
     waits = []
 
-    out = run_claude(["/bin/sh", "-c", "echo missing >&2; exit 127"], "", dict(os.environ), sleep=waits.append)
+    out = run_claude([sys.executable, "-c", "import sys; print('missing', file=sys.stderr); sys.exit(127)"], "",
+                     dict(os.environ), sleep=waits.append)
 
     assert out == "missing\n"
     assert 100 <= sum(waits) <= 150

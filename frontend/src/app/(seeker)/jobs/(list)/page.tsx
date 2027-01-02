@@ -8,6 +8,7 @@ import { JobPage } from "../[jobId]/job-page";
 import JobLoading from "../[jobId]/loading";
 import { RememberFeed } from "../[jobId]/page-actions";
 import { CanonicalUrl } from "../canonical-url";
+import { FeedAside } from "../feed-aside";
 import { ClearFeedFilters } from "../filters";
 import { ListingsError } from "../listing-card";
 import {
@@ -188,6 +189,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       drawnView={view}
       filters={filters}
       sort={sort}
+      aside={<FeedAside />}
       extras={
         <>
           {canonical && <CanonicalUrl href={canonical} />}

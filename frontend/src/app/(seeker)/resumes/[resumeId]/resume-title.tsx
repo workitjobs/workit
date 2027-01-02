@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useEffect, useRef, useState } from "react";
+import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { PencilIcon } from "@/components/icons";
 import { PrimaryStar } from "@/components/resume-row";
@@ -102,7 +102,6 @@ export function ResumeTitle({
     setPrev(name);
     if (saving === 0) setShown(name);
   }
-  const [renaming, setRenaming] = useState(false);
   const [ownError, setOwnError] = useState<string | null>(null);
   const error = row ? row.error : ownError;
   const setError = row ? row.setError : setOwnError;
@@ -110,12 +109,6 @@ export function ResumeTitle({
   // failure of that one puts a name back (an older one's is already gone)
   const saves = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef(name);
-  // Save or Cancel hands focus back to the title, which the field replaced
-  const refocus = useRef(false);
-  const close = () => {
-    refocus.current = true;
-    setRenaming(false);
-  };
 
   /** Shows `next` and saves it; `drop` takes its step out of the history
    *  if the save fails. */
@@ -165,52 +158,23 @@ export function ResumeTitle({
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {renaming ? (
-        <Heading className="flex min-w-0">
-          <TitleField
-            name={shown}
-            className={BOX[Heading]}
-            onLeave={(next) => {
-              close();
-              if (next === null || next === shown) return setError(null);
-              rename(next, shown, history?.record(shown, next));
-            }}
-          />
-        </Heading>
-      ) : (
-        <div className="flex min-w-0 items-center gap-2">
-          <Heading className="flex min-w-0">
-            <button
-              type="button"
-              title="Rename"
-              ref={(el) => {
-                if (el && refocus.current) {
-                  refocus.current = false;
-                  el.focus();
-                }
-              }}
-              onClick={() => setRenaming(true)}
-              className={cn(
-                BOX[Heading],
-                "group text-ink rounded-control hover:bg-panel hover:ring-border-subtle focus-visible:ring-brand-ring -mx-2 flex min-w-0 items-center gap-2 px-2 py-1 text-left transition-colors duration-150 hover:ring-1 focus-visible:ring-2 focus-visible:outline-none",
-              )}
-            >
-              <span className="truncate">{shown}</span>
-              {/* Shown at rest, never on hover alone: touch has no hover,
-                  and the name read as a plain heading (KAN-574) */}
-              <PencilIcon className="text-ink-meta group-hover:text-ink size-4 shrink-0 transition-colors duration-150" />
-            </button>
-          </Heading>
-          {/* Outside the heading, so its name is the resume's alone */}
-          {isPrimary !== undefined && (
+      <TitleName
+        name={shown}
+        as={Heading}
+        onLeave={(next) => {
+          if (next === null || next === shown) return setError(null);
+          rename(next, shown, history?.record(shown, next));
+        }}
+        after={
+          isPrimary !== undefined && (
             <PrimaryStar
               name={shown}
               primary={isPrimary}
               onMakePrimary={isPrimary ? undefined : makePrimary}
             />
-          )}
-        </div>
-      )}
+          )
+        }
+      />
       {error && (
         <p role="alert" className="text-note text-danger">
           {error}
@@ -221,17 +185,88 @@ export function ResumeTitle({
 }
 
 /**
- * The title as its own field (`ResumeTitle`): an input in the title's
+ * A document's name as its page's title, renamed in place: the title alone,
+ * with no save of its own. `ResumeTitle` draws it, and so does a cover
+ * letter's page (../../cover-letters/mock/letter-page.tsx), so the two rename
+ * alike. `onLeave` gets the new name, or null for Esc and an empty one.
+ */
+export function TitleName({
+  name,
+  label = "Resume name",
+  as: Heading = "h2",
+  after,
+  onLeave,
+}: {
+  name: string;
+  /** The field's name for a screen reader. */
+  label?: string;
+  as?: "h1" | "h2";
+  /** Outside the heading, so its name is the document's alone. */
+  after?: ReactNode;
+  onLeave: (next: string | null) => void;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  // Save or Cancel hands focus back to the title, which the field replaced
+  const refocus = useRef(false);
+  if (renaming) {
+    return (
+      <Heading className="flex min-w-0">
+        <TitleField
+          name={name}
+          label={label}
+          className={BOX[Heading]}
+          onLeave={(next) => {
+            refocus.current = true;
+            setRenaming(false);
+            onLeave(next);
+          }}
+        />
+      </Heading>
+    );
+  }
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <Heading className="flex min-w-0">
+        <button
+          type="button"
+          title="Rename"
+          ref={(el) => {
+            if (el && refocus.current) {
+              refocus.current = false;
+              el.focus();
+            }
+          }}
+          onClick={() => setRenaming(true)}
+          className={cn(
+            BOX[Heading],
+            "group text-ink rounded-control hover:bg-panel hover:ring-border-subtle focus-visible:ring-brand-ring -mx-2 flex min-w-0 items-center gap-2 px-2 py-1 text-left transition-colors duration-150 hover:ring-1 focus-visible:ring-2 focus-visible:outline-none",
+          )}
+        >
+          <span className="truncate">{name}</span>
+          {/* Shown at rest, never on hover alone: touch has no hover,
+              and the name read as a plain heading (KAN-574) */}
+          <PencilIcon className="text-ink-meta group-hover:text-ink size-4 shrink-0 transition-colors duration-150" />
+        </button>
+      </Heading>
+      {after}
+    </div>
+  );
+}
+
+/**
+ * The title as its own field (`TitleName`): an input in the title's
  * words, size, weight and padding, as wide as the name, so opening it moves
  * nothing. Enter or a click away hands back the new name (null for an empty
  * one, which keeps the old), Esc hands back null.
  */
 function TitleField({
   name,
+  label,
   className,
   onLeave,
 }: {
   name: string;
+  label: string;
   className: string;
   onLeave: (next: string | null) => void;
 }) {
@@ -245,7 +280,7 @@ function TitleField({
   };
   return (
     <input
-      aria-label="Resume name"
+      aria-label={label}
       autoFocus
       maxLength={80}
       // field-sizing sets the width where the browser has it; where it does
