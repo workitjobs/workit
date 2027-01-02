@@ -2024,7 +2024,8 @@ selling line that says what the product does** and "See how", a
   `app/(landing)/download/live.ts`), false until the Linux packages are
   published, which needs its own approval. Off, `/download` is unchanged;
   on, the hero has a third button and the page an Install on Linux
-  section. The steps are data in `download/linux.ts`; `linux.test.ts`
+  section. Each distro's steps end with how to open the app. The steps are
+  data in `download/linux.ts`; `linux.test.ts`
   compares them with `apply-agent/packaging/` and `docs/linux_desktop.md`,
   so change them together.
 - **The Pricing page, `app/(landing)/pricing/`, shows the team's plans.**
