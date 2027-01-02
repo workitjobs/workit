@@ -207,6 +207,7 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
         page.mouse.dblclick(40, 26)
         assert moved(page) == [[False], [False], [True]]
         page.get_by_role("button", name="account menu").click()
+        menu_drawn(page)
         page.locator("header").dispatch_event("mousedown", {"button": 0, "clientX": 40, "clientY": 26, "bubbles": True})
         page.get_by_role("menu").wait_for(state="detached", timeout=5000)  # macOS takes the mouse from there: no click follows
         assert moved(page).pop() == [False]
@@ -229,6 +230,11 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
         assert len(moved(sign_in)) == 4
         browser.close()
     assert errors == []
+
+
+def menu_drawn(page):
+    """Waits for the open menu's first frame: a press before it, which no person makes, isn't heard as one outside."""
+    page.locator("[role=menu]:not([data-starting-style])").wait_for(timeout=5000)
 
 
 def settings(page):
@@ -298,6 +304,7 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
         page.mouse.click(300, 700)  # a press outside
         page.get_by_role("menu").wait_for(state="detached", timeout=5000)  # the menu shuts as it animates
         profile.click()
+        menu_drawn(page)
         # Below the bar, where a press moves the window. Open, the menu holds the page behind it, as the website's
         # does (Base UI's modal menu): a press anywhere else shuts it and reaches nothing behind.
         assert page.get_by_role("menu").locator("xpath=..").bounding_box()["y"] >= page.locator("header").bounding_box()["height"]
