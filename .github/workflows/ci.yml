@@ -298,6 +298,7 @@ jobs:
             tests/test_site_view.py \
             tests/test_first_run.py \
             tests/test_ask.py \
+            tests/test_ci_lists.py \
             tests/test_apply_home.py \
             tests/test_approve.py \
             tests/test_back_to_app.py \

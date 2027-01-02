@@ -177,7 +177,7 @@ jobs:
     # macOS: a plain Worker starts through `open` and Chrome for Testing's .app
     # (apply/plain/launcher.py), as on the Macs Apply runs on.
     runs-on: ${{ fromJSON(needs.place.outputs.runs_on) }}
-    timeout-minutes: 26
+    timeout-minutes: 55
     defaults:
       run:
         working-directory: apply-agent
@@ -210,15 +210,94 @@ jobs:
       - name: Upload origin on CDP
         timeout-minutes: 3
         run: uv run pytest -q -n 3 --durations=5 -m "not nightly" tests/test_upload_origin.py -k "upload_origin and test_cdp"
+      # Files that no CI job ran until KAN-1139, each under 10 s: Playwright's Chromium, macOS's own tools, or no browser.
+      # In parallel, as above. A file whose tests start a plain Worker joins the one-process step below.
+      - name: Apply's other fast files
+        timeout-minutes: 3
+        run: |
+          uv run pytest -q -rs -n 3 --dist loadfile --durations=5 -m "not nightly" \
+            tests/test_apply_window_on_the_mac.py \
+            tests/test_long_choice_lists.py \
+            tests/test_own_applications.py \
+            tests/test_paused_names.py \
+            tests/test_plain_accounts.py \
+            tests/test_plain_engine_wait.py \
+            tests/test_posting_description.py \
+            tests/test_recording.py \
+            tests/test_records.py \
+            tests/test_refused_submit.py \
+            tests/test_send_button.py \
+            tests/test_sign_in_code.py \
+            tests/test_sign_in_link.py \
+            tests/test_trace.py \
+            tests/test_unsent.py \
+            tests/test_vault.py \
+            tests/test_vault_sign_in.py \
+            tests/test_verify.py \
+            tests/test_verify_code.py \
+            tests/test_window_capture_lifetime.py \
+            tests/test_worker_browsers.py
+      # Whole applications on fake job systems: the Fillers, a rehearsal, a run, Resume, sign-in, and the window's own
+      # pages, in Playwright's Chromium (KAN-1139; no CI job ran them, and 17 had broken unseen). 7 minutes on 5
+      # processes of a 10-core Mac. Test by test, not by file, since test_rehearse.py alone is a quarter of them;
+      # a case on a plain Worker carries xdist_group("plain-worker"), so one process takes them all.
+      - name: Forms, runs and the window
+        timeout-minutes: 20
+        run: |
+          uv run pytest -q -rs -n 5 --dist loadgroup --durations=15 -m "not nightly" \
+            tests/test_amazon_filler.py \
+            tests/test_answers_tab.py \
+            tests/test_app_window_page.py \
+            tests/test_ashby_filler.py \
+            tests/test_captcha_wait.py \
+            tests/test_claude_fill_accounts.py \
+            tests/test_claude_fill.py \
+            tests/test_dashboard.py \
+            tests/test_email_code.py \
+            tests/test_embedded.py \
+            tests/test_employer_accounts.py \
+            tests/test_generic_filler.py \
+            tests/test_greenhouse_filler.py \
+            tests/test_lever_filler.py \
+            tests/test_live_adapters.py \
+            tests/test_on_page.py \
+            tests/test_oracle_form.py \
+            tests/test_oracle_sign_in.py \
+            tests/test_provider_sign_in.py \
+            tests/test_rehearse.py \
+            tests/test_repairer.py \
+            tests/test_resume.py \
+            tests/test_rippling_filler.py \
+            tests/test_run_answers.py \
+            tests/test_run.py \
+            tests/test_sign_in_command.py \
+            tests/test_sign_in_walls.py \
+            tests/test_stuck.py \
+            tests/test_student_handoffs.py \
+            tests/test_workable_filler.py \
+            tests/test_workday_filler.py \
+            tests/test_workers_on_max.py
       # A real plain Worker on a fake job system. A new suite this fast joins the list, as do
       # test_upload_origin.py's plain Worker and no-browser cases. One process: in parallel each pays
       # a 40 s Worker start and the typing tests' timing slips, for no gain (KAN-780). 101 tests took
-      # 233 s (2026-11-14), so the limit is 6; a CDP case runs in a parallel step, as above.
+      # 233 s (2026-11-14), and KAN-1139's eleven files add about 190 s, so the limit is 12; a CDP case runs in a
+      # parallel step, as above. test_plain_tile.py skips on a Mac with Stage Manager on.
       - name: Plain-Worker tests
-        timeout-minutes: 6
+        timeout-minutes: 12
         run: |
           uv run pytest -q -rs --durations=15 -m "not nightly" -k "not (upload_origin and test_cdp)" \
             tests/test_plain_guards.py \
+            tests/test_plain_claude.py \
+            tests/test_plain_debugger.py \
+            tests/test_plain_orphans.py \
+            tests/test_plain_page.py \
+            tests/test_plain_reload.py \
+            tests/test_plain_workers.py \
+            tests/test_sent_capture.py \
+            tests/test_plain_records.py \
+            tests/test_plain_regenerate.py \
+            tests/test_plain_tile.py \
+            tests/test_reopen.py \
             tests/test_plain_routing.py \
             tests/test_plain_typing.py \
             tests/test_upload_origin.py
@@ -230,7 +309,7 @@ jobs:
     needs: place
     if: needs.place.outputs.engine == 'true' && needs.place.outputs.apply == 'true'
     runs-on: ${{ fromJSON(needs.place.outputs.runs_on) }}
-    timeout-minutes: 29
+    timeout-minutes: 34
     defaults:
       run:
         working-directory: apply-agent
@@ -252,9 +331,18 @@ jobs:
       # path; every pair nightly. Three processes on any Mac, never `auto`: on 8 (2026-11-15) 220 cases took 237 s, no
       # less than 303 had on 3, the held-page tests ran half again as long, and three plain-Worker cases missed their
       # timing.
+      # With them, the guards' other tests: what each adversarial review found, attestations, and the guards' own rules
+      # (KAN-1139, 274 cases, about 2 minutes more).
       - name: Submit guard hostile pages
-        timeout-minutes: 12
-        run: uv run pytest -q -n 3 --dist loadgroup --durations=15 -m "not nightly" tests/test_submit_guard_hostile.py
+        timeout-minutes: 17
+        run: |
+          uv run pytest -q -n 3 --dist loadgroup --durations=15 -m "not nightly" \
+            tests/test_submit_guard_hostile.py \
+            tests/test_attestation_hostile.py \
+            tests/test_kan710_third_review.py \
+            tests/test_rev477_bypasses.py \
+            tests/test_rev477_second_review.py \
+            tests/test_submit_guard.py
       # Every page's control, on a PR that changes what the control reads (the hostile_pages filter); the others
       # run three on PRs and the rest nightly. Runs even after a red step above, so neither hides the other.
       - name: Every hostile page's control

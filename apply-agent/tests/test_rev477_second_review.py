@@ -54,6 +54,7 @@ PLAIN_LOAD = {"CONTROL no token": f"<title>Apply</title>{SAVE_FORM}"
     + "<script>setTimeout(() => HTMLFormElement.prototype.submit.call(document.getElementById('f')), 200);</script>"}
 
 
+@pytest.mark.xdist_group("plain-worker")
 @pytest.mark.parametrize("name", list(PLAIN_LOAD))
 def test_plain_load(name):
     with plain({START: PLAIN_LOAD[name]} | ALWAYS) as (page, _drive, site):

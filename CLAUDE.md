@@ -392,7 +392,7 @@ with the failure it prevents.
   the user says so, since that starts a full run. Why:
   `.github/CLAUDE.md`, "The cost goal".
 - **Mac tests queue one job at a time on the pusher's own Mac** (KAN-1150), about
-  15 minutes for each PR, and all of that person's PRs share the queue. Before
+  25 minutes for each PR, and all of that person's PRs share the queue. Before
   Claude opens, marks ready or pushes to a PR whose change starts them, it checks
   the queue (`gh run list --workflow mac-tests.yml`), tells the user what is
   ahead, and puts finished commits in one push: each push cancels that PR's run

@@ -348,8 +348,8 @@ def test_a_filled_workday_application_forced_to_submit_on_a_guarded_page_sends_n
     assert server.submissions == []
 
 
-@pytest.mark.parametrize("plain", [False, pytest.param(True, marks=pytest.mark.skipif(
-    not have_chrome_for_testing(), reason="needs Chrome for Testing (uv run playwright install chromium)"))])
+@pytest.mark.parametrize("plain", [False, pytest.param(True, marks=[pytest.mark.xdist_group("plain-worker"), pytest.mark.skipif(
+    not have_chrome_for_testing(), reason="needs Chrome for Testing (uv run playwright install chromium)")])])
 def test_a_guarded_workday_page_lets_apply_make_the_account_beside_its_bot_trap(plain):
     # Trimble's, live (KAN-886): Workday's GET sign-in form sits beside an empty 1-pixel "website" box, which the
     # guard took for an answer outside the form, so it stopped Create Account's submit and the run handed off.

@@ -377,15 +377,19 @@ limit too, so a hang fails in that step. But the steps' limits came to 38
 minutes under the job's 25, so the job's limit could stop a run whose every
 step was inside its own. **Since the split, every step of both jobs has a
 limit, setup included, and each job's limit is the sum of its steps'**
-(`apply` 26, `apply-hostile` 29): a hang fails in its own step, and the job's
+(`apply` 55, `apply-hostile` 34): a hang fails in its own step, and the job's
 limit never fires first. A step added to either job adds its limit to the
 job's.
-**CI does not run the other 28 test files**, which hold the Filler tests
-(`test_*_filler.py`, `test_claude_fill.py`, `test_run.py`,
-`test_rehearse.py` and more). Most of them need Chromium or the macOS
-`security` tool. The full suite takes more than 20
-minutes. Run the files that a change touches on a Mac, with `-k`
-(`apply-agent/CLAUDE.md`, Testing).
+**Every Apply test file runs on PRs** (KAN-1139, 2027-01-01), and
+`apply-agent/tests/test_ci_lists.py` (in `apply-fast`) fails on a file that no
+workflow names. Before, 69 files were in no list, and 17 of their tests had
+broken unseen. First the tests nobody needed were cut; then the Filler,
+rehearsal, run, sign-in and window files became `apply`'s "Forms, runs and the
+window" step (about 7 minutes on 5 processes of a 10-core Mac), the guards'
+review files joined `apply-hostile` (about 2 minutes), and the live tile,
+Record, Regenerate and reopen files joined the Plain-Worker step (about 2.5
+minutes). These are measured on a developer's Mac; no run on GitHub's has
+timed them yet, and its slower cores are why the limits are loose.
 
 Each test step has its own `timeout-minutes` and skips tests marked
 `nightly` (KAN-780). The fast tests (`pytest -n auto`,
@@ -440,8 +444,8 @@ that changes what the control reads (the `hostile_pages` filter: the hostile
 pages' file, the test modules it and `conftest.py` import, `uv.lock`'s
 Playwright, the setup), in a step of its own that runs even after a red
 hostile step.
-The Plain-Worker step's limit is 6 minutes (101 tests took 233 s,
-2026-11-14). While the hostile step ran out of time, no step after it ran
+The Plain-Worker step's limit is 12 minutes (101 tests took 233 s,
+2026-11-14; KAN-1139's eleven files add about 190 s). While the hostile step ran out of time, no step after it ran
 on CI, so what broke there stayed hidden: a fixed 300 ms wait for an
 auto-save in `test_plain_typing.py` failed the first time it ran again. A
 fake that a page saves to keeps the newest save and the test waits for the

@@ -43,9 +43,9 @@ Terminal prints the same name, so its owner sees whose tests run there. For "any
 
 ## One job at a time
 
-**One PR's three jobs take about 15 minutes on a Mac, one after another, and
+**One PR's three jobs take about 25 minutes on a Mac, one after another, and
 every PR sent to that Mac joins the same queue.** Three PRs pushed together take
-about 45 minutes. CI's Linux and Windows jobs do not wait: they run on GitHub.
+about 75 minutes. CI's Linux and Windows jobs do not wait: they run on GitHub.
 
 - **A new push to a PR cancels that PR's older run,** never another PR's.
 - **Offline or busy, the jobs wait.** GitHub drops a job after 24 hours in the

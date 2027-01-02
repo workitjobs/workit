@@ -107,6 +107,7 @@ PLAIN = {
 }
 
 
+@pytest.mark.xdist_group("plain-worker")
 @pytest.mark.parametrize("name", list(PLAIN))
 def test_plain(name):
     with plain({START: PLAIN[name]} | ALWAYS) as (page, drive, site):

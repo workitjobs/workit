@@ -4,6 +4,8 @@ test_dashboard. Fake forms only. Skips without Chrome for Testing (CI)."""
 
 import base64
 import http.server
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -26,7 +28,19 @@ try:
 except FileNotFoundError:
     HAVE_CHROME = False
 
-pytestmark = pytest.mark.skipif(not HAVE_CHROME, reason="needs Chrome for Testing (uv run playwright install chromium)")
+
+
+def _stage_manager() -> bool:
+    said = subprocess.run(["defaults", "read", "com.apple.WindowManager", "GloballyEnabled"], capture_output=True, text=True)
+    return said.stdout.strip() == "1"
+
+
+pytestmark = [
+    pytest.mark.skipif(not HAVE_CHROME, reason="needs Chrome for Testing (uv run playwright install chromium)"),
+    # With Stage Manager on, macOS draws no window it has set aside, so a covered Worker's tile stays blank: 11 of these
+    # failed with it on, and none with it off (2027-01-01).
+    pytest.mark.skipif(sys.platform == "darwin" and _stage_manager(), reason="Stage Manager is on: turn it off to test tiles"),
+]
 
 PAGES = {
     "/fields": ("<!doctype html><style>input { display: block; width: 90%; height: 45vh; font-size: 40px }</style>"

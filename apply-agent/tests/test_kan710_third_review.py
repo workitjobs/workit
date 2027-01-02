@@ -124,6 +124,7 @@ def test_rehearsal_sandboxed_realm(name):
     assert site.applications() == []
 
 
+@pytest.mark.xdist_group("plain-worker")
 @pytest.mark.parametrize("name", list(SANDBOX))
 def test_plain_sandboxed_realm(name):
     from test_submit_guard_hostile import plain
