@@ -556,6 +556,8 @@ class WorkdayFiller:
         finally:
             page.remove_listener("request", on_request)
             page.remove_listener("response", on_response)
+        if outcome == "sign in" and warned:  # both came between two of the checks above: the account waits for its link
+            outcome = "verify"
         trace.event("create_account", outcome=outcome, answers=[{k: v for k, v in a.items() if k != "info"} for a in answers])
         if outcome == "error":
             error = _error(page) or _refused(answers)
