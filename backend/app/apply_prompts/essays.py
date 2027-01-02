@@ -109,6 +109,10 @@ class Redo(BaseModel):
 FormAnswers = Annotated[dict[Line, Line | list[Line]], Field(max_length=MAX_FORM)]
 
 
+# A Question type's name. Unlike a field's Key, it can hold hyphens (why-company).
+TypeName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,39}$")]
+
+
 class PlanData(Data):
     sources: Sources
     posting: Sources
@@ -118,17 +122,11 @@ class PlanData(Data):
     story_map: Text = ""
     # The typical answer's angles to each question (apply.probe), to steer clear of.
     typical: dict[Key, list[Line]] = Field(default_factory=dict, max_length=MAX_KEYS)
-    # The stories this student's earlier answers to this company led with.
-    led_before: dict[Key, list[Line]] = Field(default_factory=dict, max_length=MAX_KEYS)
+    # By Question type, the stories this student's earlier answers at other companies led with.
+    led_before: dict[TypeName, list[Line]] = Field(default_factory=dict, max_length=MAX_KEYS)
     # What the last plan of each question failed, to plan it again.
     replan: dict[Key, dict[Line, Line]] = Field(default_factory=dict, max_length=MAX_KEYS)
     redo: dict[Key, Redo] = Field(default_factory=dict, max_length=MAX_KEYS)
-
-
-class IdPlanData(PlanData):
-    # Unlike field keys, type names (e.g. why-company) include hyphens.
-    led_before: dict[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,39}$")], list[Line]] = Field(
-        default_factory=dict, max_length=MAX_KEYS)
 
 
 class WriteData(Data):
@@ -393,7 +391,7 @@ def _plan_input(data: PlanData, form: str, questions: dict[str, str] | None = No
     ]))
 
 
-def plan_questions(data: IdPlanData) -> Built:
+def plan_questions(data: PlanData) -> Built:
     """V3: the question's own requests are what the evidence is for, not its type's slots."""
     brief = "<company>" in data.sources and "**" in data.sources
     form = "\n".join(f"[f{i}] {json.dumps({k: v}, ensure_ascii=False)[1:-1]}"
@@ -401,7 +399,12 @@ def plan_questions(data: IdPlanData) -> Built:
     questions = {key: _ask(q, full_description=True) + (" [closest facts]" if q.closest_facts else "")
                  for key, q in data.questions.items()}
     text = ref = {"type": "string"}
-    sources = story_ranking.shortlist(data.sources, [f"{q.label} {q.description}" for q in data.questions.values()])
+    sources = data.sources
+    # The ranking reads only the questions. What the student asks for in a redo, and the prompts a posting lists, can
+    # need a story no question names, so those forms get the whole bank.
+    if not data.redo and "<asked_in_description>" not in data.posting:
+        sources = story_ranking.shortlist(sources, [STATED.sub(" ", f"{q.label} {q.description}")
+                                                    for q in data.questions.values()])
     if sources != data.sources:
         # The app looks an ID up in the whole bank, so the schema takes only the lines still shown.
         shown = list(dict.fromkeys(re.findall(r"^\[(f?\d+)\] ", f"{sources}\n{data.posting}\n{form}", re.MULTILINE)))
@@ -516,7 +519,7 @@ def write_v1(data: WriteData) -> Built:
 KINDS = (
     Kind("essays.plan", 1, PlanData, "large", plan),
     # 3: evidence by line number, for the question's own requests (KAN-1088). 2 was a trial and never merged.
-    Kind("essays.plan", 3, IdPlanData, "large", plan_questions),
+    Kind("essays.plan", 3, PlanData, "large", plan_questions),
     Kind("essays.write", 1, WriteData, "large", write_v1),
     # 2 (2026-11-20): the flag is needs_applicant, since WorkIt Auto Apply is no one person's.
     Kind("essays.write", 2, WriteData, "large", write),

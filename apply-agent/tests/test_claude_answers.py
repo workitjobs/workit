@@ -1474,6 +1474,22 @@ def test_a_short_line_cited_by_its_id_is_evidence_and_a_short_copied_quote_is_no
     assert not essays._holds(essays._quotable(held), "Ran the till.")
 
 
+def test_a_company_fact_the_plan_names_backs_its_one_bare_employer_request():
+    # The model named the fact and cited no line, and the essay waited for what the brief already said.
+    line = "**Market** makes signs for street vendors."
+    company = f"<company>\n- {line}\n</company>"
+    why, product = essays._Given("1. Employer: why Acme", (), "What draws you to Acme?"), essays._Given("2. Employer: a product", ())
+    def backed(*slots, kind="why-company"):
+        plan = essays.Plan(kind, ("why Acme",), company_fact="Market", slots=slots, question_driven=True)
+        return essays._backed(essays._fact_quoted({"q1": plan}, company, company)["q1"], company)
+    filled = backed(why)
+    assert filled.slots == (essays.Backed(why.slot, (line,)),) and not filled.asks
+    # Whose request it answers would be a guess, or the type never ties a company fact: asked as before.
+    assert len(backed(why, product).asks) == 2
+    assert backed(why, kind="failure").asks and backed(replace(why, slot="1. Applicant: your goal")).asks
+    assert backed(why, replace(product, quotes=("- " + line,))).missing
+
+
 def test_an_applicants_line_counts_when_the_model_calls_the_request_the_employers():
     # Local Qwen read "a mistake you made at work" as about the employer, cited the right line, and lost it.
     evidence = plan_sources.Evidence()

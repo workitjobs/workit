@@ -17,6 +17,11 @@ def source_id(value: object) -> str:
     return match[1] if match else value
 
 
+def is_employers(slot: str) -> bool:
+    """Whether a slot `Evidence.requests` named is for a fact about the employer."""
+    return re.match(r"\d+\. Employer: ", slot) is not None
+
+
 @dataclass
 class Evidence:
     lines: dict[str, str] = field(default_factory=dict)

@@ -187,20 +187,6 @@ def test_strict_closes_nested_objects_and_makes_unrequired_enums_nullable():
     assert schema["properties"]["fields"]["items"]["required"] == ["label"]  # the caller's schema is unchanged
 
 
-def test_a_shape_the_schema_shares_is_closed_and_its_answers_are_checked():
-    # essays.plan 3 defines its answer once. Left open there, Groq's strict mode refuses the whole schema.
-    shared = {"type": "object", "properties": {"q1": {"$ref": "#/$defs/answer"}, "q2": {"$ref": "#/$defs/answer"}},
-              "required": ["q1"], "$defs": {"answer": SCHEMA}}
-    asked = lambda post: hosted(post).ask(model="opus", system="Be brief.", prompt="Authorized?", schema=shared)
-    post = FakePost(reply({"q1": {"answer": "Yes", "note": None}, "q2": None}))
-    assert asked(post) == {"q1": {"answer": "Yes"}}
-    sent = post.calls[0][1]["response_format"]["json_schema"]["schema"]
-    assert sent["$defs"]["answer"] == strict(SCHEMA) and sent["properties"]["q1"] == {"$ref": "#/$defs/answer"}
-    assert "additionalProperties" not in shared["$defs"]["answer"]  # the caller's schema is unchanged
-    with pytest.raises(AIModelError, match="q1 has no answer"):
-        asked(FakePost(*[reply({"q1": {"note": "?"}})] * 3))
-
-
 def test_live_claude_follows_ask_model(monkeypatch, tmp_path):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)

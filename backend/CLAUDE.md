@@ -614,7 +614,9 @@ Find files with a directory listing; these are the rules for where code goes.
   with it, and a form too large for Groq then has no model left (2026-12-28).
   `story_ranking.shortlist` cuts a bank of more than 8,000
   characters to whole stories (never lines), by the words they share with
-  each question, and only when every question shares one. Education, Skills
+  each question, and only when every question shares one. A redo, and a
+  posting that lists the prompts itself, get the whole bank, since the
+  ranking reads only the questions. Education, Skills
   and the student's own writing always stay, and so do the line IDs. No hint
   points the model at a line: matched by words, hints led it to weaker
   stories (`apply-agent/docs/prompts-and-gates.md`, "Local planner

@@ -76,11 +76,11 @@ def test_question_planner_keeps_unfamiliar_requests_and_is_independent_of_the_gu
     extra = "Where did the unused materials go?"
     q = {"label": "Describe a time you changed a recipe.", "kind": "textarea",
          "description": "Details " * 55 + extra, "type": "failure"}
-    data = essays.IdPlanData.model_validate({**SAMPLES["essays.plan", 3], "questions": {"q1": q}})
+    data = essays.PlanData.model_validate({**SAMPLES["essays.plan", 3], "questions": {"q1": q}})
     plan = essays.plan_questions(data)
     assert extra in plan.prompt
     q["type"] = "general"
-    other = essays.IdPlanData.model_validate({**SAMPLES["essays.plan", 3], "questions": {"q1": q}})
+    other = essays.PlanData.model_validate({**SAMPLES["essays.plan", 3], "questions": {"q1": q}})
     assert plan == essays.plan_questions(other)
     Draft202012Validator(plan.schema).validate({"plan": {"q1": {"story": "", "parts": [
         {"request": extra, "source_ids": [], "employer": False, "ask": extra}]}}})
@@ -119,7 +119,7 @@ STORIES = _bank(("Concerts", "Catalogued sound effects."), ("Chat platform", "Ra
 
 
 def test_a_large_bank_is_cut_to_whole_stories_and_no_other_line_can_be_cited():
-    data = essays.IdPlanData.model_validate({
+    data = essays.PlanData.model_validate({
         "sources": STORIES + "\n[90] Prior answer", "posting": "[91] Keep our plots green",
         "form_answers": {"Area": "studio"}, "questions": {"q1": {**WHY, "label": "What irrigation did you install?"}}})
     built = essays.plan_questions(data)
@@ -141,13 +141,44 @@ def test_the_whole_bank_is_sent_when_a_question_names_nothing_a_story_tells(ques
     assert story_ranking.shortlist(STORIES, ["What irrigation did you install?", question]) == STORIES
 
 
+@pytest.mark.parametrize("limit", ["Limit 200 characters.", "Maximum 150 words", "(200-character limit)", "Max. 200",
+                                   "In two lines."])
+def test_a_forms_length_limit_is_no_topic(limit):
+    # "limit" matched a story about rate limits, and the cut dropped the story the question was for.
+    bank = _bank(("Chat platform", "Added a rate limit of 200 characters to lines, maximum 150."), ("Concerts", "My hardest work."),
+                 ("Radio", "Edited interviews."), ("Garden", "Installed irrigation."), ("Shop", "Sold shirts."))
+    built = lambda description: essays.plan_questions(essays.PlanData.model_validate({
+        "sources": bank, "posting": "", "questions": {"q1": {**WHY, "label": "What is your proudest project?",
+                                                             "description": description}}}))
+    assert len(bank) > story_ranking.LARGE_BANK and bank in built(limit).prompt
+    assert bank not in built("Was it about interviews?").prompt  # a topic still cuts it
+
+
+@pytest.mark.parametrize("more", [
+    {"redo": {"q1": {"earlier_answer": "I dug.", "added_context": "Lead with the Radio interviews story instead."}}},
+    {"posting": "<asked_in_description>\nTell us about interviews you edited.\n</asked_in_description>"}])
+def test_the_whole_bank_is_sent_when_more_than_the_questions_says_what_to_tell(more):
+    # The ranking reads only the questions, and cut the Radio story the student or the posting asked for.
+    data = {"sources": STORIES, "posting": "", "questions": {"q1": {**WHY, "label": "What irrigation did you install?"}}}
+    assert "Radio" not in essays.plan_questions(essays.PlanData.model_validate(data)).prompt
+    assert STORIES in essays.plan_questions(essays.PlanData.model_validate(data | more)).prompt
+
+
+@pytest.mark.parametrize("version", [1, 3])
+def test_a_plan_takes_the_stories_led_before_by_a_type_with_a_hyphen(version):
+    # Refused, the next form with a why-company question got a 422 once the student had sent such an answer.
+    kind = KINDS["essays.plan", version]
+    data = kind.data.model_validate(SAMPLES["essays.plan", version] | {"led_before": {"why-company": ["HackSBU"]}})
+    assert '"why-company": [' in kind.build(data).prompt
+
+
 def test_a_bank_that_is_not_large_is_sent_whole():
     small = STORIES.replace(" Then again.", "")
     assert len(small) < story_ranking.LARGE_BANK and story_ranking.shortlist(small, ["irrigation"]) == small
 
 
 def test_question_planner_preserves_company_and_form_context():
-    data = essays.IdPlanData.model_validate({
+    data = essays.PlanData.model_validate({
         **SAMPLES["essays.plan", 3],
         "sources": SOURCES + "\n<company>\n[8] - **Market** makes signs.\n</company>",
         "story_map": "e1", "form_answers": {"Which area?": "printmaking"},

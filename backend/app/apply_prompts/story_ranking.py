@@ -15,23 +15,27 @@ _HEADING = re.compile(r"(?m)(?=^\[\d+\] ## )")
 _LINE = re.compile(r"^\[(\d+)\] (.*)")
 _ALWAYS = ("education", "skills", "answered during applications", "added while reviewing answers", "own essays",
            "own answers", "own answers, word for word")
-# Words that name no topic: function words, and those in 3% or more of the 332 real questions in
-# apply-agent/tests/fixtures/answer-types.csv. Matched on, "one" and "two" picked stories by luck.
+# Words that name no topic: function words, those in 3% or more of the real questions in
+# apply-agent/tests/fixtures/answer-types.csv, and those of a form's own instructions ("Limit 200 characters").
+# Matched on, "one" and "two" picked stories by luck, and "limit" picked a story about rate limits.
 GENERIC = frozenset({
-    "about", "additional", "ai", "an", "and", "any", "anything", "are", "as", "at", "be", "briefly", "build",
-    "built", "by", "career", "data", "describe", "did", "do", "else", "exceptional", "excites", "experience",
-    "favorite", "for", "from", "had", "has", "have", "how", "if", "in", "interested", "interests", "internship",
-    "into", "is", "it", "know", "like", "most", "not", "of", "on", "one", "or", "our", "personal", "please",
-    "project", "projects", "proud", "provide", "re", "research", "role", "sentences", "share", "something",
-    "specific", "technical", "tell", "that", "the", "their", "them", "they", "thing", "this", "time", "to",
-    "tools", "two", "us", "use", "ve", "want", "was", "we", "were", "what", "when", "where", "which", "who",
-    "why", "with", "words", "work", "worked", "working", "would", "you", "your",
+    "about", "additional", "ai", "an", "and", "answer", "any", "anything", "are", "as", "at", "be", "briefly",
+    "build", "built", "by", "career", "character", "characters", "company", "data", "describe", "description",
+    "did", "do", "else", "exceptional", "excites", "experience", "favorite", "for", "from", "had", "has",
+    "have", "how", "if", "in", "information", "interested", "interests", "internship", "into", "is", "it",
+    "job", "join", "know", "like", "limit", "max", "maximum", "minimum", "most", "not", "of", "on", "one", "or",
+    "our", "personal", "please", "project", "projects", "proud", "provide", "question", "questions", "re",
+    "research", "role", "sentences", "share", "something", "specific", "technical", "tell", "that", "the",
+    "their", "them", "they", "thing", "this", "time", "to", "tools", "two", "us", "use", "ve", "want", "was",
+    "we", "were", "what", "when", "where", "which", "who", "why", "with", "words", "work", "worked", "working",
+    "would", "you", "your",
 })
 
 
 def _words(text: str) -> Counter[str]:
     text = re.sub(r"(?m)^\[f?\d+\] ", "", text)
-    return Counter(w for w in re.findall(r"\w+[+#]*", text.casefold()) if len(w) > 1 and w not in GENERIC)
+    return Counter(w for w in re.findall(r"\w+[+#]*", text.casefold())
+                   if len(w) > 1 and not w.isdigit() and w not in GENERIC)
 
 
 def _overlaps(query: Counter[str], stories: list[Counter[str]]) -> list[float]:

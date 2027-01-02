@@ -326,8 +326,6 @@ def strict(schema: dict) -> dict:
     """`schema` as Groq's strict mode takes it: every object closed with every property required, and each
     property the schema didn't require nullable."""
     schema = dict(schema)
-    if isinstance(schema.get("$defs"), dict):
-        schema["$defs"] = {name: strict(shape) for name, shape in schema["$defs"].items()}
     if schema.get("type") == "object" or "properties" in schema:
         required = set(schema.get("required") or [])
         properties = {}
@@ -353,19 +351,6 @@ def _nullable(schema: dict) -> dict:
     return schema
 
 
-def _spelled_out(schema: dict, shapes: dict | None = None) -> dict:
-    """`schema` with each `$ref` replaced by the `$defs` shape it names, for the checks below. No shape names itself."""
-    shapes = schema.get("$defs") or {} if shapes is None else shapes
-    if "$ref" in schema:
-        return _spelled_out(shapes[schema["$ref"].removeprefix("#/$defs/")], shapes)
-    schema = dict(schema)
-    if isinstance(schema.get("properties"), dict):
-        schema["properties"] = {name: _spelled_out(sub, shapes) for name, sub in schema["properties"].items()}
-    if isinstance(schema.get("items"), dict):
-        schema["items"] = _spelled_out(schema["items"], shapes)
-    return schema
-
-
 def _answer(reply: dict, schema: dict) -> tuple[dict | None, str | None]:
     """The answer in a reply, with strict mode's nulls for unrequired properties dropped, and why it doesn't
     fit `schema` (None when it does)."""
@@ -374,7 +359,6 @@ def _answer(reply: dict, schema: dict) -> tuple[dict | None, str | None]:
         answer = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", content))
     except (KeyError, IndexError, TypeError, AttributeError, json.JSONDecodeError):
         return None, "no JSON answer in the reply"
-    schema = _spelled_out(schema)
     answer = _without_nulls(answer, schema)
     return answer, _misfit(answer, schema)
 

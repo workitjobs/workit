@@ -423,12 +423,20 @@ FACT_SLOT = "company-fact"  # the slot that holds the Company brief fact a plan 
 
 def _fact_quoted(plans: dict[str, Plan], company: str, held: str) -> dict[str, Plan]:
     """`plans` with each company-fact slot that no quote backs quoted from the brief line its plan's company_fact
-    names: the model chose the fact but didn't copy its line (gpt-oss and Gemini, KAN-723, 2026-11-10)."""
+    names: the model chose the fact but didn't copy its line (gpt-oss and Gemini, KAN-723, 2026-11-10). A
+    question-driven plan has no such slot: there it backs the one employer request no line backs. With two, or with
+    the fact already cited for another request, which one it answers would be a guess."""
     text = _quotable(held)
 
     def quoted(p: Plan) -> Plan:
         line = named_fact(p.company_fact, company)
-        if p.question_driven or not line or FACT_SLOT not in {s.name for s in answering.load()[p.type].slots}:
+        if p.question_driven:
+            bare = [b for b in p.slots if plan_sources.is_employers(b.slot) and not b.quotes]
+            cited = any(line in quote for b in p.slots for quote in b.quotes)
+            if not line or cited or len(bare) != 1 or answering.load()[p.type].company_link == "never":
+                return p
+            return replace(p, slots=tuple(replace(b, quotes=(line,)) if b is bare[0] else b for b in p.slots))
+        if not line or FACT_SLOT not in {s.name for s in answering.load()[p.type].slots}:
             return p
         given = next((b for b in p.slots if b.slot == FACT_SLOT), None)
         if given and _backers(given, text):

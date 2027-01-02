@@ -180,7 +180,16 @@ nearest the questions (`story_ranking.shortlist`), only when every
 question shares a word with a story. It keeps whole stories, about 70% of
 their text, and the original IDs, and the schema takes only the lines
 shown. That saves 12% of the request's input, and the blind comparison
-found those plans as good as the whole bank's.
+found those plans as good as the whole bank's. The ranking reads only the
+questions, so the whole bank goes when a student asks for an answer again
+(`redo`) or the posting lists the prompts (`<asked_in_description>`). A
+form's length limit and other instruction words are no topic: "Limit 200
+characters" once matched a story about rate limits and cut the best one.
+
+When the plan names a brief fact in `company_fact` but cites no line for
+its one employer request, Apply backs that request with the fact's line
+(`_fact_quoted`), as in v1. With two such requests it asks, since which
+one the fact answers would be a guess.
 
 Whether a line supports the request (managed or took part, certified or
 trained) is the planner's judgment, by its instructions, and a cited line
