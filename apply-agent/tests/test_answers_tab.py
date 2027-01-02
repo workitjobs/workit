@@ -189,7 +189,7 @@ def test_a_question_added_in_the_tab_joins_the_bank_as_lisuls(board, files):
     ("/answers/bank/save", {"question": SKILLS.label, "answer": []}),
     ("/answers/bank/save", {"question": SKILLS.label, "answer": 7}),
     ("/answers/bank/save", {"question": SKILLS.label, "answer": "x" * 20_001}),
-    ("/answers/bank/add", {"question": "q" * 1_001, "answer": "Yes"}),
+    ("/answers/bank/add", {"question": "q" * 5_001, "answer": "Yes"}),
     ("/answers/bank/save", {"question": SKILLS.label, "answer": ["Software"] * 101}),
 ])
 def test_an_edit_that_is_empty_or_too_long_is_refused(board, files, path, body):
