@@ -176,21 +176,6 @@ def test_a_window_left_on_a_finished_runs_server_is_quit_before_the_new_one_open
     assert opened["args"][0] == "--app=http://127.0.0.1:61234" and mac.raised == [fresh]
 
 
-# A Mac app outlives its last window, so closing the window left its Chrome
-# running: Apply's icon stayed in the Dock, a click on it opened a blank
-# Chrome window, and `apply answers` waited on forever.
-def test_closing_the_window_quits_its_chrome_so_apply_leaves_the_dock(mac, tmp_path):
-    profile = tmp_path / "profiles" / "answers"
-    with Dashboard(0, NoFrames()) as board:
-        dashboard.open_window(board.url, profile)
-        [pid] = mac.chromes
-
-        assert _closed(board, board.token) == 204
-
-        assert _eventually(lambda: mac.quit == [pid])
-        assert not dashboard.window_open(profile)
-
-
 # Apply's run ended, but its window stayed open on a page with no server.
 def test_the_window_quits_when_its_run_ends_and_leaves_other_windows_alone(mac, tmp_path):
     profile = tmp_path / "profiles" / "dashboard"
@@ -206,7 +191,7 @@ def test_reloading_the_window_keeps_it(mac, tmp_path):
     profile = tmp_path / "profiles" / "answers"
     with Dashboard(0, NoFrames()) as board:
         dashboard.open_window(board.url, profile)
-        _closed(board, board.token)  # the page going away as it reloads...
+        assert _closed(board, board.token) == 204  # the page going away as it reloads...
         urllib.request.urlopen(board.url).read()  # ...and coming straight back
         _pause(dashboard.CLOSE_GRACE * 2)
         assert mac.quit == []
@@ -221,6 +206,9 @@ def test_only_the_window_itself_can_say_it_closed(mac, tmp_path):
         assert mac.quit == []
 
 
+# A Mac app outlives its last window, so closing the window left its Chrome
+# running: Apply's icon stayed in the Dock, a click on it opened a blank
+# Chrome window, and `apply answers` waited on forever.
 def test_the_page_says_so_as_its_window_closes(mac, tmp_path):
     profile = tmp_path / "profiles" / "answers"
     with Dashboard(0, NoFrames()) as board, sync_playwright() as playwright:

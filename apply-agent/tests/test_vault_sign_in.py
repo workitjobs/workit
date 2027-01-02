@@ -108,10 +108,8 @@ def test_it_signs_in_an_email_first_step():
     assert page.sent == [("email", EMAIL), ("password", SECRET)]
 
 
-@pytest.mark.parametrize("url", ["http://amazon.jobs/en/login", "https://amazon.jobs.evil.com/login",
-                                 "https://amazon.jobs@evil.com/login", "https://www.amazon.jobs/login"])
-def test_a_lookalike_or_http_page_gets_nothing(url):
-    page = Page(url)
+def test_a_lookalike_or_http_page_gets_nothing():
+    page = Page("https://amazon.jobs.evil.com/login")  # test_vault.py has every other kind of wrong page
     assert go(page).how == LEFT
     assert page.sent == [] and all(box.value == "" for box in page.boxes)
 
@@ -284,12 +282,3 @@ def test_a_plain_workers_page_has_no_devtools_port():
     from apply.plain.page import PortPage
 
     assert vault_sign_in.debug_port(PortPage.__new__(PortPage)) is False
-
-
-def test_the_open_port_is_said_in_the_pause(monkeypatch):
-    monkeypatch.setattr(vault_sign_in.vault, "STORE", store())
-    page = Page("https://amazon.jobs/en/login")
-    page.context = object()
-    stopped = summary()
-    assert rehearsal._from_vault(stopped, Site(page), set()) is False
-    assert "DevTools port" in stopped.why

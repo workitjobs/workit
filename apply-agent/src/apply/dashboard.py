@@ -5,8 +5,7 @@ are their only windows.
 It is served on 127.0.0.1 (stdlib http.server). Each tile shows Worker k's
 current page live. The window takes every tile's frames over one connection,
 GET /frames: a browser opens at most six to one host, and a stream per tile
-(GET /stream/k, MJPEG, still there for a single tile) left none for the
-window's other requests. The latest frame alone is at GET /frame/k.
+left none for the window's other requests.
 
 Each tile leads with a verdict from GET /state, coloured: whether its
 Application is filling, ready (stopped before Submit), needs Lisul, or
@@ -1636,7 +1635,7 @@ class Dashboard:
     def respond(self, method: str, path: str, headers: dict[str, str], body: bytes = b"") -> tuple[int, str, bytes]:
         """One of the page's requests answered in this process as the server answers it: (status, type, body). For
         apply.app_window, whose window has no port (D11). Not the frame streams: the window asks new_frames."""
-        if urlsplit(path).path in ("/frames",) or path.startswith("/stream/"):
+        if urlsplit(path).path == "/frames":
             return 404, "text/plain", b"not found"
         return _InProcess.serve(self, method, path, headers, body)
 
@@ -1782,13 +1781,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._json(403, {"error": "Only the Apply window and `apply ask` may read a thread."})
             entry = self.dashboard.asked(path.removeprefix("/ask/"))
             return self._json(200, entry) if entry else self._json(404, {"error": "No such message."})
-        if path.startswith("/stream/"):
-            return self._stream(int(path.removeprefix("/stream/")))
         if path.startswith("/file/"):
             return self._file(path)
-        if path.startswith("/frame/"):
-            frame = self.dashboard._frames.frame(int(path.removeprefix("/frame/")))
-            return self._send(200, "image/jpeg", frame) if frame else self._send(204, "text/plain", b"")
         self._send(404, "text/plain", b"not found")
 
     def do_POST(self):
@@ -2406,26 +2400,6 @@ class _Handler(BaseHTTPRequestHandler):
         except Exception as error:  # the Sheet or Claude: say so in the window, keep serving
             return self._json(502, {"error": f"Nothing was added: {error}"})
         self._json(200, {"message": message})
-
-    def _stream(self, worker: int) -> None:
-        """Worker `worker`'s frames as they come, as MJPEG, until the tile goes away."""
-        self.send_response(200)
-        self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        seen = 0
-        try:
-            while True:
-                self.dashboard._frames.watching(worker)
-                frame, number = self.dashboard._frames.wait(worker, seen, 1.0)
-                if frame is None or number == seen:
-                    continue
-                seen = number
-                self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(frame)
-                                 + frame + b"\r\n")
-                self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError):
-            pass
 
     def _all_frames(self) -> None:
         """Every Worker's frames as they come, on one connection, each as

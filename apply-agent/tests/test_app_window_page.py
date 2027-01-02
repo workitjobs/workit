@@ -8,7 +8,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 from test_app_window import JPEG, OneFrame
 
-from apply import app_window, first_run, workit
+from apply import app_window, workit
 from apply.app_window import Bridge
 from apply.dashboard import Dashboard
 from apply.workit import WorkIt
@@ -131,7 +131,7 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         assert first_run.is_visible("text=Try Again") and not first_run.is_visible("text=Set Up")
         assert "Now: Turn on Developer mode." in first_run.text_content("details")  # folded, still there
         rail(queue, "Jobs").click(timeout=5000)
-        # The queue is Auto Apply's Queue tab (progress.tsx): in Grid View a queued job's card starts it; in List View
+        # The queue is Auto Apply's Queue tab (progress.tsx): in Card View a queued job's card starts it; in List View
         # its box picks it, and the picks' bar starts them. Fault: a Paste a Link button or a how-it-works strip, which
         # the website's page has neither of.
         rail(queue, "Auto Apply").click(timeout=5000)
@@ -143,9 +143,8 @@ def test_the_apps_own_pages_run_without_a_script_error(monkeypatch):
         assert picks.get_by_role("button", name="Auto Apply").is_enabled()
         assert not queue.get_by_role("button", name="Paste a Link").count()
         assert not queue.get_by_text("We fill each form").count()
-        # The Usage cap in words, never in tokens.
-        # The top bar's ring: what is left in words, never the tokens, and the limit's warning from 80%.
-        queue.get_by_role("button", name="Usage: a little left").click(timeout=5000)
+        # The Usage cap: the share used, never the tokens, and the limit's warning from 80%.
+        queue.get_by_role("button", name="Usage: 90% used today").click(timeout=5000)
         queue.get_by_role("progressbar", name="Today's usage").wait_for(timeout=5000)
         queue.wait_for_selector("text=You're close to today's limit.", timeout=5000)
         assert "72" not in queue.get_by_role("dialog").inner_text() and "72" not in queue.inner_text("main")
@@ -202,11 +201,13 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
         assert (box["x"], box["y"], box["height"]) == (88, 0, 64)  # beside the rail, the website's 64px
         last = page.locator("header button").last.bounding_box()
         assert last["x"] + last["width"] <= 900
+        assert page.locator("header h1, header p").first.bounding_box()["height"] <= 40  # its title stays on one line
         page.mouse.click(40, 26)  # beside the Mac's buttons
         assert moved(page) == [[False]]
         page.mouse.dblclick(40, 26)
         assert moved(page) == [[False], [False], [True]]
         page.get_by_role("button", name="account menu").click()
+        menu_drawn(page)
         page.locator("header").dispatch_event("mousedown", {"button": 0, "clientX": 40, "clientY": 26, "bubbles": True})
         page.get_by_role("menu").wait_for(state="detached", timeout=5000)  # macOS takes the mouse from there: no click follows
         assert moved(page).pop() == [False]
@@ -229,6 +230,11 @@ def test_the_header_is_the_windows_bar_with_room_for_its_buttons_and_moves_the_w
         assert len(moved(sign_in)) == 4
         browser.close()
     assert errors == []
+
+
+def menu_drawn(page):
+    """Waits for the open menu's first frame: a press before it, which no person makes, isn't heard as one outside."""
+    page.locator("[role=menu]:not([data-starting-style])").wait_for(timeout=5000)
 
 
 def settings(page):
@@ -298,6 +304,7 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
         page.mouse.click(300, 700)  # a press outside
         page.get_by_role("menu").wait_for(state="detached", timeout=5000)  # the menu shuts as it animates
         profile.click()
+        menu_drawn(page)
         # Below the bar, where a press moves the window. Open, the menu holds the page behind it, as the website's
         # does (Base UI's modal menu): a press anywhere else shuts it and reaches nothing behind.
         assert page.get_by_role("menu").locator("xpath=..").bounding_box()["y"] >= page.locator("header").bounding_box()["height"]
@@ -388,6 +395,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         setting(page, "Privacy and data").uncheck()
         page.wait_for_selector("text=That switch couldn't be kept.", timeout=5000)
         assert setting(page, "Privacy and data").is_checked() and not setting(page, "Marketing").is_checked()
+        setting(page, "Marketing").click()  # one turned on sends its own name too
         # Write optional cover letters shows WorkIt's choice (KAN-1075); one WorkIt refused goes back and says so.
         letters = setting(page, "Write optional cover letters")
         expect(letters).to_be_enabled(timeout=5000)
@@ -461,7 +469,8 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
                                             "set_cover_letters",
                                             "set_best_model", "open_legal", "remove_data", "sign_out", "review_report",
                                             "send_report")]
-    assert changes == [["set_workers", 4], ["set_tick", "privacy", False], ["set_cover_letters", False],
+    assert changes == [["set_workers", 4], ["set_tick", "privacy", False], ["set_tick", "marketing", True],
+                       ["set_cover_letters", False],
                        ["set_best_model", False],
                        ["set_best_model", True], ["set_auto_submit_wait", 30], ["set_auto_submit", True],
                        ["set_best_model", False],
@@ -626,49 +635,6 @@ def test_the_job_site_accounts_tab_shows_copies_and_edits_a_password_only_when_p
     assert [(a.site, a.login) for a in listed.employer_accounts()] == [
         (asml.site, "lisul.old@example.com"), ("kla.wd1.myworkdayjobs.com", "kla@example.com")]
     assert errors == []
-
-def test_settings_switches_keep_what_they_show_and_the_bar_fits_the_smallest_window(monkeypatch, tmp_path):
-    """Fault: a tick switch in Settings shows another setting than the one kept, or its change isn't kept; a setting is
-    a checkbox, not the website's switch; or the bar runs past the smallest window."""
-    from apply import dashboard
-
-    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
-    monkeypatch.setattr(first_run, "STATE", tmp_path / "app.json")
-    answers = {"queue": [], "matches": {"jobs": [], "more": False, "empty_bank": False},
-               "todos": {"enabled": True, "todos": [], "scan": None}}  # the developer's To-dos: the rail at its fullest
-    errors = []
-    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
-        bridge = Bridge(board, WorkIt(workit.LIVE))
-
-        def call(name, args):
-            real = name in ("request", "settings_state", "set_tick", "set_auto_submit")
-            return getattr(bridge, name)(*args) if real else answers.get(name, NOTHING.get(name, {}))
-
-        browser = playwright.chromium.launch()
-        page = browser.new_page(viewport={"width": 900, "height": 600})  # app_window.run's min_size
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        page.route("**/*", lambda route: route.abort())
-        page.expose_function("__bridge", call)
-        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
-        page.evaluate(PYWEBVIEW)
-        page.wait_for_selector("nav >> text=To-dos", timeout=5000)
-        assert page.evaluate("[...document.querySelectorAll('header button')].at(-1).getBoundingClientRect().right <= innerWidth")
-        # The bar's title (the website's, shared-ui/shell.tsx) stays on one line in the bar at the smallest window.
-        title = page.locator("header h1, header p").first
-        assert title.bounding_box()["height"] <= 40
-        settings(page)
-        setting(page, "Marketing").wait_for(timeout=5000)
-        assert [setting(page, name).is_checked() for name in ("Privacy and data", "Marketing")] == [True, False]
-        setting(page, "Marketing").check()
-        setting(page, "Texts about your application").uncheck()
-        for _ in range(100):  # each change is a call the page makes on its own; wait until the last one is kept
-            if first_run.tick_choices()["tick"]["texts"] is False:
-                break
-            page.wait_for_timeout(50)
-        browser.close()
-    kept = first_run.tick_choices()["tick"]
-    assert (kept["marketing"], kept["texts"], kept["privacy"]) == (True, False, True) and errors == []
-
 
 def test_the_rails_website_rows_show_the_websites_page_beside_the_rail(monkeypatch):
     """Fault: a window with a web view opens on its own copy of Jobs, not the website's; the website's Home is named
@@ -912,7 +878,7 @@ def test_a_logo_that_fails_to_load_falls_back_to_the_next_source_then_to_initial
         page.wait_for_function(f"""[...document.images].some(i => i.src === {logo!r} && i.naturalWidth > 0
                                    && !i.className.includes('opacity-0'))""", timeout=5000)
         page.wait_for_function("document.images.length === 1", timeout=5000)  # Beta's failed Brandfetch icon: gone
-        beta = page.locator("ul[aria-label='Queued'] > li", has_text="Analyst")  # Grid View's card
+        beta = page.locator("ul[aria-label='Queued'] > li", has_text="Analyst")  # Card View's card
         assert beta.locator("span[aria-hidden].font-semibold").inner_text() == "B"  # its logo's tile
         browser.close()
 
@@ -943,7 +909,7 @@ def test_open_cover_letter_on_a_flagged_held_form_opens_the_pdf_it_was_given(tmp
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click(timeout=5000)
-        page.get_by_role("button", name="Fix: ENFOS, Intern").click()
+        page.get_by_role("button", name="Check an Answer: ENFOS, Intern").click()
         page.click("text=Open cover letter", timeout=5000)
         page.wait_for_timeout(300)
         browser.close()
@@ -978,18 +944,17 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click(timeout=5000)
         page.wait_for_selector("ul[aria-label='Queued'] >> text=Gamma", timeout=5000)
-        # A group's jobs, each as its company, its posting's link and where that opens: Grid View's cards, or the
+        # A group's jobs, each as its company, its posting's link and where that opens: Card View's cards, or the
         # table's rows.
         rows = """name => [...document.querySelectorAll(`ul[aria-label="${name}"] > li, tbody[aria-label="${name}"] tr:has(a)`)].map(
-                    row => [row.querySelector('p.text-detail, p.text-note').textContent, row.querySelector('a').href,
+                    row => [['Acme', 'Beta', 'Gamma', 'Delta'].filter(n => row.textContent.includes(n)).join(), row.querySelector('a').href,
                             row.querySelector('a').target])"""
         link = "https://jobs.lever.co/{}/1".format
-        # Grid View is cards only, in List View's groups, what waits on the student first, in sight as the window opens
-        # here; each card says where its job stands: a job the run hasn't started in the run's own words, and one of
-        # the WorkIt queue no run has taken at no step at all.
+        # Card View is cards only, in List View's groups, what waits on the student first, in sight as the window opens
+        # here; each card says which of its steps its job is at, and a job not started is at none (stepsOf).
         steps = "[...document.querySelectorAll('section[data-group] [aria-current=step]')].map(s => s.textContent)"
-        assert page.evaluate(steps) == ["Needs You", "Filling", "Waiting to start"]
-        assert page.locator("ol[aria-label='Step: Not started']").count() == 1  # Gamma's
+        assert page.evaluate(steps) == ["Fill", "Filling"]  # Delta's waits on the student
+        assert page.locator("ol[aria-label='Step: Not started']").count() == 2  # Beta's and Gamma's
         assert page.locator("main h2").all_inner_texts() == ["Needs You\n1", "Filling\n1", "Queued\n2"]
         assert not page.locator("main table").count()
         assert page.evaluate(rows, "Needs You") == [["Delta", link("delta"), "_blank"]]
@@ -999,14 +964,14 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         page.get_by_label("List View", exact=True).click()
         assert page.locator("main tbody").evaluate_all("bodies => bodies.map(b => b.getAttribute('aria-label'))") == ["Needs You", "Filling", "Queued"]
         assert page.evaluate(rows, "Needs You") == [["Delta", link("delta"), "_blank"]]
-        page.get_by_label("Grid View", exact=True).click()
+        page.get_by_label("Card View", exact=True).click()
         # Stop asks first, then ends that one application; Remove takes that one waiting job out of the run.
         in_menu(page, "Acme, Intern", "Stop applying: Acme, Intern")
         page.click("text=Keep going")
         assert not any(tile.get("let_go") for tile in board.state()["tiles"])
         in_menu(page, "Delta, Analyst", "Stop applying: Delta, Analyst")
         page.click("text=Stop applying >> nth=-1")
-        page.wait_for_function(f"({steps}).join() === 'Filling,Waiting to start'", timeout=5000)  # Delta's card gone
+        page.wait_for_function(f"({steps}).join() === 'Filling'", timeout=5000)  # Delta's card gone
         assert [bool(tile.get("let_go")) for tile in board.state()["tiles"]] == [False, True]
         in_menu(page, "Beta, Intern", "Remove: Beta, Intern")
         page.wait_for_timeout(300)
@@ -1021,8 +986,8 @@ def test_the_apply_tab_lists_what_is_filling_and_queued_each_with_its_postings_l
         assert page.locator("header >> text=Stop").count() == 0
         # The rail keeps the website's order (seeker-sidebar.tsx), whatever is going.
         rows = page.get_by_role("navigation", name="WorkIt").get_by_role("link").all_inner_texts()
-        assert [r.split("\n")[-1].strip() for r in rows][:7] == ["Home", "Jobs", "Auto Apply", "Tracker", "Experiences",
-                                                                   "Resumes & Letters", "Profile"]
+        assert [r.split("\n")[-1].strip() for r in rows][:6] == ["Home", "Jobs", "Auto Apply", "Application Tracker",
+                                                                   "Experiences", "Resumes & Letters"]
         browser.close()
     assert errors == []
 
@@ -1055,8 +1020,9 @@ def test_the_apply_tab_with_nothing_going_says_so_and_a_job_just_added_shows_the
         apply_tab.click()
         board.run(starting=["https://jobs.lever.co/acme/1"])
         cards = "ul[aria-label='Queued']"
-        page.wait_for_selector(f"{cards} >> text=Starting…", timeout=5000)
+        page.wait_for_selector(f"{cards} [aria-label='Step: Not started']", timeout=5000)
         assert empty.count() == 0
+        assert not page.locator(cards).get_by_role("button", name="Auto Apply").count()  # it is starting already
         page.locator(f"{cards} [aria-haspopup=menu]").click()
         assert page.get_by_role("menuitem", name="Remove", exact=False).count() == 0  # no run takes it yet
         page.keyboard.press("Escape")
@@ -1130,7 +1096,7 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
         applies(page)
         page.wait_for_timeout(300)
         assert page.get_by_text("Google Chrome isn't installed.").count() == 0
-        press(page, "Answer: Acme, Intern")
+        press(page, "Answer 1 Question: Acme, Intern")
         page.wait_for_selector("h2:has-text('Notice period')", timeout=5000)  # its card, on home
         press(page, "Jobs")
         finds(page)
@@ -1197,63 +1163,6 @@ def test_the_apply_tab_alone_warns_that_forms_are_filled_without_ai(monkeypatch)
     assert errors == []
 
 
-def test_the_apply_tab_shows_every_forms_screen_at_once_and_a_click_on_one_never_reaches_its_page(monkeypatch):
-    """Fault: a form's screen is missing till it is opened, is another form's, or stays as it was; or a click on its
-    small picture lands on the form (on its Submit)."""
-    from apply import dashboard
-
-    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
-    errors, events, shown = [], [], {}
-
-    class Frames(OneFrame):
-        def frame(self, worker, tab=None):
-            return shown[worker][0]
-
-        def wait(self, worker, after, timeout, tab=None):
-            return shown[worker]
-
-        def input(self, worker, event, tab=None):
-            events.append(event)
-
-    with Dashboard(2, Frames(), serve=False) as board, sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        painter = browser.new_page(viewport={"width": 320, "height": 200})
-
-        def paint(color: str) -> bytes:
-            painter.set_content(f"<body style='background:{color}'>")
-            return painter.screenshot(type="jpeg")
-        shown |= {0: (paint("rgb(255,0,0)"), 1), 1: (paint("rgb(0,0,255)"), 1)}
-        board.run(mode="rehearsal")
-        board.update(1, company="Beta", role="Analyst", status="ready to submit", again=True, posting_url="https://j/2")
-        bridge = Bridge(board, WorkIt(workit.LIVE))
-        page = browser.new_page(viewport={"width": 1280, "height": 820})
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        page.route("**/*", lambda route: route.abort())
-        page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in ("request", "frames") else
-                             {"queue": [], "applied": []}.get(name, NOTHING.get(name, {})))
-        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
-        page.evaluate(PYWEBVIEW)
-        rail(page, "Auto Apply").click()
-        color = """job => { const image = document.querySelector(`[aria-label$='${job}'] img`);
-                            if (!image || !image.naturalWidth) return '';
-                            const c = document.createElement('canvas').getContext('2d'); c.drawImage(image, 0, 0);
-                            const [r, g, b] = c.getImageData(image.naturalWidth / 2, image.naturalHeight / 2, 1, 1).data;
-                            return r > 200 && b < 60 ? 'red' : b > 200 && r < 60 ? 'blue' : g > 100 && r < 60 ? 'green' : 'other'; }"""
-        # A form ready to submit has its screen with no other form open.
-        page.wait_for_function(f"({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
-        assert page.locator("section[data-group] [aria-current=step]").first.inner_text() == "Ready to Submit"
-        board.update(0, company="Acme", role="Intern", status="filling", posting_url="https://j/1")
-        page.wait_for_function(f"({color})('View: Acme, Intern') === 'red' && ({color})('Fix here: Beta, Analyst') === 'blue'", timeout=8000)
-        shown[0] = (paint("rgb(0,128,0)"), 2)  # its form moved on
-        page.wait_for_function(f"({color})('View: Acme, Intern') === 'green'", timeout=8000)
-        page.click("[aria-label='Fix here: Beta, Analyst']")
-        page.get_by_role("dialog", name="Fix: Beta, Analyst").wait_for(timeout=5000)
-        page.wait_for_timeout(300)
-        assert [e for e in events if e["type"] in ("down", "up")] == []
-        browser.close()
-    assert errors == []
-
-
 def test_fix_here_sends_the_students_clicks_keys_picks_and_files_to_the_held_form(monkeypatch):
     """Fault: a press or a key over a held form's live view doesn't reach it, or reaches it twice, out of order or at
     another place; a list it opens can't be picked from; a file it asks for can't be given; a form still filling takes
@@ -1298,7 +1207,7 @@ def test_fix_here_sends_the_students_clicks_keys_picks_and_files_to_the_held_for
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click()
-        page.click("[aria-label='Fix here: Acme, Intern']")
+        in_menu(page, "Acme, Intern", "Fix Here")
         form = page.get_by_role("dialog")
         image = form.locator("img[draggable]")
         image.wait_for(timeout=5000)
@@ -1364,7 +1273,7 @@ def test_fix_here_sends_the_students_clicks_keys_picks_and_files_to_the_held_for
         page.wait_for_timeout(300)
         assert events == [{"type": "front"}]
 
-        page.click("[aria-label='View: Acme, Intern']")
+        page.get_by_role("button", name="Watch: Acme, Intern").click(timeout=5000)
         board.update(0, status="held", again=True)
         page.wait_for_selector("text=Click and type in the form", timeout=5000)
         page.keyboard.press("Escape")
@@ -1403,7 +1312,7 @@ def test_no_key_reaches_the_card_behind_a_form_that_is_watched(monkeypatch):
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click(timeout=5000)
-        page.get_by_role("button", name="Answer: Acme, Intern").click()
+        page.get_by_role("button", name="Answer 1 Question: Acme, Intern").click(timeout=5000)
         page.wait_for_selector("h2:has-text('Do you need sponsorship?')", timeout=5000)
         asked = page.inner_text("main h2")
         page.click("text=Watch >> nth=0")
@@ -1421,14 +1330,14 @@ def test_no_key_reaches_the_card_behind_a_form_that_is_watched(monkeypatch):
         page.wait_for_function("was => document.querySelector('main h2').innerText !== was", arg=asked, timeout=5000)
 
         rail(page, "Auto Apply").click()
-        page.click("[aria-label='View: Gamma, Tester']")
+        in_menu(page, "Gamma, Tester", "Watch")
         form = page.get_by_role("dialog")
         form.get_by_text("This form has a captcha").wait_for(timeout=5000)
         assert form.get_by_role("button", name="Open in Chrome").is_visible()
         page.keyboard.press("Escape")
         form.wait_for(state="detached", timeout=5000)
 
-        page.get_by_role("button", name="Answer: Acme, Intern").click()
+        page.get_by_role("button", name="Answer 1 Question: Acme, Intern").click(timeout=5000)
         page.get_by_role("button", name="Yes", exact=True).click(timeout=5000)
         page.wait_for_timeout(300)
         assert answers == []  # a click picks; only Save sends

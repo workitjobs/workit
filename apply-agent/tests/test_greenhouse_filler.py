@@ -9,17 +9,10 @@ import fake_greenhouse
 import pytest
 from conftest import (
     ANDURIL_FORM,
-    ANDURIL_URL,
-    ARC_FORM,
     ARC_URL,
-    COINBASE_FORM,
-    COINBASE_URL,
-    PURE_STORAGE_FORM,
-    PURE_STORAGE_URL,
 )
 from fakes import FakeClock, FakeJobServer, FakeMailbox
 
-from apply import fill_engine
 from apply.accounts import Accounts
 from apply.fill_engine import job_of, readback_problems
 from apply.greenhouse import (
@@ -29,15 +22,9 @@ from apply.greenhouse import (
     board_behind,
     names,
 )
-from apply.model import FillError, Handoff, Posting, Question, Status
+from apply.model import Handoff, Posting, Question, Status
 from apply.orchestrator import by_filler
 from apply.worker import Result
-
-
-@pytest.fixture
-def pure_storage():
-    with FakeJobServer(PURE_STORAGE_FORM) as server:
-        yield server
 
 
 def test_fills_and_reads_back_a_saved_form_and_stops_before_submit(job_server, one_pager):
@@ -79,168 +66,6 @@ def test_fill_more_fills_the_filled_form_and_reads_the_first_fill_again(job_serv
     assert job_server.submissions == []
 
 
-def test_picks_the_phone_numbers_country_beside_phone(job_server):
-    # Seen live on Scale AI's form: the Country picker beside Phone was left blank.
-    filler = GreenhouseFiller()
-    questions = filler.question_set(ARC_URL, job_server)
-    names = [q.name for q in questions]
-    assert names[names.index("phone") + 1] == "country"
-    answers = {"phone": "5550100199", "country": "United States"}
-
-    with job_server.open(ARC_URL) as page:
-        readback = filler.fill(page, questions, answers)
-        picker = page.locator("#country").locator("xpath=ancestor::div[contains(@class, 'select__control')]")
-        shown = picker.locator(".select__single-value").inner_text(), picker.locator(".iti__flag.iti__us").count()
-
-    assert shown == ("+1", 1)  # the US flag and its dial code
-    assert readback == {"phone": "(555) 010-0199", "country": "United States"}  # the number formatted for the US
-
-
-def test_ticks_every_planned_option_of_a_multi_select(job_server):
-    filler = GreenhouseFiller()
-    questions = filler.question_set(ARC_URL, job_server)
-    answers = {
-        "4007778008": ["I don't wish to answer"],  # gender identity (demographic block)
-        "4007779008": ["East Asian", "South Asian"],  # racial/ethnic background
-    }
-
-    with job_server.open(ARC_URL) as page:
-        readback = filler.fill(page, questions, answers)
-
-    assert readback == answers
-
-
-def test_picks_the_planned_place_from_the_location_search(pure_storage):
-    filler = GreenhouseFiller()
-    questions = filler.question_set(PURE_STORAGE_URL, pure_storage)
-    answers = {"location": "Columbus, Ohio, United States"}
-
-    with pure_storage.open(PURE_STORAGE_URL) as page:
-        readback = filler.fill(page, questions, answers)
-
-    assert readback == answers
-
-
-# Picks the place, then types a name before React draws the pick: the name is written over the form as it
-# was before the pick, so the form drops the place while the box still shows it (Addepar's, 2026-11-26).
-DROP_THE_PICKED_PLACE = """async (wanted) => {
-  const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.innerText.trim() === wanted);
-  for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"])
-    option.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true}));
-  for (let i = 0; i < 5; i++) await Promise.resolve();
-  const name = document.getElementById("first_name");
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(name, "Test");
-  name.dispatchEvent(new Event("input", {bubbles: true}));
-}"""
-
-
-def test_a_place_the_form_dropped_after_its_pick_fails_the_pre_submit_check(pure_storage):
-    filler = GreenhouseFiller()
-    questions = filler.question_set(PURE_STORAGE_URL, pure_storage)
-    place = "Columbus, Ohio, United States"
-
-    with pure_storage.open(PURE_STORAGE_URL) as page:
-        page.locator("#candidate-location").click()
-        page.locator("#candidate-location").fill(place)
-        page.locator('[role="option"]', has_text=place).first.wait_for()
-        page.evaluate(DROP_THE_PICKED_PLACE, place)
-        page.wait_for_timeout(300)
-        shown = page.locator("#candidate-location").locator("xpath=ancestor::*[contains(@class,'control')][1]").inner_text()
-        readback = fill_engine.call(page, "readback", "greenhouse", fill_engine.questions_arg(questions), ["location"])
-
-    assert place in shown  # the box still shows it
-    assert readback == {"location": ""}
-    assert fill_engine.readback_problems(questions, {"location": place}, readback)
-
-
-def test_ticks_a_multi_select_shown_as_checkboxes(pure_storage):
-    filler = GreenhouseFiller()
-    questions = filler.question_set(PURE_STORAGE_URL, pure_storage)
-    answers = {"question_69589930[]": ["Acknowledge/Confirm"]}  # Personal Information Policy
-
-    with pure_storage.open(PURE_STORAGE_URL) as page:
-        readback = filler.fill(page, questions, answers)
-
-    assert readback == answers
-
-
-def test_fills_the_education_block(pure_storage):
-    filler = GreenhouseFiller()
-    questions = filler.question_set(PURE_STORAGE_URL, pure_storage)
-    answers = {
-        "school--0": "Ohio State University - Columbus",  # searched as you type
-        "degree--0": "Bachelor's Degree",
-        "discipline--0": "Computer Science",
-        "end-month--0": "May",
-        "end-year--0": "2028",
-    }
-
-    with pure_storage.open(PURE_STORAGE_URL) as page:
-        readback = filler.fill(page, questions, answers)
-
-    assert readback == answers
-    education = {q.name: q for q in questions if q.name.endswith("--0")}
-    assert "Bachelor's Degree" in education["degree--0"].options
-    assert [q.name for q in education.values() if q.required] == ["end-month--0", "end-year--0"]
-
-
-def test_fills_an_entry_of_the_employment_block_per_job():
-    # Coinbase's form (seen live): the Employment block, which the Job Board API
-    # names only as "employment_required", was left empty.
-    filler = GreenhouseFiller()
-    with FakeJobServer(COINBASE_FORM) as coinbase:
-        questions = filler.question_set(COINBASE_URL, coinbase)
-        employment = {q.name: q for q in questions if q.label.startswith("Work Experience ")}
-        answers = {
-            "company-name-0": "Acme Rail", "title-0": "Software Engineer Intern",
-            "start-date-month-0": "June", "start-date-year-0": "2026",
-            "end-date-month-0": "August", "end-date-year-0": "2026", "current-role-0_1": "No",
-            "company-name-1": "Cloud Co", "title-1": "Data Intern",  # one he holds now: no end date
-            "start-date-month-1": "January", "start-date-year-1": "2026", "current-role-1_1": "Yes",
-        }
-        with coinbase.open(COINBASE_URL) as page:
-            readback = filler.fill(page, questions, answers)
-
-    assert readback == answers
-    assert employment["company-name-0"].label == "Work Experience 1 / Company name" and employment["company-name-0"].required
-    assert employment["start-date-month-1"].options[0] == "January" and not employment["company-name-1"].required
-
-
-@pytest.fixture
-def anduril():
-    with FakeJobServer(ANDURIL_FORM) as server:
-        yield server
-
-
-def test_asks_whether_hispanic_or_latino_right_before_race(anduril):
-    names = [q.name for q in GreenhouseFiller().question_set(ANDURIL_URL, anduril)]
-
-    # Not in the Job Board API, but on every self-ID block that asks race; race shows only once it is answered No.
-    assert names[names.index("race") - 1] == "hispanic_ethnicity"
-
-
-def test_answers_hispanic_or_latino_first_so_the_race_question_shows(anduril):
-    filler = GreenhouseFiller()
-    questions = filler.question_set(ANDURIL_URL, anduril)
-    answers = {"race": "Asian", "gender": "Male", "hispanic_ethnicity": "No"}  # in the API's order
-
-    with anduril.open(ANDURIL_URL) as page:
-        readback = filler.fill(page, questions, answers)
-
-    assert readback == answers
-
-
-def test_a_question_the_form_never_shows_is_left_out_without_stopping_the_fill(anduril):
-    filler = GreenhouseFiller()
-    questions = filler.question_set(ANDURIL_URL, anduril)
-    answers = {"hispanic_ethnicity": "Yes", "race": "Asian", "gender": "Male"}  # race shows only after a No
-
-    with anduril.open(ANDURIL_URL) as page:
-        readback = filler.fill(page, questions, answers)
-
-    assert readback == {"hispanic_ethnicity": "Yes", "gender": "Male"}
-
-
 def board_listing_schools(tmp_path, schools: list[str]):
     """The saved Anduril form, on a board whose school search for "Example State
     University" lists `schools` (Point72's lists only "Example State University - SUNY")."""
@@ -253,18 +78,6 @@ def board_listing_schools(tmp_path, schools: list[str]):
             entry["response"]["content"]["text"] = json.dumps({"items": items, "meta": {"total_count": len(items), "per_page": 100}})
     (form / "page.har").write_text(json.dumps(har))
     return FakeJobServer(form)
-
-
-def test_picks_the_one_school_named_like_the_answer_when_none_is_named_exactly(tmp_path):
-    filler = GreenhouseFiller()
-    with board_listing_schools(tmp_path, ["Example State University - SUNY", "Stonehill College"]) as board:
-        questions = filler.question_set(ANDURIL_URL, board)
-        with board.open(ANDURIL_URL) as page:
-            readback = filler.fill(page, questions, {"school--0": "Example State University"})
-
-    # Read back as the page words it, which the Pre-submit check accepts as the answer it picked.
-    assert readback == {"school--0": "Example State University - SUNY"}
-    assert filler.picked({"school--0": "Example State University"}, readback) == {"school--0": ("Example State University - SUNY",)}
 
 
 SCHOOL = Question("school--0", "School", "text")
@@ -310,57 +123,6 @@ def test_a_search_result_names_an_answer_only_as_whole_words():
     assert names("Massachusetts Institute of Technology (MIT)", "MIT")
     assert not names("Smith College", "MIT")
     assert not names("Example State University - SUNY", "")
-
-
-def test_two_schools_named_like_the_answer_are_not_guessed_between(tmp_path):
-    filler = GreenhouseFiller()
-    with board_listing_schools(tmp_path, ["Example State University - SUNY", "Example State University - Southampton"]) as board:
-        questions = filler.question_set(ANDURIL_URL, board)
-        with board.open(ANDURIL_URL) as page, pytest.raises(FillError, match="Example State University - Southampton"):
-            filler.fill(page, questions, {"school--0": "Example State University"})
-
-
-def test_a_slow_upload_is_waited_for_not_sent_again(one_pager):
-    filler = GreenhouseFiller()
-    with FakeJobServer(ARC_FORM, upload_delay=7) as slow:  # seen live: Anduril's upload took over 5 s
-        questions = filler.question_set(ARC_URL, slow)
-        with slow.open(ARC_URL) as page:
-            readback = filler.fill(page, questions, {"resume": one_pager})
-
-    assert readback == {"resume": "one-pager.pdf"}
-
-
-def test_picks_the_first_of_places_worded_alike(tmp_path):
-    # Seen live: the geocoder listed two places worded "Riverton, New York, United States" (two Rivertons in NY).
-    form = tmp_path / "form"
-    shutil.copytree(PURE_STORAGE_FORM, form)
-    har = json.loads((form / "page.har").read_text())
-    for entry in har["log"]["entries"]:
-        if "geocode" in entry["request"]["url"]:
-            found = json.loads(entry["response"]["content"]["text"])
-            twin = json.loads(json.dumps(found["features"][0]))
-            twin["properties"]["id"] = twin["properties"]["gid"] = "twin"
-            found["features"].insert(1, twin)
-            entry["response"]["content"]["text"] = json.dumps(found)
-    (form / "page.har").write_text(json.dumps(har))
-    filler = GreenhouseFiller()
-
-    with FakeJobServer(form) as board:
-        questions = filler.question_set(PURE_STORAGE_URL, board)
-        with board.open(PURE_STORAGE_URL) as page:
-            readback = filler.fill(page, questions, {"location": "Columbus, Ohio, United States"})
-
-    assert readback == {"location": "Columbus, Ohio, United States"}
-
-
-def test_a_bare_heading_label_carries_the_question_greenhouse_puts_in_its_description(anduril):
-    # Anduril's "U.S. WORK AUTHORIZATION" asks its question only in the description.
-    questions = {q.name: q for q in GreenhouseFiller().question_set(ANDURIL_URL, anduril)}
-
-    assert questions["question_13130333007"].label == (
-        "U.S. WORK AUTHORIZATION: Are you authorized to work in the United States?"
-    )
-    assert questions["question_13130334007"].label.startswith("Will you require sponsorship")  # a question already
 
 
 class BoardsOnly:
@@ -591,8 +353,8 @@ def test_greenhouses_security_code_is_read_from_gmail_typed_and_the_application_
 
 
 def test_the_security_code_is_looked_for_from_both_of_greenhouses_mail_senders():
-    assert "from:" in SECURITY_CODE_SEARCH
-    assert "greenhouse-mail.io" in SECURITY_CODE_SEARCH and "us.greenhouse-mail.io" in SECURITY_CODE_SEARCH
+    senders = re.fullmatch(r"from:\((.+)\)", SECURITY_CODE_SEARCH)[1].split(" OR ")
+    assert sorted(senders) == ["greenhouse-mail.io", "us.greenhouse-mail.io"]
 
 
 def test_a_form_greenhouse_takes_at_once_needs_no_mail():

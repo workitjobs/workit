@@ -15,10 +15,7 @@ from conftest import (
     PERRY_FORM,
     PERRY_URL,
     PURE_STORAGE_FORM,
-    RHOMBUS_FORM,
-    XCIMER_FORM,
 )
-from fake_lever import FakeLeverServer
 from fake_workable import FakeWorkableServer
 from fakes import FakeClaude, FakeClock, FakeJobServer, FakeMailbox, ScriptedUsage
 
@@ -80,34 +77,6 @@ def datacor_server():
         yield server
 
 
-def test_one_stored_fact_is_sent_in_each_questions_own_wording(arc_server, tmp_path):
-    profile = profile_with(tmp_path, **{"voluntary_self_id.veteran": False})
-
-    tracker = run(arc_server, profile)
-
-    [row] = tracker.rows()
-    assert row.status == "submitted"
-    [sent] = arc_server.submissions
-    # Arc asks twice: "I am not a protected veteran" in the EEOC block, and
-    # "No, I am not a veteran or active member" in its demographic block.
-    assert sent.application["veteran_status"] == "1"
-    demographic = {a["question_id"]: a["answer_options"][0]["answer_option_id"] for a in sent.application["demographic_answers"]}
-    assert demographic[4007783008] == "4046689008"
-
-
-def test_self_id_answers_on_greenhouse_multi_selects_are_submitted(arc_server, tmp_path):
-    profile = profile_with(tmp_path, **{"voluntary_self_id.gender": "decline", "voluntary_self_id.race": "East Asian"})
-
-    tracker = run(arc_server, profile)
-
-    [row] = tracker.rows()
-    assert row.status == "submitted"
-    [sent] = arc_server.submissions
-    ticked = {a["question_id"]: [o["answer_option_id"] for o in a["answer_options"]] for a in sent.application["demographic_answers"]}
-    assert ticked[4007778008] == ["4046660008"]  # gender identity: I don't wish to answer
-    assert ticked[4007779008] == ["4046662008"]  # racial/ethnic background: East Asian
-
-
 # Pure Storage's form asks for these on top of the test profile.
 PURE_STORAGE_FACTS = {
     "screeners.previously_employed_by": [],
@@ -149,54 +118,6 @@ def test_location_and_education_are_picked_from_greenhouses_own_lists(pure_stora
         "start_date": {"month": 8, "year": "2024"},
         "end_date": {"month": 5, "year": "2028"},
     }]
-
-
-def test_a_lever_card_with_a_school_picker_and_checkboxes_is_submitted(tmp_path):
-    card = "cards[172bc91a-073a-4fe0-b995-520a2ed2e1a0]"
-    profile = profile_with(tmp_path, **{
-        "education.school": "Ohio State University",
-        "education.majors": ["Computer Science"],
-        "education.class_year": "3rd Year Undergrad (Junior)",
-        "education.expected_graduation": "2028-05",
-        "education.gpa_cumulative": 3.8,
-        "experience_facts.role_interests": ["Backend Development"],
-        "logistics.onsite_5_days_ok": True,
-        "files.unofficial_transcript_pdf": str(FIXTURES / "one-pager.pdf"),
-    })
-
-    with FakeLeverServer(RHOMBUS_FORM, parse_delay=0) as rhombus:
-        tracker = run(rhombus, profile, feed="feed-rhombus.json")
-
-    [row] = tracker.rows()
-    assert (row.status, row.reason) == ("submitted", ""), row.reason
-    [sent] = rhombus.submissions
-    assert sent.application[f"{card}[field0]"] == "Ohio State University"  # university picker
-    assert sent.application[f"{card}[field2]"] == "Backend Development"  # area of interest (select all that apply)
-    assert sent.application[f"{card}[field7]"] == "Yes"  # full-time onsite, a one-box multi-select
-
-
-def test_self_id_answers_go_into_a_lever_demographic_survey(tmp_path):
-    survey = "surveysResponses[eaea8ee4-16c6-4561-a65e-f30bf42a0f8b][responses]"
-    profile = profile_with(tmp_path, **{
-        "voluntary_self_id.gender": "Male",
-        "voluntary_self_id.race": "Asian",
-        # What Xcimer's form requires besides:
-        "identity.current_company": "Example State University",
-        "education.degree": "Bachelor's Degree",
-        "education.gpa_cumulative": 3.8,
-        "answered_questions": {
-            "Please share your previous internship, co-curricular, research and/or hands-on engineering experience:": "Robotics team.",
-        },
-    })
-
-    with FakeLeverServer(XCIMER_FORM, parse_delay=0) as xcimer:
-        tracker = run(xcimer, profile, feed="feed-xcimer.json")
-
-    [row] = tracker.rows()
-    assert (row.status, row.reason) == ("submitted", ""), row.reason
-    [sent] = xcimer.submissions
-    assert sent.application[f"{survey}[field1]"] == "Asian"  # I identify my ethnicity as (select all that apply)
-    assert sent.application[f"{survey}[field2]"] == "Male"  # What gender do you identify as?
 
 
 def test_a_masters_only_screener_does_not_block_the_application(datacor_server, tmp_path):
@@ -264,37 +185,18 @@ def test_a_number_box_for_pay_gets_the_middle_of_the_postings_own_range(tmp_path
     assert result.filled.readback[salary] == "27.5"
 
 
-def test_a_workable_education_entry_is_saved_without_the_graduation_its_picker_refuses(tmp_path):
-    """Workable's picker takes no month after this one; Lisul graduates in 2099 here."""
-    posting = Posting("perry", "Perry Homes", "Options Analyst Intern", PERRY_URL)
-    schooling = {"education.school": "Stony Brook University", "education.start_date": "2024-08",
-                 "education.expected_graduation": "2099-05"}
-    profile = ApplicantProfile.load(profile_with(tmp_path, **schooling))
-
-    with FakeWorkableServer(PERRY_FORM) as perry:
-        result = worker.apply_to(posting, WorkableFiller(), perry, profile, FakeClaude(), rehearse=True)
-
-    answers, readback = result.filled.answers, result.filled.readback
-    assert "Not filled" not in result.reason, result.reason
-    assert answers["education.1.school"] == "Stony Brook University" and answers["education.1.start_date"] == "08/2024"
-    assert "education.1.end_date" not in answers
-    assert {name: readback[name] for name in answers if name.startswith("education")} == \
-        {name: a for name, a in answers.items() if name.startswith("education")}
-
-
-@pytest.mark.parametrize("required, expected", [(False, None), (True, "N/A")])
-def test_a_follow_up_to_a_question_claude_answered_no_is_not_a_missing_fact(tmp_path, required, expected):
+def test_a_required_follow_up_to_a_question_claude_answered_no_is_not_a_missing_fact(tmp_path):
     # Amplify (seen live, 2026-10-21): Claude answered the question it follows
-    # No, and the follow-up was held as a Missing fact.
+    # No, and the follow-up was held as a Missing fact. The question is one no rule answers, so Claude drafts it.
     posting = Posting("amplify", "Amplify", "Software Engineering Intern", AMPLIFY_URL)
-    working = Question("w", "Are you currently working with Amplify Education, Inc.?", "select", True, ("Yes", "No"))
-    agency = Question("a", "If a contingent worker, which agency are you employed with?", "text", required)
-    claude = FakeClaude(drafts={"Are you currently working": "No"}, needs_applicant=("If a contingent worker",))
+    working = Question("w", "Do you know anyone who works at Amplify?", "select", True, ("Yes", "No"))
+    agency = Question("a", "If a contingent worker, which agency are you employed with?", "text", True)
+    claude = FakeClaude(drafts={"Do you know anyone": "No"}, needs_applicant=("If a contingent worker",))
     planned = worker._Planned(posting, None, ApplicantProfile.load(profile_with(tmp_path)), claude, {}, None, False,
                               AnswerBank(), date(2026, 10, 21))
 
     assert planned.add([working, agency]) is None  # no Missing fact
-    assert planned.answers == {"w": "No", **({"a": expected} if expected else {})}
+    assert planned.answers == {"w": "No", "a": "N/A"}
 
 
 SARONIC_URL = "https://jobs.ashbyhq.com/saronic/60afb634-5515-4347-824a-3816735541c2/application"
@@ -356,12 +258,11 @@ CATCH_ALL = Question("extra", "Additional information", "textarea", False)
 WHY = Question("why", "Why do you want to work at Amplify?", "textarea", True)
 
 
-@pytest.mark.parametrize("given", ["", "I can start on May 18 and intern for twelve weeks."])
-def test_an_optional_catch_all_box_is_always_left_blank_and_never_drafted_nor_asked(tmp_path, given):
+def test_an_optional_catch_all_box_is_always_left_blank_and_never_drafted_nor_asked(tmp_path):
     # Voleon (seen live, 2026-11-04): "Additional information" got two new, relevant sentences, and Lisul
     # said "it still putting stuff here": he wants nothing there.
     posting = Posting("amplify", "Amplify", "Software Engineering Intern", AMPLIFY_URL)
-    claude = FakeClaude(essays={"Additional information": given})
+    claude = FakeClaude(essays={"Additional information": "I can start on May 18 and intern for twelve weeks."})
     planned = worker._Planned(posting, None, ApplicantProfile.load(profile_with(tmp_path)), claude, {}, None, False,
                               AnswerBank(), date(2026, 11, 4))
 

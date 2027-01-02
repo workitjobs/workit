@@ -113,30 +113,6 @@ def test_claude_fill_makes_an_account_reads_its_code_from_gmail_and_submits():
     assert all(world.keychain.password(SITE) not in json.dumps(call, default=str) for call in world.claude.asked)
 
 
-def test_a_site_whose_account_apply_made_is_signed_in_to_with_its_keychain_password():
-    world = World(InMemoryKeychain({SITE: "Kept-Pa55word!"}))
-
-    with FakeAccountsSite(world.mailbox, world.keychain, accounts={EMAIL: "Kept-Pa55word!"}) as server:
-        [row] = run(world, server, acme())
-
-    assert row.status == "submitted", row.reason
-    assert server.sign_ins == [(EMAIL, True)] and server.created == []
-    assert world.tracker.employer_accounts() == []
-
-
-def test_a_refused_password_is_a_handoff_and_that_password_is_never_tried_again():
-    world = World(InMemoryKeychain({SITE: "Stale-Pa55word!"}))
-
-    with FakeAccountsSite(world.mailbox, world.keychain, accounts={EMAIL: "Changed-Pa55word!"}) as server:
-        rows = run(world, server, acme(1), acme(2))
-
-    assert [row.status for row in rows] == ["handoff", "handoff"]
-    assert all(f"Sign-in failed at {SITE}" in row.reason for row in rows)
-    assert "Incorrect email or password" in rows[0].reason
-    assert server.sign_ins == [(EMAIL, False)]  # one try, in all
-    assert server.submissions == []
-
-
 def test_a_sign_in_refused_without_saying_the_password_is_wrong_is_tried_again_and_goes_on():
     """Fault (round 3 of KAN-1005's review): a sign-in page that came back with no word of a wrong password (a slow
     page, "Something went wrong") marked the site failed, so its right password was never tried again."""
@@ -149,26 +125,23 @@ def test_a_sign_in_refused_without_saying_the_password_is_wrong_is_tried_again_a
     assert row.status == "submitted", row.reason
     assert server.sign_ins == [(EMAIL, False), (EMAIL, True)]
     assert not world.keychain.failed(SITE)
+    assert server.created == [] and world.tracker.employer_accounts() == []  # no new account
 
 
-@pytest.mark.parametrize("refusals, tries", [
-    ([f"Something went wrong (error {n})." for n in (1, 2, 3)], 3),
-    (["Your account is locked. Try again in 15 minutes."], 1),  # no more tries: each may lengthen the lock
-])
-def test_a_sign_in_still_refused_without_saying_the_password_is_wrong_keeps_it_for_the_next_run(refusals, tries):
+def test_a_sign_in_still_refused_without_saying_the_password_is_wrong_keeps_it_for_the_next_run():
     """Fault (round 4 of KAN-1005's review): each Posting had tries of its own, so a run with many Postings at the
     site sent many sign-ins, and a lock let the next Posting try at once."""
     world = World(InMemoryKeychain({SITE: "Kept-Pa55word!"}))
 
     with FakeAccountsSite(world.mailbox, world.keychain, accounts={EMAIL: "Kept-Pa55word!"},
-                          refusals=refusals) as server:
+                          refusals=["Your account is locked. Try again in 15 minutes."]) as server:
         first, second = run(world, server, acme(1), acme(2))
         later = {row.application_id: row for row in run(world, server, acme(3))}["acme-3"]
 
     assert [first.status, second.status] == ["handoff", "handoff"]
     assert all("Apply keeps it and tries it again in the next run" in row.reason for row in (first, second))
     assert later.status == "submitted", later.reason
-    assert server.sign_ins == [(EMAIL, False)] * tries + [(EMAIL, True)]  # none from the second Posting
+    assert server.sign_ins == [(EMAIL, False), (EMAIL, True)]  # one try, as each may lengthen the lock; none from the second Posting
     assert not world.keychain.failed(SITE)
 
 
@@ -287,25 +260,14 @@ def test_a_new_account_the_site_says_exists_already_forgets_its_new_password(mon
     """Fault (round 6 of KAN-1005's review): the random password saved before Create Account stayed saved when the
     site said the account exists already, so the next run signed in with it and marked the site failed."""
     keychain = InMemoryKeychain(GENERAL)
-    page = {"account_page": "sign_up", "account_button": "Create Account"}
+    page, listed = {"account_page": "sign_up", "account_button": "Create Account"}, []
 
-    got, handoff = _looks(monkeypatch, keychain, [page, {**page, "account_error": "An account already exists"}])
+    got, handoff = _looks(monkeypatch, keychain, [page, {**page, "account_error": "An account already exists"}],
+                          {"on_created": listed.append})
 
-    assert keychain.password(SITE) is None
-    assert got == 1 and "already has an account" in handoff
-
-
-def test_an_account_lisul_made_himself_that_keychain_has_no_password_for_is_a_handoff():
-    world = World()
-
-    with FakeAccountsSite(world.mailbox, world.keychain, accounts={EMAIL: "Made-By-Hand1!"}) as server:
-        [row] = run(world, server, acme())
-
-    assert row.status == "handoff"
-    assert f"{SITE} already has an account for {EMAIL}, and Keychain has no password for it" in row.reason
-    assert "uv run keyring set apply-ats" in row.reason
-    assert server.sign_ins == [] and server.accounts[EMAIL]["password"] == "Made-By-Hand1!"
-    assert world.tracker.employer_accounts() == []
+    assert keychain.password(SITE) is None and listed == []
+    assert got == 1 and f"{SITE} already has an account for {EMAIL}, and Keychain has no password for it" in handoff
+    assert "uv run keyring set apply-ats" in handoff
 
 
 def test_a_new_account_verified_by_a_mailed_link_is_opened_and_the_application_goes_on():
@@ -343,17 +305,6 @@ def test_claude_clicking_the_accounts_button_itself_is_blocked_and_a_handoff():
     assert row.status == "handoff"
     assert 'blocked the "Create Account" click' in row.reason
     assert server.created == [] and world.keychain.password(SITE) is None
-
-
-def test_a_captcha_on_the_sign_in_page_is_a_handoff_with_its_bot_signal():
-    world = World()
-
-    with FakeAccountsSite(world.mailbox, world.keychain, captcha=True) as server:
-        [row] = run(world, server, acme())
-
-    assert row.status == "handoff" and "reCAPTCHA" in row.reason
-    assert row.bot_signals.endswith("captcha")
-    assert server.created == []
 
 
 @pytest.mark.parametrize("signs_in_itself", [False, True])

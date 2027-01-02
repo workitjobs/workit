@@ -556,6 +556,8 @@ class WorkdayFiller:
         finally:
             page.remove_listener("request", on_request)
             page.remove_listener("response", on_response)
+        if outcome == "sign in" and warned:  # both came between two of the checks above: the account waits for its link
+            outcome = "verify"
         trace.event("create_account", outcome=outcome, answers=[{k: v for k, v in a.items() if k != "info"} for a in answers])
         if outcome == "error":
             error = _error(page) or _refused(answers)
@@ -895,8 +897,9 @@ def _gone(page: Page) -> str:
 
 def _sign_in_view(page: Page) -> bool:
     """Whether the auth form shown is Sign In, not Create Account."""
-    form = page.locator("[data-automation-id=signInFormo]")
-    return form.is_visible() and not form.locator("[data-automation-id=verifyPassword]").count()
+    # One question, never two: asked apart, the page went on to the first step between them, and that step, with no
+    # verifyPassword, read as Sign In (CI, 2027-01-01).
+    return page.locator("[data-automation-id=signInFormo]:not(:has([data-automation-id=verifyPassword]))").is_visible()
 
 
 def _error(page: Page) -> str:

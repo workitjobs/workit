@@ -1196,9 +1196,9 @@ on Windows each one stops Apply:
 - **pywebview, no port** (D11). The window's page is the student page
   (KAN-867: one to-do at a time, what WorkIt is still working on, Applied,
   the queue and Start), in place of today's Apply window, which a
-  Developer checkout's window keeps. Its 28 routes in `dashboard.py` (`/state`, `/start`, `/answer`,
+  Developer checkout's window keeps. Its routes in `dashboard.py` (`/state`, `/start`, `/answer`,
   `/answers`, `/approve`, `/resume`, `/fill-again`, `/regenerate`,
-  `/accounts`, `/frames`, `/stream/`, `/input/`, ...) become methods on
+  `/accounts`, `/frames`, `/input/`, ...) become methods on
   pywebview's JavaScript bridge (`js_api`). Tiles' frames are pushed into
   the page through the bridge. The window shows in the Dock while open,
   as every Mac app does.

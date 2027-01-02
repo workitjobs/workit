@@ -156,6 +156,7 @@ def test_page_code_runs_through_the_debugger_and_the_held_pages_reads_take_the_f
     ops, real = [], page.worker.call
     monkeypatch.setattr(page.worker, "call", lambda op, **params: (ops.append(op), real(op, **params))[1])
     assert stuck.field_error(page) == "Enter a valid email address"
+    assert [key.split("|")[1].split()[0] for key, _ in code_box.boxes(page)] == ["code"]  # the code box, never the zip
     assert "fixed.call" in ops and "eval" not in ops  # one fixed function, no page code to send
 
 
@@ -202,12 +203,6 @@ def test_go_to_question_and_the_watch_run_without_eval(page, monkeypatch):
     assert watch.tick(page, [email]) == []  # changed just now: not yet his answer
     time.sleep(0.3)
     assert watch.tick(page, [email]) == [(email, "testy@example.com")]  # his answer, once he left it
-
-
-def test_resumes_field_error_and_the_emailed_codes_boxes_run_without_eval(page):
-    assert stuck.field_error(page) == "Enter a valid email address"
-    boxes = code_box.boxes(page)
-    assert [key.split("|")[1].split()[0] for key, _ in boxes] == ["code"]  # the code box, never the zip
 
 
 # --- a held rehearsal in a plain Worker

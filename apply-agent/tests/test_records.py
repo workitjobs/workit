@@ -66,7 +66,8 @@ def test_a_held_application_links_its_record_with_what_the_page_shows():
         tracker = run(job_server, records)
 
     [row] = tracker.rows()
-    assert row.status == "held"
+    assert row.status == "held" and row.date_applied is None
+    assert job_server.submissions == []
     email = answers(records, row.record)["email"]
     assert (email["planned"], email["on_page"]) == ("test.person@example.com", "test.person@example.co")
     assert records.files(row.record)["form.png"].startswith(PNG)

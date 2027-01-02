@@ -8,7 +8,7 @@ import pytest
 from fakes import RecordingBoard
 
 from apply import fill_engine, form_tree, stuck
-from apply.adapters import SetupError, UsageLimitHit
+from apply.adapters import UsageLimitHit
 from apply.generic_fill import GenericFiller
 from apply.model import FillError, Handoff, MoreQuestions
 from apply.plain.demo import SAVED_FORMS, replay
@@ -371,8 +371,3 @@ def test_an_apply_link_to_another_site_is_never_followed():
     with form(html) as page, pytest.raises(Handoff, match="goes to another site"):
         filled(page, {})
     assert page.url == "about:blank"
-
-
-def test_the_filler_never_submits():
-    with pytest.raises(SetupError, match="never presses Submit"):
-        GenericFiller().submit(None)

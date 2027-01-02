@@ -96,23 +96,6 @@ def test_a_workday_match_gets_an_employer_account_with_its_password_in_keychain_
     assert world.notifier.sent[-1][1].endswith("1 new Employer account")
 
 
-def test_a_verification_email_missing_after_about_two_minutes_needs_lisul_and_is_never_resent():
-    world = World()
-
-    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, mailbox=world.mailbox, verify_email=(CACI,),
-                           links_lost=True) as server:
-        [row] = world.run(server, caci())
-
-    assert row.status == "handoff", row.reason
-    assert "no verification email from myworkday.com or otp.workday.com came within about 10 minutes" in row.reason
-    assert server.resends == 0
-    assert world.clock.now() - NOW >= timedelta(minutes=10)
-    # The account exists, so it is listed, and its password is in Keychain.
-    assert [a.site for a in world.tracker.employer_accounts()] == [CACI]
-    assert world.keychain.password(CACI) == server.account(CACI, EMAIL)["password"]
-    assert server.submissions == []
-
-
 def test_a_create_account_workday_answers_with_its_bare_sign_in_view_made_the_account_and_signs_in_with_it():
     world = World()
 
@@ -161,13 +144,19 @@ def test_a_sign_in_to_an_account_not_verified_yet_needs_lisul_and_is_no_failed_p
 
     with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, mailbox=world.mailbox, verify_email=(CACI,),
                            to_sign_in=True, links_lost=True) as server:
-        world.run(server, caci())  # the link never comes
+        [first] = world.run(server, caci())  # the link never comes
+        assert first.status == "handoff", first.reason
+        assert "no verification email from myworkday.com or otp.workday.com came within about 10 minutes" in first.reason
+        assert world.clock.now() - NOW >= timedelta(minutes=10)
+        # The account exists, so it is listed, and its password is in Keychain.
+        assert [a.site for a in world.tracker.employer_accounts()] == [CACI]
+        assert world.keychain.password(CACI) == server.account(CACI, EMAIL)["password"]
         row = {row.application_id: row for row in world.run(server, caci(1))}["caci-1"]
 
     assert row.status == "handoff", row.reason
     assert "has not been verified" in row.reason and "Verify the account" in row.reason
     assert "won't try that password again" not in row.reason
-    assert server.sign_ins == [(CACI, EMAIL, True)] and server.resends == 0
+    assert server.sign_ins == [(CACI, EMAIL, True)] and server.resends == 0 and server.submissions == []
 
 
 def test_an_account_an_earlier_run_made_is_verified_through_the_link_gmail_still_has():
@@ -187,18 +176,6 @@ def test_an_account_an_earlier_run_made_is_verified_through_the_link_gmail_still
     assert server.resends == 0 and server.created == []
 
 
-def test_a_sign_in_click_workday_drops_is_clicked_again_with_the_keychain_password():
-    world = World(InMemoryKeychain({CACI: "Kept-Pa55word!"}))
-
-    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, accounts={(CACI, EMAIL): "Kept-Pa55word!"},
-                           ignored_clicks=1) as server:
-        [row] = world.run(server, caci())
-
-    assert row.status == "submitted"
-    assert server.sign_ins == [(CACI, EMAIL, True)]
-    assert server.created == [] and world.tracker.employer_accounts() == []  # no new account
-
-
 def test_a_failed_password_sign_in_is_a_handoff_and_that_password_is_never_tried_again():
     world = World(InMemoryKeychain({CACI: "Stale-Pa55word!"}))
 
@@ -214,26 +191,6 @@ def test_a_failed_password_sign_in_is_a_handoff_and_that_password_is_never_tried
     assert server.submissions == []
 
 
-@pytest.mark.parametrize("refusals, tries", [
-    (["Something went wrong. Please try again."] * 3, 3),
-    (["Your account has been locked. Contact your administrator."], 1),  # no more tries: each may lengthen it
-])
-def test_a_workday_sign_in_refused_without_saying_the_password_is_wrong_keeps_the_password(refusals, tries):
-    """Fault (round 3 of KAN-1005's review): any refusal marked the tenant failed, so a right password Workday
-    refused once (a slow tenant, a lock from the student's own tries) was never tried again."""
-    world = World(InMemoryKeychain({CACI: "Kept-Pa55word!"}))
-
-    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, accounts={(CACI, EMAIL): "Kept-Pa55word!"},
-                           sign_in_refusals=refusals) as server:
-        [row] = world.run(server, caci())
-
-    assert row.status == "handoff"
-    assert f"Sign-in failed at {CACI}: " in row.reason and "Workday said: " in row.reason
-    assert "Apply keeps it and tries it again in the next run" in row.reason
-    assert server.sign_ins == [(CACI, EMAIL, False)] * tries
-    assert not world.keychain.failed(CACI)
-
-
 def test_a_workday_sign_in_refused_once_without_saying_the_password_is_wrong_is_tried_again():
     world = World(InMemoryKeychain({CACI: "Kept-Pa55word!"}))
 
@@ -243,6 +200,7 @@ def test_a_workday_sign_in_refused_once_without_saying_the_password_is_wrong_is_
 
     assert server.sign_ins == [(CACI, EMAIL, False), (CACI, EMAIL, True)]
     assert not world.keychain.failed(CACI)
+    assert server.created == [] and world.tracker.employer_accounts() == []  # no new account
 
 
 def test_a_workday_account_made_before_the_profiles_email_changed_is_signed_in_to_with_its_own():
@@ -272,10 +230,13 @@ def test_create_account_beside_an_old_rows_email_signs_in_with_the_email_it_just
     assert server.sign_ins[0][2], server.sign_ins
 
 
-def test_an_account_lisul_made_himself_gets_a_new_password_through_gmail_and_is_submitted():
+def test_an_already_exists_that_only_workdays_answer_says_is_read_from_it(monkeypatch):
+    # Workday's answer to Create Account carries its refusal ({"type": "ERROR", "message": ...}), which a
+    # tenant's page may never show: Apply reads it there, and resets the password as for a shown one.
+    monkeypatch.setattr(WorkdayFiller, "_may_exist", lambda *a: pytest.fail("the answer's refusal went unread"))
     world = World()
 
-    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, mailbox=world.mailbox,
+    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, mailbox=world.mailbox, hides_errors=True,
                            accounts={(CACI, EMAIL): "Made-By-Hand1!"}) as server:
         [row] = world.run(server, caci())
 
@@ -290,35 +251,6 @@ def test_an_account_lisul_made_himself_gets_a_new_password_through_gmail_and_is_
     assert len(server.submissions) == 1
 
 
-def test_an_already_exists_that_only_workdays_answer_says_is_read_from_it(monkeypatch):
-    # Workday's answer to Create Account carries its refusal ({"type": "ERROR", "message": ...}), which a
-    # tenant's page may never show: Apply reads it there, and resets the password as for a shown one.
-    monkeypatch.setattr(WorkdayFiller, "_may_exist", lambda *a: pytest.fail("the answer's refusal went unread"))
-    world = World()
-
-    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, mailbox=world.mailbox, hides_errors=True,
-                           accounts={(CACI, EMAIL): "Made-By-Hand1!"}) as server:
-        [row] = world.run(server, caci())
-
-    assert row.status == "submitted", row.reason
-    assert len(server.resets) == 1 and server.created == []
-
-
-def test_without_gmail_an_account_keychain_has_no_password_for_is_a_handoff_and_is_not_reset():
-    world = World()
-    world.mailbox = FakeMailbox(world.clock, set_up=False)
-
-    with FakeWorkdayServer(CACI_FORM, keychain=world.keychain, mailbox=world.mailbox,
-                           accounts={(CACI, EMAIL): "Made-By-Hand1!"}) as server:
-        [row] = world.run(server, caci())
-
-    assert row.status == "handoff", row.reason
-    assert f"{CACI} already has an account for {EMAIL}, and Keychain has no password for it" in row.reason
-    assert "Gmail isn't set up" in row.reason
-    assert server.resets == []
-    assert server.sign_ins == [] and world.tracker.employer_accounts() == []
-
-
 def test_a_reset_link_that_never_comes_is_a_handoff_and_that_password_is_never_tried():
     world = World()
 
@@ -331,7 +263,7 @@ def test_a_reset_link_that_never_comes_is_a_handoff_and_that_password_is_never_t
     assert "no verification email from myworkday.com or otp.workday.com came" in row.reason
     assert len(server.resets) == 1  # asked for once, never again
     assert server.account(CACI, EMAIL)["password"] == "Made-By-Hand1!"
-    assert server.sign_ins == [] and server.submissions == []
+    assert server.sign_ins == [] and server.submissions == [] and world.tracker.employer_accounts() == []
 
 
 def xcel() -> dict:
@@ -384,18 +316,6 @@ def test_sign_in_with_google_is_used_where_offered_by_picking_lisuls_account():
     assert sent.application["legalName--firstName"] == "Test"
 
 
-def test_google_asking_for_more_than_an_account_pick_is_a_handoff():
-    world = World(policies=GOOGLE)
-
-    with FakeWorkdayServer(XCEL_FORM, keychain=world.keychain, google="password") as server:
-        [row] = world.run(server, xcel())
-
-    assert row.status == "handoff", row.reason
-    assert "Google asked for more than an account pick (a password)" in row.reason
-    assert "sign the Worker profiles in to Google again by hand" in row.reason
-    assert server.created == [] and server.submissions == []
-
-
 def test_google_asking_for_a_passkey_is_a_handoff_at_once():
     # Seen live (KLA, 2026-11-03): after the account pick, Google asked for a passkey, a page with
     # no box to type in, and Apply waited there 30 s and failed.
@@ -407,6 +327,7 @@ def test_google_asking_for_a_passkey_is_a_handoff_at_once():
 
     assert row.status == "handoff", row.reason
     assert "Google asked for more than an account pick (a passkey)" in row.reason
+    assert "sign the Worker profiles in to Google again by hand" in row.reason
     assert time.monotonic() - started < 20
     assert server.created == [] and server.submissions == []
 

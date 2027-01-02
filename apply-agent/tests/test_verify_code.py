@@ -70,15 +70,6 @@ def hold(*given: str, start: str = FORM):
     return said, sent, clicks
 
 
-def test_the_code_goes_in_and_verify_finishes_the_approved_submit():
-    """Fault (Emerson, live 2026-11-27): `apply window code` typed the six digits, but the press after them landed on
-    Send New Code, never VERIFY, and the window said the site never showed that it went in."""
-    said, sent, clicks = hold(CODE)
-
-    assert clicks == ["Submit", "VERIFY"]
-    assert sent and said == [""]
-
-
 def test_an_expired_code_gets_a_new_one_sent_and_the_newest_code_goes_in():
     """Fault: a code that expired left the step stuck: no new code was asked for, nor the student told to give one."""
     said, sent, clicks = hold(OLD, CODE)

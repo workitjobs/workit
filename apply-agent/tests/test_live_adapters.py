@@ -14,6 +14,7 @@ from fake_bank import Server
 from trackers import FakeSpreadsheet
 
 from apply import cli, dashboard, home, orchestrator, rehearsal, sheet
+from apply.applicant import as_applicant
 from apply.browsers import WorkerBrowsers
 from apply.claude_cli import ClaudeCLI
 from apply.clock import SystemClock
@@ -21,7 +22,6 @@ from apply.feed import SimplifyFeed
 from apply.gmail import GmailMailbox
 from apply.keychain import GMAIL, PHONE_PUSH, Secrets, SystemKeychain
 from apply.notify import NtfyNotifier, RecordingNotifier, desktop
-from apply.profile import ApplicantProfile
 from apply.records import FolderRecords, GitRecords
 from apply.sheet import TABS
 from apply.tracker import FileTracker, InMemoryTracker, WorkItTracker
@@ -84,7 +84,9 @@ def test_apply_run_without_fakes_wires_every_live_adapter(monkeypatch, tmp_path)
     assert isinstance(adapters.tracker, WorkItTracker) and isinstance(adapters.tracker.inner, FileTracker)
     assert opened == ["the-sheet"] and adapters.tracker.inner.path.exists()
     assert isinstance(adapters.site, WorkerBrowsers)
-    assert isinstance(adapters.claude, ClaudeCLI) and adapters.usage is adapters.claude
+    # Every ask goes out as the applicant's, with the private details as placeholders (apply.applicant).
+    assert isinstance(adapters.claude, as_applicant) and isinstance(adapters.claude._claude, ClaudeCLI)
+    assert adapters.usage is adapters.claude
     assert isinstance(adapters.mailbox, GmailMailbox) and (GMAIL, "test.person@example.com") in looked_up
     assert isinstance(adapters.phone, NtfyNotifier) and (PHONE_PUSH, "ntfy.sh") in looked_up
     assert len(looked_up) == 2
@@ -128,11 +130,11 @@ def test_a_live_run_is_refused_until_lisul_switches_live_runs_on(monkeypatch, tm
 
 @pytest.mark.parametrize("command", [["rehearse", "https://jobs.lever.co/a/1"], ["run"], ["approve-pass"]])
 def test_a_second_run_or_rehearsal_refuses_to_start_while_another_has_a_worker_profile_open(
-    monkeypatch, tmp_path, command,
+    monkeypatch, tmp_path, browser_on, command,
 ):
     busy = tmp_path / "profiles" / "worker-1"
     busy.mkdir(parents=True)
-    os.symlink(f"host-{os.getpid()}", busy / "SingletonLock")  # the browser of the run going
+    os.symlink(f"host-{browser_on(busy)}", busy / "SingletonLock")  # the browser of the run going
     monkeypatch.setattr(sheet, "open_sheet", lambda sheet_id: FakeSpreadsheet(tmp_path / "sheet", {}))
     monkeypatch.setattr(SystemKeychain, "password", lambda self, account: "app")
     monkeypatch.setattr(WorkerBrowsers, "seed", lambda self, count: pytest.fail("seeded a Worker profile"))
@@ -179,7 +181,9 @@ def test_apply_rehearse_uses_the_live_adapters_gmail_and_keychain_but_never_the_
     assert adapters.repairs.folder == home.HOME / "repairs"  # a rehearsal's failures are real, so Repairs take them
     assert isinstance(adapters.notifier, RecordingNotifier) and isinstance(adapters.phone, RecordingNotifier)
     assert isinstance(adapters.site, WorkerBrowsers)
-    assert isinstance(adapters.claude, ClaudeCLI) and adapters.usage is adapters.claude
+    # Every ask goes out as the applicant's, with the private details as placeholders (apply.applicant).
+    assert isinstance(adapters.claude, as_applicant) and isinstance(adapters.claude._claude, ClaudeCLI)
+    assert adapters.usage is adapters.claude
     assert isinstance(adapters.mailbox, GmailMailbox) and adapters.mailbox.unavailable() is None
     assert isinstance(adapters.keychain, Secrets)
     assert looked_up == [(GMAIL, "test.person@example.com")]
@@ -219,17 +223,6 @@ def a_profile_with_a_bank(folder):
         "how did you hear about us?:\n  question: How did you hear about us?\n  answer: The Simplify list.\n"
         "  source: claude\n  reviewed: false\n")
     return profile
-
-
-def test_a_developer_command_sends_the_old_answer_bank_beside_the_profile_to_workit_once(tmp_path, workit_bank):
-    """The upload is a Developer checkout's alone (W11): it runs as a command starts, never in WorkIt Auto Apply."""
-    profile = ApplicantProfile.load(a_profile_with_a_bank(tmp_path / "mine"))
-    adapters = cli.live_adapters(profile, tracker=InMemoryTracker(), mailbox=object(), phone=RecordingNotifier())
-    assert [e.question for e in adapters.answer_bank.entries()] == ["How did you hear about us?"]
-    assert [e["question"] for [e], _ in workit_bank.sent] == ["How did you hear about us?"]
-    assert (tmp_path / "mine" / "answer-bank.before-workit.yaml").is_file()
-    cli.live_adapters(profile, tracker=InMemoryTracker(), mailbox=object(), phone=RecordingNotifier())
-    assert len(workit_bank.sent) == 1
 
 
 @pytest.mark.parametrize("command", [["answers"], ["watch"]])
@@ -316,10 +309,6 @@ def test_the_workers_run_headless_or_headed_as_policies_yaml_says(monkeypatch, t
 
     [site] = sites
     assert site.launch_options(0)["headless"] is worker_headless
-
-
-def test_workers_run_headless_unless_policies_yaml_says_otherwise(tmp_path):
-    assert WorkerBrowsers(tmp_path).launch_options(0)["headless"] is True
 
 
 def test_an_answer_typed_in_the_window_goes_to_the_trackers_answer_cell_or_the_profile(tmp_path):

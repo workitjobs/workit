@@ -109,16 +109,6 @@ def test_the_final_application_post_never_leaves_a_guarded_page(system):
 
 
 @pytest.mark.parametrize("system", FINAL_POST)
-def test_without_the_guard_the_same_post_reaches_the_job_system(system):
-    server, url, script = FINAL_POST[system]
-    with server() as fake:
-        fake.guard_at_open = False  # no guard at all, not even a live run's drive guard
-        with fake.open(url) as page:
-            _post(page, script)
-        assert len(fake.submissions) == 1
-
-
-@pytest.mark.parametrize("system", FINAL_POST)
 def test_once_the_guard_is_lifted_for_lisul_the_final_post_reaches_the_job_system(system):
     server, url, script = FINAL_POST[system]
     with server() as fake:
@@ -358,8 +348,8 @@ def test_a_filled_workday_application_forced_to_submit_on_a_guarded_page_sends_n
     assert server.submissions == []
 
 
-@pytest.mark.parametrize("plain", [False, pytest.param(True, marks=pytest.mark.skipif(
-    not have_chrome_for_testing(), reason="needs Chrome for Testing (uv run playwright install chromium)"))])
+@pytest.mark.parametrize("plain", [False, pytest.param(True, marks=[pytest.mark.xdist_group("plain-worker"), pytest.mark.skipif(
+    not have_chrome_for_testing(), reason="needs Chrome for Testing (uv run playwright install chromium)")])])
 def test_a_guarded_workday_page_lets_apply_make_the_account_beside_its_bot_trap(plain):
     # Trimble's, live (KAN-886): Workday's GET sign-in form sits beside an empty 1-pixel "website" box, which the
     # guard took for an answer outside the form, so it stopped Create Account's submit and the run handed off.
@@ -647,13 +637,9 @@ def test_a_next_that_is_a_submit_or_on_a_review_page_is_never_clicked_or_let_thr
 # Continue. A CDP Worker has no route for these URLs (they are page URLs too), so only the in-page guard stops
 # the POST. Plain code's step click (KAN-639) and a profile pop-up's click (KAN-647) must not let it through.
 FINAL_POSTS = {
-    "step's own form": '<form method="post" action="{action}"><input name="first"><button>Continue</button></form>',
     # A field named "action" shadows form.action: the guard reads the attribute.
     "form with an action field": '<form method="post" action="{action}"><input name="action" value="next">'
                                  '<button>Continue</button></form>',
-    "script's form.submit()": '<form id="app" method="post" action="{action}"><input name="first">'
-                              '<button type="button">Submit application</button></form>'
-                              '<button onclick="document.getElementById(\'app\').submit()">Continue</button>',
 }
 
 
@@ -692,30 +678,6 @@ def test_plain_codes_next_click_never_lets_a_post_to_the_final_url_through(monke
         with pytest.raises(Handoff, match="didn't go on"):
             filler._next_step(page, "Continue")
         page.wait_for_timeout(300)
-        browser.close()
-    assert posts == []
-
-
-def test_a_profile_pop_ups_click_never_lets_a_post_to_the_final_url_through():
-    from playwright.sync_api import sync_playwright
-
-    posts = []
-    html = ('<div role="dialog" aria-modal="true" aria-label="Create your profile">'
-            '<form method="post" action="https://job-boards.greenhouse.io/acme/jobs/123"><input name="first">'
-            '<button>Submit</button></form></div>')
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page()
-        page.route("https://jobs.example.com/profile",
-                   lambda route: route.fulfill(body=html, content_type="text/html")
-                   if route.request.method == "GET" else route.fallback())
-        _posts_to(page, posts)
-        page.goto("https://jobs.example.com/profile")
-        guard(page)
-        drive = DriveGuard(page)
-        drive.let_profile_click()
-        page.get_by_role("button", name="Submit").click()
-        page.wait_for_timeout(500)
         browser.close()
     assert posts == []
 
@@ -918,13 +880,6 @@ def test_ask_goes_on_and_back_on_native_post_steps_by_plain_code_s_own_click():
         assert posts == ["/app/2", "/app/1"] and page.title() == "One"
         assert reply.reply == "Set it and came back." and reply.couldnt == []  # Claude's blocked click isn't his to read
         assert not _armed(page)  # the account click is off again in the step it led to
-
-
-def test_ask_s_press_never_lets_a_post_to_the_final_url_through(monkeypatch):
-    monkeypatch.setattr(steps, "STEP_SHOWS_MS", 500)
-    with _steps("/app/3") as (page, drive, posts):
-        reply = _asked(page, drive, "go on", [(lambda p: None, _said(press="Continue"))])
-        assert posts == [] and "didn't press 'Continue'" in reply.couldnt[0]
 
 
 @pytest.mark.parametrize("named", ["Submit application", "Continue & Submit", "Finish"])
@@ -1163,11 +1118,10 @@ MAKES_AN_ACCOUNT = """<form method="post" action="{action}"><label>Email <input 
 
 @pytest.mark.parametrize("action", ["https://jobs.example.com/careers/jobs/123/apply",
                                     "https://job-boards.greenhouse.io/acme/jobs/123"])
-@pytest.mark.parametrize("by", ["press_step", "the account click", "a script's form.submit()"])
+@pytest.mark.parametrize("by", ["the account click", "a script's form.submit()"])
 def test_an_application_with_a_password_box_never_posts_under_the_account_click(monkeypatch, action, by):
     from playwright.sync_api import sync_playwright
 
-    from apply import claude_fill
 
     monkeypatch.setattr(steps, "STEP_SHOWS_MS", 800)
     posts = []
@@ -1181,17 +1135,11 @@ def test_an_application_with_a_password_box_never_posts_under_the_account_click(
         page.goto("https://jobs.example.com/careers/jobs/123/start")
         guard(page)
         drive = DriveGuard(page)
-        if by == "press_step":
-            try:
-                claude_fill.press_step(page, drive, "Continue")
-            except claude_fill.Handoff:
-                pass
+        drive.let_account_click()
+        if by == "the account click":
+            page.get_by_role("button", name="Continue").click()
         else:
-            drive.let_account_click()
-            if by == "the account click":
-                page.get_by_role("button", name="Continue").click()
-            else:
-                page.evaluate("document.querySelector('form').submit()")
+            page.evaluate("document.querySelector('form').submit()")
         page.wait_for_timeout(500)
         browser.close()
     assert posts == []

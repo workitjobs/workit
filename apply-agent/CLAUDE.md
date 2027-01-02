@@ -435,9 +435,19 @@ left out of the app's build.
   in 400 on a busy machine (2026-11-14). `apply` installs Chrome for Testing and runs
   `test_plain_guards.py` and `test_plain_routing.py` on a real plain Worker.
   The hostile pages run in a job of their own beside it, `apply-hostile`.
-  CI never runs the Filler tests (`test_*_filler.py`, `test_claude_fill.py`
-  and the other files that open Chromium). Run the ones that your change
-  touches on your Mac, with `-k`.
+  **Every test file is in a CI list** (KAN-1139, 2027-01-01):
+  `tests/test_ci_lists.py` fails on one that is in none. 69 files were in
+  none, and 17 of their tests had broken with nobody told. A file that opens
+  Chromium joins `apply`'s "Forms, runs and the window" step (the Fillers,
+  rehearsals, runs, sign-in, the window), a guard's file joins
+  `apply-hostile`, and a case on a plain Worker in either carries
+  `xdist_group("plain-worker")`. Before a push, still run the ones your
+  change touches, with `-k`.
+- **Turn Stage Manager off to run `tests/test_plain_tile.py`.** macOS draws
+  few frames of a window Stage Manager set aside, so a covered Worker's tile
+  is slow or frozen and its screenshots can time out, and the file skips
+  while it is on. A student with Stage Manager on may see the same: not
+  looked into yet.
 - **Every test earns its place: one scenario, and a fault it alone turns
   red** (KAN-780: the hostile pages' 495 PR cases became 220 and still
   catch every fault they caught). A fault is a guard check switched off, a

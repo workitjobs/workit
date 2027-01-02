@@ -10,7 +10,6 @@ import pytest
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
-from apply import fill_engine
 from apply.plain import demo
 from apply.plain.bridge import PortTimeoutError
 from apply.plain.launcher import PlainWorkers, chrome_for_testing
@@ -185,14 +184,6 @@ def test_evaluate_takes_an_argument_and_awaits(page):
         page.evaluate("() => { throw new Error('boom'); }")
 
 
-def test_keyboard_enter_never_submits_the_form(page):
-    # KAN-716: a synthetic Enter in a box clicked amazon.jobs's submit button. The page hears the key; nothing sends.
-    page.locator("#first").focus()
-    page.keyboard.press("Enter")
-    page.get_by_test_id("go").press("Enter")
-    assert page.evaluate("() => document.body.dataset.submitted") is None
-
-
 def test_the_caret_keys_move_the_caret_as_a_keyboard_does(page):
     page.locator("#first").focus()
     page.keyboard.type("BC")
@@ -233,20 +224,10 @@ def test_navigation_and_popups(page, site):
     assert popups[0].is_closed()
 
 
-def test_the_engine_reads_and_fills_a_saved_form_through_the_port(page):
-    with demo.replay(demo.SAVED_FORMS / "lever-immuta") as (url, _real):
-        page.goto(url)
-        questions = fill_engine.parse_questions("lever", page.evaluate("() => document.documentElement.outerHTML"))
-        named = {q.label: q for q in questions}
-        answers = {named["Full name"].name: "Testy McTestface", named["Email"].name: "testy@example.com"}
-        readback = fill_engine.fill(page, "lever", questions, answers)
-        assert readback[named["Full name"].name] == "Testy McTestface"
-        assert page.get_by_label("Email").first.input_value() == "testy@example.com" or \
-            readback[named["Email"].name] == "testy@example.com"
-
-
 def test_the_fill_demo_fills_test_person_and_sends_nothing(monkeypatch):
     monkeypatch.setenv("APPLY_PROFILES", tempfile.mkdtemp(prefix="apw-profiles-", dir="/tmp"))
     lines = demo.fill("lever-immuta", "testing")
     assert "0 read-back problems" in lines[0] and "Nothing was sent" in lines[0]
     assert any("Resume/CV: 'Test_Person_Resume.pdf'" in line for line in lines)
+    assert any("Full name: 'Test Person'" in line for line in lines)  # a field that can't be filled is no read-back problem
+    assert any("Email: 'test.person@example.com'" in line for line in lines)

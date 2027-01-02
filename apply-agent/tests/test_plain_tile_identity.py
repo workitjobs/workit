@@ -7,7 +7,6 @@ import json
 import sys
 import threading
 import time
-import urllib.request
 
 import pytest
 
@@ -173,11 +172,6 @@ def test_a_connection_whose_chrome_is_told_later_is_set_up_then(helper):
     assert before == (None, []) and after == [nvidia.frames[5]] and frames.notice(0) == ""
 
 
-def get(url: str) -> bytes:
-    with urllib.request.urlopen(url) as response:
-        return response.read() if response.status == 200 else b""
-
-
 def test_each_into_tile_shows_and_takes_input_on_its_own_tab_only():
     """Three forms in one Worker (`apply rehearse --into`): each tile is its form's tab, whichever is active."""
     forms = {1: b"\xff\xd8 form one", 2: b"\xff\xd8 form two", 3: b"\xff\xd8 form three"}
@@ -192,7 +186,7 @@ def test_each_into_tile_shows_and_takes_input_on_its_own_tab_only():
             time.sleep(0.3)
         worker.tab = 2
         time.sleep(0.3)
-        served = [get(f"{board.url}/frame/{k}") for k in range(3)]
+        served = [board._frames.frame(k) for k in range(3)]
         board._frames.input(0, {"type": "key", "key": "a"})
         board._frames.input(0, {"type": "down", "x": 1, "y": 1})
 
