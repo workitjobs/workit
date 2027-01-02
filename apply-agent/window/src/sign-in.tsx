@@ -80,7 +80,7 @@ export function signInApi(): Promise<SignInApi> {
 
 
 export function SignIn({ api }: { api: Promise<SignInApi> }) {
-  const [waiting, setWaiting] = useState<Waiting>("none");
+  const [waiting, setWaiting] = useState<Waiting>(window.APPLY_WAITING ?? "none");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [pasting, setPasting] = useState(false); // the link can't reach this window: the code is the way in
@@ -89,7 +89,12 @@ export function SignIn({ api }: { api: Promise<SignInApi> }) {
   const poll = useRef<number | undefined>(undefined);
 
   const stopWaiting = () => window.clearInterval(poll.current);
-  useEffect(() => stopWaiting, []);
+  // On Linux, Connect in Browser waits for the keyring first, whose page takes this one's place. Once it opens, the app
+  // opens the browser and loads this screen at its wait (app_window._go_on_opened): no second press (KAN-860).
+  useEffect(() => {
+    if (window.APPLY_WAITING) void wait(window.APPLY_WAITING);
+    return stopWaiting;
+  }, []);
 
   // Each press opens WorkIt for a new sign-in: the earlier one's link no longer signs this window in.
   const begin = async (kind: Exclude<Waiting, "none">) => {
@@ -102,6 +107,12 @@ export function SignIn({ api }: { api: Promise<SignInApi> }) {
       setError(BROKE);
       return;
     }
+    await wait(kind);
+  };
+
+  // WorkIt's page is open in the browser: wait for what it sends back.
+  const wait = async (kind: Exclude<Waiting, "none">) => {
+    const bridge = await api;
     setWaiting(kind);
     // A new account goes to onboarding first, so nothing comes back from it: only Connect in Browser's link is waited on.
     if (kind === "sign-up") return;

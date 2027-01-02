@@ -236,6 +236,7 @@ declare global {
   interface Window {
     pywebview?: { api?: Record<string, (...args: unknown[]) => Promise<unknown>> };
     APPLY_TOKEN?: string; // the window's token, put in the page when it is served
+    APPLY_WAITING?: "sign-in" | "sign-up"; // the connect screen starts at its wait: the browser's page is open already
     APPLY_SCREEN?: "sign-in" | "first-run"; // the screen to draw in place of the Apply window (app_window.sign_in_page, first_run_page)
     REPORT_CATEGORIES?: Record<string, string>; // what a report can be about (apply.report.CATEGORIES), put in with it
   }

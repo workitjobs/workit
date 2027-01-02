@@ -252,7 +252,8 @@ docstring first.
   merges.
 
   Connect in Browser calls `Bridge.sign_in`, which on Linux first opens the
-  keyring and shows its page while it isn't open (`docs/sign-in.md`), then
+  keyring and shows its page while it isn't open, then goes on by itself
+  (`docs/sign-in.md`), then
   readies the helper
   that takes the page's `workit-auto-apply://` link (`sign_in_link.ready`,
   then `clear` to forget an old link), then opens WorkIt's page. Create one

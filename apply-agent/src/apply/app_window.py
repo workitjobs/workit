@@ -268,11 +268,13 @@ def first_run_page() -> str:
     return _before_scripts(STUDENT_PAGE.read_text(encoding="utf-8"), SHIM + FIRST_RUN_SCREEN)
 
 
-def sign_in_page() -> str:
+def sign_in_page(waiting: str = "") -> str:
     """The student page drawing its connect screen (KAN-934): Connect in Browser and Create one (Bridge.sign_in,
     Bridge.sign_up), the wait for the browser's link (Bridge.take_link), the pasted code (Bridge.trade), and Terms and
-    Privacy (Bridge.legal, Bridge.open_legal). The window shows it signed out."""
-    return _before_scripts(STUDENT_PAGE.read_text(encoding="utf-8"), SHIM + SIGN_IN_SCREEN)
+    Privacy (Bridge.legal, Bridge.open_legal). The window shows it signed out. `waiting` ("sign-in" or "sign-up"):
+    WorkIt's page is open in the browser already, so the screen starts at its wait for it."""
+    began = f'<script>window.APPLY_WAITING = "{waiting}";</script>' if waiting else ""
+    return _before_scripts(STUDENT_PAGE.read_text(encoding="utf-8"), SHIM + SIGN_IN_SCREEN + began)
 
 
 def keyring_page(said: str) -> str:
@@ -317,6 +319,8 @@ class Bridge:
         self._renamed: dict[str, dict] = {}  # what `name` gave each applied job whose title is a page's chrome
         self._keyring = keyring
         self._opening: Opening | None = None  # the keyring's last opening, still waiting or done
+        self._followed: Opening | None = None  # the opening a thread waits on already: its answer goes on once
+        self._asked: Callable[..., str] | None = None  # the WorkIt page a press asked for when the keyring wasn't open
         self._opened = opened
         self._verifier: str | None = None  # this sign-in's PKCE verifier, till its code is traded
         self._takes_link = True  # the last sign-in's link can reach this window (takes_link)
@@ -375,10 +379,16 @@ class Bridge:
     def sign_in(self) -> str:
         """WorkIt's sign-in page in the default browser, for a new sign-in: its URL. The keyring comes first: the
         page's code works once, and a session that can't be kept would spend it. While the keyring isn't open the
-        window shows its page instead, and the answer is ""."""
+        window shows its page instead, and the answer is "": once it opens, the sign-in goes on by itself
+        (_go_on_opened)."""
+        return self._begin_once_opened(workit.sign_in_page)
+
+    def _begin_once_opened(self, page: Callable[..., str]) -> str:
+        self._asked = page
         if not self._keyring_opens():
             return ""
-        return self._begin(workit.sign_in_page)
+        self._asked = None
+        return self._begin(page)
 
     def open_keyring(self) -> None:
         """The keyring page's Try Again."""
@@ -409,7 +419,8 @@ class Bridge:
 
     def _follow_keyring(self, shown: str | None) -> None:
         """With the prompt's page `shown`, go on once the student answers, off the window's thread."""
-        if shown == keyring_page(""):
+        if shown == keyring_page("") and self._followed is not self._opening:
+            self._followed = self._opening
             threading.Thread(target=self._when_answered, args=(self._opening,), daemon=True, name="keyring-page").start()
 
     def _when_answered(self, opening: Opening) -> None:
@@ -420,9 +431,19 @@ class Bridge:
             self._go_on_opened()
 
     def _go_on_opened(self) -> None:
+        """The keyring is open: what the student pressed goes on, with no second press (KAN-860: the window went back
+        to its first page). Nothing pressed (the keyring of the launch), the window shows what it shows now."""
         opened, self._opened = self._opened, None
+        asked, self._asked = self._asked, None
         if opened:
             opened()
+        if asked and not self.signed_in():
+            try:
+                self._begin(asked)  # first: the page asks at once whether the browser's link can come (takes_link)
+            except Exception as error:  # no browser opened: the first page, whose Connect in Browser is there again
+                print(f"WorkIt: the sign-in's page didn't open: {error}", file=sys.stderr)
+            else:
+                return self._load(sign_in_page("sign-up" if asked is workit.sign_up_page else "sign-in"))
         self._load(self._html())
 
     def sign_up(self) -> str:
@@ -430,9 +451,7 @@ class Bridge:
         to the sign-in page with this sign-in's challenge once the account signs in, so an account that already
         exists comes back as Sign In's does. A new one goes to onboarding first; the student then presses Connect in
         Browser again, which starts a new sign-in. The keyring comes first here too, as in sign_in."""
-        if not self._keyring_opens():
-            return ""
-        return self._begin(workit.sign_up_page)
+        return self._begin_once_opened(workit.sign_up_page)
 
     def takes_link(self) -> bool:
         """Whether the browser's workit-auto-apply:// link can reach this window (KAN-934): the helper registered,

@@ -287,8 +287,10 @@ computer makes its own.
   (`app_window.KEYRING_GRACE`), then shows the keyring's page
   (`app_window.KEYRING`): answer the prompt, or why the keyring can't be
   used, with its fix and Try Again. It goes on by itself once the keyring
-  opens; after Connect that is the connect screen, and the student presses
-  Connect again. The clean-up at launch (`student.clean_up`) reads the
+  opens: after Connect in Browser or Create one, the browser opens with no
+  second press, and the connect screen comes back at its wait for it
+  (`Bridge._go_on_opened`, `sign_in_page(waiting)`; KAN-860). A keyring
+  nobody pressed for, at launch, opens no browser. The clean-up at launch (`student.clean_up`) reads the
   secrets, so it waits for the keyring too. `docs/linux_desktop.md` (L2)
   has the steps for Hyprland and Sway.
 - **No test reaches the system's keychain.** `tests/conftest.py` puts

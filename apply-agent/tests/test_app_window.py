@@ -1678,8 +1678,8 @@ def test_with_no_keyring_connect_says_the_fix_and_opens_no_browser(board, tmp_pa
         assert "gnome-keyring or KeePassXC" in window.loaded[-1] and "Try Again" in window.loaded[-1]
         prompt.words = ""  # the student started one
         bridge.open_keyring()
-        assert window.loaded[-1] == app_window.sign_in_page()
-        assert bridge.sign_in() == urls[0]
+        assert window.loaded[-1] == app_window.sign_in_page("sign-up") and len(urls) == 1  # the last press goes on
+        assert bridge.sign_in() == urls[1]
 
 
 def test_a_keyring_prompt_shows_its_page_is_asked_once_and_the_window_goes_on_by_itself(board, tmp_path, monkeypatch):
@@ -1702,8 +1702,44 @@ def test_a_keyring_prompt_shows_its_page_is_asked_once_and_the_window_goes_on_by
         bridge.open_keyring()
         assert prompt.asked == 2  # one for each press that found no prompt waiting
         prompt.answered.set()
-        until(window, 6)  # its page for each press, then what comes next for each
-        assert window.loaded[-1] == app_window.sign_in_page() and cleaned == [1]
+        until(window, 5)  # its page for each press, then what comes next, once
+        assert window.loaded[-1] == app_window.sign_in_page("sign-in") and cleaned == [1]
+        assert len(urls) == 1
+
+
+@pytest.mark.parametrize("press, waiting", [("sign_in", "sign-in"), ("sign_up", "sign-up"), (None, "")])
+def test_once_the_keyring_opens_the_press_that_asked_for_it_goes_on(board, tmp_path, monkeypatch, press, waiting):
+    """Fault: after the student makes or unlocks the keyring the window goes back to its first page, and Connect in
+    Browser wants a second press (KAN-860); or the keyring of a launch, which nobody pressed for, opens a browser."""
+    monkeypatch.setattr(app_window, "KEYRING_GRACE", 0.02)
+    with FakeWorkIt() as fake:
+        prompt = Prompt()
+        bridge, window, urls = keyring_bridge(board, tmp_path, fake, prompt)
+        if press:
+            assert getattr(bridge, press)() == "" and urls == []
+        else:  # run()'s own opening at launch
+            bridge._opening = Opening(prompt)
+            bridge._follow_keyring(app_window.keyring_page(""))
+        loads = len(window.loaded)
+        prompt.answered.set()
+        until(window, loads + 1)
+        assert window.loaded[-1] == app_window.sign_in_page(waiting)
+        assert len(urls) == (1 if press else 0) and (bridge._verifier is not None) == bool(press)
+
+
+def test_a_browser_that_does_not_open_after_the_keyring_leaves_connect_to_press_again(board, tmp_path, capsys):
+    """Fault: the keyring's page stays for ever, or the window waits for a browser that never opened (KAN-860)."""
+    with FakeWorkIt() as fake:
+        prompt = Prompt()
+        prompt.words = NO_SERVICE
+        prompt.answered.set()
+        bridge, window, _ = keyring_bridge(board, tmp_path, fake, prompt)
+        bridge._open_link = lambda url: 1 / 0
+        bridge.sign_in()
+        prompt.words = ""
+        bridge.open_keyring()
+        assert window.loaded[-1] == app_window.sign_in_page()
+        assert "didn't open" in capsys.readouterr().err
 
 
 def test_the_page_has_a_way_to_its_rail_where_the_window_is_too_narrow_to_show_it():

@@ -1166,6 +1166,23 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
     assert errors == []
 
 
+def test_the_connect_screen_waits_for_the_browser_the_app_opened_after_the_keyring():
+    """Fault: after the keyring opens, the screen asks for Connect in Browser again, or never asks for the link the
+    browser sends (KAN-860)."""
+    calls = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: calls.append(name) or {"takes_link": True}.get(name, {}))
+        page.set_content(app_window.sign_in_page("sign-in"), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.get_by_text("Waiting for WorkIt…").wait_for(timeout=5000)
+        page.wait_for_timeout(1500)
+        assert "take_link" in calls and "sign_in" not in calls
+        browser.close()
+
+
 def test_a_form_a_busy_ai_stopped_stays_in_the_queue_and_says_so_with_no_green_tick(monkeypatch):
     """Fault: with the run's one job failed, the Queue says "Nothing Queued Yet"; its reason is nowhere, or is a raw
     error; a green tick is beside it; or a form that waits for WorkIt's AI says only "Filling" (KAN-860)."""
