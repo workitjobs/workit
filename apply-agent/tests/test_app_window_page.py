@@ -2329,3 +2329,55 @@ def test_the_connect_screen_says_the_keyring_may_ask_first_on_linux_alone():
             assert page.get_by_text("may ask for a keyring password first").count() == said, platform
             page.close()
         browser.close()
+
+
+def test_a_missing_job_site_password_is_said_before_the_first_start_with_a_button_to_its_field(monkeypatch):
+    """Fault: the student learns of the missing password from a refusal, which names a place and has no button to it
+    (KAN-860)."""
+    from apply import dashboard
+    from apply.accounts_tab import AccountsTab
+    from apply.keychain import InMemoryKeychain
+    from apply.tracker import InMemoryTracker
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    listed = InMemoryTracker()
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE), start=lambda links, show, jobs: None,
+                        accounts=AccountsTab(listed.employer_accounts, InMemoryKeychain(), put=listed.put_employer_account))
+        mine = ("request", "accounts", "choose_password", "status")
+        browser = playwright.chromium.launch()
+
+        def opened(html):
+            page = browser.new_page(viewport={"width": 1280, "height": 820})
+            page.route("**/*", lambda route: route.abort())
+            page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in mine else
+                                 NOTHING.get(name, {}))
+            page.set_content(html, wait_until="domcontentloaded")
+            page.evaluate(PYWEBVIEW)
+            return page
+
+        page = opened(app_window.student_page(board))
+        rail(page, "Auto Apply").click(timeout=5000)
+        page.get_by_text("Auto Apply needs your general job-site password before it can start").wait_for(timeout=5000)
+        page.get_by_role("button", name="Set Password").click()
+        field = page.get_by_label("General job-site password", exact=True)
+        field.fill("Fake!Chosen7xQ", timeout=5000)
+        page.locator("form", has=field).get_by_role("button", name="Save").click()
+        page.get_by_text("Auto Apply can start now.").wait_for(timeout=5000)
+        page.get_by_role("tab", name="Queue").click()
+        page.get_by_role("button", name="Set Password").wait_for(state="detached", timeout=5000)
+        page.get_by_role("tab", name="Application Info").click()  # opened by hand: its first part again
+        page.get_by_label("Your answers").wait_for(timeout=5000)
+        assert field.count() == 0
+        # The setup's Set Password opens the window on the same field (Bridge.go_on).
+        page = opened(app_window._before_scripts(app_window.student_page(board), app_window.SIGN_UP_OPENS))
+        page.get_by_role("heading", name="Job-Site Sign-Up").wait_for(timeout=5000)
+        # And the setup's last screen has it.
+        state = {"step": "ready", "stage": "", "lines": [], "running": False, "waiting": False, "failed": "", "password": True}
+        setup, called = _first_run(browser, state)
+        setup.get_by_text("One thing is left: a password").wait_for(timeout=5000)
+        assert setup.get_by_role("button", name="Not now").is_visible()
+        setup.get_by_role("button", name="Set Password").click()
+        setup.wait_for_function("() => true")
+        assert "go_on" in called
+        browser.close()

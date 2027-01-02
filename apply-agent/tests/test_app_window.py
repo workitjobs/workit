@@ -325,11 +325,17 @@ def test_start_runs_nothing_until_the_general_job_site_password_is_set(board, tm
     bridge._window = Window()
     bridge.signed_in = lambda: True
 
+    # Said before the first start too, by the setup's last screen and the Queue (KAN-860: a refusal was the first word).
+    assert bridge.first_run()["password"] is True and bridge.status()["unready"] == NO_GENERAL_YET
+    bridge.go_on(True)
+    bridge.go_on()
+    assert ["window.APPLY_OPENS = " in page for page in bridge._window.loaded] == [True, False]
     assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"error": NO_GENERAL_YET} and not bridge._running.is_set()
     app_window.send_links(["https://jobs.lever.co/acme/2"], inbox)
     bridge._take_inbox(inbox)
     assert bridge._waiting == ["https://jobs.lever.co/acme/2"] and bridge.status()["said"].startswith(NO_GENERAL_YET)
     keychain.save(CHOSEN, "Fake!Chosen7xQ")
+    assert bridge.first_run()["password"] is False and bridge.status()["unready"] == ""
     assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"started": 1}
 
 
@@ -381,7 +387,7 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
         if bridge.status()["said"]:
             break
         threading.Event().wait(0.02)
-    assert bridge.status() == {"running": False, "said": "WorkIt refused this Fill engine."}
+    assert bridge.status() == {"running": False, "said": "WorkIt refused this Fill engine.", "unready": ""}
 
 
 def test_a_run_whose_jobs_failed_says_which_and_why_once_it_is_over(board):
@@ -404,7 +410,7 @@ def test_a_run_whose_jobs_failed_says_which_and_why_once_it_is_over(board):
     bridge._run(["https://jobs.lever.co/acme/1"])
     assert bridge.status() == {"running": False, "said": (
         "Acme didn't go through: this computer couldn't check the job site's security certificate. Nothing was sent. "
-        "Company 3 didn't go through: no longer taking applications.")}
+        "Company 3 didn't go through: no longer taking applications."), "unready": ""}
 
 
 def test_stop_applying_through_the_bridge_returns_the_window_to_the_queue(board):

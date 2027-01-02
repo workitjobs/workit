@@ -10,8 +10,8 @@ import { FilterRow, Segmented } from "./find-filters.tsx";
 import { ago, freshList, fromSaved, inRun, keptLists, leaves, listKey, nextList, nextPage, NO_FILTERS, PAGE, picksOn, readView, saveView, stageMark, topPicks, type JobsView, type List, type RunStage } from "./find-view.ts";
 import { CompactCard, JobPage, JobPageSkeleton, RailSkeleton, type Tab } from "./job-view.tsx";
 import { Badge, Bone, FactGrid, JobActions, JobGlyphs, MatchTile, PageLink, STARTING, StillLoading } from "./jobs-ui.tsx";
-import { Button, ChromeNotice, cx, Logo } from "./ui.tsx";
-import { jobKey, notStarted, STARTING_WAIT, type View, chromeMissing } from "./view.ts";
+import { Button, ChromeNotice, cx, Logo, PasswordNotice } from "./ui.tsx";
+import { jobKey, notStarted, STARTING_WAIT, type View, chromeMissing, passwordMissing } from "./view.ts";
 import { said } from "./words.ts";
 
 // What Find jobs last showed: coming back finds the same list, every page of it until it is FRESH_FOR old, with the
@@ -58,7 +58,7 @@ const pages = new Map<string, JobDetail | Error>();
 
 // During a run (`joined`), Start applying adds the picks to it, and the queue's link is gone: the queue starts runs.
 // `open` goes to a job's to-do on home, by its key.
-export function Find({ app, v, open, queue, joined }: { app: App; v: View; open: (key: string) => void; queue?: () => void; joined?: (got: { added?: number; later?: number }) => void }) {
+export function Find({ app, v, open, setPassword, queue, joined }: { app: App; v: View; open: (key: string) => void; setPassword?: () => void; queue?: () => void; joined?: (got: { added?: number; later?: number }) => void }) {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const look = () => setScrolled(window.scrollY > 0);
@@ -402,6 +402,8 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
       {why &&
         (chromeMissing(why) ? (
           <ChromeNotice line={why} className="mb-3" />
+        ) : passwordMissing(why) ? (
+          <PasswordNotice line={why} set={setPassword} className="mb-3" />
         ) : (
           <p role="alert" className="mb-3 rounded-card border border-border bg-panel px-4 py-3 text-ink-meta">
             {why}

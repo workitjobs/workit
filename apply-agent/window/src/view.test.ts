@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, liveSays, SCREEN_LATE_MS, sourceOf, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, PUTTING, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
+import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, liveSays, SCREEN_LATE_MS, sourceOf, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, PUTTING, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, passwordMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -556,6 +557,13 @@ test("only a run stopped for want of Google Chrome brings the Download Chrome no
   assert.ok(chromeMissing(notStarted({ running: false, said: "Google Chrome isn't installed. Install it." })));
   assert.ok(!chromeMissing(notStarted({ running: false, said: "The run stopped: KeyError: 'x'" })));
   assert.ok(!chromeMissing(""));
+});
+
+test("only a run refused for want of the general job-site password brings Set Password", () => {
+  // Fault: the refusal names a tab and a part with no button to them (KAN-860). The line is accounts_tab.NO_GENERAL_YET.
+  const line = readFileSync(new URL("../../src/apply/accounts_tab.py", import.meta.url), "utf8").match(/^NO_GENERAL_YET = \("([^"]+)"/m)![1];
+  assert.ok(passwordMissing(line));
+  assert.ok(!passwordMissing("Google Chrome isn't installed. Install it.") && !passwordMissing(""));
 });
 
 test("an Essay fact's card never says its answer is used on every application", () => {

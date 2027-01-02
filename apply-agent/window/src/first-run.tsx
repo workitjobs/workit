@@ -36,12 +36,13 @@ export type FirstRunState = {
   running: boolean;
   waiting: boolean;
   failed: string;
+  password?: boolean; // done, but the general job-site password, which Start needs, is still to set
 };
 
 // app_window.Bridge's first-run methods: each answers the state after it.
 export type FirstRunApi = Record<
   "first_run" | "get_chrome" | "allow_screen" | "skip_screen" | "start_seed" | "seed_again" | "go_on",
-  () => Promise<FirstRunState>
+  (...args: boolean[]) => Promise<FirstRunState>
 >;
 
 const NAMES = ["first_run", "get_chrome", "allow_screen", "skip_screen", "start_seed", "seed_again", "go_on"] as const;
@@ -53,7 +54,7 @@ export function firstRunApi(): Promise<FirstRunApi> {
     const found = () => {
       const api = window.pywebview?.api;
       if (!api) return;
-      done(Object.fromEntries(NAMES.map((name) => [name, () => api[name]() as Promise<FirstRunState>])) as FirstRunApi);
+      done(Object.fromEntries(NAMES.map((name) => [name, (...args: boolean[]) => api[name](...args) as Promise<FirstRunState>])) as FirstRunApi);
     };
     if (window.pywebview?.api?.first_run) found(); // `api` is empty at first on GTK (bridge.ts, appMethods)
     else window.addEventListener("pywebviewready", found, { once: true });
@@ -128,11 +129,11 @@ export function FirstRun({ api }: { api: Promise<FirstRunApi> }) {
     return () => void (stop = true);
   }, [api]);
 
-  const press = async (name: keyof FirstRunApi) => {
+  const press = async (name: keyof FirstRunApi, ...args: boolean[]) => {
     setBusy(true);
     setError("");
     try {
-      setState(await (await api)[name]());
+      setState(await (await api)[name](...args));
     } catch {
       setError("Auto Apply didn't take that. Try again.");
     }
@@ -187,14 +188,21 @@ export function FirstRun({ api }: { api: Promise<FirstRunApi> }) {
         <>
           <div role="status">
             <h1 className={H1}>You're all set</h1>
-            <p className={SUB}>Auto Apply is set up on this {COMPUTER}. Next, find a job you like and press Auto Apply on it. You check each form before it is sent.</p>
+            <p className={SUB}>Auto Apply is set up on this {COMPUTER}. {shown.password ? "One thing is left: a password for the accounts it makes on job sites. Set it now, then" : "Next,"} find a job you like and press Auto Apply on it. You check each form before it is sent.</p>
           </div>
           {alert}
           <div className="mt-[24px]">
-            <ArrowButton disabled={busy} onClick={() => press("go_on")}>
-              Open Auto Apply
+            <ArrowButton disabled={busy} onClick={() => press("go_on", ...(shown.password ? [true] : []))}>
+              {shown.password ? "Set Password" : "Open Auto Apply"}
             </ArrowButton>
           </div>
+          {shown.password && (
+            <p className={note}>
+              <button type="button" disabled={busy} onClick={() => press("go_on")} className={LINK}>
+                Not now
+              </button>
+            </p>
+          )}
         </>
       ) : (
         <Seed state={shown as FirstRunState} busy={busy} alert={alert} press={press} />

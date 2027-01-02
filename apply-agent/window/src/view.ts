@@ -757,6 +757,8 @@ export function notStarted(status: { running: boolean; said: string } | Error): 
 // Whether a refused or stopped run's line (`said`) says Google Chrome is missing: the one thing a run can't go without,
 // so the page asks for it in a notice with Download Chrome (ui.tsx's ChromeNotice), not in a plain line.
 export const chromeMissing = (line: string) => /^Google Chrome isn't installed/.test(line);
+// Whether it says the general job-site password is missing (accounts_tab.NO_GENERAL_YET): Set Password goes beside it.
+export const passwordMissing = (line: string) => /^Auto Apply needs your general job-site password/.test(line);
 export const CHROME_DOWNLOAD = "https://www.google.com/chrome/";
 
 // The line over the paste box: why there is no queue to tick. Nothing while it is read, or once it lists jobs.

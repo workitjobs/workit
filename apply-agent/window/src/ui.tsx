@@ -1,5 +1,5 @@
 // The window's small parts, styled as WorkIt's (frontend/src/components/ui).
-import { ArrowSquareOutIcon, CaretDownIcon, GoogleChromeLogoIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretDownIcon, GoogleChromeLogoIcon, KeyIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ButtonHTMLAttributes, type RefObject, type SelectHTMLAttributes } from "react";
 
 import { buttonClasses } from "../../../frontend/src/shared-ui/button.tsx";
@@ -48,6 +48,26 @@ export function ChromeNotice({ line, className }: { line: string; className?: st
           Download Chrome
           <ArrowSquareOutIcon aria-hidden className="size-3.5" />
         </a>
+      }
+    >
+      {line}
+    </Notice>
+  );
+}
+
+// No run starts without the general job-site password (view.ts's passwordMissing): `set` opens its field. The words alone
+// named a tab and a part, and a student had to look for them (KAN-860).
+export function PasswordNotice({ line, set, className }: { line: string; set?: () => void; className?: string }) {
+  return (
+    <Notice
+      Icon={KeyIcon}
+      className={className}
+      actions={
+        set && (
+          <button type="button" onClick={set} className={buttonClasses({ variant: "secondary", size: "sm" })}>
+            Set Password
+          </button>
+        )
       }
     >
       {line}

@@ -213,6 +213,7 @@ there, it comes from the company's job board or Google's website icons.</dd></di
 # Apply window, when APPLY_SCREEN is set before its scripts. Neither needs a token, since neither makes a route call.
 SIGN_IN_SCREEN = '<script>window.APPLY_SCREEN = "sign-in";</script>'
 FIRST_RUN_SCREEN = '<script>window.APPLY_SCREEN = "first-run";</script>'
+SIGN_UP_OPENS = '<script>window.APPLY_OPENS = "sign-up";</script>'  # the Apply window opens on Job-Site Sign-Up
 
 
 # What Remove All My Data leaves when it names submits WorkIt never got: nothing but that, since nothing else remembers
@@ -510,7 +511,9 @@ class Bridge:
     # First run (apply.first_run): each answers the steps' state, which first_run_page shows.
 
     def first_run(self) -> dict:
-        return self._first.state()
+        """The steps' state, and once they are done, whether the password Start needs is still to set (`password`)."""
+        state = self._first.state()
+        return state | {"password": bool(self._unready())} if state["step"] == READY else state
 
     def get_chrome(self) -> dict:
         self._open_link(CHROME_DOWNLOAD)
@@ -532,12 +535,17 @@ class Bridge:
         self._first.seed_again()
         return self._first.state()
 
-    def go_on(self) -> dict:
-        """First run done: the Apply window."""
+    def go_on(self, password: bool = False) -> dict:
+        """First run done: the Apply window, or with `password` its Job-Site Sign-Up, where the student sets the one
+        thing Start still needs."""
         state = self._first.state()
         if state["step"] == READY and self._window is not None:
-            self._load(self._page())
+            self._load(_before_scripts(self._page(), SIGN_UP_OPENS) if password else self._page())
         return state
+
+    def _unready(self) -> str:
+        """Why no run may start yet (AccountsTab.unready), "" when one may."""
+        return self._accounts.unready() if self._accounts is not None else ""
 
     # A run (W5 step 4).
 
@@ -813,7 +821,9 @@ class Bridge:
         return self._version.state()
 
     def status(self) -> dict:
-        return {"running": self._running.is_set(), "said": self._said}
+        """Whether a run goes, why the last one couldn't start or stopped, and why none can start now (`unready`): the
+        Queue says it before the student's first start (KAN-860)."""
+        return {"running": self._running.is_set(), "said": self._said, "unready": self._unready()}
 
     def start(self, links: list | None = None) -> dict:
         """Start a run of `links` (Start), one at a time: {started} or {error}. While a run goes (Find jobs beside it,
@@ -826,7 +836,7 @@ class Bridge:
             return {"error": "Tick a job in your queue, or paste a job posting's link."}
         if why := self._version.refusal():  # on Linux: too old for WorkIt, or replaced on the disk since it opened
             return {"error": why}
-        if self._accounts is not None and (why := self._accounts.unready()):  # no general job-site password yet
+        if why := self._unready():  # no general job-site password yet
             return {"error": why}
         if self._running.is_set():
             self._unpick(links)

@@ -12,7 +12,7 @@ import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRa
 import { SidebarTrigger } from "../../../frontend/src/shared-ui/sidebar.tsx";
 import { Account, Bell, Go, Warm, WindowLink } from "./account.tsx";
 import type { ApplyState, Run, Writing } from "./apply.ts";
-import { AnswersPage } from "./answers.tsx";
+import { AnswersPage, SIGN_UP } from "./answers.tsx";
 import type { App as AppMethods, Bridge, Update, Usage } from "./bridge.ts";
 import { TodoCard, FocusFollows } from "./cards.tsx";
 import { Find } from "./find.tsx";
@@ -50,7 +50,8 @@ const OVER_THE_PAGE = "[role=menu],[role=dialog],[role=alertdialog],[role=listbo
 export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<ApplyState | null>(null);
   const [app, setApp] = useState<AppMethods>({});
-  const [picked, setPage] = useState<Page | null>(null); // none yet: the first page
+  const [picked, setPage] = useState<Page | null>(window.APPLY_OPENS ? "answers" : null); // none yet: the first page
+  const [infoAt, setInfoAt] = useState<string>(window.APPLY_OPENS ?? ""); // the part Application Info opens on, for Set Password
   const [openAt, setOpenAt] = useState(""); // the to-do Find jobs opened home at, by its key
   const [todosOn, setTodosOn] = useState(false); // the developer to-do tracker's flag is on (apply.todos)
   const [toast, setToast] = useState("");
@@ -130,6 +131,7 @@ export function App({ bridge }: { bridge: Bridge }) {
     if (v) wasRunning.current = v.running;
   }, [v?.running, picked]);
   useEffect(() => void (page !== "home" && setOpenAt("")), [page]);
+  useEffect(() => void (page !== "answers" && setInfoAt("")), [page]);
   // A window with a web view opens on the website's own Jobs page, where the window's own would open (`main`).
   const opened = useRef(false);
   useEffect(() => {
@@ -169,6 +171,8 @@ export function App({ bridge }: { bridge: Bridge }) {
   const toQueue = () => setPage("progress");
   // A job's to-do, on its page under the Queue: from its row or card there, or its card in Find jobs.
   const open = (key: string) => (setOpenAt(key), setPage("home"));
+  // The general job-site password's field. The window's own page, never the website's (`go`): its Application Info has none.
+  const setPassword = app.accounts && (() => (pressSeq.current++, setInfoAt(SIGN_UP), setPage("answers")));
   // Find jobs (find.tsx) is where a student picks jobs, when the window can read their matches.
   const finds = page === "find" && findsJobs(!!app.start, !!app.matches);
   const jobs = findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : undefined;
@@ -312,11 +316,11 @@ export function App({ bridge }: { bridge: Bridge }) {
                   accounts={!!app.accounts}
                 >
                   {page === "answers" ? (
-                    <AnswersPage bridge={bridge} />
+                    <AnswersPage bridge={bridge} opens={infoAt} />
                   ) : page === "accounts" ? (
                     <JobSiteAccounts app={app} />
                   ) : (
-                    <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
+                    <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} setPassword={setPassword} />
                   )}
                 </AutoApply>
               ) : page === "todos" && todosOn ? (
@@ -326,7 +330,7 @@ export function App({ bridge }: { bridge: Bridge }) {
               ) : page === "applied" ? (
                 <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={jobs && (() => go("/jobs"))} />
               ) : finds ? (
-                <Find app={app} v={v} open={open} queue={v.running ? undefined : toQueue} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
+                <Find app={app} v={v} open={open} setPassword={setPassword} queue={v.running ? undefined : toQueue} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
               ) : (
                 <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} back={toQueue} add={app.queue && addsJobs(v, !!app.start) ? toQueue : undefined} applied={() => go("/applications")} />
               )}

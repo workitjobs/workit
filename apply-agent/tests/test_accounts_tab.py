@@ -269,7 +269,8 @@ def test_the_windows_bridge_gives_the_tabs_view_password_and_refusals():
     assert PASSWORD not in json.dumps(app.account_password("evil.wd1.myworkdayjobs.com"))
     assert app.choose_password("short1!A") == {"error": f"Use {RULE}."} and keychain.password(CHOSEN) is None
     assert app.general_password() == {"error": "No general job-site password is set yet."}
-    assert "said" in app.choose_password("Fake!Chosen7xQ")
+    assert "Auto Apply can start now" in app.choose_password("Fake!Chosen7xQ")["said"]
+    assert "can start now" not in app.choose_password("Fake!Chosen7xQ")["said"]  # it could before
     assert app.general_password() == {"password": "Fake!Chosen7xQ"}
     assert "error" in bridge(None).accounts()  # a window given no accounts shows none
 

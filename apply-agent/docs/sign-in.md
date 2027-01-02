@@ -461,7 +461,10 @@ general job-site password.
     it (`accounts.NO_GENERAL`), and nothing is saved. The app's Start runs
     nothing until it is set (`AccountsTab.unready`, `Bridge.start`; links
     sent in wait, and the window says why, round 13 of the review), and
-    Application Info marks its part "Required". A keychain that can't be
+    Application Info marks its part "Required". The student learns it
+    before the first start (KAN-860): the setup's last screen and the Queue
+    say it (`Bridge.status`'s `unready`), each with a Set Password button
+    that opens the field, as the refusal has. A keychain that can't be
     read at Start stops no run: a sign-in that needs it says why. The
     same password then goes to every new account, so a site that leaks
     one leaks it for each site made with it; Job-Site Accounts changes

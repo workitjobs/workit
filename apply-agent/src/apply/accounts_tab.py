@@ -34,9 +34,10 @@ from apply.keychain import CHOSEN, NEW_EMAIL
 from apply.tracker import EmployerAccount, account_at, account_site
 
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
-# Start's answer while no general job-site password is set (AccountsTab.unready).
-NO_GENERAL_YET = ("Set your general job-site password first, in Auto Apply, under Application Info. Auto Apply makes "
-                  "each new job-site account with it.")
+# Start's answer while no general job-site password is set (AccountsTab.unready), and the Queue's notice before it. The
+# page knows it by its first words (view.ts's passwordMissing) and puts Set Password beside it.
+NO_GENERAL_YET = ("Auto Apply needs your general job-site password before it can start. It makes each new job-site "
+                  "account with it. Set it in Application Info, under Job-Site Sign-Up.")
 
 
 class AccountsTab:
@@ -145,10 +146,11 @@ class AccountsTab:
         if not isinstance(password, str) or (why := broken_rule(password)):
             raise Refused(why if isinstance(password, str) else "Not a password.", 400)
         try:
+            first = self._keychain.password(CHOSEN) is None
             self._keychain.save(CHOSEN, password)
         except RuntimeError:
             raise Refused(f"Apply did not save the password. Unlock {os_words.keychain()} and try again.", 502) from None
-        return "Saved. Apply uses this password for each new account. Accounts made before keep their own."
+        return f"Saved.{' Auto Apply can start now.' if first else ''} Apply uses this password for each new account. Accounts made before keep their own."
 
     def change(self, site: object, password: object) -> str:
         """Save the password Lisul uses now on the listed account at `site`: one he set on the site itself (a reset,

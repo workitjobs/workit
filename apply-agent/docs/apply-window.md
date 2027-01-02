@@ -1635,6 +1635,12 @@ for a student, not from `dashboard_page.py`.
   also had notices for written questions waiting and for closed postings
   in the queue; they are not here, since `Bridge.queue` lists only open
   postings and counts no questions.
+- **The general job-site password missing** (`passwordMissing`,
+  `PasswordNotice`, KAN-860) is the other notice with a button: Set Password
+  opens Application Info on Job-Site Sign-Up, on the Queue (said there
+  before any start) and beside a refusal on Find jobs. It opens the window's own page
+  even where the website's is shown, whose Application Info has no such
+  field. A line that names a place in the window gets a button to it.
 - **A narrow window, Linux's only** (KAN-860). A tiling desktop gives the
   window a half or a third of a screen and the app cannot refuse, so its
   smallest width there is 320 px, and 900 px on a Mac and Windows

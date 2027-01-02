@@ -31,8 +31,8 @@ import { useFolds } from "../../../frontend/src/shared-ui/table-group.tsx";
 import { TabButtons } from "../../../frontend/src/shared-ui/tabs.tsx";
 import type { App, UpNext } from "./bridge.ts";
 import { type Acts, FilterRow, KINDS, More, nameOf, NO_FILTERS, QueueTable, type Row, rowsOf, sectionsOf, sortRows, startable, StopAsk, filterRows, linkOf, type Sort, useEnding, useGroupBy } from "./queue-table.tsx";
-import { ChromeNotice, Logo, useNow } from "./ui.tsx";
-import { AI_UP, chromeMissing, joinedWords, notStarted, STARTING_WAIT, type View } from "./view.ts";
+import { ChromeNotice, Logo, PasswordNotice, useNow } from "./ui.tsx";
+import { AI_UP, chromeMissing, joinedWords, notStarted, passwordMissing, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
 export type Tab = "queue" | "info" | "accounts";
@@ -124,8 +124,8 @@ function useUpNext(app: App): [UpNext[] | Error | null, () => void] {
 }
 
 // `find` opens the Jobs page, where a window that reads matches picks jobs. `say` shows a line in the toast, with an
-// Undo when it is given one.
-export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, "remove"> & { v: View; app: App; find?: () => void; looking: boolean; warn: boolean; say: (line: string, undo?: () => void) => void }) {
+// Undo when it is given one. `setPassword` opens the general job-site password's field.
+export function Queue({ v, app, find, setPassword, looking, warn, say, ...acts }: Omit<Acts, "remove"> & { v: View; app: App; find?: () => void; setPassword?: () => void; looking: boolean; warn: boolean; say: (line: string, undo?: () => void) => void }) {
   const now = useNow();
   const [look, setLook] = useLook();
   const [groupBy, setGroupBy] = useGroupBy();
@@ -133,7 +133,8 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
   const [up, read] = useUpNext(app);
   // Why the last run couldn't start or stopped: it ends with the window's page loaded again, here.
   const [ended, setEnded] = useState("");
-  useEffect(() => void app.status?.().then((s) => setEnded(s.said && said(s.said)), () => {}), [app]);
+  const [unready, setUnready] = useState(""); // why no run can start yet, said before the first start
+  useEffect(() => void app.status?.().then((s) => (setEnded(s.said && said(s.said)), setUnready(s.unready ?? "")), () => {}), [app]);
   const [filters, setFilters] = useState(NO_FILTERS);
   const [sort, setSort] = useState<Sort>("queue");
   const rows = rowsOf(v, Array.isArray(up) ? up : [], now);
@@ -176,7 +177,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
     }, STARTING_WAIT);
     return () => ((live = false), clearTimeout(timer));
   }, [started, v.running, app]);
-  const stopped = why || (!v.running && ended);
+  const stopped = why || (!v.running && ended) || unready;
 
   // Remove, for any rows (the picks' bar, a row's ⋯, Posting Closed's Remove All): a form being filled or held stops
   // (its form closes, nothing is submitted: asked first), a job of the run not started leaves the run, and a job of the
@@ -226,7 +227,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
       {/* The notices over the queue, in the website's amber band: what stops a run, or waits on the student. */}
       <div className="mb-4 flex flex-col gap-3 empty:hidden">
         {warn && <Notice Icon={WarningIcon}>{AI_UP}</Notice>}
-        {stopped && (chromeMissing(stopped) ? <ChromeNotice line={stopped} /> : <Notice Icon={WarningIcon}>{stopped}</Notice>)}
+        {stopped && (chromeMissing(stopped) ? <ChromeNotice line={stopped} /> : passwordMissing(stopped) ? <PasswordNotice line={stopped} set={setPassword} /> : <Notice Icon={WarningIcon}>{stopped}</Notice>)}
         {v.stopped.length > 0 && (
           <Notice
             Icon={WarningIcon}

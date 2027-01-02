@@ -20,7 +20,7 @@ import { Button, cx } from "./ui.tsx";
 // card's part, and where on WorkIt its facts change. It opens on the first, as the website's does (2026-12-01; the
 // Answer Bank led it until then). Job-Site Sign-Up is where the website has Workday Sign-Up, and is the window's own.
 const BANK = "answer-bank";
-const SIGN_UP = "sign-up";
+export const SIGN_UP = "sign-up";
 const PARTS: { key: string; label: string; Icon: Icon; cards: CardKey[]; where: string }[] = [
   { key: "work-authorization", label: "Work Authorization", Icon: StampIcon, cards: ["work-authorization"], where: "Application Info" },
   { key: "self-identification", label: "Self-Identification", Icon: UserFocusIcon, cards: ["self-identification"], where: "Application Info" },
@@ -32,9 +32,10 @@ const PARTS: { key: string; label: string; Icon: Icon; cards: CardKey[]; where: 
   { key: "experience", label: "Education & Work", Icon: GraduationCapIcon, cards: ["education", "experience"], where: "Experiences" },
 ];
 
-export function AnswersPage({ bridge }: { bridge: Bridge }) {
+// `opens`: the part to open on, for a button that leads to it (Set Password); none, the first.
+export function AnswersPage({ bridge, opens = "" }: { bridge: Bridge; opens?: string }) {
   const [view, setView] = useState<BankView | Error | null>(null);
-  const [picked, setPicked] = useState(PARTS[0].key);
+  const [picked, setPicked] = useState(opens || PARTS[0].key);
   const [toTop] = useState(() => topOnSwitch(window));
   useLayoutEffect(() => toTop(picked), [toTop, picked]);
   const [reading, setReading] = useState(false);
