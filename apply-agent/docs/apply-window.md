@@ -890,6 +890,14 @@ for a student, not from `dashboard_page.py`.
   page), a captcha's Chrome only. The Queue tab's pictures open it too; a captcha's
   opens to say so, with Open in Chrome. `_InProcess` gives `/input` the window's Origin: without it
   every press was refused in the app's window (2026-11-15 to 2026-11-29).
+  **What it says is `view.liveSays`'s** (KAN-860): a form that waits for an
+  answer, a sign-in or a code says so, with the button that leads to its
+  to-do; "Click and type in the form" only over a picture; and after 5 s with
+  none, that it can't be shown, with Open in Chrome on a held form. No key
+  goes to a form with no picture. Off the Mac the pictures are Chrome's own
+  (the worker extension's screencast, then `captureVisibleTab`), and Chrome
+  draws none of a window the desktop doesn't show (Linux: `linux_desktop.md`,
+  L10).
   **A form's tab comes forward before it takes a press** (`front`): a plain
   Worker that holds a form and fills the next has both as tabs, and only the
   one that shows has new frames. A press on an old picture would land on
@@ -1622,7 +1630,8 @@ for a student, not from `dashboard_page.py`.
   nothing is left to do, the home page says how many applications this
   run submitted (`submittedLine`, not the student's earlier ones from
   WorkIt) with a link to Applied. Watch's blank screen says "It can take a
-  minute the first time."
+  minute the first time.", and after 5 s (`SCREEN_LATE_MS`) that WorkIt
+  can't show a picture of this form (the live view, above).
 - **The Approve card stays (decided, stories 16 and 17)**,
   though no Hold reaches a Student run yet: a rehearsal maps Held to ready.
 - **Didn't go through (KAN-873).** A failed or skipped job (not eligible,

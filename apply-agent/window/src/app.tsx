@@ -330,7 +330,7 @@ export function App({ bridge }: { bridge: Bridge }) {
             )}
           </div>
         </RailSidebarProvider>
-        {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
+        {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} answer={() => (setLooking(""), open(looked.key))} fail={setToast} />}
         {toast && (
           <div role="alert" className="rise fixed right-4 bottom-4 z-40 flex items-center gap-4 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">
             {toast}

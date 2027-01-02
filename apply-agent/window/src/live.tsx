@@ -8,15 +8,21 @@ import type { App, Bridge, Input, Replied } from "./bridge.ts";
 import { uploads } from "./cards.tsx";
 import { point, typed } from "./live-view.ts";
 import { Button, Logo } from "./ui.tsx";
-import { type Job, LIVE_CAPTCHA, LIVE_FIX, LIVE_SLOW, LIVE_WATCH, WAITING_FOR_SCREEN } from "./view.ts";
+import { type Job, LIVE_SLOW, liveSays, SCREEN_LATE_MS } from "./view.ts";
 
 const BUTTONS = ["left", "middle", "right"] as const;
 
-type Props = { job: Job; control: boolean; bridge: Bridge; frames: NonNullable<App["frames"]>; close: () => void; fail: (message: string) => void };
+type Props = { job: Job; control: boolean; bridge: Bridge; frames: NonNullable<App["frames"]>; close: () => void; answer: () => void; fail: (message: string) => void };
 
-export function LiveForm({ job, control, bridge, frames, close, fail }: Props) {
+export function LiveForm({ job, control, bridge, frames, close, answer, fail }: Props) {
   const tile = job.worker!;
   const shot = useFrames(tile, frames);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), SCREEN_LATE_MS);
+    return () => clearTimeout(timer);
+  }, [tile]);
+  const says = liveSays(job, !!shot, late);
   const image = useRef<HTMLImageElement>(null);
   const area = useRef<HTMLTextAreaElement>(null); // takes the keys, a paste and an accent's two, over the form
   const [menu, setMenu] = useState<{ menu: NonNullable<Replied["menu"]>; x: number; y: number } | null>(null);
@@ -33,7 +39,7 @@ export function LiveForm({ job, control, bridge, frames, close, fail }: Props) {
   useEffect(() => {
     if (control) focus();
     else setMenu(null);
-  }, [control]);
+  }, [control, !!shot]);
   const at = (e: { clientX: number; clientY: number }) => point(e, image.current!.getBoundingClientRect());
 
   // Escape leaves, wherever the focus is (the box's own keys stop at the box).
@@ -125,14 +131,19 @@ export function LiveForm({ job, control, bridge, frames, close, fail }: Props) {
         <Logo company={job.company} src={job.source} size="md" />
         <div className="min-w-0 flex-1">
           <div className="truncate font-semibold">{[job.company, job.role].filter(Boolean).join(" · ")}</div>
-          <p className="truncate text-detail text-ink-meta">{control ? LIVE_FIX : job.ask === "captcha" ? LIVE_CAPTCHA : LIVE_WATCH}</p>
+          <p className="truncate text-detail text-ink-meta">{says.line}</p>
         </div>
         {(job.held || job.ask === "captcha") && (
           <Button onClick={() => bridge.open(tile).catch((e: Error) => fail(e.message))}>
             Open in Chrome <ArrowSquareOutIcon className="size-4" />
           </Button>
         )}
-        <Button tone="primary" onClick={close}>
+        {says.answer && (
+          <Button tone="primary" onClick={answer}>
+            {says.answer}
+          </Button>
+        )}
+        <Button tone={says.answer ? "secondary" : "primary"} onClick={close}>
           <XIcon className="size-4" /> Done
         </Button>
       </header>
@@ -150,7 +161,7 @@ export function LiveForm({ job, control, bridge, frames, close, fail }: Props) {
             onContextMenu={(e) => e.preventDefault()}
           />
         ) : (
-          <p className="text-ink-meta">{WAITING_FOR_SCREEN}</p>
+          <p role="status" className="max-w-prose text-center text-ink-meta">{says.blank}</p>
         )}
         {menu && image.current && (
           <ul role="listbox" aria-label="Choices" style={place(image.current, menu)} className="absolute z-10 max-h-1/2 max-w-4/5 min-w-44 overflow-auto rounded-card border border-border bg-panel p-1.5 shadow-lift">
@@ -175,7 +186,7 @@ export function LiveForm({ job, control, bridge, frames, close, fail }: Props) {
             ))}
           </ul>
         )}
-        {control && (
+        {control && shot && ( // no key goes to a form the student can't see
           <textarea
             ref={area}
             aria-label="Typing here goes to the form"

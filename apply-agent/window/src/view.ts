@@ -637,6 +637,34 @@ export const NO_FORM_OPEN = "No form is open for this one.";
 export const LIVE_WATCH = "Just watching. WorkIt is filling this form.";
 export const LIVE_CAPTCHA = "This form has a captcha. Open it in Chrome and do it there: only you can.";
 export const LIVE_FIX = "Click and type in the form. Nothing is sent unless you press the form's own Submit.";
+export const LIVE_NOT_SENT = "Nothing is sent unless you press the form's own Submit.";
+// How long the live view waits for a form's first screen before it says none came (KAN-860). Chrome draws no picture of
+// a window the desktop doesn't show, as Sway does to one on another workspace, and WorkIt can't tell that from a slow
+// start: the line says what the student can do, and a screen that comes later still shows.
+export const SCREEN_LATE_MS = 5000;
+const NO_SCREEN = "WorkIt can't show a picture of this form right now. On some computers it never can.";
+
+// A to-do the student answers on its own card, not on the form, as the live view says it.
+const WAITS: Partial<Record<Ask, string>> = {
+  question: "needs an answer from you.",
+  "sign-in": "needs you to sign in.",
+  code: "needs the code it sent you.",
+};
+
+// What the live view says over a form (live.tsx): its line, the button that leads to what waits on the student, if any,
+// and what stands in place of a picture that hasn't come (`late`: SCREEN_LATE_MS passed). It said "Click and type in the
+// form" over a blank view, of a form that had stopped for a question (KAN-860).
+export function liveSays(job: Job, seen: boolean, late: boolean): { line: string; answer?: string; blank: string } {
+  const control = fixes(job);
+  const waits = job.ask && WAITS[job.ask];
+  const line = waits ? `${job.company || "This form"} ${waits}`
+    : job.ask === "captcha" ? LIVE_CAPTCHA
+    : !control ? LIVE_WATCH
+    : seen ? LIVE_FIX : LIVE_NOT_SENT;
+  const next = job.held || job.ask === "captcha" ? "Open it in Chrome to see it." : "WorkIt is still filling it, and will ask here if it needs you.";
+  return { line, answer: waits ? opensFor(job) : undefined, blank: late ? `${NO_SCREEN} ${next}` : WAITING_FOR_SCREEN };
+}
+
 export const LIVE_SLOW = "This view is slow. For a smooth one, turn on WorkIt in System Settings, Privacy & Security, Screen & System Audio Recording. Then open the app again.";
 // Asked before a form is closed whose Submit the job site never confirmed.
 export const MAYBE_SENT = "You pressed Submit on this one, and the job site never confirmed it. It may have been sent. Close its form?";

@@ -2051,3 +2051,44 @@ def test_the_answers_page_keeps_an_open_edit_hides_self_identification_and_undoe
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         browser.close()
     assert errors == []
+
+
+def test_watch_says_when_no_picture_can_come_and_leads_to_the_question_that_waits(monkeypatch):
+    """Fault: on a desktop where Chrome draws no picture of the form, Watch says "Waiting for the form's screen" for
+    ever; and over a form stopped for a question it says to type in the form, with no way to the question (KAN-860)."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    errors = []
+
+    class NoPicture(OneFrame):
+        def frame(self, worker, tab=None):
+            return None
+
+        def wait(self, worker, after, timeout, tab=None):
+            return None, after
+
+    with Dashboard(1, NoPicture(), serve=False) as board, sync_playwright() as playwright:
+        board.run(mode="rehearsal")
+        board.update(0, company="Acme", role="Intern", status="filling", posting_url="https://j/1")
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in ("request", "frames") else
+                             {"queue": [], "applied": []}.get(name, NOTHING.get(name, {})))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        rail(page, "Auto Apply").click(timeout=5000)
+        page.click("text=Watch >> nth=0")
+        form = page.get_by_role("dialog")
+        form.get_by_text("WorkIt can't show a picture of this form").wait_for(timeout=9000)
+        board.update(0, status="missing fact", again=True, missing=["Which city?"], why="Which city?")
+        form.get_by_text("Acme needs an answer from you.").wait_for(timeout=5000)
+        assert form.get_by_text("Click and type in the form").count() == 0
+        form.get_by_role("button", name="Answer 1 Question").click()
+        form.wait_for(state="detached", timeout=5000)
+        page.wait_for_selector("h2:has-text('Which city?')", timeout=5000)
+        browser.close()
+    assert errors == []

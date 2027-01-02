@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, sourceOf, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, PUTTING, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
+import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, liveSays, SCREEN_LATE_MS, sourceOf, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, PUTTING, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -606,6 +606,26 @@ test("what we filled groups the answers worth a glance first, in their order, th
   ]);
   assert.deepEqual(rest.map((r) => r.question), ["First Name", "Heard from?"]);
   assert.deepEqual(filledIn(job({ tone: "ready" })), { look: [], rest: [] });
+});
+
+test("the live view says what waits on the student, and that no picture can come", () => {
+  // Fault: a form stopped for a question read "Click and type in the form" over a view that stayed blank for 89 s, with
+  // no word of the question and no way to it (KAN-860).
+  const live = (more: Partial<Job>, seen: boolean, late: boolean) => liveSays({ ...base, source: { tone: "ready" }, ...more } as Job, seen, late);
+  const base = { key: "k", company: "Acme", role: "Intern", worker: 0 };
+  const asked = live({ held: true, ask: "question", source: { tone: "ready", questions: ["City?"] } as Job["source"] }, false, true);
+  assert.equal(asked.line, "Acme needs an answer from you.");
+  assert.equal(asked.answer, "Answer 1 Question");
+  assert.match(asked.blank, /can't show a picture.*Open it in Chrome/);
+  assert.match(live({ status: "filling" }, false, false).blank, /^Waiting for the form's screen/);
+  const filling = live({ status: "filling" }, false, true);
+  assert.match(filling.blank, /can't show a picture.*still filling/);
+  assert.doesNotMatch(filling.blank, /Chrome/); // no button opens one that is still filling
+  assert.equal(filling.line, "Just watching. WorkIt is filling this form.");
+  assert.doesNotMatch(live({ held: true, ask: "submit" }, false, false).line, /Click and type/);
+  assert.match(live({ held: true, ask: "submit" }, true, true).line, /^Click and type in the form/);
+  assert.equal(live({ held: true, ask: "submit" }, true, true).answer, undefined);
+  assert.ok(SCREEN_LATE_MS <= 10_000);
 });
 
 test("only an answer that can end an application says where it came from", () => {

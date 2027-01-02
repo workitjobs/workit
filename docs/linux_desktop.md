@@ -360,7 +360,14 @@ all five rows.** On NixOS the link failed as first packaged (L15).
   `linux_desktop.trust_the_systems_authorities` names the distro's own file
   in `SSL_CERT_FILE` as the app starts. Not yet checked in a packaged build.
 - **Tiles:** `plain/window_capture.mode` is "extension" off the Mac, as on
-  Windows: nothing to do.
+  Windows: the worker extension takes the pictures, and Chrome must draw the
+  Worker's window for one to come. On NixOS with Sway none came in 89 s of
+  Watch, and the Record's own picture was empty (2026-12-26). The likely
+  cause, not yet proven: Sway sends no frames to a window on another
+  workspace, so Chrome draws nothing. Watch now says so after 5 s, and leads
+  to Chrome or to the question that waits (`apply-window.md`, the live view).
+  A real picture there is still open: it needs a change in the worker
+  extension or in where the Worker's window opens.
 
 ### L11. The build (KAN-1097)
 
