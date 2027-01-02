@@ -72,13 +72,14 @@ export type Stage = "waiting" | "planning" | "needs facts" | "writing" | "checki
 export type Writing = { name: string; label: string; stage: Stage; used?: boolean; text?: string };
 
 // One answer on the filled form, as Apply lists it: where it came from (the student's profile, their own saved answer,
-// one WorkIt wrote, or the form itself: a value WorkIt never put there), and what of it is worth a glance before Submit (worker.topic).
+// one WorkIt wrote, none of these (guessed: the profile doesn't say), or the form itself: a value WorkIt never put
+// there), and what of it is worth a glance before Submit (worker.topic).
 export type Filled = {
   question: string;
   answer: string;
-  from: "profile" | "saved" | "written" | "form";
+  from: "profile" | "saved" | "written" | "guessed" | "form";
   kind?: string; // the field's: "text", "textarea", "select", "multi_select", "file"...
-  topic?: "legal" | "eeo" | "school" | "pay" | "file" | "";
+  topic?: "legal" | "work" | "eeo" | "school" | "pay" | "file" | "";
 };
 
 // What names a queued job, one shape wherever it shows (dashboard.QUEUED_JOB): its WorkIt job's company and title

@@ -1538,11 +1538,21 @@ for a student, not from `dashboard_page.py`.
   (`worker._Planned.listed`), the student's own in the window or on the
   held form too once it is on the form (`worker.with_answer`). **Only the answers, never where each came
   from** (the user's call, 2026-12-16): a "Your profile" line under each
-  told the student nothing to act on. The ones worth a glance come first,
+  told the student nothing to act on. **But an answer that can end an
+  application says its source** (`sourceOf`, KAN-860): a "No" to "Are you
+  able to work from our office?" was behind "Show the other 7 answers",
+  and nothing said the student's profile never gave it. These are the
+  topics `legal` and `work`, told by the fact the engine's rule answers
+  the question from (`fill_engine.asks_for`: `logistics.*`,
+  `work_authorization.*`), not by a list of words here. `guessed` is an
+  answer whose fact the profile lacks: the engine answers an optional
+  Yes/No of that kind No. A question the engine has a rule for but no
+  fact ("Are you based in this city?") has no such topic. The ones worth a glance come first,
   in groups named for what they are, in this order: Not filled by WorkIt (a
   value the form put in itself or the student typed during the fill, which
   is the one source the list names, so nothing the form sends goes unsaid:
-  `held-forms.md`, KAN-860), Written answers (what WorkIt wrote), Work authorization, Demographics, Education, Pay, Files
+  `held-forms.md`, KAN-860), Written answers (what WorkIt wrote), Work authorization,
+  Location and availability, Demographics, Education, Pay, Files
   (`worker.topic`); the rest are behind "Show the other N answers", as
   Other answers. Each group is a list with hairlines, never a box per
   answer: the question in `ink-meta`, the answer beside it in `ink` at

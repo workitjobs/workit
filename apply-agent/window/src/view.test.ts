@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, PUTTING, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
+import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, sourceOf, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, PUTTING, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -591,6 +591,8 @@ test("what we filled groups the answers worth a glance first, in their order, th
     { question: "Heard from?", answer: "WorkIt", from: "saved", kind: "select", topic: "" },
     { question: "Veteran?", answer: "No", from: "profile", kind: "select", topic: "eeo" },
     // Fault: a value the form put in itself read as one of WorkIt's answers, or sat behind "Show the other" (KAN-860).
+    // Fault: a No that can end the application sat behind "Show the other 7 answers" (KAN-860).
+    { question: "Able to work from our office?", answer: "No", from: "guessed", kind: "select", topic: "work" },
     { question: "Other website", answer: "https://sam.example", from: "form", kind: "text", topic: "" },
   ];
   const { look, rest } = filledIn(job({ tone: "ready", answers }));
@@ -598,11 +600,22 @@ test("what we filled groups the answers worth a glance first, in their order, th
     ["Not filled by WorkIt", ["Other website"]],
     ["Written answers", ["Why us?"]],
     ["Work authorization", ["Sponsorship?"]],
+    ["Location and availability", ["Able to work from our office?"]],
     ["Demographics", ["Gender", "Veteran?"]],
     ["Files", ["Resume"]],
   ]);
   assert.deepEqual(rest.map((r) => r.question), ["First Name", "Heard from?"]);
   assert.deepEqual(filledIn(job({ tone: "ready" })), { look: [], rest: [] });
+});
+
+test("only an answer that can end an application says where it came from", () => {
+  // Fault: a No the profile never gave read as the student's own; or every answer had a source under it again.
+  const row = { question: "Able to work from our office?", answer: "No", kind: "select", topic: "work" } as const;
+  assert.match(sourceOf({ ...row, from: "guessed" }) ?? "", /profile doesn't say/);
+  assert.equal(sourceOf({ ...row, from: "profile" }), "From your WorkIt profile");
+  assert.equal(sourceOf({ ...row, topic: "legal", from: "saved" }), "Your own answer");
+  assert.equal(sourceOf({ ...row, topic: "", from: "guessed" }), undefined);
+  assert.equal(sourceOf({ ...row, topic: "school", from: "profile" }), undefined);
 });
 
 test("a long answer is cut at a word with Show more, and a short one is left whole", () => {

@@ -351,7 +351,7 @@ export const submitNotes = (s: Shown) => [s.no_ai && AI_OFF, aiReview(s)].filter
 
 // Why an answer is worth a glance before Submit, most first, each the name of its group: a value the form holds that
 // WorkIt never put there (Lever fills some from the resume it reads: KAN-860), what WorkIt wrote, then work
-// authorization and sponsorship, demographics, school and graduation, pay, and the files attached. A wrong one of these
+// authorization and sponsorship, where and when the student can work, demographics, school and graduation, pay, and the files attached. A wrong one of these
 // is what an employer reads first; the rest (a name, a phone number) comes straight from the student's profile. A name
 // says what the answers are, never where they came from (the user's call, 2026-12-16), but for the first: no one showed
 // the student that value.
@@ -359,11 +359,22 @@ const GLANCE: [(a: Filled) => boolean, string][] = [
   [(a) => a.from === "form", "Not filled by WorkIt"],
   [(a) => a.from === "written", "Written answers"],
   [(a) => a.topic === "legal", "Work authorization"],
+  [(a) => a.topic === "work", "Location and availability"],
   [(a) => a.topic === "eeo", "Demographics"],
   [(a) => a.topic === "school", "Education"],
   [(a) => a.topic === "pay", "Pay"],
   [(a) => a.topic === "file" || a.kind === "file", "Files"],
 ];
+
+// Where an answer that can end an application came from (work authorization, a move, on-site days): said under it, as
+// the student must know whether it is theirs (KAN-860). Every other answer stays without one (the user's call,
+// 2026-12-16), and one under a group that names its source already says it.
+const SOURCES: Partial<Record<Filled["from"], string>> = {
+  profile: "From your WorkIt profile",
+  saved: "Your own answer",
+  guessed: "Your WorkIt profile doesn't say, so WorkIt picked this. Check it.",
+};
+export const sourceOf = (a: Filled) => (a.topic === "legal" || a.topic === "work" ? SOURCES[a.from] : undefined);
 
 export type Group = { name: string; rows: Filled[] }; // the answers worth a glance for one reason, under its name
 

@@ -316,6 +316,9 @@ class Plan:
     # Each attestation, certification or signature question, by name: its exact wording (KAN-676). Never answered,
     # by the plan, the Answer bank, Claude fill or the essay writer: Lisul ticks or signs it ("Yours to tick").
     attestations: dict[str, str] = field(default_factory=dict)
+    # Where each answer came from, by name: "profile", "student", "saved", or "guessed" (a policy set it, or the profile
+    # has no such fact: a Yes/No is then No).
+    sources: dict[str, str] = field(default_factory=dict)
     # Each attestation the attest_from_sources policy's rules settled from the profile's facts, by name: that fact
     # (KAN-761). The plan answers it with the form's affirmative option; it goes on the Check before Submit list.
     attested: dict[str, str] = field(default_factory=dict)
@@ -443,7 +446,7 @@ def plan(questions: QuestionSet, posting: Posting, profile: ApplicantProfile, ba
         banked=result["banked"], accepted=accepted, blanks=blanks,
         sections=dict(result.get("sections") or {}), filed=dict(result.get("filed") or {}),
         waiting=dict(result.get("waiting") or {}), attestations=dict(result.get("attestations") or {}),
-        attested=dict(result.get("attested") or {}),
+        attested=dict(result.get("attested") or {}), sources=dict(sources),
         optional=list(result.get("optional") or []),
     )
 
@@ -499,6 +502,16 @@ def list_pick(profile: ApplicantProfile, posting: Posting, question: Question, a
     profile holds (remember's bank case); None when it is a fact, or an answer kept by its wording."""
     change = call_without_page("remember", question, posting, _facts(profile), profile.policies(), answer, questions=[question])
     return tuple(change["options"]) if "options" in change else None
+
+
+def asks_for(question: Question, posting: Posting) -> str:
+    """The profile's fact the engine's rule for `question` answers it from ("logistics.onsite_5_days_ok"), which is
+    the engine's own word on what the question asks; "" where no rule names one. It is where an answer to it would be
+    saved by a profile with no facts (remember). A bare date ("Work Experience 1 / Start date") says nothing of what
+    it is for: a job's start is no answer on when the student can start."""
+    if context_free(question.label.rsplit(" / ", 1)[-1]):
+        return ""
+    return str(call_without_page("remember", question, posting, {}, {}, "", questions=[question]).get("fact") or "")
 
 
 def context_free(label: str) -> bool:

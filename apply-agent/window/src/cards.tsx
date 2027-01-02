@@ -7,7 +7,7 @@ import type { App, Bridge, Upload } from "./bridge.ts";
 import { Report } from "./report.tsx";
 import { said } from "./words.ts";
 import { Button, Logo, Select, cx, pressed } from "./ui.tsx";
-import { type Asked, autoLeft, FIX_IN_FORM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Group, type Job, type Sent, AI_OFF, answerOf, asking, checks, clip, fileIn, filledIn, openLabel, reuse, SAVED, UNTAKEN, sends, submitNotes, toCheck, wantedFields } from "./view.ts";
+import { type Asked, autoLeft, FIX_IN_FORM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Group, type Job, type Sent, AI_OFF, answerOf, asking, checks, clip, fileIn, filledIn, openLabel, reuse, SAVED, sourceOf, UNTAKEN, sends, submitNotes, toCheck, wantedFields } from "./view.ts";
 
 // `look` opens a form's live view (live.tsx), in a window that has one: Fix here, over a form held for the student.
 type Props = { job: Job; bridge: Bridge; app: App; at: number; of: number; skip?: () => void; look?: (job: Job) => void; fail: (message: string) => void };
@@ -679,7 +679,8 @@ function Check(props: Props) {
 }
 
 // "What we filled": every answer on the form, the ones worth a glance first, in groups under what they are. Only the
-// answers: where each came from is not the student's to sort through (the user's call, 2026-12-16). Open at first, so
+// answers: where each came from is not the student's to sort through (the user's call, 2026-12-16), but for one that can
+// end the application (view.ts' sourceOf). Open at first, so
 // the student sees it before they submit; the rest of the answers are one press away, as a group of their own.
 function WhatWeFilled({ job }: Props) {
   const { look, rest } = filledIn(job.source);
@@ -733,12 +734,14 @@ function Answer({ row, files }: { row: Filled; files?: Sent[] }) {
   const [more, setMore] = useState(false);
   const short = clip(row.answer);
   const long = short.cut || row.answer.length > 80;
+  const source = sourceOf(row);
   const file = row.kind === "file" || row.topic === "file" ? fileIn(files, `${row.question} ${row.answer}`) : undefined;
   return (
     <div className={cx("grid gap-x-6 gap-y-1 py-2.5", !long && "@xl/filled:grid-cols-5")}>
       <dt className="col-span-3 text-ink-meta">{row.question}</dt>
       <dd className="col-span-2 min-w-0">
         <p className={cx("text-ink", long ? "whitespace-pre-line" : "font-semibold break-words")}>{more ? row.answer : short.text}</p>
+        {source && <p className={cx("text-detail", row.from === "guessed" ? "text-warning-deep" : "text-ink-meta")}>{source}</p>}
         {short.cut && (
           <Button type="button" tone="link" size="sm" className="-ml-3" onClick={() => setMore(!more)}>
             {more ? "Show less" : "Show more"}

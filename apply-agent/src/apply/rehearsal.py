@@ -1543,7 +1543,7 @@ def _filled_in(page, field: str, asked: list[str], answer: "str | Path", adapter
     done.missing = tuple(q for q in done.missing if q not in asked)
     done.filled += 1
     _record_again(done, field, answer, adapters)
-    done.listed = with_answer(done.listed, done.questions, field, answer)
+    done.listed = with_answer(done.listed, done.questions, field, answer, done.posting)
     adapters.board.update(n, status=done.outcome, filled=done.filled, missing=list(done.missing), files=done.files,
                           answers=list(done.listed), line=done.line(), why=one_line(done.why))
     # After the tile says so: told first, the window had a moment with the answer neither on its way nor on the form.

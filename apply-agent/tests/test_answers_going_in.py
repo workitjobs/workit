@@ -130,7 +130,7 @@ def test_the_windows_board_hears_how_each_answer_went(monkeypatch):
         [(question, text)] = window.answered(0)
         monkeypatch.setattr(rehearsal, "_engine_fill", lambda *a: took)  # noqa: B023
         done = SimpleNamespace(posting=SimpleNamespace(company="Acme", url=URL, id="1"), title="", missing=("City",), filled=3,
-                               files=[], outcome=READY, why="", saved=None, line=lambda: "", warning=lambda: "",
+                               files=[], questions=(), listed=(), outcome=READY, why="", saved=None, line=lambda: "", warning=lambda: "",
                                wrong=lambda: False, holding=lambda: "")
         rehearsal._fill_answer(SimpleNamespace(title=lambda: "Form", url=URL), question, text, SimpleNamespace(board=window),
                                None, 0, done, lambda line: None)
