@@ -50,6 +50,8 @@ export type Shown = {
   choices?: Record<string, Choice>;
   required?: Record<string, boolean>;
   planned?: Record<string, string>;
+  putting?: boolean; // an answer given in the window is on its way onto the form, or the form is about to go on with it
+  untaken?: string[]; // the questions whose answer the form wouldn't take: asked again, each with what the student wrote
   only_here?: string[]; // the questions whose answers are kept for this form alone
   essays?: { question: string; text: string }[];
   written?: { name: string; label: string }[]; // each answer the AI wrote on the form, marked there (regenerate.form_of)
@@ -98,7 +100,7 @@ export type Run = {
   mode?: string; // "rehearsal" while a run goes; none on the idle board
   queued?: number;
   waiting?: Waiting[]; // the links not started yet, named as the queue named them
-  starting?: Waiting[]; // the links a Start just took, until its run has a board of its own
+  starting?: Waiting[]; // the links a Start just took, until its run has a board of its own; then each link opening, till its tile shows it
   later?: Waiting[]; // the links that wait for this run to end, and start the next one
   paused?: boolean; // paused until a developer's own usage limit (Claude's) resets
   reason?: string; // why it's paused: "usage cap"

@@ -496,6 +496,14 @@ class Board(Protocol):
         open form to be filled with; each is given once."""
         ...
 
+    def filled(self, worker: int, questions: Iterable[str]) -> None:
+        """The answers to `questions`, given by `answered`, are on Worker `worker`'s form now."""
+        ...
+
+    def untaken(self, worker: int, question: str) -> None:
+        """Worker `worker`'s form wouldn't take the answer to `question`: the window asks it again."""
+        ...
+
     def file_given(self, worker: int) -> None:
         """Claude gave Worker `worker`'s page the file it asked for, so the
         window stops asking Lisul for one."""
@@ -597,6 +605,12 @@ class NoBoard:
 
     def answered(self, worker: int) -> list[tuple[str, str]]:
         return []
+
+    def filled(self, worker: int, questions: Iterable[str]) -> None:
+        pass
+
+    def untaken(self, worker: int, question: str) -> None:
+        pass
 
     def resumed(self, worker: int) -> bool:
         return False
@@ -750,6 +764,11 @@ class Dashboard:
         # The Workers whose paused form had its last question answered in the window, by its posting: it goes on by
         # itself once those answers are on the page, as if he pressed Resume (KAN-981).
         self._answered_all: dict[int, str] = {}
+        # Each answer on its way onto a Worker's open form, by its question, from its Save till Apply says how it went
+        # (filled, untaken), and the Workers whose paused form was told to go on and doesn't fill yet: the tile says
+        # `putting`, so the window keeps the job in view as one in work.
+        self._putting: dict[int, dict[str, object]] = {}
+        self._going_on: set[int] = set()
         self._again: set[int] = set()  # the tiles whose held form was asked to fill again (fill_again_asked)
         self._letting_go: set[int] = set()  # the tiles whose held form the student isn't applying to (let_go_asked)
         # Write It Myself (KAN-1055): each tile's questions the student writes, by name (yours), and the text WorkIt
@@ -978,6 +997,8 @@ class Dashboard:
                 self._submitting.discard(worker)
                 self._cancelling.discard(worker)
                 self._answered_all.pop(worker, None)  # the pause it was for is over: never a later one's
+                if not same:  # the last form's answers never went in; this posting's still go in once it ends
+                    self._putting.pop(worker, None)
                 self._codes.pop(worker, None)
                 self._overrides.pop(worker, None)
             if "files" in caption:  # the plan's files, and each one Lisul picked in the tile too
@@ -992,6 +1013,11 @@ class Dashboard:
             if caption.get("status") == "submitted":  # sent: its Missing facts and Essay facts ask him no more
                 caption = caption | {"missing": [], "choices": {}, "required": {}, "where": {}, "planned": {},
                                      "let_go": False, "sending": False, "maybe_sent": False}
+            if "status" in caption or "resume" in caption:
+                self._going_on.discard(worker)
+            if caption.get("status") == "submitted" or (caption.get("again") is False
+                                                           and worker not in self._going_on):
+                self._putting.pop(worker, None)  # sent, or its form is held no more: no answer goes in now
             moved = "status" in caption and caption["status"] != tile.get("status")
             tile.update(caption)
             if moved or not tile.get("since"):
@@ -1098,7 +1124,36 @@ class Dashboard:
 
     def answered(self, worker: int) -> list[tuple[str, str]]:
         with self._lock:
-            return self._to_fill.pop(worker, [])
+            given = self._to_fill.pop(worker, [])
+            lost = self._putting.get(worker, {}).keys() - {question for question, _ in given}
+        for question in lost:  # handed over before and never heard of again: its page failed under it
+            self.untaken(worker, question)
+        return given
+
+    def filled(self, worker: int, questions: Iterable[str]) -> None:
+        """The answers to `questions` are on Worker `worker`'s form now, or were left out as the student asked."""
+        with self._lock:
+            going, tile = self._putting.get(worker, {}), self._captions[worker]
+            for question in questions:
+                going.pop(question, None)
+                if question in (tile.get("untaken") or []):
+                    tile["untaken"] = [q for q in tile["untaken"] if q != question]
+
+    def untaken(self, worker: int, question: str) -> None:
+        """Worker `worker`'s form wouldn't take the answer to `question`: it waits on the student again, with what
+        they wrote, and the tile's `untaken` names it. Kept as answered, the question was hidden for good."""
+        with self._lock:
+            answer = self._putting.get(worker, {}).pop(question, None)
+            tile = self._captions[worker]
+            url = tile.get("posting_url")
+            if answer is None or not url:
+                return
+            ids = {str(i["id"]) for i in self._items if i.get("posting_url") == url} | {str(url), f"live-{worker}"}
+            for of in ids:
+                self._answered.pop(f"{of}|{question}", None)
+            tile["untaken"] = [*(q for q in tile.get("untaken") or [] if q != question), question]
+            if isinstance(answer, str):
+                tile["planned"] = {**(tile.get("planned") or {}), question: answer}
 
     def resumed(self, worker: int) -> bool:
         with self._lock:
@@ -1109,6 +1164,8 @@ class Dashboard:
                 del self._answered_all[worker]
                 caption = self._captions[worker] if 0 <= worker < len(self._captions) else {}
                 pressed = pressed or caption.get("posting_url") == url  # still the form he answered
+            if pressed:
+                self._going_on.add(worker)
             return pressed
 
     def _go_on_once_answered(self, item: dict, key: str) -> None:
@@ -1548,6 +1605,9 @@ class Dashboard:
             captions = [dict(caption) for caption in self._captions]
             items = [dict(item) for item in reversed(self._items)]
             run = dict(self._run)
+            for k, caption in enumerate(captions):
+                if self._putting.get(k) or k in self._going_on or k in self._answered_all:
+                    caption["putting"] = True
             for links in ("waiting", "starting"):  # each link not started yet, named as the queue or names_by named it
                 if links in run:
                     run[links] = [{"link": link} | self._queued_job(link) for link in run[links]]
@@ -2027,6 +2087,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.dashboard._answered[f"{item['posting_url']}|{question}"] = answer
             if _fills_in_place(item, question):
                 self.dashboard._to_fill.setdefault(item["worker"], []).append((question, answer))
+                self.dashboard._putting.setdefault(item["worker"], {})[question] = answer
                 message += " Claude fills it in on the open form now."
                 self.dashboard._go_on_once_answered(item, key)
         print(f"Answered in the window, for {item.get('company') or 'an application'}: {question} → {masked.sized(answer)}")
@@ -2381,6 +2442,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.dashboard._answered[f"{item['posting_url']}|{question}"] = str(answer or "")
             if isinstance(item.get("worker"), int) and item["worker"] >= 0:
                 self.dashboard._to_fill.setdefault(item["worker"], []).append((question, answer))
+                self.dashboard._putting.setdefault(item["worker"], {})[question] = answer
                 self.dashboard._go_on_once_answered(item, key)
         print(f"Answered in the window, for {item.get('company') or 'an application'}: {question} → {masked.sized(answer) if answer else 'skipped'}")
         self._json(200, {"message": message})

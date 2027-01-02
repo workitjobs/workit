@@ -312,6 +312,7 @@ export function inRun(v: View): { stages: Map<string, RunStage>; over: Set<strin
   return {
     stages: new Map([
       ...v.later.map((w): [string, RunStage] => [jobKey(w.link), { words: "Starts when this run ends", step: 1, tone: "waiting" }]),
+      ...v.starting.map((w): [string, RunStage] => [jobKey(w.link), { words: "Starting…", step: 1, tone: "waiting" }]),
       ...v.waiting.map((w): [string, RunStage] => [jobKey(w.link), { words: "Waiting to start", step: 1, tone: "waiting" }]),
       ...by(v.running ? v.stopped.filter((job) => !ended(job) && job.source.from !== "tracker") : [], stageOf),
       ...by([...v.working, ...v.todo], stageOf),

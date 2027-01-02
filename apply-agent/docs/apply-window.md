@@ -853,7 +853,14 @@ for a student, not from `dashboard_page.py`.
   "Needs you" lists every to-do in one row each, forms ready to submit first, with what it asks and how long it has waited
   ("Ready to submit · 12 min", from the tile's `since` or the item's `at`);
   a row jumps to its card. Below it, "Still working on" lists only the jobs WorkIt is filling
-  or checking, so no job shows twice. A job WorkIt hasn't counted the
+  or checking, so no job shows twice. **A job is in view from Start to its end**
+  (KAN-860): it is "Starting…" till its tile names it (the run's `starting`),
+  and one whose questions are all answered is in work, with "Putting your
+  answer on the form" (`PUTTING`), till Apply says how each answer went (the
+  tile's `putting`; `held-forms.md`, "An answer on its way onto the form").
+  The heading says all is done only when `view.inWork` is false: no job
+  fills, starts or waits to. A NixOS student's run read "Every application is
+  done" for 47 s over a form that was taking their answer. A job WorkIt hasn't counted the
   questions of yet (Apply counts them when a fill pauses or ends) or is
   checking has a bar that moves (`bar`), never a made-up share. Each one's
   Watch opens its form's live view.

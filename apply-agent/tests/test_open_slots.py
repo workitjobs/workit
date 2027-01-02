@@ -426,3 +426,44 @@ def test_removing_one_paused_job_leaves_the_others_paused(faked, tmp_path):
     assert [r for r in board.runs if "paused_until" in r][-1]["paused_until"]
     assert thread.is_alive() and run.started == []
     end(board, thread)
+
+
+def test_a_job_is_starting_from_its_turn_till_its_tile_shows_it(monkeypatch, faked, tmp_path):
+    """Fault: a job left "waiting" as its Worker took it, and its tile said nothing for a second or more (its posting is
+    read first), so the window showed it nowhere and could say that every application is done (NixOS, 2026-12-26)."""
+    link, board = "https://jobs.example/0", Board()
+    run, tile = faked({link: ["fills"]}), threading.Event()
+
+    def fill(*args, on_tile=lambda: None, **kw):
+        tile.wait(WAIT)
+        on_tile()
+        return run.fill(*args, **kw)
+    monkeypatch.setattr(rehearsal, "_rehearse", fill)
+    told = lambda: [(r["waiting"], r["starting"]) for r in board.runs if "starting" in r]
+    thread = start([link], board, tmp_path)
+    until(lambda: told() and told()[-1] == ([], [link]), "the job to be starting")
+    tile.set()
+    until(lambda: told()[-1] == ([], []), "its tile to take it over")
+    run.go.set()
+    end(board, thread)
+
+
+def test_a_job_that_ends_with_no_tile_is_not_starting_for_ever(faked, tmp_path):
+    """Fault: a job whose fill broke before its tile said anything stays "Starting…" for the rest of the run."""
+    links, board = [f"https://jobs.example/{k}" for k in range(2)], Board()
+    run = faked({links[0]: ["failed"], links[1]: ["held"]})
+    thread = start(links, board, tmp_path)
+    until(lambda: len(run.started) == 2, "both jobs to start")
+    until(lambda: links[0] not in [r["starting"] for r in board.runs if "starting" in r][-1], "the first to end")
+    end(board, thread)
+
+
+def test_a_fill_says_when_its_tile_shows_the_job(tmp_path):
+    """Fault: rehearsal._rehearse never says so, and the window shows the job as starting beside its own tile."""
+    board, seen = RecordingBoard(), []
+    adapters = Adapters(feed=SimplifyFeed(lambda: b"[]"), site=Site(), claude=FakeClaude(), tracker=InMemoryTracker(),
+                        mailbox=FakeMailbox(), usage=ScriptedUsage(), clock=FakeClock(NOW), board=board)
+    adapters.applied_before = SimpleNamespace(of=lambda posting, url: SimpleNamespace(said=lambda: "Already applied"))
+    done = rehearsal._rehearse("https://jobs.lever.co/acme/1", Site(), adapters, ApplicantProfile.load(profile_with(tmp_path)),
+                               lambda: "", None, 0, on_tile=lambda: seen.append(True))
+    assert done.outcome == rehearsal.ALREADY and seen == [True]

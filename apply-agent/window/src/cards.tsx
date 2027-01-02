@@ -7,7 +7,7 @@ import type { App, Bridge, Upload } from "./bridge.ts";
 import { Report } from "./report.tsx";
 import { said } from "./words.ts";
 import { Button, Logo, Select, cx, pressed } from "./ui.tsx";
-import { type Asked, autoLeft, FIX_IN_FORM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Group, type Job, type Sent, AI_OFF, answerOf, asking, checks, clip, fileIn, filledIn, openLabel, reuse, sends, submitNotes, toCheck, wantedFields } from "./view.ts";
+import { type Asked, autoLeft, FIX_IN_FORM, HANDOFF, isHeld, MAYBE_SENT, SENT_ANYWAY, WAITING_IN_CHROME, type Group, type Job, type Sent, AI_OFF, answerOf, asking, checks, clip, fileIn, filledIn, openLabel, reuse, SAVED, UNTAKEN, sends, submitNotes, toCheck, wantedFields } from "./view.ts";
 
 // `look` opens a form's live view (live.tsx), in a window that has one: Fix here, over a form held for the student.
 type Props = { job: Job; bridge: Bridge; app: App; at: number; of: number; skip?: () => void; look?: (job: Job) => void; fail: (message: string) => void };
@@ -251,7 +251,7 @@ function EnterCode({ job, bridge, fail }: Props) {
 function Question(props: Props) {
   const [done, setDone] = useState<string[]>([]);
   const asked = asking(props.job.source, done);
-  if (!asked) return <Title>Saved. We'll carry on with this application.</Title>;
+  if (!asked) return <Title>{SAVED}</Title>;
   return <Ask key={asked.question} asked={asked} answered={() => setDone([...done, asked.question])} {...props} />;
 }
 
@@ -329,6 +329,12 @@ function Ask(props: Props & { asked: Asked; answered: () => void }) {
   return (
     <>
       <Title>{question}</Title>
+      {asked.untaken && (
+        <p role="status" className="mt-2 flex items-start gap-2.5 rounded-card bg-warning-tint px-3.5 py-2.5 text-ink-muted">
+          <WarningIcon weight="fill" className="mt-0.5 size-4 shrink-0 text-warning-deep" />
+          {UNTAKEN}
+        </p>
+      )}
       {asked.optional && <p className="mt-1 text-ink-meta">Optional. Skip it and the form leaves it blank.</p>}
       {form === "buttons" && (
         <div className="mt-5 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>

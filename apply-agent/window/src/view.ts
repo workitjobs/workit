@@ -23,6 +23,7 @@ export type Job = {
   stop?: Stop; // what kind of end it was, which says the next step
   retry?: string; // what /fill-again names it by, when Apply holds its page to fill again: Try again
   step?: string; // what it is doing now, in the student's words, when Apply says
+  putting?: boolean; // the student answered its questions, and WorkIt puts the answers on its form now
   writing?: Writing[]; // each question WorkIt writes for it now, while it fills: Write It Myself names it by `name`
   since?: number; // when it took its status (ms since 1970), when Apply says: how long it has filled or waited
   held?: boolean; // its form is open and waiting for the student: Stop or quitting closes it
@@ -43,7 +44,7 @@ export type View = {
   queued: number; // waiting to start
   full?: number; // the open-form cap, when every slot holds a form waiting on the student and jobs wait for one
   waiting: Waits[]; // those of them Apply names: Remove takes one out
-  starting: Waits[]; // what a Start pressed now is about to run, before its run has a board of its own
+  starting: Waits[]; // what a Start pressed now is about to run, and each job opening whose tile doesn't show it yet
   later: Waits[]; // what waits for this run to end, and starts the next one: Remove takes one out too
   over: string[]; // the links of the jobs the student stopped: this run's, shown nowhere
   running: boolean; // a run's board; not the idle board
@@ -167,6 +168,11 @@ const sinceOf = (s: Shown): number | undefined => {
   return Number.isFinite(at) ? at : undefined;
 };
 
+// The step of a form whose questions are all answered, while WorkIt puts the answers on it: it stays in view as a job in
+// work. Left out, the page said "Every application is done" for 47 s, and the job was gone from the Queue (2026-12-26).
+export const PUTTING = "Putting your answer on the form";
+export const SAVED = "Saved. We'll carry on with this application.";
+
 export function view(state: ApplyState): View {
   // A tile is the form as it is now; an item is how an earlier pass ended, or a live form's questions. The tile
   // says where the job is; the item keeps what the student answers it through.
@@ -185,7 +191,9 @@ export function view(state: ApplyState): View {
     if (!tile && item!.tone === "idle") continue;
     if (tile ? tile.let_go : item!.let_go) over.push(...[shown.link, shown.posting_url].filter((link) => link !== undefined));
     if (tile ? tile.let_go : item!.let_go) continue; // not applying to it: its card goes, with its item once its tile moves on
-    const c = classify(shown);
+    let c = classify(shown);
+    const putting = !!item?.answered && !!tile?.putting && c.status === "todo";
+    if (putting) c = { status: "filling" };
     if (item?.answered && (!tile || c.status === "todo")) continue; // answered in the window: it waits on the student no more
     jobs.push({
       key,
@@ -198,15 +206,17 @@ export function view(state: ApplyState): View {
       reason: c.status === "stopped" ? reason(shown) : undefined,
       stop: c.status === "stopped" ? stopOf(shown) : undefined,
       retry: c.status === "stopped" && tile && (tile.again || tile.askable || tile.refill) ? `tile-${tile.worker}` : undefined,
-      step: c.status === "filling" ? step(shown.doing) : undefined,
+      step: putting ? PUTTING : c.status === "filling" ? step(shown.doing) : undefined,
+      putting: putting || undefined,
       writing: c.status === "filling" && tile?.writing?.length ? tile.writing : undefined,
       since: sinceOf(shown),
-      held: !!tile?.again && c.status !== "submitted",
+      held: !!tile?.again && c.status !== "submitted" && !putting, // putting: WorkIt has the form, so Watch only watches
       letGo: tile && openForm(tile, c) && !tile.submitting && !tile.coding && !tile.sending ? `tile-${tile.worker}` : undefined,
       source: { ...shown, questions: item?.questions ?? tile?.questions },
       files: sentOf(tile, item),
     });
   }
+  const shownNow = new Set(jobs.filter((j) => j.status !== "stopped").flatMap((j) => [j.source.link ?? "", j.source.posting_url ?? ""]).filter(Boolean).map(jobKey));
   return {
     todo: jobs.filter((j) => j.ask).sort((a, b) => ORDER.indexOf(a.ask!) - ORDER.indexOf(b.ask!)),
     working: jobs.filter((j) => j.status === "filling" || j.status === "checking"),
@@ -214,7 +224,7 @@ export function view(state: ApplyState): View {
     stopped: jobs.filter((j) => j.status === "stopped"),
     queued: state.run?.queued ?? 0,
     waiting: (state.run?.waiting ?? []).map(waits),
-    starting: (state.run?.starting ?? []).map(waits),
+    starting: (state.run?.starting ?? []).filter((w) => !shownNow.has(jobKey(w.link))).map(waits),
     later: (state.run?.later ?? []).map(waits),
     over,
     running: !!state.run?.mode,
@@ -462,12 +472,13 @@ function fullAt(state: ApplyState, jobs: Job[]): number | undefined {
 // the applications from earlier runs (Tracker rows) aren't in it. Empty when no run goes or it has no jobs.
 export function runLine(v: View): string {
   const done = v.applied.filter((j) => j.source.from !== "tracker").length;
-  const total = done + v.todo.length + v.working.length + v.stopped.length + v.queued;
+  const total = done + v.todo.length + v.working.length + v.stopped.length + v.starting.length + v.queued;
   if (!v.running || !total) return "";
   return [
     `${done} of ${total} done`,
     v.todo.length && `${v.todo.length} ${v.todo.length === 1 ? "needs" : "need"} you`,
     v.working.length && `${v.working.length} filling`,
+    v.starting.length && `${v.starting.length} starting`,
     v.queued && `${v.queued} waiting`,
     v.stopped.length && `${v.stopped.length} didn't go through`,
   ]
@@ -578,11 +589,14 @@ export function opensFor(j: Job): string {
   }
 }
 
+// Whether any job is in work or still to start: the page never says all is done while one is.
+export const inWork = (v: View) => v.working.length + v.starting.length + v.waiting.length + v.later.length + v.queued > 0;
+
 // The page's heading: what the student should do now, in a few words. Questions count one by one, since a job
 // asks each on its own card.
 export function headline(v: View): string {
   const n = v.todo.length;
-  if (!n && (v.working.length || v.queued)) return "We're on it";
+  if (!n && inWork(v)) return "We're on it";
   if (!n) return v.stopped.length ? `${plural(v.stopped.length, "application")} didn't go through` : "You're all caught up";
   if (v.todo.every((j) => j.ask === "question")) {
     const asked = v.todo.reduce((sum, j) => sum + Math.max(1, j.source.questions?.length ?? 0), 0);
@@ -695,7 +709,7 @@ export function queueNote(queue: Queued[] | Error | null): string {
 // pick-all-that-apply, a file picker, or a box to type in.
 export type Form = "buttons" | "dropdown" | "checks" | "file" | "text";
 
-export type Asked = { question: string; form: Form; options: string[]; optional: boolean; planned: string };
+export type Asked = { question: string; form: Form; options: string[]; optional: boolean; planned: string; untaken?: boolean };
 
 // The job's next question, skipping those the student answered already (`done`), which Apply drops a moment later.
 export function asking(source: Shown, done: string[]): Asked | undefined {
@@ -705,8 +719,11 @@ export function asking(source: Shown, done: string[]): Asked | undefined {
   const options = choice?.kind === "file" ? [] : (choice?.options ?? []);
   const form: Form =
     choice?.kind === "file" ? "file" : !options.length ? "text" : choice?.kind === "multi_select" ? "checks" : options.length > 4 ? "dropdown" : "buttons";
-  return { question, form, options, optional: source.required?.[question] === false, planned: source.planned?.[question] ?? "" };
+  return { question, form, options, optional: source.required?.[question] === false, planned: source.planned?.[question] ?? "", ...(source.untaken?.includes(question) && { untaken: true }) };
 }
+
+// Over a question asked again because the form wouldn't take its answer.
+export const UNTAKEN = "The form didn't take this answer. Change it and save again, or type it on the form yourself.";
 
 // What the card says becomes of an answer: an Essay fact's (apply.essays.ASK) is kept for that application's essay
 // alone and never saved, so it is never "every application that asks" (2026-11-26); nor is one in `here`, kept for this

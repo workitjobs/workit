@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
+import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, PUTTING, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -186,6 +186,48 @@ test("a question answered in the window leaves the pile while its form fills it 
   const tile = job({ tone: "needs", kind: "missing fact" });
   const live = job({ tone: "needs", kind: "missing fact", id: "live-0", questions: ["When can you start?"], answered: true });
   assert.equal(view({ tiles: [tile], items: [live] }).todo.length, 0);
+});
+
+test("a job whose questions are answered stays in work while its answers go onto the form", () => {
+  // Fault (a NixOS run, 2026-12-26): in none of the lists for 47 s, so the page said every application was done, and
+  // the job was gone from the Queue.
+  const tile = job({ tone: "needs", kind: "missing fact", again: true, putting: true });
+  const item = job({ tone: "needs", kind: "missing fact", id: 3, questions: [], answered: true });
+  const v = view({ tiles: [tile], items: [item], run: { mode: "rehearsal" } });
+  assert.equal(v.todo.length, 0);
+  assert.deepEqual(v.working.map((j) => [j.status, j.step, j.putting]), [["filling", PUTTING, true]]);
+  assert.equal(headline(v), "We're on it");
+  assert.equal(runLine(v), "0 of 1 done · 1 filling");
+  assert.equal(inProgress(v, [], 0).filling.length, 1);
+  assert.equal(v.working[0].letGo, "tile-0"); // it can still be stopped
+  assert.equal(fixes(v.working[0]), false); // WorkIt has the form: Watch only watches
+  // A form held with an answer that goes nowhere on it waits on no one, as before.
+  assert.equal(view({ tiles: [{ ...tile, putting: undefined }], items: [item] }).working.length, 0);
+});
+
+test("a question whose answer the form wouldn't take is asked again, and says so", () => {
+  // Fault: it stayed answered, so the job left the page with its field blank and no one told.
+  const tile = job({ tone: "needs", kind: "missing fact", untaken: ["City"], planned: { City: "Acton" } });
+  const [todo] = view({ tiles: [tile], items: [job({ tone: "needs", kind: "missing fact", id: 3, questions: ["City", "Pronouns"] })] }).todo;
+  const first = asking(todo.source, [])!;
+  assert.deepEqual([first.question, first.untaken, first.planned], ["City", true, "Acton"]);
+  assert.equal(asking(todo.source, ["City"])!.untaken, undefined);
+});
+
+test("a job is in view from Start to its tile, once, and nothing is all done meanwhile", () => {
+  // Fault: about 1 s between Queued and Filling with the job in no list.
+  const starting = { mode: "rehearsal", starting: [{ link: "https://jobs.lever.co/acme/1", company: "Acme" }] };
+  const before = view({ tiles: [], items: [], run: starting });
+  assert.deepEqual(inProgress(before, [], 0).queued.map((j) => [j.company, j.words]), [["Acme", "Starting…"]]);
+  assert.equal(headline(before), "We're on it");
+  const after = view({ tiles: [job({ posting_url: "https://jobs.lever.co/acme/1/" })], items: [], run: starting });
+  assert.deepEqual([after.starting.length, after.working.length], [0, 1]);
+  // One that failed and is sent in again opens beside its old row.
+  const again = view({ tiles: [job({ tone: "failed", posting_url: "https://jobs.lever.co/acme/1" })], items: [], run: starting });
+  assert.equal(again.starting.length, 1);
+  for (const run of [{ waiting: [{ link: "https://q/1" }] }, { later: [{ link: "https://q/1" }] }]) {
+    assert.equal(headline(view({ tiles: [], items: [], run })), "We're on it");
+  }
 });
 
 test("the usage bar shows the share of today's limit used, never as tokens and never past full", () => {

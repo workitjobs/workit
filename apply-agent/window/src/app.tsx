@@ -24,7 +24,7 @@ import { Mode, Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Applied } from "./tracker.tsx";
 import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
-import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, limit, stopActions, submittedLine, resetWords, AT_THE_LIMIT, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
+import { type Job, type Place, type View, type Waits, SAVED, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, inWork, limit, stopActions, submittedLine, resetWords, AT_THE_LIMIT, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
 import { STAGE } from "./words.ts";
 
 type Fail = (message: string) => void;
@@ -500,7 +500,7 @@ const kin = (todo: Job[], i: number) => todo.flatMap((j, k) => ((j.ask === "subm
 // The to-do page: a page under the Queue tab, with its own Back and no tabs, as the website's Written Answers is a page
 // under its Queue. `back` goes to the Queue.
 function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: View; openAt: string; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail; add?: () => void; applied: () => void; back: () => void }) {
-  const submitted = !v.todo.length && !v.working.length && !v.queued ? submittedLine(v) : "";
+  const submitted = !v.todo.length && !inWork(v) ? submittedLine(v) : "";
   // Which to-do is on top. Skip moves it to the next one; a done one leaves the pile by itself.
   const [top, setTop] = useState<Place>({ key: openAt, at: 0 });
   const i = placeOf(v.todo, top);
@@ -548,8 +548,8 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
             <CheckIcon weight="bold" className="size-5" />
           </span>
           <p className="flex-1 text-ink-meta">
-            {v.working.length || v.queued
-              ? "Nothing needs you right now. We'll send a notification when something does."
+            {inWork(v)
+              ? `${v.working.some((j) => j.putting) ? `${SAVED} ` : ""}Nothing needs you right now. We'll send a notification when something does.`
               : v.stopped.length
                 ? "The reason for each one is below. Try again where it's offered."
                 : "Every application is done."}
@@ -563,14 +563,14 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
               </>
             )}
           </p>
-          {add && !v.working.length && !v.queued && (
+          {add && !inWork(v) && (
             <Button tone="primary" onClick={add}>
               <PlusIcon className="size-4" /> Add jobs
             </Button>
           )}
         </div>
       )}
-      {(v.working.length > 0 || v.queued > 0 || v.waiting.length > 0) && (
+      {inWork(v) && (
         <section className="mt-10">
           <h3 className="mb-2.5 text-subtitle">Still working on</h3>
           {v.working.length > 0 && (
@@ -580,6 +580,12 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
               ))}
             </Rows>
           )}
+          {v.starting.map((w) => (
+            <p key={w.link} className="px-0.5 pt-2 text-detail text-ink-meta">
+              {w.company}: Starting…
+            </p>
+          ))}
+          {v.later.length > 0 && <p className="px-0.5 pt-2 text-detail text-ink-meta">{v.later.length === 1 ? "1 job starts" : `${v.later.length} jobs start`} when this run ends</p>}
           {v.queued > 0 && <p className="px-0.5 pt-2 text-detail text-ink-meta">and {v.queued} more waiting to start</p>}
           {v.full && (
             <p className="px-0.5 pt-1 text-detail text-ink-meta">

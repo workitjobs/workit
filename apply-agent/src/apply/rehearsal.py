@@ -388,6 +388,7 @@ def rehearse(
     # window's run still going, till Ctrl-C (run7, 2026-11-26).
     idle: set[threading.Thread] = set()
     waiting: dict[int, str] = dict(enumerate(urls))  # links not started yet, by tile: the window's "queued"
+    opening: dict[int, str] = {}  # links started whose tile says nothing of them yet: the window's "starting"
     dropped: set[int] = set()  # links taken out of the run before they started (remove)
     let_go_of: set[int] = set()  # links whose form the student stopped, or isn't applying to
     # Each posting's tile in this run, by its key (workit.job_key): a link sent in again, as the same or another link
@@ -395,13 +396,19 @@ def rehearse(
     posted = {workit.job_key(url): n for n, url in reversed(list(enumerate(urls)))}
 
     def told() -> None:  # under `writing`
-        adapters.board.run(queued=len(waiting), waiting=list(waiting.values()))
+        adapters.board.run(queued=len(waiting), waiting=list(waiting.values()), starting=list(opening.values()))
+
+    def on_its_tile(n: int) -> None:  # link `n`'s tile shows its job now, or its thread is over
+        with writing:
+            if opening.pop(n, None) is not None:
+                told()
 
     def started(n: int) -> bool:  # a link got its Worker: one fewer queued. False: it was removed, and never runs
         with writing:
             if n in dropped:
                 return False
-            waiting.pop(n, None)
+            if link := waiting.pop(n, None):
+                opening[n] = link
             told()
             return True
 
@@ -484,6 +491,7 @@ def rehearse(
         try:
             _one(n, url, worker, slot)
         finally:
+            on_its_tile(n)
             slot.give()
 
     def _one(n: int, url: str, worker: int | None, slot: "_Slot") -> None:
@@ -832,7 +840,8 @@ def rehearse(
             used.add(site.worker)  # its turn taken: this run fills in this Worker
         fill_form = lambda gone_raises, history: _rehearse(
             url, site, adapters, profile, calibration.hold, accounts, n, held, "getting ready" if together else "",
-            pause=paused, force=force, draft=draft, reopened=history, gone_raises=gone_raises, memory=memory)
+            pause=paused, force=force, draft=draft, reopened=history, gone_raises=gone_raises, memory=memory,
+            on_tile=lambda: on_its_tile(n))
         try:
             try:
                 try:
@@ -1151,7 +1160,8 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
               before_fill: Callable[[], None] = lambda: None, stage: str = "",
               pause: Callable[[Rehearsed, Callable[[object], str]], bool | str] = lambda stopped, blocked: False,
               anyway: str = "", force: bool = False, draft: dict | None = None, reopened: str = "",
-              gone_raises: bool = False, memory: FormMemory | None = None) -> Rehearsed:
+              gone_raises: bool = False, memory: FormMemory | None = None,
+              on_tile: Callable[[], None] = lambda: None) -> Rehearsed:
     """One fill of the link. A stop mid-form for Lisul goes to `pause` with its
     summary and why Resume can't go on (apply_to's `on_pause`): True, he
     pressed Resume, and the fill goes on on the same page. Each pause and
@@ -1160,7 +1170,8 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
     the form is filled all the same, and its note says why. `draft` is what a reopened form held (apply_to's),
     and `reopened` its first history line. With `gone_raises`, a Worker's Chrome gone mid-fill (WorkerGone) raises,
     for the caller to start it again and fill anew, instead of ending the fill failed. `memory` is what the AI wrote
-    for the form on its earlier fills (worker.FormMemory): typed again, not written again."""
+    for the form on its earlier fills (worker.FormMemory): typed again, not written again. `on_tile` is told once the
+    window's tile shows this job."""
     claude, board = adapters.claude, adapters.board
     if fill_engine.fresh():  # a merged engine fix since the last posting: planned with it, no restart (KAN-645)
         trace.event("engine reloaded")
@@ -1203,6 +1214,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
             batch.done(url)  # sent before: no form of it is open (KAN-719)
             board.update(n, company=posting.company, role=posting.title, job_system=posting.job_system,
                          posting_url=posting.url, link=url, application_id=posting.id, status=ALREADY, why=applied.said())
+            on_tile()
             return Rehearsed(posting, ALREADY, applied.said() + "; Apply didn't open the form. "
                              "`apply rehearse --force` rehearses it anyway, with Submit blocked")
         site.applied = applied.day()
@@ -1211,6 +1223,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
     # `link`: the link the run was given, by which the window finds the queued job's logo (KAN-871).
     board.update(n, company=posting.company, role=posting.title, job_system=posting.job_system, posting_url=posting.url,
                  link=url, application_id=posting.id, status="filling", files=[], stage=stage)
+    on_tile()
     _noted(url, site, adapters, posting, "filling")
     files: list[dict] = []
 
@@ -1417,6 +1430,7 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
         out(f"{name} | left '{one_line(question)}' blank: you skipped it")
         adapters.board.update(n, status=done.outcome, filled=done.filled, missing=list(done.missing),
                               line=done.line(), why=one_line(done.why))
+        getattr(adapters.board, "filled", lambda n, asked: None)(n, [question])
         try:
             renote(page, done.warning(), done.wrong(), done.holding())
         except Exception:
@@ -1459,6 +1473,7 @@ def _fill_answer(page, question: str, answer: "str | Path | None", adapters: Ada
     else:
         fix = FIX_HERE.format("type it") if build.STUDENT else "type it on the page"
         out(f"{name} | couldn't fill '{one_line(question)}' in place ({one_line(why)}): {fix}, or press Fill again")
+        getattr(adapters.board, "untaken", lambda n, asked: None)(n, question)  # it waits on the student again
         # Its status again, so the window's item for it (kept when the form ended) stays as it is.
         adapters.board.update(n, status=done.outcome, filled=done.filled, missing=list(done.missing), files=done.files,
                               line=done.line(), why=one_line(done.why))
@@ -1483,7 +1498,11 @@ def _engine_fill(page, done: Rehearsed, question: str, answer: "str | Path", own
             shown = fill_engine.fill(frame, site, [q], {q.name: answer}).get(q.name)
         except Exception:
             continue  # not this frame's field
-        if fill_engine.shows(shown, answer):
+        # A place or school the fill picked from the form's own search shows worded its way ("Acton, MA, USA" for
+        # "Acton, MA"): that is the answer too, judged as Greenhouse's Filler does (GreenhouseFiller.picked). Without
+        # it, Apply said the form wouldn't take an answer that was on it.
+        if fill_engine.shows(shown, answer) or (q.name in greenhouse.SEARCHED and isinstance(shown, str)
+                                                and isinstance(answer, str) and greenhouse.names(shown, answer)):
             return True
     return False
 
@@ -1523,6 +1542,8 @@ def _filled_in(page, field: str, asked: list[str], answer: "str | Path", adapter
     _record_again(done, field, answer, adapters)
     adapters.board.update(n, status=done.outcome, filled=done.filled, missing=list(done.missing), files=done.files,
                           line=done.line(), why=one_line(done.why))
+    # After the tile says so: told first, the window had a moment with the answer neither on its way nor on the form.
+    getattr(adapters.board, "filled", lambda n, asked: None)(n, asked)
     try:
         renote(page, done.warning(), done.wrong(), done.holding())
     except Exception:
