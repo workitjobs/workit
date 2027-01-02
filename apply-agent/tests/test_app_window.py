@@ -352,6 +352,8 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
         runs.append(links)
         with Dashboard(len(links), OneFrame(), serve=False) as run_board:
             show(run_board)
+            # The run's board opens with its jobs on their way: empty, it opened on the Jobs page (KAN-860).
+            assert [job["link"] for job in run_board.state()["run"]["starting"]] == links
             shown.append(run_board)
             go.wait(5)
         if len(runs) == 2:

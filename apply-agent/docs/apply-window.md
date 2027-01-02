@@ -861,7 +861,9 @@ for a student, not from `dashboard_page.py`.
   ("Ready to submit · 12 min", from the tile's `since` or the item's `at`);
   a row jumps to its card. Below it, "Still working on" lists only the jobs WorkIt is filling
   or checking, so no job shows twice. **A job is in view from Start to its end**
-  (KAN-860): it is "Starting…" till its tile names it (the run's `starting`),
+  (KAN-860): it is "Starting…" till its tile names it (the run's `starting`,
+  which `Bridge._run` sets before the window loads the run's board, so that
+  board opens on the Queue and never on the Jobs page for a moment),
   and one whose questions are all answered is in work, with "Putting your
   answer on the form" (`PUTTING`), till Apply says how each answer went (the
   tile's `putting`; `held-forms.md`, "An answer on its way onto the form").
@@ -1054,7 +1056,8 @@ for a student, not from `dashboard_page.py`.
     step's name and dot say its state: upcoming, the bare verb on a
     hollow grey dot, and a queued job (on WorkIt or in the run) is all
     three, since a clock for the run's turns and a starting spinner meant
-    nothing to the student; **a hold is always on Fill**, in the hold
+    nothing to the student (a job just started says "Starting…" under its
+    company, for it has lost its button: KAN-860); **a hold is always on Fill**, in the hold
     button's amber (`warning-button`) with an ink "!", so the dot and the
     button are one colour as Review's green is, whatever holds the form (a
     question, a captcha, a sign-in, a field to check, a code), since it
@@ -1669,7 +1672,9 @@ for a student, not from `dashboard_page.py`.
   developer words). Try again shows only where Apply still holds the
   job's page (the tile's `again`, `askable` or `refill`): it posts
   `/fill-again` for that tile, and the job moves back to "Still working
-  on" as the form fills anew. A job whose Worker moved on, one never
+  on" at once, with "Trying again…" (the tile's `trying`, till its next
+  status; the old failure stayed some 4 s, KAN-860), then as the form
+  fills anew. A job whose Worker moved on, one never
   opened (already applied) and one paused have none. Every row says what
   to do (`stopOf`, `stopActions`): a closed posting ("This job was taken
   down. Nothing to do.") and an already applied one ("You already

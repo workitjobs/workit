@@ -52,6 +52,7 @@ export type Shown = {
   choices?: Record<string, Choice>;
   required?: Record<string, boolean>;
   planned?: Record<string, string>;
+  trying?: boolean; // the student pressed Try again, and its form opens anew
   putting?: boolean; // an answer given in the window is on its way onto the form, or the form is about to go on with it
   untaken?: string[]; // the questions whose answer the form wouldn't take: asked again, each with what the student wrote
   only_here?: string[]; // the questions whose answers are kept for this form alone

@@ -902,6 +902,7 @@ class Bridge:
 
         def show(board: Dashboard) -> None:
             boards.append(board)
+            board.run(starting=links)  # on their way still, till the run says more: it opens on the Queue, as Starting…
             self._unpick(links)  # only once the run has a board: a run that can't start leaves them picked
             self.show_board(board)
 

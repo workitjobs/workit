@@ -123,7 +123,10 @@ export function App({ bridge }: { bridge: Bridge }) {
   // The main page is Find jobs, where the window can read the student's matches. It is the first one, unless a run goes:
   // the window's page is loaded again as a run starts and ends.
   const main: Page = findsJobs(!!app.start, !!app.matches) ? "find" : "progress";
-  const page = picked ?? (v?.running ? "progress" : main);
+  // Or is about to: a run's board says its links are on their way before it says a run goes, and the Jobs page showed
+  // for a moment between (KAN-860).
+  const going = !!v && (v.running || v.starting.length > 0);
+  const page = picked ?? (going ? "progress" : main);
   // A run started from Find jobs: it shows on Auto Apply now. Only as it starts: Find jobs stays open beside a run going.
   const wasRunning = useRef(false);
   useEffect(() => {
@@ -137,7 +140,7 @@ export function App({ bridge }: { bridge: Bridge }) {
   useEffect(() => {
     if (opened.current || !v || !app.show_site) return;
     opened.current = true;
-    if (picked || v.running || main !== "find") return;
+    if (picked || going || main !== "find") return;
     const mine = pressSeq.current;
     void app.show_site("/jobs").then((shown) => {
       if (mine !== pressSeq.current) return void (showsNow.current || app.hide_site?.().catch(() => {}));

@@ -778,6 +778,7 @@ class Dashboard:
         # `putting`, so the window keeps the job in view as one in work.
         self._putting: dict[int, dict[str, object]] = {}
         self._going_on: set[int] = set()
+        self._trying: set[int] = set()  # those of them that say nothing new of their form yet (fill_again)
         self._again: set[int] = set()  # the tiles whose held form was asked to fill again (fill_again_asked)
         self._letting_go: set[int] = set()  # the tiles whose held form the student isn't applying to (let_go_asked)
         # Write It Myself (KAN-1055): each tile's questions the student writes, by name (yours), and the text WorkIt
@@ -1006,6 +1007,7 @@ class Dashboard:
                     self._begun_texts.pop(worker, None)
                 self._submitting.discard(worker)
                 self._cancelling.discard(worker)
+                self._trying.discard(worker)
                 self._answered_all.pop(worker, None)  # the pause it was for is over: never a later one's
                 if not same:  # the last form's answers never went in; this posting's still go in once it ends
                     self._putting.pop(worker, None)
@@ -1025,6 +1027,11 @@ class Dashboard:
                                      "let_go": False, "sending": False, "maybe_sent": False}
             if "status" in caption or "resume" in caption:
                 self._going_on.discard(worker)
+            # The new try says how it goes, or there is none: the page sent itself instead, or went before its Worker
+            # took the ask (fill_again_asked), which a page let go for the new try has.
+            if caption.keys() & {"status", "submitting", "submit_said"} or (caption.get("again") is False
+                                                                            and worker in self._again):
+                self._trying.discard(worker)
             if caption.get("status") == "submitted" or (caption.get("again") is False
                                                            and worker not in self._going_on):
                 self._putting.pop(worker, None)  # sent, or its form is held no more: no answer goes in now
@@ -1440,6 +1447,7 @@ class Dashboard:
                 raise Refused("That form isn't held for you now: Fill again works once Apply has stopped on it, "
                               "before Submit.", 409)
             self._again.add(k)
+            self._trying.add(k)  # its form opens anew in some seconds: till then the window showed the old end (KAN-860)
         return "Filling it again: Apply opens the form anew and fills it. It never presses Submit."
 
     def regenerations(self, worker: int) -> list[tuple[str, str]]:
@@ -1618,6 +1626,8 @@ class Dashboard:
             for k, caption in enumerate(captions):
                 if self._putting.get(k) or k in self._going_on or k in self._answered_all:
                     caption["putting"] = True
+                if k in self._trying:
+                    caption["trying"] = True
             for links in ("waiting", "starting"):  # each link not started yet, named as the queue or names_by named it
                 if links in run:
                     run[links] = [{"link": link} | self._queued_job(link) for link in run[links]]

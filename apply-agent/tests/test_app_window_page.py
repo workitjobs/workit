@@ -2381,3 +2381,29 @@ def test_a_missing_job_site_password_is_said_before_the_first_start_with_a_butto
         setup.wait_for_function("() => true")
         assert "go_on" in called
         browser.close()
+
+
+def test_a_runs_board_opens_on_the_queue_with_its_jobs_starting(monkeypatch):
+    """Fault: a run just started shows the Jobs page for a moment, then its row as Queued with no button and no word
+    (KAN-860)."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    with Dashboard(1, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        board.run(starting=["https://jobs.lever.co/acme/1"])  # Bridge._run's, before the run says anything
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1100, "height": 820})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             {"up_next": up_next([{"url": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}]),
+                              "matches": {"jobs": [], "more": False, "empty_bank": False}}.get(name, NOTHING.get(name, {})))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        row = page.locator("ul[aria-label='Queued'] > li")
+        row.get_by_text("Starting…").wait_for(timeout=5000)
+        assert page.get_by_label("Search jobs").count() == 0
+        board.run(mode="rehearsal", queued=1, waiting=["https://jobs.lever.co/acme/1"])  # no Worker yet
+        page.wait_for_timeout(1500)
+        assert row.count() == 1 and row.get_by_text("Starting…").is_visible()
+        browser.close()

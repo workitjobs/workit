@@ -120,6 +120,26 @@ def test_fill_again_works_on_a_failed_form_whose_page_is_still_held(window):
     assert post_fill_again(board, {"id": "tile-0"})[0] == 409
 
 
+def test_a_form_asked_to_fill_again_says_so_at_once_till_its_new_try_says_how_it_goes(window):
+    """Fault (KAN-860): the old failure stays for some 4 s after Try again, its buttons gone; or the form is "Trying
+    again" for ever, its page closed before the Worker took the ask."""
+    board, _, _, _ = window
+    trying = lambda: bool(board.state()["tiles"][0].get("trying"))
+    failed = {"application_id": "app-1", "status": "failed", "why": "TimeoutError: Page.goto", "again": True}
+    board.update(0, **failed)
+    assert not trying()
+    board.fill_again("tile-0")
+    assert trying() and board.fill_again_asked(0)
+    board.update(0, again=False)  # its Worker lets the old page go for the new try
+    assert trying()
+    board.update(0, status="filling", posting_url="https://j/1")
+    assert not trying()
+    board.update(0, **failed)
+    board.fill_again("tile-0")
+    board.update(0, again=False)  # the student closed the page first: nobody took the ask
+    assert not trying()
+
+
 def test_only_apply_may_fill_a_form_again(window):
     board, _, _, _ = window
     board.update(0, status="held", askable=True)

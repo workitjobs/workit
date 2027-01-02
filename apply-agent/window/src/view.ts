@@ -184,6 +184,7 @@ const sinceOf = (s: Shown): number | undefined => {
 // The step of a form whose questions are all answered, while WorkIt puts the answers on it: it stays in view as a job in
 // work. Left out, the page said "Every application is done" for 47 s, and the job was gone from the Queue (2026-12-26).
 export const PUTTING = "Putting your answer on the form";
+export const TRYING = "Trying again…";
 export const SAVED = "Saved. We'll carry on with this application.";
 
 export function view(state: ApplyState): View {
@@ -207,6 +208,9 @@ export function view(state: ApplyState): View {
     let c = classify(shown);
     const putting = !!item?.answered && !!tile?.putting && c.status === "todo";
     if (putting) c = { status: "filling" };
+    // Try again was pressed: the old failure says nothing true any more, though its tile keeps it till the form opens.
+    const trying = !!tile?.trying && (c.status === "todo" || c.status === "stopped");
+    if (trying) c = { status: "filling" };
     if (item?.answered && (!tile || c.status === "todo")) continue; // answered in the window: it waits on the student no more
     jobs.push({
       key,
@@ -219,25 +223,28 @@ export function view(state: ApplyState): View {
       reason: c.status === "stopped" ? reason(shown) : undefined,
       stop: c.status === "stopped" ? stopOf(shown) : undefined,
       retry: c.status === "stopped" && tile && (tile.again || tile.askable || tile.refill) ? `tile-${tile.worker}` : undefined,
-      step: putting ? PUTTING : c.status === "filling" || c.status === "checking" ? (aiWait(shown.ai_wait) ?? (c.status === "filling" ? step(shown.doing) : undefined)) : undefined,
+      step: putting ? PUTTING : trying ? TRYING : c.status === "filling" || c.status === "checking" ? (aiWait(shown.ai_wait) ?? (c.status === "filling" ? step(shown.doing) : undefined)) : undefined,
       waits: (c.status === "filling" || c.status === "checking") && !!shown.ai_wait ? true : undefined,
       putting: putting || undefined,
       writing: c.status === "filling" && tile?.writing?.length ? tile.writing : undefined,
-      since: sinceOf(shown),
-      held: !!tile?.again && c.status !== "submitted" && !putting, // putting: WorkIt has the form, so Watch only watches
-      letGo: tile && openForm(tile, c) && !tile.submitting && !tile.coding && !tile.sending ? `tile-${tile.worker}` : undefined,
+      since: trying ? undefined : sinceOf(shown), // the old try's
+      held: !!tile?.again && c.status !== "submitted" && !putting && !trying, // putting: WorkIt has the form, so Watch only watches
+      letGo: tile && !trying && openForm(tile, c) && !tile.submitting && !tile.coding && !tile.sending ? `tile-${tile.worker}` : undefined,
       source: { ...shown, questions: item?.questions ?? tile?.questions },
       files: sentOf(tile, item),
     });
   }
+  // A run starts with its links both on their way and waiting for a Worker: on their way, each once.
+  const starts = new Set((state.run?.starting ?? []).map((w) => jobKey(w.link)));
+  const stillWaiting = (state.run?.waiting ?? []).filter((w) => !starts.has(jobKey(w.link)));
   const shownNow = new Set(jobs.filter((j) => j.status !== "stopped").flatMap((j) => [j.source.link ?? "", j.source.posting_url ?? ""]).filter(Boolean).map(jobKey));
   return {
     todo: jobs.filter((j) => j.ask).sort((a, b) => ORDER.indexOf(a.ask!) - ORDER.indexOf(b.ask!)),
     working: jobs.filter((j) => j.status === "filling" || j.status === "checking"),
     applied: jobs.filter((j) => j.status === "submitted"),
     stopped: jobs.filter((j) => j.status === "stopped"),
-    queued: state.run?.queued ?? 0,
-    waiting: (state.run?.waiting ?? []).map(waits),
+    queued: Math.max(0, (state.run?.queued ?? 0) - ((state.run?.waiting?.length ?? 0) - stillWaiting.length)),
+    waiting: stillWaiting.map(waits),
     starting: (state.run?.starting ?? []).filter((w) => !shownNow.has(jobKey(w.link))).map(waits),
     later: (state.run?.later ?? []).map(waits),
     over,
@@ -590,7 +597,7 @@ export function inProgress(v: View, queue: Queued[], now: number): { filling: Li
     needs: v.todo.filter((j) => j.ask !== "submit").map((j) => ({ ...row(j, (j.ask === "question" && j.source.questions?.[0]) || asks(j)), opens: busy(j) ? undefined : opensFor(j) })),
     ready: v.todo.filter((j) => j.ask === "submit").map((j) => ({ ...row(j, asks(j)), opens: busy(j) ? undefined : "Review and Submit" })),
     queued: [
-      ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined })),
+      ...v.starting.map((w) => ({ ...waiting(w, "Starting…"), remove: undefined, note: "Starting…" })),
       ...v.waiting.map((w) => waiting(w, "Waiting to start")),
       ...v.later.map((w) => waiting(w, "Starts when this run ends")),
       ...queue

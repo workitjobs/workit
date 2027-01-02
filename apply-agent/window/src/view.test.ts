@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, liveSays, SCREEN_LATE_MS, sourceOf, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, PUTTING, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, passwordMissing, opensFor } from "./view.ts";
+import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, liveSays, SCREEN_LATE_MS, sourceOf, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, PUTTING, TRYING, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, passwordMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -213,6 +213,23 @@ test("a question whose answer the form wouldn't take is asked again, and says so
   const first = asking(todo.source, [])!;
   assert.deepEqual([first.question, first.untaken, first.planned], ["City", true, "Acton"]);
   assert.equal(asking(todo.source, ["City"])!.untaken, undefined);
+});
+
+test("a form asked to fill again is in work at once, and no longer a failure", () => {
+  // Fault: "didn't go through" stays for 4 s after Try again, with no word that a new try began (KAN-860).
+  const tile = job({ tone: "failed", again: true, since: 1, why: "TimeoutError: x" });
+  const v = view({ tiles: [{ ...tile, trying: true }], items: [] });
+  assert.deepEqual([v.stopped.length, v.working.map((j) => [j.step, j.since, j.held, j.letGo])], [0, [[TRYING, undefined, false, undefined]]]);
+  assert.equal(headline(v), "We're on it");
+  assert.equal(view({ tiles: [tile], items: [] }).stopped.length, 1);
+});
+
+test("a run's jobs on their way and waiting at once show once, as Starting…", () => {
+  // Fault: between a Start and the first Worker the row says Queued with no button, or shows twice (KAN-860).
+  const links = [{ link: "https://q/1", company: "Acme" }];
+  const v = view({ tiles: [], items: [], run: { mode: "rehearsal", queued: 1, waiting: links, starting: links } });
+  assert.deepEqual([v.queued, v.waiting.length, v.starting.length], [0, 0, 1]);
+  assert.deepEqual(inProgress(v, [], 0).queued.map((j) => j.note), ["Starting…"]);
 });
 
 test("a job is in view from Start to its tile, once, and nothing is all done meanwhile", () => {
