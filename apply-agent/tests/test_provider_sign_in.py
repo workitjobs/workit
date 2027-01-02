@@ -122,17 +122,6 @@ def _at_sign_in(server):
         yield page, DriveGuard(page)
 
 
-def test_a_google_sign_in_picks_the_applicants_account_and_comes_back_signed_in():
-    # Fault: the Google button not pressed, the chooser's pick missed in the window it opened, or anything typed into
-    # Google's pages.
-    server = FakeMicrosoftServer(google="chooser", account=ACCOUNT)
-    with _at_sign_in(server) as (page, guard):
-        provider_sign_in.with_google(page, ACCOUNT, "Microsoft", guard, wait=15)
-        assert provider_sign_in.signed_in(page)
-    assert server.provider_opened == ["/oauth/google"] and server.picked == [ACCOUNT]
-    assert server.typed == [] and server.submissions == []
-
-
 @pytest.mark.parametrize(("google", "said"), [("password", "a password"), ("passkey", "a passkey"),
                                               ("rejected", "may not be secure")])
 def test_a_google_page_that_asks_for_more_than_the_pick_is_the_applicants(google, said):

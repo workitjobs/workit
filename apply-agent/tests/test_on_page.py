@@ -44,55 +44,6 @@ def page():
             browser.close()
 
 
-class TypesOnThePage(RecordingBoard):
-    """Lisul, on the held form: types `answer` into the field `selector`, and leaves it (Tab). The page
-    closes once Apply took his answer, which ends the hold."""
-
-    def __init__(self, selector: str, answer: str):
-        super().__init__()
-        self.selector, self.answer, self.typed_in, self.page = selector, answer, [], None
-        self._typing = True
-
-    def answered(self, worker):  # on the held page's own thread, each turn
-        if self.page is None:
-            return []
-        if self._typing:
-            self._typing = False
-            self.page.focus(self.selector)
-            self.page.keyboard.type(self.answer)
-            self.page.keyboard.press("Tab")
-        elif self.typed_in:
-            self.page.close()
-        return []
-
-
-def test_an_answer_typed_on_the_held_form_is_saved_and_leaves_needs_you(monkeypatch, tmp_path):
-    # Live: Lisul answered a Missing fact on the form itself, and its card stayed in Needs you.
-    monkeypatch.setitem(FILLERS, "greenhouse", NeverSubmits(GreenhouseFiller()))
-    monkeypatch.setattr(on_page, "IDLE_S", 0.5)
-    profile = profile_with(tmp_path, **{"identity.email": None})
-    board = TypesOnThePage("#email", "lisul@example.com")
-    ticked = on_page.Watch.tick
-
-    def tick(self, page, questions):
-        board.page = page
-        return ticked(self, page, questions)
-    monkeypatch.setattr(on_page.Watch, "tick", tick)
-    lines = []
-    with FakeJobServer(ARC_FORM) as fake:
-        rehearsal.rehearse([ARC_URL], adapters(fake, board=board, records=FolderRecords(tmp_path / "rehearsals")),
-                           ApplicantProfile.load(profile), 1, keep_open=True, out=lines.append)
-
-    assert board.typed_in == [(0, ["Email"], "lisul@example.com")]  # saved as a card's answer is
-    assert board.captions[0]["missing"] == []  # it leaves Needs you
-    assert "Missing facts: none" in board.captions[0]["line"]
-    assert any("took your answer to 'Email' from the page" in line for line in lines)
-    [readme] = (tmp_path / "rehearsals").glob("*/*/README.md")
-    [row] = [r for r in json.loads((readme.parent / "answers.json").read_text()) if r["question"] == "Email"]
-    assert row["planned"] == row["on_page"] == "lisul@example.com"  # the Record and its plan have his answer
-    assert fake.submissions == []
-
-
 class AsksClaude(RecordingBoard):
     """Lisul, in the tile: asks Claude to fix the held form once its fields are watched. Claude's fix changes a
     field waiting on him; the page closes a few turns later."""

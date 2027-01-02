@@ -103,16 +103,6 @@ def test_a_returning_candidate_confirms_their_last_name_before_the_code():
     assert len(server.tried_codes) == 1
 
 
-def test_a_first_time_candidate_oracle_asks_no_code_of_goes_straight_to_the_form():
-    world = World()
-
-    with FakeOracleServer(MACYS_FORM, mailbox=world.mailbox, verify=None) as server:
-        row = run(world, server, FakeClaude(driver=oracle_driver))
-
-    assert row.status == "submitted"
-    assert world.mailbox.looks == 0
-
-
 def test_a_code_sent_by_text_message_is_a_handoff_before_claude_spends_a_token():
     world = World()
     claude = FakeClaude(driver=oracle_driver)

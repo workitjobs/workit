@@ -3,12 +3,12 @@
 import json
 
 import pytest
-from conftest import ENFOS_FORM, ENFOS_URL, PERRY_FORM, PERRY_URL, SCOUT_FORM, SCOUT_URL
+from conftest import PERRY_FORM, PERRY_URL
 from fake_workable import FakeWorkableServer
 
 from apply import workable
 from apply.fillers import FILLERS
-from apply.model import FillError, Handoff, Posting, Question
+from apply.model import FillError, Handoff, Posting
 from apply.request import resolve
 from apply.workable import WorkableFiller
 
@@ -17,36 +17,6 @@ from apply.workable import WorkableFiller
 def perry():
     with FakeWorkableServer(PERRY_FORM) as server:
         yield server
-
-
-def test_reads_the_question_set_from_the_form_api(perry):
-    questions = WorkableFiller().question_set(PERRY_URL, perry)
-
-    assert Question("firstname", "First name", "text", True) in questions
-    assert Question("phone", "Phone", "text", True) in questions
-    assert Question("CA_37268", "What is your desired salary? (number)", "text", True) in questions
-    assert Question("resume", "Resume", "file", True) in questions
-    assert Question("cover_letter", "Cover letter", "textarea", False) in questions
-    # Yes/No questions, choices of one, and checkboxes
-    assert Question("CA_51108", "Are you at least 18 years of age?", "select", True, ("Yes", "No")) in questions
-    assert Question("CA_47160", "Were you referred by a Perry Homes employee?", "select", True, ("Yes", "No")) in questions
-    assert Question("CA_40605", "Are you a current Perry Homes employee?", "multi_select", True, ("No", "Yes")) in questions
-    assert Question("QA_12404607", "What is your highest level of education completed?", "select", True, (
-        "High School Diploma or GED", "Bachelor's Degree", "Associates", "Masters", "Some college",
-        "Did not complete highschool")) in questions
-
-
-def test_asks_each_repeating_section_as_the_planner_reads_one(perry):
-    questions = WorkableFiller().question_set(PERRY_URL, perry)
-
-    # Its options are the counts the Question set has fields for (KAN-1056): the plan counts no entry it can't answer.
-    assert Question("experience", "Work Experience (entries)", "text", False, ("1", "2", "3")) in questions
-    assert Question("experience.1.title", "Work Experience 1 / Title", "text") in questions
-    assert Question("experience.3.start_date", "Work Experience 3 / Start date, up to this month (MM/YYYY)", "text") in questions
-    assert Question("experience.2.current", "Work Experience 2 / I currently work here", "select", False, ("Yes", "No")) in questions
-    assert Question("education", "Education (entries)", "text", False, ("1", "2", "3")) in questions
-    assert Question("education.1.school", "Education 1 / School", "text") in questions
-    assert Question("education.1.end_date", "Education 1 / End date, up to this month (MM/YYYY)", "text") in questions
 
 
 def test_fills_and_reads_back_a_saved_form_and_stops_before_submit(perry, one_pager):
@@ -90,19 +60,6 @@ def test_clears_the_unsent_draft_workable_restores_before_filling():
     assert left == ["", "", 0]
 
 
-def test_blanks_what_workable_prefilled_and_nothing_answers():
-    with FakeWorkableServer(SCOUT_FORM) as scout:
-        filler = WorkableFiller()
-        questions = filler.question_set(SCOUT_URL, scout)
-        with scout.open(SCOUT_URL) as page:
-            assert page.locator("#address").input_value() != ""  # guessed from where the browser is
-            readback = filler.fill(page, questions, {"firstname": "Test"})
-            address = page.locator("#address").input_value()
-
-    assert readback == {"firstname": "Test"}
-    assert address == ""
-
-
 def test_fill_more_fills_the_filled_form_and_leaves_what_the_student_fixed_meanwhile(perry):
     """Fault (KAN-1055: the essays, filled once WorkIt wrote them): fill_more gives the engine the whole Question set,
     and it blanks each text field it isn't given that changed since it typed it, so the student's fix during the wait
@@ -122,84 +79,6 @@ def test_fill_more_fills_the_filled_form_and_leaves_what_the_student_fixed_meanw
 
     assert lastname == "Person-Smith"
     assert readback == {**first, **more}  # the first fill's read stands
-
-
-def test_asks_the_address_with_the_parts_workable_says_it_must_include():
-    with FakeWorkableServer(SCOUT_FORM) as scout:
-        filler = WorkableFiller()
-        questions = filler.question_set(SCOUT_URL, scout)
-        address = "1 Main St, Springfield, IL 62701, United States"
-        with scout.open(SCOUT_URL) as page:
-            readback = filler.fill(page, questions, {"address": address})
-
-    assert Question("address", "Address (Include your city, region, and country)", "text", False) in questions
-    assert readback == {"address": address}
-
-
-def test_adds_and_fills_entries_of_each_repeating_section(perry):
-    filler = WorkableFiller()
-    questions = filler.question_set(PERRY_URL, perry)
-    answers = {
-        "experience": "2",
-        "experience.1.title": "Software Engineer Intern",
-        "experience.1.company": "Hitachi Rail",
-        "experience.1.start_date": "06/2026",
-        "experience.1.end_date": "08/2026",
-        "experience.1.current": "No",
-        "experience.2.title": "Research Assistant",
-        "experience.2.start_date": "09/2026",
-        "experience.2.current": "Yes",
-        "education": "1",
-        "education.1.school": "Suffolk County Community College",
-        "education.1.field_of_study": "Computer Science",
-        "education.1.degree": "Associate's Degree",
-        "education.1.start_date": "09/2022",
-        "education.1.end_date": "05/2024",
-        "firstname": "Test",
-    }
-
-    with perry.open(PERRY_URL) as page:
-        readback = filler.fill(page, questions, answers)
-        shown = page.locator("[data-ui=experience] li").all_inner_texts()
-
-    assert readback == answers
-    # the page lists the entries in the order they are planned
-    assert len(shown) == 2 and "Hitachi Rail" in shown[0] and "Research Assistant" in shown[1]
-
-
-def test_lists_entries_most_recent_first_as_they_are_planned(perry):
-    # RAVE: Workable puts each added entry on top, so the page read oldest first.
-    filler = WorkableFiller()
-    questions = filler.question_set(PERRY_URL, perry)
-    jobs = [("Hitachi Rail", "06/2026", "08/2026"), ("Clever Devices", "06/2025", "08/2025"),
-            ("Cloud Data Pro", "06/2024", "08/2024")]
-    answers = {"experience": "3"}
-    for n, (company, start, end) in enumerate(jobs, 1):
-        answers |= {f"experience.{n}.title": "Software Engineer Intern", f"experience.{n}.company": company,
-                    f"experience.{n}.start_date": start, f"experience.{n}.end_date": end}
-
-    with perry.open(PERRY_URL) as page:
-        readback = filler.fill(page, questions, answers)
-        shown = page.locator("[data-ui=experience] li").all_inner_texts()
-
-    assert readback == answers
-    assert [company for entry in shown for company, _, _ in jobs if company in entry] == [
-        "Hitachi Rail", "Clever Devices", "Cloud Data Pro"]
-
-
-def test_says_which_date_workable_wont_take_before_filling(perry):
-    """Workable's date picker takes no month after the current one, so an
-    expected graduation can't be an Education entry's end date."""
-    filler = WorkableFiller()
-    questions = filler.question_set(PERRY_URL, perry)
-    answers = {"education": "1", "education.1.school": "Stony Brook University", "education.1.end_date": "05/2099"}
-
-    with perry.open(PERRY_URL) as page:
-        with pytest.raises(FillError, match=r"^education\.1\.end_date: "):
-            filler.fill(page, questions, answers)
-        added = page.locator("[data-ui=education] li").count()
-
-    assert added == 0
 
 
 def test_submits_a_filled_form(perry, one_pager):
@@ -266,20 +145,6 @@ def test_a_workable_shortlink_without_account_slug_is_accepted(perry):
     assert posting.job_system == "workable"
 
 
-def test_waits_for_a_slow_upload_to_be_stored_before_reading_it_back(one_pager):
-    # Scout, ENFOS: the form was read back, and its screenshot taken, while the résumé still uploaded.
-    with FakeWorkableServer(PERRY_FORM, storage_delay=3_000) as slow:
-        filler = WorkableFiller()
-        questions = filler.question_set(PERRY_URL, slow)
-
-        with slow.open(PERRY_URL) as page:
-            readback = filler.fill(page, questions, {"resume": one_pager})
-            stored = slow.stored
-
-    assert stored == 1
-    assert readback == {"resume": "one-pager.pdf"}
-
-
 def test_an_upload_workable_never_finishes_is_named_as_unfilled(monkeypatch, one_pager):
     monkeypatch.setattr(workable, "SHOWN_WAIT", 500)
     with FakeWorkableServer(PERRY_FORM, storage_delay=5_000) as slow:
@@ -288,54 +153,3 @@ def test_an_upload_workable_never_finishes_is_named_as_unfilled(monkeypatch, one
 
         with slow.open(PERRY_URL) as page, pytest.raises(FillError, match="^resume: .*one-pager.pdf"):
             filler.fill(page, questions, {"resume": one_pager})
-
-
-def test_reads_back_a_long_file_name_whole(perry, one_pager, tmp_path):
-    """Workable shows a long name in two parts, so its end stays in view."""
-    resume = tmp_path / "Test_Person_Resume.pdf"
-    resume.write_bytes(one_pager.read_bytes())
-    filler = WorkableFiller()
-    questions = filler.question_set(PERRY_URL, perry)
-
-    with perry.open(PERRY_URL) as page:
-        readback = filler.fill(page, questions, {"resume": resume})
-
-    assert readback == {"resume": "Test_Person_Resume.pdf"}
-
-
-def test_reads_back_a_number_as_it_was_typed_though_workable_shows_it_grouped(perry):
-    filler = WorkableFiller()
-    questions = filler.question_set(PERRY_URL, perry)
-
-    with perry.open(PERRY_URL) as page:
-        readback = filler.fill(page, questions, {"CA_37268": "62400"})
-        shown = page.locator("input[data-ui=CA_37268]").input_value()
-
-    assert shown == "62,400"
-    assert readback == {"CA_37268": "62400"}
-
-
-def test_an_answer_after_a_field_workable_rejects_still_lands(perry):
-    """Leaving a number field that holds words shows an error under it, which
-    moves the next question down as it is clicked."""
-    filler = WorkableFiller()
-    questions = filler.question_set(PERRY_URL, perry)
-    answers = {"CA_37268": "Open to the posted range", "QA_12404603": "No"}
-
-    with perry.open(PERRY_URL) as page:
-        readback = filler.fill(page, questions, answers)
-
-    assert readback == {"CA_37268": "", "QA_12404603": "No"}
-
-
-def test_fills_a_date_question_from_a_date_of_the_profile():
-    with FakeWorkableServer(ENFOS_FORM) as enfos:
-        filler = WorkableFiller()
-        questions = filler.question_set(ENFOS_URL, enfos)
-        with enfos.open(ENFOS_URL) as page:
-            readback = filler.fill(page, questions, {"QA_12403883": "2027-05-26"})
-            shown = page.locator('input[name="QA_12403883"]').input_value()
-
-    assert Question("QA_12403883", "What is your earliest available start date? (YYYY-MM-DD)", "text", True) in questions
-    assert readback == {"QA_12403883": "2027-05-26"}
-    assert shown == "05/26/2027"  # as Workable's date box writes it

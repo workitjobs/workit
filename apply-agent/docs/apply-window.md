@@ -118,7 +118,7 @@ docstring first.
   `Bridge.request`, which runs the server's own handler in this process
   (`Dashboard.respond`, `dashboard._InProcess`): the same routes, the
   same token and Origin checks. A new route needs nothing more. The
-  frame streams (`/frames`, `/stream/k`) never go through it, since their
+  frame stream (`/frames`) never goes through it, since its
   answer never ends: the shim makes `/frames` from `Bridge.frames`.
 - A `js_api` method's return that comes back after its page was
   replaced (`load_html`: Go on, the board), such as a `matches`

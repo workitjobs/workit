@@ -78,6 +78,7 @@ def test_run_submits_a_greenhouse_match_and_tracks_it(job_server, one_pager):
     assert (row.posting_url, row.job_system) == (ARC_URL, "greenhouse")
     assert row.status == "submitted"
     assert row.date_applied == date(2026, 10, 15)
+    assert row.bot_signals == "headless"  # how its browser ran, noted even with no bot signal
 
     [sent] = job_server.submissions
     application = sent.application
@@ -102,17 +103,6 @@ def test_run_gives_the_form_the_postings_tailored_resume(job_server, one_pager, 
     [sent] = job_server.submissions
     assert sent.files["resume"] == tailored_pdf
     assert one_pager.read_bytes() != tailored_pdf  # the profile's own resume is unchanged
-
-
-def test_a_readback_mismatch_holds_the_application_and_never_submits():
-    with FakeJobServer(ARC_FORM, garble="email") as job_server:
-        tracker = run(job_server)
-
-    [row] = tracker.rows()
-    assert row.status == "held"
-    assert "Email" in row.reason
-    assert row.date_applied is None
-    assert job_server.submissions == []
 
 
 def test_a_required_field_the_question_set_missed_holds_the_application():
@@ -157,14 +147,6 @@ def test_a_row_notes_a_headed_workers_bot_signals_as_headed(tmp_path):
 
     [row] = tracker.rows()
     assert row.bot_signals == "headed: captcha"
-
-
-def test_a_submitted_row_notes_how_its_browser_ran_even_with_no_bot_signal(job_server, one_pager):
-    tracker = run(job_server)
-
-    [row] = tracker.rows()
-    assert row.status == "submitted"
-    assert row.bot_signals == "headless"
 
 
 def test_a_lever_captcha_challenge_after_the_submit_click_is_a_handoff():

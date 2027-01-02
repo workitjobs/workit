@@ -90,26 +90,18 @@ def test_workers_fill_in_parallel_each_in_its_own_worker_profile():
     UsageReading(five_hour=0.2, weekly=0.70, weekly_resets_at=RESET),
 ], ids=["85% of the five-hour window", "70% of the week"])
 def test_no_application_starts_past_a_threshold_until_the_window_resets(used):
-    clock = FakeClock(START)
+    clock, board = FakeClock(START), RecordingBoard()
     with FakeJobServer(ARC_FORM) as job_server:
         # The first Application pushes usage past the threshold until RESET.
         usage = ScriptedUsage(lambda: used if job_server.submissions and clock.now() < RESET else UsageReading())
-        tracker = run(job_server, postings=2, workers=1, usage=usage, clock=clock)
+        tracker = run(job_server, postings=2, workers=1, usage=usage, clock=clock, board=board)
 
     assert clock.slept == [RESET]
     assert statuses(tracker) == {"posting-1": "submitted", "posting-2": "submitted"}
     dates = {row.application_id: row.date_applied for row in tracker.rows()}
     assert dates == {"posting-1": START.date(), "posting-2": RESET.date()}
     assert len(job_server.submissions) == 2
-
-
-def test_a_pause_at_a_usage_limit_tells_the_window_when_the_run_goes_on():
-    clock, board = FakeClock(START), RecordingBoard()
-    used = UsageReading(five_hour=0.85, five_hour_resets_at=RESET, weekly=0.2)
-    with FakeJobServer(ARC_FORM) as job_server:
-        usage = ScriptedUsage(lambda: used if job_server.submissions and clock.now() < RESET else UsageReading())
-        run(job_server, postings=2, workers=1, usage=usage, clock=clock, board=board)
-
+    # The window says it is paused, and when it goes on, then that it goes on.
     assert (board.runs[0]["mode"], board.runs[0]["queued"], board.runs[0]["today"]) == ("run", 2, 0)
     paused = board.runs.index({"paused_until": RESET.isoformat(timespec="minutes")})
     assert board.runs[paused + 1] == {"paused_until": None}

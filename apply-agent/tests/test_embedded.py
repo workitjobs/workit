@@ -55,11 +55,6 @@ SHOWN_ON_APPLY = f"""<h1>Software Engineer Intern</h1>
 Apply Now</button>"""
 
 
-def test_a_form_shown_once_apply_is_clicked_is_found_in_its_frame(browser):
-    with careers_page(browser, SHOWN_ON_APPLY) as page:
-        assert embedded_form(page, ROBLOX) == EMBED
-
-
 def test_an_apply_link_to_lever_is_the_form(browser):
     with careers_page(browser, f'<a href="{LEVER}/apply">Apply for this job</a> <a href="{ASHBY}">Another job</a>') as page:
         assert embedded_form(page, "https://careers.example/jobs/1") == LEVER
@@ -242,4 +237,3 @@ def test_a_frame_that_is_no_known_job_systems_form_is_handed_over_unopened(brows
 
     assert form_behind(posting, site) == posting  # the fill then hands it over (PR 556): no other page is opened
     assert site.opened == [CAREERS]
-

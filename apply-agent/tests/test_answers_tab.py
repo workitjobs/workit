@@ -431,16 +431,6 @@ def test_his_stock_answers_and_profile_facts_show_and_a_stock_answer_saves(board
     assert "Test_Person_Resume.pdf" in facts and "../final" not in facts
 
 
-def test_the_search_box_narrows_every_section(board, window):
-    window.goto(board.url + "/#answers")
-    window.fill("#search", "zipline")
-
-    assert window.locator(".bank-entry:visible").count() == 1  # HEARD asks about Zipline
-    window.fill("#search", "software")
-    assert window.locator(".bank-entry:visible").count() == 1
-    assert window.locator(".stock-entry:visible").count() == 0
-
-
 def test_text_in_the_answers_tab_can_be_selected_but_tiles_still_cannot(board, window):
     window.goto(board.url + "/#answers")
     window.locator(".bank-entry").first.click()
@@ -504,6 +494,8 @@ def test_the_tab_opens_on_what_there_is_to_check_and_says_what_its_filter_hides(
     show(window, "Your facts")
     assert window.is_visible("#profile-facts") and not window.is_visible("#sec-bank")
     show(window, "All")
+    window.fill("#search", "zipline")  # a word of a question; "software" is one of an answer
+    assert window.locator(".bank-entry:visible").count() == 1
     window.fill("#search", "software")
     assert window.inner_text("#sec-bank .hidden-note").startswith("1 hidden by your search")
     window.click("#sec-bank .hidden-note button")
@@ -556,6 +548,7 @@ def test_an_edit_workits_rule_keeps_out_is_refused_with_its_reason_and_the_bank_
 def test_a_window_pick_from_a_list_the_gpa_doesnt_fit_is_kept_for_that_list_never_as_his_gpa(tmp_path):
     # Freeform (2026-11-26): "3.85" picked on a GPA list in steps of 0.05 was saved as "GPA (Undergraduate): '3.85'"
     # in his facts, so a later GPA text box of that wording would get 3.85, not his 3.86.
+    # T-Mobile (2026-11-28): the window sends {kind, options}; its keys were saved as the options.
     import yaml
     from conftest import FIXTURES
 
@@ -571,7 +564,8 @@ def test_a_window_pick_from_a_list_the_gpa_doesnt_fit_is_kept_for_that_list_neve
     steps = ["3.75", "3.80", "3.85", "3.90"]
     answer = cli._answering(lambda: None, AnswersTab(bank, path))
 
-    said = answer({"status": "ready to submit", "company": "Freeform", "choices": {"GPA (Undergraduate)": steps}},
+    said = answer({"status": "ready to submit", "company": "Freeform",
+                   "choices": {"GPA (Undergraduate)": {"kind": "select", "options": steps}}},
                   "GPA (Undergraduate)", "3.85")
 
     assert said.startswith("Saved for this list of options")
@@ -584,28 +578,5 @@ def test_a_window_pick_from_a_list_the_gpa_doesnt_fit_is_kept_for_that_list_neve
     assert fill_engine.plan([Question("q1", "GPA (Undergraduate)", "text", True)], posting, profile,
                             bank).answers["q1"] == "3.86"
     # Any other question still goes to his facts.
-    answer({"status": "ready to submit", "choices": {"Shirt size": ["S", "M", "L"]}}, "Shirt size", "M")
+    answer({"status": "ready to submit", "choices": {"Shirt size": {"kind": "select", "options": ["S", "M", "L"]}}}, "Shirt size", "M")
     assert ApplicantProfile.load(path).get("answered_questions") == {"Shirt size": "M"}
-
-
-def test_a_window_pick_keeps_the_options_of_choices_as_the_window_sends_them(tmp_path):
-    # T-Mobile (2026-11-28): the window sends {kind, options}; its keys were saved as the options.
-    import yaml
-    from conftest import FIXTURES
-
-    from apply import cli
-
-    facts = yaml.safe_load((FIXTURES / "profile.yaml").read_text())
-    facts.setdefault("education", {})["gpa_cumulative"] = 3.86
-    path = tmp_path / "profile.yaml"
-    path.write_text(yaml.safe_dump(facts, sort_keys=False))
-    (tmp_path / "policies.yaml").write_text((FIXTURES / "policies.yaml").read_text())
-    bank = AnswerBank()  # W11: in memory, as WorkIt would keep it
-    steps = ["3.75", "3.80", "3.85", "3.90"]
-    answer = cli._answering(lambda: None, AnswersTab(bank, path))
-
-    said = answer({"status": "ready to submit", "company": "T-Mobile", "choices": {"GPA (Undergraduate)": {"kind": "select", "options": steps}}},
-                  "GPA (Undergraduate)", "3.85")
-
-    assert said.startswith("Saved for this list of options")
-    assert bank.get("GPA (Undergraduate)").options == tuple(steps)

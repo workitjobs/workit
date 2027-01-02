@@ -2,6 +2,7 @@
 scripted edit and commit in the Repair's worktree, and a fake suite says how
 the tests went. Real claude never runs here."""
 
+import shutil
 import subprocess
 import threading
 from datetime import date
@@ -72,23 +73,19 @@ def new_repo(folder: Path, branch: str, files: dict[str, str]) -> None:
         (folder / name).write_text(text)
 
 
-@pytest.fixture
-def engine_origin(tmp_path: Path) -> Path:
-    """The Fill engine's origin: a bare repo whose tracked branch is main."""
-    origin, start = tmp_path / "engine.git", tmp_path / "engine-start"
-    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+@pytest.fixture(scope="session")
+def built(tmp_path_factory) -> Path:
+    """The repos every test starts from, built once: each test works on its own copy (`repo`), and nothing writes here."""
+    folder = tmp_path_factory.mktemp("repos")
+    # The Fill engine's origin: a bare repo whose tracked branch is main.
+    engine, start = folder / "engine.git", folder / "engine-start"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(engine)], check=True)
     new_repo(start, "main", ENGINE_FILES)
     git(start, "add", ".")
     git(start, "commit", "-q", "-m", "Start the engine")
-    git(start, "push", "-q", str(origin), "main")
-    return origin
-
-
-@pytest.fixture
-def repo(tmp_path: Path, engine_origin: Path) -> Path:
-    """Apply's repo: the integration branch checked out, pushed to a bare
-    origin, with the Fill engine as the submodule autofiller_extension/fill-engine."""
-    origin, repo = tmp_path / "origin.git", tmp_path / "repo"
+    git(start, "push", "-q", str(engine), "main")
+    # Apply's repo: the integration branch checked out, pushed to a bare origin, with the engine as its submodule.
+    origin, repo = folder / "origin.git", folder / "repo"
     subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
     files = {
         PLANNER: "RULES = []\n",
@@ -100,12 +97,31 @@ def repo(tmp_path: Path, engine_origin: Path) -> Path:
         "apply-agent/tests/fixtures/feed.json": "[]\n",
     }
     new_repo(repo, "apply-livefill", files)
-    git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", "-b", "main", str(engine_origin), ENGINE)
+    git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", "-b", "main", str(engine), ENGINE)
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "Start Apply")
     git(repo, "remote", "add", "origin", str(origin))
     git(repo, "push", "-q", "origin", "apply-livefill")
+    return folder
+
+
+@pytest.fixture
+def repo(tmp_path: Path, built: Path) -> Path:
+    """This test's own copy of Apply's repo, its origin and the engine's. Every address names the copy: a push to one
+    left as it was would change the shared repos under every later test."""
+    for name in ("engine.git", "origin.git", "repo"):
+        shutil.copytree(built / name, tmp_path / name, symlinks=True)
+    repo, engine = tmp_path / "repo", str(tmp_path / "engine.git")
+    git(repo, "config", "remote.origin.url", str(tmp_path / "origin.git"))
+    git(repo, "config", f"submodule.{ENGINE}.url", engine)
+    git(repo / ENGINE, "config", "remote.origin.url", engine)
+    assert str(built) not in git(repo, "config", "--list", "--local") + git(repo / ENGINE, "config", "--list", "--local")
     return repo
+
+
+@pytest.fixture
+def engine_origin(tmp_path: Path, repo: Path) -> Path:
+    return tmp_path / "engine.git"
 
 
 class FakeClaude:
@@ -245,6 +261,9 @@ def test_a_repair_in_a_filler_merges_on_the_engines_branch_and_apply_runs_it_nex
     assert (repo / ENGINE / ENGINE_FILLER).read_text().strip() == fixed
     assert world.tracker.get(FAILED_ID).status == Status.QUEUED
     assert not (tmp_path / "worktrees" / done.signature).exists()
+    # Apply's only new commit is the one that moves its pointer to the engine: that is no empty Repair.
+    assert git(repo, "log", "--format=%s", "-1", "apply-livefill").startswith("Move the Fill engine to ")
+    assert "fill-engine's main" in world.notifier.sent[0][1]
 
 
 def waited_for_lisul(world: World, done: RepairRequest, why: str) -> None:
@@ -302,16 +321,6 @@ def test_a_repair_that_fails_either_suite_waits_for_lisul(repo, tmp_path, world_
     waited_for_lisul(world, done, why)
 
 
-def test_a_repair_that_commits_only_in_the_engine_is_no_empty_repair(repo, tmp_path):
-    world = World(repo, tmp_path, FakeClaude(ENGINE_FIX))
-
-    [done] = world.repair()
-
-    # Apply's only new commit is the one that moves its pointer to the engine.
-    assert git(repo, "log", "--format=%s", "-1", "apply-livefill").startswith("Move the Fill engine to ")
-    assert done.status == FIXED and "fill-engine's main" in world.notifier.sent[0][1]
-
-
 def test_the_engines_branch_moving_during_a_repair_still_merges_and_is_tested_again(repo, tmp_path, engine_origin):
     def fix_while_the_engine_moves(folder: Path) -> None:
         other = tmp_path / "engine-other"
@@ -333,29 +342,9 @@ def test_the_engines_branch_moving_during_a_repair_still_merges_and_is_tested_ag
     assert world.engines_tested[-1] == git(engine_origin, "rev-parse", "main") == git(repo, "rev-parse", f"apply-livefill:{ENGINE}")
 
 
-def test_a_repair_that_changes_no_engine_code_leaves_the_engine_alone(repo, tmp_path):
-    world = World(repo, tmp_path, FakeClaude(FIX))
-    pinned = git(repo, "rev-parse", f"apply-livefill:{ENGINE}")
-
-    [done] = world.repair()
-
-    assert done.status == FIXED and world.engine_suites == []
-    assert git(repo, "rev-parse", f"apply-livefill:{ENGINE}") == pinned == git(world.engine_origin, "rev-parse", "main")
-    assert world.engines_tested == [pinned]  # Apply's suite ran against the engine Apply pins
-
-
-def test_a_missing_fact_leaves_no_engine_branch(repo, tmp_path):
-    world = World(repo, tmp_path, FakeClaude(verdict="not a bug"))
-
-    [done] = world.repair(request("missing-favorite-color-abc123", MISSING))
-
-    assert done.status == NOT_A_BUG
-    assert "repair/missing-favorite-color-abc123" not in git(repo / ENGINE, "branch", "--list")
-    assert not (tmp_path / "worktrees" / done.signature).exists()
-
-
 def test_a_repair_that_passes_its_gate_is_merged_pushed_and_its_application_queued_again(repo, tmp_path):
     world = World(repo, tmp_path, FakeClaude(FIX))
+    pinned = git(repo, "rev-parse", f"apply-livefill:{ENGINE}")
 
     [done] = world.repair()
 
@@ -370,6 +359,9 @@ def test_a_repair_that_passes_its_gate_is_merged_pushed_and_its_application_queu
     assert "Repaired" in title and "Answer school questions" in message
     assert world.suites  # the whole suite ran in the Repair's worktree
     assert not (tmp_path / "worktrees" / done.signature).exists()  # its worktree is gone once merged
+    # It changed no engine code, so the engine stays as it was: no suite of its own, and Apply's ran on the pinned one.
+    assert world.engine_suites == [] and world.engines_tested == [pinned]
+    assert git(repo, "rev-parse", f"apply-livefill:{ENGINE}") == pinned == git(world.engine_origin, "rev-parse", "main")
 
 
 def test_the_session_gets_the_request_the_rules_and_only_the_tools_it_needs(repo, tmp_path):
@@ -552,7 +544,9 @@ def test_a_missing_fact_no_profile_entry_answers_stays_lisuls(repo, tmp_path):
     assert done.status == NOT_A_BUG
     assert world.notifier.sent == []
     assert world.tracker.get(FAILED_ID).status == Status.FAILED
-    assert "repair/missing-favorite-color-abc123" not in git(repo, "branch", "--list")
+    for folder in (repo, repo / ENGINE):
+        assert "repair/missing-favorite-color-abc123" not in git(folder, "branch", "--list")
+    assert not (tmp_path / "worktrees" / done.signature).exists()
 
 
 def test_the_integration_branch_moving_during_a_repair_still_merges(repo, tmp_path):

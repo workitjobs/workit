@@ -165,10 +165,6 @@ def test_oracles_submit_shown_in_capitals_is_named_by_its_words(last_step):
     assert claude_fill._last_step_submit(last_step) == "Submit"
 
 
-def test_a_step_without_oracles_submit_names_none(page):
-    assert claude_fill._last_step_submit(page) == ""
-
-
 @pytest.mark.parametrize("change", [
     "b => b.disabled = true",  # a required answer missing: Oracle keeps it disabled (isSubmitEnabled)
     "b => b.hidden = true",

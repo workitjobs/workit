@@ -427,21 +427,6 @@ def test_the_wheel_in_the_tile_scrolls_the_box_under_it_then_the_page(page, fram
     assert page.evaluate("() => [box.scrollTop, scrollY]") == [300, 500]
 
 
-def test_typing_from_the_tile_reaches_a_field_in_a_cross_origin_iframe(page, frames, site):
-    other = serve()  # another origin: localhost on another port
-    try:
-        page.goto(f"{site}/framed")
-        page.evaluate(f"() => new Promise(done => {{ i.onload = done; i.src = 'http://localhost:{other.server_address[1]}/inner' }})")
-        page.mouse.click(60, 150)  # in the iframe's field
-        frames.input(0, {"type": "text", "text": "Q"})
-        frames.input(0, {"type": "text", "text": "uinn"})
-        inner = next(f for f in page.frames if "/inner" in f.url)
-
-        assert until(lambda: inner.input_value("#x"), "Quinn") == "Quinn"
-    finally:
-        other.shutdown()
-
-
 def test_a_copy_from_the_tile_reads_what_is_selected(page, frames, site):
     page.goto(f"{site}/fields")
     page.fill("#a", "Lisul Vitigala")
@@ -505,9 +490,9 @@ def test_the_tile_demo_streams_the_saved_form_it_fills(workers):
             deadline = time.monotonic() + 60
             while not seen and time.monotonic() < deadline:
                 try:
-                    frame = urllib.request.urlopen(f"{url}/frame/0", timeout=5).read()
-                    if frame.startswith(b"\xff\xd8"):
-                        seen.append(frame)
+                    with urllib.request.urlopen(f"{url}/frames", timeout=5) as frames:
+                        if frames.read(10)[8:] == b"\xff\xd8":  # the tile's number and length, then its JPEG
+                            seen.append(True)
                 except OSError:
                     pass
                 time.sleep(0.3)

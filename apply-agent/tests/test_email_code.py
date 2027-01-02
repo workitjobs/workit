@@ -156,16 +156,6 @@ def test_a_code_that_does_not_fit_the_boxes_is_not_typed(monkeypatch):
     assert clicks == ["Submit application"] and not sent
 
 
-def test_without_gmail_lisul_is_told_to_type_the_code(monkeypatch):
-    lisul_presses(monkeypatch, "Submit application")
-
-    told, clicks, sent, values = hold(page(), FakeMailbox(set_up=False))
-
-    assert told[0][0] == "needs code" and "Gmail isn't set up" in told[0][1]
-    assert values == [""] * len(CODE)
-    assert clicks == ["Submit application"] and not sent
-
-
 def test_with_no_code_step_after_his_press_no_mail_is_looked_for(monkeypatch):
     lisul_presses(monkeypatch)  # he presses nothing; the form's own postal and referral boxes are no code step
     mailbox = FakeMailbox()

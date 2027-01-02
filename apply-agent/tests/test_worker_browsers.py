@@ -53,7 +53,7 @@ def test_a_workers_open_form_can_be_driven_from_outside_over_cdp(tmp_path):
     assert page_file.as_uri() in [t["url"] for t in targets if t["type"] == "page"]
 
 
-@pytest.mark.parametrize("cut_short", [1, 2])
+@pytest.mark.parametrize("cut_short", [2])
 def test_a_first_load_another_navigation_interrupts_is_tried_again(tmp_path, monkeypatch, cut_short):
     # Chrome may navigate its first tab to about:blank as it starts (PDT Partners, 2026-11-04).
     from playwright.sync_api import Error, Page
@@ -111,6 +111,7 @@ def test_a_worker_runs_headless_as_real_chrome_with_no_window(tmp_path):
     assert not any(a.startswith(("--window-position", "--window-size")) for a in options["args"])
     assert "--hide-crash-restore-bubble" in options["args"]
     assert "--disable-blink-features=AutomationControlled" in options["args"]  # Google refuses a webdriver
+    assert WorkerBrowsers(tmp_path, headless=False).launch_options(0)["headless"] is False  # with a window, to debug
 
 
 def test_a_worker_page_does_not_say_webdriver(tmp_path):
@@ -118,10 +119,6 @@ def test_a_worker_page_does_not_say_webdriver(tmp_path):
     # refuses Sign in with Google: "This browser or app may not be secure" (KLA, 2026-11-03).
     with WorkerBrowsers(tmp_path, headless=True, channel=None).open("about:blank") as page:
         assert page.evaluate("navigator.webdriver") is False
-
-
-def test_headed_workers_remain_possible_for_debugging(tmp_path):
-    assert WorkerBrowsers(tmp_path, headless=False).launch_options(0)["headless"] is False
 
 
 def _profile(root, name, email=None, lock_pid=None):

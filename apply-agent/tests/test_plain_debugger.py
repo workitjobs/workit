@@ -13,7 +13,7 @@ extension asks for no user scripts. Measured here on Chrome for Testing:
 - an early script runs before the page's own code in every frame of the tab, but not in a pop-up
   the page opens: a new tab, outside the tab's debugger session. So the guards stay registered
   content scripts, which Chrome puts in every tab;
-- a saved form fills through the debugger with no read-back problem;
+- a saved form fills through the debugger with no read-back problem (test_plain_page.py's fill demo);
 - a code-only init script is refused (no user scripts), and the store package (`extension.package`),
   loaded as Chrome would load it, is welcomed to its own built-in files and guards and fills a page.
 
@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from apply import fill_engine, submit_guard
-from apply.plain import demo, extension, guards, script
+from apply.plain import extension, guards, script
 from apply.plain.bridge import PortError
 from apply.plain.launcher import PlainWorkers, chrome_for_testing
 from apply.plain.page import PortPage
@@ -137,11 +137,6 @@ def _in(page, frame: int, expression: str):
     return script.unwrap(page.worker.call("cdp.eval", tab=page.tab, frame=frame, code=wrap(expression)))
 
 
-def test_the_eval_op_runs_page_code_where_the_csp_forbids_eval(page):
-    assert script.unwrap(page.worker.call("eval", tab=page.tab, code=wrap("window.__mark + ' ' + (1 + 1)"))) == "top 2"
-    assert page.evaluate("() => document.title") == "top"  # PortPage's own evaluate goes the same way
-
-
 def test_page_code_reaches_each_frame_s_main_world_under_the_csp(page):
     frames = _frames(page)
     assert {name: _in(page, frame, "window.__mark") for name, frame in frames.items()} == {
@@ -193,14 +188,6 @@ def test_an_early_script_runs_first_in_every_frame_of_the_tab_but_not_in_a_pop_u
 def test_a_code_only_init_script_is_refused(worker):
     with pytest.raises(PortError, match="NoCodeScripts|fixed guard files"):
         worker.call("guard.script", id="mine", code="window.__mine = 1;")
-
-
-@pytest.mark.parametrize("form", ["lever-immuta"])
-def test_a_saved_form_fills_through_the_debugger(form):
-    if not (demo.SAVED_FORMS / form / "page.har").exists():
-        pytest.skip("needs the Fill engine's saved forms (git submodule update --init)")
-    lines = demo.fill(form, kind="testing")
-    assert "0 read-back problems" in lines[0] and "Nothing was sent" in lines[0]
 
 
 def test_the_store_package_is_welcomed_to_its_own_files_and_guards_a_page(site, tmp_path):

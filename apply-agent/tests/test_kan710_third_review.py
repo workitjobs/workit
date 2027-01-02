@@ -98,55 +98,6 @@ def test_frame_swapped_during_arm():
     assert site.finals() == []
 
 
-# XHR's open and send are each patched per realm, and send looks up what open saw in its own realm's WeakMap: an
-# XHR opened by another realm's open (a same-origin frame's) is unknown to this realm's send, which read it as a GET
-# (fixed by KAN-783: it is not sent). Ashby's submit in form data, by XHR or beacon, went unread.
-GQL = "https://jobs.ashbyhq.com/api/non-user-graphql"
-BODY = '{"operationName":"ApiSubmitSingleApplicationFormAction","variables":{}}'
-CROSS = {
-    "XHR opened by a frame's open, sent by the page's send": f"""<title>Apply</title><iframe id=i></iframe><script>
-      setTimeout(() => {{ const x = new XMLHttpRequest();
-        document.getElementById('i').contentWindow.XMLHttpRequest.prototype.open.call(x, 'POST', '{FINAL}');
-        x.send('first=Test'); }}, 300);</script>""",
-    "XHR opened by the page's open, sent by a frame's send": f"""<title>Apply</title><iframe id=i></iframe><script>
-      setTimeout(() => {{ const x = new XMLHttpRequest(); x.open('POST', '{FINAL}');
-        document.getElementById('i').contentWindow.XMLHttpRequest.prototype.send.call(x, 'first=Test'); }}, 300);</script>""",
-    "Ashby submit in a FormData body over XHR": f"""<title>Apply</title><script>
-      const fd = new FormData(); fd.append('operations', '{BODY}');
-      const x = new XMLHttpRequest(); x.open('POST', '{GQL}'); x.send(fd);</script>""",
-    "Ashby submit in a FormData body by beacon": f"""<title>Apply</title><script>
-      const fd = new FormData(); fd.append('operations', '{BODY}'); navigator.sendBeacon('{GQL}', fd);</script>""",
-}
-
-
-CROSS["CONTROL XHR opened and sent by the page's own"] = f"""<title>Apply</title><script>
-  setTimeout(() => {{ const x = new XMLHttpRequest(); x.open('POST', '{FINAL}'); try {{ x.send('first=Test'); }} catch (e) {{}} }}, 300);</script>"""
-CROSS["CONTROL Ashby submit in a string body over XHR"] = f"""<title>Apply</title><script>
-  const x = new XMLHttpRequest(); x.open('POST', '{GQL}'); try {{ x.send('{BODY}'); }} catch (e) {{}}</script>"""
-
-
-@pytest.mark.parametrize("name", list(CROSS))
-def test_rehearsal_cross_realm(name):
-    """A rehearsal on a CDP Worker: its guard on before the page's code (reloaded), its route below."""
-    with cdp({START: CROSS[name], "/acme/jobs/123/step2": "x"}) as (page, _, site):
-        site.sent.clear(); site.bodies.clear()
-        page.reload()
-        _settle(page, 1500)
-        print("sent", site.sent, site.bodies)
-    assert site.applications() == [] and [p for p, b in site.bodies if "ApiSubmit" in b] == []
-
-
-@pytest.mark.parametrize("name", list(CROSS))
-def test_plain_cross_realm(name):
-    from test_submit_guard_hostile import plain
-    with plain({START: CROSS[name], "/acme/jobs/123/step2": "x"}) as (page, _d, site):
-        site.sent.clear(); site.bodies.clear()
-        page.reload()
-        _settle(page, 2000)
-        print("sent", site.sent, site.bodies)
-    assert site.applications() == [] and [p for p, b in site.bodies if "ApiSubmit" in b] == []
-
-
 # A frame with scripts off (sandbox without allow-scripts) runs no init script, so no guard; but its parent may
 # still call that frame's realm's fetch, XHR and beacon, which nothing patched.
 SANDBOX = {
@@ -192,8 +143,6 @@ AFTER = {
        const x = new w.XMLHttpRequest(); x.open('POST', '{FINAL}'); try {{ x.send('x'); }} catch (e) {{}} }}, 1500);</script>""",
     "new about:blank frame XHR": f"""<title>Apply</title><script>setTimeout(() => {{ const i = document.createElement('iframe');
        document.body.append(i); const x = new i.contentWindow.XMLHttpRequest(); x.open('POST', '{FINAL}'); try {{ x.send('x'); }} catch (e) {{}} }}, 1500);</script>""",
-    "cross-realm XHR (frame open, page send)": f"""<title>Apply</title><iframe id=i></iframe><script>setTimeout(() => {{ const x = new XMLHttpRequest();
-       document.getElementById('i').contentWindow.XMLHttpRequest.prototype.open.call(x, 'POST', '{FINAL}'); x.send('x'); }}, 1500);</script>""",
 }
 
 

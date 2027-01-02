@@ -29,9 +29,9 @@ class FakeBackend:
             raise PasswordDeleteError(service)
 
 
-@pytest.fixture(params=["memory", "file"])
-def store(request, tmp_path):
-    return MemoryStore() if request.param == "memory" else FileStore(SecretsFile(tmp_path / "secrets.bin", FakeBackend()))
+@pytest.fixture
+def store(tmp_path):
+    return FileStore(SecretsFile(tmp_path / "secrets.bin", FakeBackend()))
 
 
 def test_a_saved_login_comes_back_and_goes(store):

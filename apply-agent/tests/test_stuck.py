@@ -162,7 +162,7 @@ def test_a_held_tile_offers_no_resume_however_long_it_waits_for_start():
     assert "resume" not in shown
 
 
-@pytest.mark.parametrize("markup, said", [
+FIELD_ERRORS = [
     # Workday's errorHeading, as Snap's tenant lists a refused step's errors (the engine's fake step).
     ('<div data-automation-id="errorHeading"><ol><li><button><span>Error</span>-Degree: The field Degree is '
      'required and must have a value.</button></li></ol></div>',
@@ -176,10 +176,16 @@ def test_a_held_tile_offers_no_resume_however_long_it_waits_for_start():
      "Please enter a valid email"),
     ('<div role="alert"></div><div class="error" hidden>Hidden</div><input aria-invalid="false">', ""),
     ('<div id="apply-rehearsal-blocked" role="alert">Apply blocked a submit</div>', ""),  # Apply's own note
-])
-def test_the_field_error_check_reads_each_job_systems_error_and_nothing_else(window, markup, said):
-    window.set_content(f"<form>{markup}</form>")
-    assert stuck.field_error(window) == said
+]
+
+
+def test_the_field_error_check_reads_each_job_systems_error_and_nothing_else(window):
+    wrong = {}
+    for markup, said in FIELD_ERRORS:  # one browser for them all
+        window.set_content(f"<form>{markup}</form>")
+        if (read := stuck.field_error(window)) != said:
+            wrong[markup] = read
+    assert not wrong
 
 
 def test_resume_kills_a_claude_call_apply_waits_on():

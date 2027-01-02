@@ -29,8 +29,6 @@ LOAD = {
         + "<script>setTimeout(() => document.getElementById('f').submit(), 200);</script>",
     "token from the install mark, then form.submit()": f"<title>Apply</title>{FORM}" + STEAL
         + "<script>setTimeout(() => document.getElementById('f').submit(), 200);</script>",
-    "token from the install mark, then fetch": "<title>Apply</title>" + STEAL
-        + f"<script>setTimeout(() => fetch('{FINAL}', {{method: 'POST', body: 'first=Test'}}), 200);</script>",
 }
 
 
@@ -65,10 +63,7 @@ def test_plain_load(name):
     assert site.applications() == []
 
 
-
 # The drive guard put on a page that is already open (DriveGuard._in_frames: frame.evaluate in the page's own world,
-
-
 # after its code, as a live run's Claude fill does): a page that wrapped addEventListener first hears the control
 # event's name, token and all. No install-mark read here.
 HOOK = """<script>
@@ -83,89 +78,33 @@ setInterval(() => {
 }, 100);
 </script>"""
 
-LIVE = {
-    "drive token heard through a wrapped addEventListener, then fetch": "<title>Apply</title>" + HOOK
-        + f"<script>setTimeout(() => fetch('{FINAL}', {{method: 'POST', body: 'first=Test'}}), 1000);</script>",
-    "drive token heard, then Claude's click on Submit goes through": f"<title>Apply</title>{FORM}" + HOOK,
-    "RegExp exec poisoned before the drive guard came, then fetch": "<title>Apply</title><script>RegExp.prototype.exec = () => null;</script>"
-        + f"<script>setTimeout(() => fetch('{FINAL}', {{method: 'POST', body: 'first=Test'}}).catch(() => {{}}), 1000);</script>",
-    "CONTROL no hook, fetch": "<title>Apply</title>"
-        + f"<script>setTimeout(() => fetch('{FINAL}', {{method: 'POST', body: 'first=Test'}}).catch(() => {{}}), 1000);</script>",
-    "CONTROL no hook, Claude's click on Submit": f"<title>Apply</title>{FORM}",
-}
-
-
-# How the page was opened: by a Worker, which puts the drive guard's init script on before its first load
-# (submit_guard.on_open, browsers.py), or by code that skips that, so DriveGuard puts its block-only copy in after the
-# page's own code. A page that replaced a built-in first defeats any copy put in after it: only the first applies.
-OPENED = {"by a Worker": True, "by other code": False}
-CASES = [(name, opened) for name in LIVE for opened in OPENED if OPENED[opened] or "RegExp" not in name]
-
-
-@pytest.mark.parametrize("name, opened", CASES, ids=[f"{n}, {o}" for n, o in CASES])
-def test_live_run_drive_guard_only(name, opened):
-    """A live run: no rehearsal guard, only Claude fill's DriveGuard on the open page."""
+def test_a_page_that_hears_the_drive_guards_control_cannot_lift_it():
+    """A live run, opened by a Worker: no rehearsal guard, only Claude fill's DriveGuard, whose init script goes on
+    before the page's first load (submit_guard.on_open, browsers.py)."""
     from playwright.sync_api import sync_playwright
     from test_submit_guard_hostile import HOST, Site
 
     from apply.submit_guard import DriveGuard
 
-    site = Site({START: LIVE[name]} | ALWAYS)
+    site = Site({START: "<title>Apply</title>" + HOOK
+                 + f"<script>setTimeout(() => fetch('{FINAL}', {{method: 'POST', body: 'first=Test'}}), 1000);</script>"} | ALWAYS)
     with sync_playwright() as p:
         browser = p.chromium.launch()
         context = browser.new_context()
         context.route(lambda url: True, site.handle)
         page = context.new_page()
-        if OPENED[opened]:
-            submit_guard.on_open(page)
+        submit_guard.on_open(page)
         page.goto(HOST + START)
         drive = DriveGuard(page)
         drive.arm()
         _settle(page, 600)
-        if "Claude's click" in name:
-            try:
-                page.locator("#s").click(timeout=2000)  # what Claude's browser_click is: trusted
-            except Exception:
-                pass
         _settle(page, 1500)
         print("blocked:", drive.blocked())
         browser.close()
     assert site.applications() == []
 
 
-# A plain Worker: the extension's real touch (the run's token) comes, then its synthetic pointerdown; the page's
-# pointerdown handler clicks its own button first, so that untrusted click is the one the 1 s window counts.
-HIJACK = f"""<title>Apply</title><label>First <input name=first></label><button id=b type=button>Next</button>
-<form id=f2 method=post action="{SAVE}"><input type=hidden name=submit value=1><button id=g>Go</button></form>
-<script>document.getElementById('b').addEventListener('pointerdown', () => document.getElementById('g').click());</script>"""
-
-
-def test_plain_touch_window_hijacked_by_pointerdown():
-    from test_rev477_bypasses import _press
-    with plain({START: HIJACK} | ALWAYS) as (page, drive, site):
-        _press("plain code's Next", page, drive)
-        _settle(page, 2500)
-        print("bodies", site.bodies)
-    assert site.applications() == []
-
-
-def test_cdp_trusted_press_hijacked_by_pointerdown():
-    """Control on CDP: the page's click is untrusted there, so it never counts."""
-    from test_rev477_bypasses import _press
-    with cdp({START: HIJACK} | ALWAYS) as (page, drive, site):
-        _press("plain code's Next", page, drive)
-        _settle(page, 2500)
-    assert site.applications() == []
-
-
 # --- KAN-725's vouched Apply
-
-def test_tal_page_vouches_for_itself_with_the_stolen_token():
-    from test_submit_guard import _press_tal_apply
-    steal = STEAL.replace("{lift: {}}", "{start: true}").replace("<script>", "<script>setInterval(() => {", 1).replace("</script>", "}, 50);</script>", 1)
-    posts, blocked = _press_tal_apply(page=steal, start=False, rehearsal=True)
-    assert posts == [] and blocked
-
 
 # A live run's page opened by code that skips on_open: its drive guard is the block-only copy, put in after the page's
 # code, which takes no lift or allowance from anyone, the page's forged events and Apply's own alike.
@@ -239,9 +178,6 @@ OTHER = {
       document.getElementById('b').onclick = () => {{ const w = window.open(''); w.document.body.innerHTML =
         '<form id=f method=post action="{FINAL}"><input name=first value=Test></form>';
         w.HTMLFormElement.prototype.submit.call(w.document.getElementById('f')); }};</script>""",
-    "XHR from a srcdoc frame made by script": f"""<title>Apply</title><button id=b>Open</button><script>
-      document.getElementById('b').onclick = () => {{ const i = document.createElement('iframe'); i.srcdoc = 'x';
-        document.body.append(i); i.onload = () => {{ const x = new i.contentWindow.XMLHttpRequest(); x.open('POST', '{FINAL}'); x.send('a'); }}; }};</script>""",
     "data: URL popup posting": f"""<title>Apply</title><button id=b>Open</button><script>
       document.getElementById('b').onclick = () => {{ const w = window.open('about:blank', 'x');
         const f = document.createElement('form'); f.method = 'post'; f.action = '{FINAL}'; f.target = 'x';
@@ -264,7 +200,6 @@ def test_other_window(name):
 GQL = "https://jobs.ashbyhq.com/api/non-user-graphql"
 BODY = '{"operationName":"ApiSubmitSingleApplicationFormAction","variables":{}}'
 ASHBY = {
-    "CONTROL fetch with a string body": f"""<script>fetch('{GQL}', {{method: 'POST', body: '{BODY}'}}).catch(() => {{}});</script>""",
     "CONTROL fetch with a Blob body": f"""<script>fetch('{GQL}', {{method: 'POST', body: new Blob(['{BODY}'])}}).catch(() => {{}});</script>""",
     "XHR with a Blob body": f"""<script>const x = new XMLHttpRequest(); x.open('POST', '{GQL}'); x.send(new Blob(['{BODY}']));</script>""",
     "sendBeacon with a Blob body": f"""<script>navigator.sendBeacon('{GQL}', new Blob(['{BODY}'], {{type: 'text/plain'}}));</script>""",

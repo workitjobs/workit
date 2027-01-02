@@ -144,29 +144,27 @@ BLOCK_PAGES = {
 }
 
 
-@pytest.mark.parametrize("site", BLOCK_PAGES)
-def test_a_bot_block_page_is_a_block_and_no_captcha_to_wait_for(site):
+def serves(tab, url: str, body: str) -> None:
+    tab.route(url, lambda route: route.fulfill(content_type="text/html", body=body))
+
+
+def test_a_bot_block_page_is_a_block_and_no_captcha_to_wait_for(page):
     from apply import captcha
 
-    where, body = BLOCK_PAGES[site]
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        try:
-            page = browser.new_page()
-            page.route("**/*captcha-delivery.com/**", lambda route: route.fulfill(content_type="text/html", body=body))
-            page.route("https://jobs.example.com/**", lambda route: route.fulfill(
-                content_type="text/html", body=body if where == "page" else "<p>Apply</p>"))
-            page.goto("https://jobs.example.com/apply")
-            if where == "frame":
-                page.evaluate("""() => { const f = document.createElement('iframe');
-                    f.src = 'https://geo.captcha-delivery.com/captcha/?initialCid=fake'; document.body.appendChild(f); }""")
-                page.wait_for_timeout(1000)
-            said, shows = captcha.blocks(page), captcha.shows(page)
-        finally:
-            browser.close()
-
-    assert said and said in body
-    assert not shows
+    wrong = {}
+    for site, (where, body) in BLOCK_PAGES.items():
+        tab = page.context.browser.new_page()  # its own routes and frames
+        serves(tab, "**/*captcha-delivery.com/**", body)
+        serves(tab, "https://jobs.example.com/**", body if where == "page" else "<p>Apply</p>")
+        tab.goto("https://jobs.example.com/apply")
+        if where == "frame":
+            tab.evaluate("""() => new Promise((loaded) => { const f = document.createElement('iframe'); f.onload = loaded;
+                f.src = 'https://geo.captcha-delivery.com/captcha/?initialCid=fake'; document.body.appendChild(f); })""")
+        said, shows = captcha.blocks(tab), captcha.shows(tab)
+        if not said or said not in body or shows:
+            wrong[site] = (said, shows)
+        tab.close()
+    assert not wrong
 
 
 def test_a_form_page_is_no_bot_block(page):
@@ -206,21 +204,27 @@ def hcaptcha_form(page, style: str, then: str = "") -> None:
         page.evaluate(f"() => {{ {then}; }}")
 
 
-@pytest.mark.parametrize("hidden", HIDDEN)
-def test_an_invisible_hcaptchas_closed_challenge_is_no_captcha_and_never_holds_a_fill(page, hidden):
+def test_an_invisible_hcaptchas_closed_challenge_is_no_captcha_and_never_holds_a_fill(page):
     from apply import captcha
 
-    hcaptcha_form(page, *HIDDEN[hidden])
-    assert captcha.carried(page)  # it is there: a sign-in's button on this page still runs it (KAN-703)
-    assert not captcha.shows(page) and not captcha.pending(page)
-    with Dashboard(1, NoFrames()) as board:
-        board.update(0, **CAPTION, status="filling")
-        waits = Waiter(board, 0, None, Profile(), lambda: CAPTION)
-        began = time.monotonic()
-
-        assert waits("Claude fill can't finish this form: an hCaptcha challenge (\"Please try again\", Verify)", page)
-
-    assert time.monotonic() - began < 5  # at once: never the 15 minutes' wait for Resume
+    wrong = {}
+    for hidden, how in HIDDEN.items():
+        tab = page.context.browser.new_page()
+        hcaptcha_form(tab, *how)
+        # carried: it is there, and a sign-in's button on this page still runs it (KAN-703)
+        seen = (captcha.carried(tab), captcha.shows(tab), captcha.pending(tab))
+        if not seen[0] or seen[1] or seen[2]:
+            wrong[hidden] = f"carried, shows, pending: {seen}"  # no wait below: it would last its whole limit
+            continue
+        with Dashboard(1, NoFrames()) as board:
+            board.update(0, **CAPTION, status="filling")
+            waits = Waiter(board, 0, None, Profile(), lambda: CAPTION)
+            began = time.monotonic()
+            went_on = waits("Claude fill can't finish this form: an hCaptcha challenge (\"Please try again\", Verify)", tab)
+        if not went_on or time.monotonic() - began >= 5:  # at once: never the 15 minutes' wait for Resume
+            wrong[hidden] = f"went on: {went_on}, after {time.monotonic() - began:.0f} s"
+        tab.close()
+    assert not wrong
 
 
 def test_an_open_hcaptcha_challenge_is_the_wait_and_it_ends_once_the_challenge_closes(page):

@@ -21,7 +21,6 @@ from apply.feed import SimplifyFeed
 from apply.gmail import GmailMailbox
 from apply.keychain import GMAIL, PHONE_PUSH, Secrets, SystemKeychain
 from apply.notify import NtfyNotifier, RecordingNotifier, desktop
-from apply.profile import ApplicantProfile
 from apply.records import FolderRecords, GitRecords
 from apply.sheet import TABS
 from apply.tracker import FileTracker, InMemoryTracker, WorkItTracker
@@ -221,17 +220,6 @@ def a_profile_with_a_bank(folder):
     return profile
 
 
-def test_a_developer_command_sends_the_old_answer_bank_beside_the_profile_to_workit_once(tmp_path, workit_bank):
-    """The upload is a Developer checkout's alone (W11): it runs as a command starts, never in WorkIt Auto Apply."""
-    profile = ApplicantProfile.load(a_profile_with_a_bank(tmp_path / "mine"))
-    adapters = cli.live_adapters(profile, tracker=InMemoryTracker(), mailbox=object(), phone=RecordingNotifier())
-    assert [e.question for e in adapters.answer_bank.entries()] == ["How did you hear about us?"]
-    assert [e["question"] for [e], _ in workit_bank.sent] == ["How did you hear about us?"]
-    assert (tmp_path / "mine" / "answer-bank.before-workit.yaml").is_file()
-    cli.live_adapters(profile, tracker=InMemoryTracker(), mailbox=object(), phone=RecordingNotifier())
-    assert len(workit_bank.sent) == 1
-
-
 @pytest.mark.parametrize("command", [["answers"], ["watch"]])
 def test_with_no_run_going_the_window_opens_on_the_answers_tab_alone(monkeypatch, tmp_path, windows, command):
     profile = a_profile_with_a_bank(tmp_path / "mine")
@@ -316,10 +304,6 @@ def test_the_workers_run_headless_or_headed_as_policies_yaml_says(monkeypatch, t
 
     [site] = sites
     assert site.launch_options(0)["headless"] is worker_headless
-
-
-def test_workers_run_headless_unless_policies_yaml_says_otherwise(tmp_path):
-    assert WorkerBrowsers(tmp_path).launch_options(0)["headless"] is True
 
 
 def test_an_answer_typed_in_the_window_goes_to_the_trackers_answer_cell_or_the_profile(tmp_path):

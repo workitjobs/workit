@@ -180,12 +180,13 @@ def test_a_developer_checkouts_emailed_code_finds_its_field_through_code_box(cod
     told = []
     watch = rehearsal._email_code(SimpleNamespace(mailbox=SimpleNamespace(unavailable=lambda: "no Gmail here."),
                                                   clock=SimpleNamespace(now=lambda: datetime(2026, 11, 15))),
-                                  "greenhouse", lambda status, why: told.append(status))
+                                  "greenhouse", lambda status, why: told.append((status, why)))
     watch.tick(None)
     watch.pressed("Submit")
     code_field.came()
     watch.tick(None)
-    assert told == ["needs code"]
+    [(status, why)] = told
+    assert status == "needs code" and "no Gmail here" in why
 
 
 class Frame:

@@ -103,6 +103,9 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   the page says steps remain ("Step 2 of 5", or a list past its `aria-current=step` item) where a person
   sees it (a readable size, on the page, not clipped away: KAN-710), the form has no button that sends
   (KAN-656), and the button plain code pressed sends it: never a script's post or a step list's link.
+  **What no guard can tell:** a last step whose only button says Next, which posts to a URL that names no
+  submit, looks like any other step, so plain code's press would send it. Nothing on such a page says it is the
+  last one (`submit_guard.py`'s docstring has the same limit for a page's own saves).
 - Plain code's press (KAN-710): `DriveGuard.let_account_click(element)` arms the account click with the
   element, in that element's frame alone, on a plain Worker too. There the press is the extension's click
   right after its touch on that same element (`page/dom.js`'s `touch`, sent between mouseup and click; PR
@@ -306,8 +309,7 @@ Reference for Apply, reached from `apply-agent/CLAUDE.md`. Paths are relative to
   attached only to a chooser a click opened and only from the drive's own
   folder. The CDP-only calls and their stand-ins are listed in
   `docs/plain-workers/PROTOCOL.md` ("Ops (S6)"). Test with
-  `tests/test_plain_claude.py`; its two real-Haiku tests run only with
-  `APPLY_LIVE_CLAUDE=1`.
+  `tests/test_plain_claude.py`.
 - A section of jobs or schools is read as "Work Experience (entries)" or "Education (entries)", also one
   that shows entries as cards an old profile on the job site left (Oracle's, Workday's My Experience,
   Amazon's tabs, KAN-762). Its fill gets the profile's jobs and school in an `<entries>` block
