@@ -152,7 +152,7 @@ export function SignIn({ api }: { api: Promise<SignInApi> }) {
   const agree = (
     <p className="mt-[16px] text-[13px] leading-[18px] text-ink-meta">
       By connecting, you agree to the{" "}
-      <button type="button" onClick={async () => setTerms(await api)} className={LINK}>
+      <button type="button" onClick={async () => setTerms(await api)} className={`${LINK} text-left`}>
         Terms of Service, License and Privacy Policy
       </button>
       .

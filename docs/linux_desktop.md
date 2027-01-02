@@ -63,9 +63,10 @@ Each one: what breaks, the fix, the test, the ticket.
   KAN-1091's list. The desktop's own title bar (`title_bar.join` is the
   Mac's only). Hyprland and Sway draw none and tile the window.
 - **Test:** the window shows sign-in in every configuration, tiled as the
-  only window with a bar visible, in full screen, and at half a screen
-  (640 px on Sway). There its right side was cut off, Start applying with
-  it, for the window asked for 900 px at least: on Linux it asks for 600
+  only window with a bar visible, in full screen, and at a half and a
+  third of a screen (640 and 425 px on Sway; Chrome opens beside the setup).
+  There its right side was cut off, the setup's Copy and Start applying with
+  it, for the window asked for 900 px at least: on Linux it asks for 320
   (`linux_window.smallest_width`, KAN-860), and the page works from there
   (`apply-agent/docs/apply-window.md`, "A narrow window"). Not yet checked
   on a desktop.

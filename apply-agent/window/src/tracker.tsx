@@ -139,6 +139,9 @@ function Empty({ Icon, title, action, alert, children }: { Icon: typeof CloudSla
   );
 }
 
+// A column that a third of a screen (KAN-860) has no room for: its words go under the company there.
+const WIDE = "hidden @min-[34rem]/main:table-cell";
+
 // One card, grey headings, a rule between the rows. `bars`: rows of grey bars in the rows' shape while WorkIt's list is
 // still coming (three with nothing to show yet, one under this run's jobs), so nothing moves when it lands.
 function Table({ rows, app, tracker, bars = 0 }: { rows: Job[]; app: AppMethods; tracker: string; bars?: number }) {
@@ -149,8 +152,8 @@ function Table({ rows, app, tracker, bars = 0 }: { rows: Job[]; app: AppMethods;
         <thead>
           <tr>
             <th className={TH}>Job</th>
-            <th className={cx(TH, "w-36")}>Status</th>
-            <th className={cx(TH, "w-36")}>Date Applied</th>
+            <th className={cx(TH, WIDE, "w-36")}>Status</th>
+            <th className={cx(TH, WIDE, "w-36")}>Date Applied</th>
             <th className={cx(TH, "w-14")}>
               <span className="sr-only">More</span>
             </th>
@@ -176,10 +179,10 @@ function Table({ rows, app, tracker, bars = 0 }: { rows: Job[]; app: AppMethods;
                   </span>
                 </span>
               </td>
-              <td className={TD}>
+              <td className={cx(TD, WIDE)}>
                 <Bar className="h-6 w-20 rounded-full" />
               </td>
-              <td className={TD}>
+              <td className={cx(TD, WIDE)}>
                 <Bar className="h-3.5 w-14" />
               </td>
               <td className={TD} />
@@ -216,15 +219,16 @@ function Row({ job, app, tracker, now }: { job: Job; app: AppMethods; tracker: s
               <p title={job.company} className="truncate text-detail text-ink-meta">
                 {job.company}
               </p>
+              {day && <p className="text-detail text-ink-meta @min-[34rem]/main:hidden">Applied {day}</p>}
             </div>
           </div>
         </td>
-        <td className={TD}>
+        <td className={cx(TD, WIDE)}>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-tint px-2.5 py-1 text-note font-medium text-brand-ink">
             <PaperPlaneTiltIcon aria-hidden className="size-3.5" /> Applied
           </span>
         </td>
-        <td className={TD}>
+        <td className={cx(TD, WIDE)}>
           {day ? (
             <time dateTime={new Date(job.since!).toISOString()}>{day}</time>
           ) : (

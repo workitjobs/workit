@@ -482,11 +482,11 @@ function Needs({ v, at, go, now }: { v: View; at: number; go: (at: number) => vo
                 <button
                   onClick={() => go(n.at)}
                   aria-current={n.at === at ? "true" : undefined}
-                  className={cx("flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-hover", n.at === at && "bg-hover")}
+                  className={cx("flex w-full cursor-pointer flex-wrap items-center gap-x-3 px-4 py-2.5 text-left hover:bg-hover", n.at === at && "bg-hover")}
                 >
                   <Logo company={n.company} src={v.todo[n.at].source} size="sm" />
-                  <span className="min-w-0 flex-1 truncate font-semibold">{n.company}</span>
-                  <span className="shrink-0 text-detail text-ink-meta">{n.words}</span>
+                  <span className="min-w-[calc(100%-3rem)] flex-1 truncate font-semibold @min-[22rem]/main:min-w-0">{n.company}</span>
+                  <span className="ml-10 shrink-0 text-detail text-ink-meta @min-[22rem]/main:ml-0">{n.words}</span>
                 </button>
               </li>
             ))}
@@ -641,15 +641,15 @@ function Stopped({ job, opened, bridge, app, look, fail }: { job: Job; opened: b
   useEffect(() => void (opened && row.current?.scrollIntoView({ block: "center" })), [opened]);
   return (
     <div ref={row} className="py-2.5">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Logo company={job.company} src={job.source} size="md" />
-        <div className="min-w-0 flex-1">
+        <div className={BESIDE_LOGO}>
           <div className="font-semibold">{job.company}</div>
           <div className="truncate text-detail text-ink-meta">{job.role}</div>
           <div className="mt-1 text-ink-muted">{job.reason}</div>
         </div>
         {job.retry && (
-          <Button size="sm" disabled={trying} onClick={retry}>
+          <Button size="sm" className="ml-11 @min-[34rem]/main:ml-0" disabled={trying} onClick={retry}>
             <ArrowClockwiseIcon className="size-3.5" /> {trying ? "Trying again…" : "Try again"}
           </Button>
         )}
@@ -662,7 +662,7 @@ function Stopped({ job, opened, bridge, app, look, fail }: { job: Job; opened: b
             </Button>
           )}
           {finish && (
-            <Button tone="quiet" size="sm" onClick={() => bridge.open(job.worker!).catch((e: Error) => fail(e.message))}>
+            <Button tone="quiet" size="sm" className="h-auto min-h-8 text-left whitespace-normal" onClick={() => bridge.open(job.worker!).catch((e: Error) => fail(e.message))}>
               <ArrowSquareOutIcon className="size-3.5" /> Open the form and finish it yourself
             </Button>
           )}
@@ -677,6 +677,10 @@ function Stopped({ job, opened, bridge, app, look, fail }: { job: Job; opened: b
     </div>
   );
 }
+
+// A row's words beside its logo: what comes after them goes on a line of its own where the two don't fit (a third of a
+// screen on a tiling desktop, KAN-860).
+const BESIDE_LOGO = "min-w-[min(16rem,calc(100%-3rem))] flex-1";
 
 // A list of jobs in a box, a line between each two: a row runs across the whole window, and the line is what leads the
 // eye from a company to its status.
@@ -707,13 +711,13 @@ function Waiting({ job, bridge, fail }: { job: Waits; bridge: Bridge; fail: Fail
 function Row({ job, look, now = Date.now(), bridge, fail }: { job: Job; look?: (job: Job) => void; now?: number; bridge: Bridge; fail: Fail }) {
   return (
     <div className="py-2.5">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Logo company={job.company} src={job.source} size="md" />
-        <div className="min-w-0 flex-1">
+        <div className={BESIDE_LOGO}>
           <div className="font-semibold">{job.company}</div>
           <div className="truncate text-detail text-ink-meta">{job.role}</div>
         </div>
-          <span className="w-40 shrink-0 text-right">
+          <span className="w-full shrink-0 pl-11 text-right @min-[34rem]/main:w-40 @min-[34rem]/main:pl-0">
             {look && job.worker !== undefined && (
               <Button tone="link" size="sm" className="-mr-3" onClick={() => look(job)}>
                 Watch

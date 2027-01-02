@@ -416,7 +416,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
     </>
   );
   const pickBar = ready.length > 0 && (
-    <div className="rise fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[min(46rem,calc(100%-2rem))] items-center gap-3 rounded-shell bg-ink py-2.5 pr-2.5 pl-4 text-on-brand shadow-lift">
+    <div className="rise fixed inset-x-0 bottom-4 z-20 mx-auto flex w-[min(46rem,calc(100%-2rem))] flex-wrap items-center gap-3 rounded-shell bg-ink py-2.5 pr-2.5 pl-4 text-on-brand shadow-lift min-[36rem]:flex-nowrap">
       <span className="flex shrink-0">
         {ready.slice(0, 4).map((j, i) => (
           <span key={j.url} className={cx("rounded-control bg-panel ring-2 ring-panel", i > 0 && "-ml-1.5")}>
@@ -424,7 +424,7 @@ export function Find({ app, v, open, queue, joined }: { app: App; v: View; open:
           </span>
         ))}
       </span>
-      <span className="min-w-0 text-detail text-ink-faint">
+      <span className="min-w-0 flex-1 basis-32 text-detail text-ink-faint min-[36rem]:flex-initial min-[36rem]:basis-auto">
         <b className="block text-body text-on-brand">{ready.length === 1 ? "1 job ready" : `${ready.length} jobs ready`}</b>
         We fill them out. You check each one and press Submit.
       </span>
@@ -619,9 +619,10 @@ const same = (a: CardProps, b: CardProps) =>
   a.job === b.job && a.picked === b.picked && a.mark === b.mark && a.saved === b.saved && JSON.stringify(a.stage) === JSON.stringify(b.stage);
 
 // A card's facts and its match column, narrower where the page is (only Linux's window goes under 900px, KAN-860): at the
-// full 240px the match left the title 90px of a 600px window.
+// full 240px the match left the title 90px of a 600px window. Below 34rem of page it goes under the card's buttons.
 const FACTS = "grid-cols-2 @2xl/main:grid-cols-3";
-const MATCH = "w-44 @2xl/main:w-60";
+const MATCH = "w-full @min-[34rem]/main:w-44 @2xl/main:w-60";
+const SIDE = "flex-col @min-[34rem]/main:flex-row";
 
 // One job, as the website's card. A press anywhere on one Auto Apply fills picks it; one it can't fill, or one this
 // run has, is not picked.
@@ -632,11 +633,16 @@ const Card = memo(function Card({ job, picked, stage, mark, saved, save, toggle,
       role="listitem"
       data-job={job.id}
       onClick={picks ? () => toggle(job) : undefined}
-      className={cx("flex rounded-card border bg-panel transition hover:border-ink-meta hover:shadow-lift", picks && "cursor-pointer", picked && !stage ? "border-brand ring-1 ring-brand" : "border-border-surface")}
+      className={cx("flex rounded-card border bg-panel transition hover:border-ink-meta hover:shadow-lift", SIDE, picks && "cursor-pointer", picked && !stage ? "border-brand ring-1 ring-brand" : "border-border-surface")}
     >
       <div className="flex min-w-0 flex-1 flex-col p-4">
         <div className="flex items-start gap-3">
-          <Logo company={job.company ?? ""} src={job} size="2xl" />
+          <span className="@min-[34rem]/main:hidden">
+            <Logo company={job.company ?? ""} src={job} size="xl" />
+          </span>
+          <span className="hidden @min-[34rem]/main:block">
+            <Logo company={job.company ?? ""} src={job} size="2xl" />
+          </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap gap-1.5">
               {job.posted_at ? <Badge tone="bg-positive-tint text-positive-ink">{ago(job.posted_at)}</Badge> : <Badge tone="bg-inert-tint text-ink-meta italic">Post date not listed</Badge>}
@@ -647,7 +653,7 @@ const Card = memo(function Card({ job, picked, stage, mark, saved, save, toggle,
               )}
               {mark && !stage && <Badge tone="bg-inert-tint text-ink-meta">{mark}</Badge>}
             </div>
-            <h3 title={job.title ?? ""} className="mt-1 truncate text-title">
+            <h3 title={job.title ?? ""} className="mt-1 line-clamp-2 text-title @min-[34rem]/main:block @min-[34rem]/main:truncate">
               <PageLink job={job} className="hover:text-brand">
                 {job.title || "A job"}
               </PageLink>
@@ -704,7 +710,7 @@ function CardsSkeleton() {
   return (
     <div aria-hidden className="flex flex-col gap-3">
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="flex rounded-card border border-border-surface bg-panel">
+        <div key={i} className={cx("flex rounded-card border border-border-surface bg-panel", SIDE)}>
           <div className="flex min-w-0 flex-1 flex-col p-4">
             <div className="flex items-start gap-3">
               <Bone className="size-20 shrink-0" />

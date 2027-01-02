@@ -1079,7 +1079,7 @@ def test_only_linuxs_window_goes_under_900_pixels():
     """Fault: Sway gives the window half a screen, GTK keeps the page 900 px wide, and Start applying is cut off
     (KAN-860). A Mac's and Windows' stay at 900: no one tiles them, and the Mac's web view stands beside the rail."""
     assert [linux_window.smallest_width(900, system) for system in ("darwin", "win32")] == [900, 900]
-    assert linux_window.smallest_width(900, "linux") <= 640 - 2 * 8  # half of 1280, less a gap each side
+    assert linux_window.smallest_width(900, "linux") <= 1280 // 3 - 2 * 8  # a third of 1280, less a gap each side
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="PyGObject is Linux's only")

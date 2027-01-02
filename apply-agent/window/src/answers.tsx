@@ -77,9 +77,10 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
       )}
       {view === null && <p className="mt-4 animate-pulse text-ink-meta">Reading your answers…</p>}
       {part && (
-        <div className="grid grid-cols-[14rem_minmax(0,1fr)] gap-8">
-          <nav aria-label="Your answers" className="sticky top-[calc(var(--top-bar)+1.5rem)] self-start">
-            <ul className="grid gap-1">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @min-[44rem]/main:grid-cols-[14rem_minmax(0,1fr)] @min-[44rem]/main:gap-8">
+          {/* Beside the part, or over it in half a screen or less (KAN-860), where it would leave the part no room. */}
+          <nav aria-label="Your answers" className="self-start @min-[44rem]/main:sticky @min-[44rem]/main:top-[calc(var(--top-bar)+1.5rem)]">
+            <ul className="flex flex-wrap gap-1 @min-[44rem]/main:grid">
               {parts.map(({ key, label, Icon }) => (
                 <li key={key}>
                   <button

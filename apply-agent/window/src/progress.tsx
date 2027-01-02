@@ -435,7 +435,9 @@ function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) 
     // screens; these rows put about ten on one. The logo, the role and company, the steps at one width so every
     // row's line up, and the act at one width, so the buttons make a column.
     <li aria-busy={ending.step === "ending" || undefined} className={cn("rounded-card border border-border-surface bg-panel transition-opacity", ending.step === "ending" && "opacity-60")}>
-      <div className="flex items-center gap-4 px-4 py-3">
+      {/* In a third of a screen (a tiling desktop's: KAN-860) the act goes under the job, as wide as the row: beside it, it
+          left the role one letter and went past the window's edge. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 @min-[34rem]:flex-nowrap">
         <span className={cn("shrink-0", closed && "opacity-50 grayscale")}>
           <Logo company={row.company} src={row.source} size="xl" />
         </span>
@@ -467,7 +469,7 @@ function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) 
         </div>
         {/* The act at one width, so a column of rows reads as a column of buttons. A form being filled has no act: its
             live view is the student's one press there, as the picture's View was. */}
-        <div className="flex w-52 shrink-0 justify-end">
+        <div className="order-last flex w-full shrink-0 justify-end empty:hidden @min-[34rem]:order-none @min-[34rem]:w-52 @min-[34rem]:empty:flex">
           {ending.step === "idle" &&
             (button ??
               (form && acts.look ? (
@@ -492,14 +494,14 @@ function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) 
 // A card's place while the queue is read, in its shape: no words the card replaces.
 function TileSkeleton() {
   return (
-    <li className="flex items-center gap-4 rounded-card border border-border-surface bg-panel px-4 py-3">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-border-surface bg-panel px-4 py-3 @min-[34rem]:flex-nowrap">
       <span className="size-10 shrink-0 rounded-control bg-ink/6" />
       <span className="flex-1">
         <span className="block h-4 w-1/2 rounded bg-ink/6" />
         <span className="mt-2 block h-3 w-1/4 rounded bg-ink/6" />
       </span>
       <span className="hidden h-8 w-64 rounded bg-ink/6 @min-[44rem]:block" />
-      <span className="h-9 w-52 rounded bg-ink/6" />
+      <span className="h-9 w-full rounded bg-ink/6 @min-[34rem]:w-52" />
     </li>
   );
 }

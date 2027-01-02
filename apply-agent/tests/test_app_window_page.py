@@ -2141,7 +2141,87 @@ def test_watch_says_when_no_picture_can_come_and_leads_to_the_question_that_wait
     assert errors == []
 
 
-@pytest.mark.parametrize("width", [600, 640, 800])
+# Every control a student can see that runs past the window's side, but for one in a box of its own that scrolls
+# sideways, and a link cut off with "…" inside one that fits.
+PAST = """() => [...document.querySelectorAll('button, a, input, select, [role=img]')].filter((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || !el.checkVisibility({visibilityProperty: true, opacityProperty: true})) return false;
+    for (let up = el.parentElement; up; up = up.parentElement) {
+      const css = getComputedStyle(up), box = up.getBoundingClientRect();
+      if (/auto|scroll/.test(css.overflowX) && up.scrollWidth > up.clientWidth) return false;
+      if (css.textOverflow === 'ellipsis' && css.overflowX === 'hidden' && box.left >= 0 && box.right <= innerWidth + 0.5) return false;
+    }
+    return r.left < 0 || r.right > innerWidth + 0.5;
+  }).map((el) => el.getAttribute('aria-label') || el.textContent)"""
+
+
+@pytest.mark.parametrize("width", [320, 425])
+def test_the_pages_before_the_app_fit_a_third_of_a_screen(width):
+    """Fault: beside Chrome in a Sway tile, the setup's instructions and its Copy button are past the window's edge, with
+    no scroll; or the connect screen's or the keyring page's are (KAN-860)."""
+    folder = "Folder (on your clipboard): /home/student/.local/share/workit-auto-apply/worker-extension"
+    base = {"step": "seed", "stage": "", "lines": [], "running": True, "waiting": False, "failed": ""}
+    steps = [{"step": "chrome"}, {"running": False}, {"stage": "developer"}, {"stage": "extension", "lines": [folder]},
+             {"waiting": True, "lines": ["Now: look"]}, {"step": "ready"}]
+    pages = [(app_window.sign_in_page(), {}), (app_window.sign_in_page("sign-in"), {}), (app_window.keyring_page(""), {}),
+             *((app_window.first_run_page(), base | step) for step in steps)]
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        for html, state in pages:
+            page = browser.new_page(viewport={"width": width, "height": 700})
+            page.route("**/*", lambda route: route.abort())
+            page.expose_function("__bridge", lambda name, args, state=state: state)
+            page.set_content(html, wait_until="domcontentloaded")
+            page.evaluate(PYWEBVIEW)
+            page.locator("h1").first.wait_for(timeout=5000)
+            assert page.evaluate(PAST) == [] and page.evaluate("document.documentElement.scrollWidth") <= width, state
+            if state.get("stage") == "extension":
+                page.get_by_role("button", name="Copy path").click(trial=True, timeout=5000)
+            page.close()
+        browser.close()
+
+
+@pytest.mark.parametrize("width", [320, 425, 600])
+def test_a_run_and_its_to_dos_fit_a_narrow_linux_window(monkeypatch, width):
+    """Fault: in a third of a screen the Queue row's button is past the window's edge and its job's name one letter wide,
+    or a to-do's, a failure's or the account menu's controls can't be reached (KAN-860)."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    with Dashboard(4, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        board.run(mode="rehearsal")
+        role = "Software Engineering Intern, Platform and Reliability"
+        for k, caption in enumerate([
+                {"status": "missing fact", "again": True, "missing": ["Notice period?"], "required": {"Notice period?": True}},
+                {"status": "ready to submit", "again": True}, {"status": "filling"},
+                {"status": "failed", "again": True, "why": "AIModelError: WorkIt's Model route: api.workitjobs.ai: 503"}]):
+            board.update(k, company=f"Company {k}", role=role, posting_url=f"https://j/{k}", **caption)
+        answers = {"account": {"name": "A Student", "email": "student@example.com"}, "status": {"running": True, "said": ""}}
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": width, "height": 700})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             answers.get(name, NOTHING.get(name, {})))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        act = page.get_by_role("button", name="Answer 1 Question: Company 0")
+        act.wait_for(timeout=5000)
+        fits = lambda: page.evaluate(PAST) == [] and page.evaluate("document.documentElement.scrollWidth") <= width
+        assert fits()
+        for row in page.locator("main li p[title]").all():  # the role, wide enough to read
+            assert row.bounding_box()["width"] >= 120
+        page.get_by_role("button", name=re.compile("^Account|A Student")).first.click(timeout=5000)
+        page.get_by_role("menuitem", name="Settings").click(trial=True, timeout=5000)
+        assert fits()
+        page.keyboard.press("Escape")
+        page.get_by_role("button", name="See Why: Company 3").click(timeout=5000)
+        page.get_by_role("button", name="Try again").click(trial=True, timeout=5000)
+        assert fits()
+        browser.close()
+
+
+@pytest.mark.parametrize("width", [320, 425, 600, 640, 800])
 def test_a_narrow_linux_window_keeps_every_control_in_reach(monkeypatch, width):
     """Fault: in half a screen (Sway) Start applying, All Filters, the account menu or the match score is past the
     window's right edge, with no scroll; or the rail's pages, Mode and Usage are behind nothing that opens (KAN-860)."""
@@ -2154,14 +2234,7 @@ def test_a_narrow_linux_window_keeps_every_control_in_reach(monkeypatch, width):
     answers = {"matches": {"jobs": [job], "more": False, "empty_bank": False}, "queue": [], "applied": [],
                "status": {"running": False, "said": ""}, "stages": {}, "saved_filters": {},
                "filter_options": {"locations": [{"code": "US", "label": "United States"}], "roles": [], "start_terms": []}}
-    # Every control a student can see, but for one in a box of its own that scrolls sideways.
-    past = """() => [...document.querySelectorAll('button, a, input, [role=img]')].filter((el) => {
-        const r = el.getBoundingClientRect();
-        if (r.width < 2 || r.height < 2 || !el.checkVisibility({visibilityProperty: true, opacityProperty: true})) return false;
-        for (let up = el.parentElement; up; up = up.parentElement)
-          if (/auto|scroll/.test(getComputedStyle(up).overflowX) && up.scrollWidth > up.clientWidth) return false;
-        return r.left < 0 || r.right > innerWidth + 0.5;
-      }).map((el) => el.getAttribute('aria-label') || el.textContent)"""
+    past = PAST
     with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
         bridge = Bridge(board, WorkIt(workit.LIVE))
         browser = playwright.chromium.launch()

@@ -217,8 +217,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Row({ label, id, beside, note, children, under }: { label: string; id?: string; beside?: ReactNode; note?: string; children: ReactNode; under?: ReactNode }) {
   return (
     <div className="px-4 py-3">
-      <div className="relative flex items-center gap-4">
-        <div className="min-w-0 flex-1">
+      <div className="relative flex flex-wrap items-center gap-x-4 gap-y-2 @min-[34rem]/main:flex-nowrap">
+        <div className="min-w-0 flex-1 basis-44 @min-[34rem]/main:basis-0">
           <div className="flex items-center gap-1">
             {id ? (
               <label htmlFor={id} className="font-semibold">

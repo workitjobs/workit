@@ -17,7 +17,7 @@ export function ArrowButton({ up = false, children, ...props }: React.ButtonHTML
   return (
     <button
       {...props}
-      className="group inline-flex h-[48px] w-full cursor-pointer items-center justify-center gap-[8px] rounded-[8px] bg-brand pr-[10px] pl-[24px] text-[16px] font-semibold whitespace-nowrap text-on-brand shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_rgb(15_23_42/0.2)] transition hover:bg-brand-hover active:scale-98 disabled:cursor-default disabled:opacity-60"
+      className="group inline-flex h-[48px] w-full cursor-pointer items-center justify-center gap-[8px] rounded-[8px] bg-brand pr-[10px] pl-[14px] text-[16px] font-semibold whitespace-nowrap text-on-brand shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_rgb(15_23_42/0.2)] transition hover:bg-brand-hover active:scale-98 disabled:cursor-default disabled:opacity-60 min-[360px]:pl-[24px]"
     >
       {children}
       <span aria-hidden className="grid size-[28px] place-items-center overflow-hidden rounded-[5px] bg-white/16">
@@ -57,7 +57,7 @@ export function Frame({ scene, quad = false, children }: { scene: React.ReactNod
             2026-11-22). The website's auth column hangs from the top instead, since its forms grow as they
             fail; here each state is a whole screen of its own, so a swap moves the column once, not under a
             pointer mid-form. */}
-        <main className="flex items-center px-[24px]">
+        <main className="flex min-w-0 items-center px-[24px]">
           <div className="mx-auto w-full max-w-[360px] py-[40px]">{children}</div>
         </main>
         {/* The right half: the scene, then its left divider and its marks, drawn over it; `quad` adds the rule across

@@ -22,7 +22,7 @@ from apply import linux_setup
 
 APP_ID = "workit-auto-apply"  # also the .desktop file's name, its StartupWMClass and the icon's name
 GTK = "gtk"  # pywebview's name for the backend
-NARROWEST = 600  # pixels
+NARROWEST = 320  # pixels: a third of a 1280 px screen, less the desktop's gaps, with room to spare
 BARS = 96  # pixels of a screen's height kept for the desktop's panel and the window's title bar
 
 
@@ -66,9 +66,10 @@ def height(wanted: int, smallest: int, system: str = sys.platform) -> int:
 
 
 def smallest_width(elsewhere: int, system: str = sys.platform) -> int:
-    """The narrowest the window can be. A tiling desktop gives it half a screen whatever it asks for (640 px on Sway),
-    and GTK then drew the page `elsewhere` (900) wide and cut off its right side, Start applying with it, with no
-    scroll (KAN-860). The page works from NARROWEST: below 768 the rail is behind the bar's menu button."""
+    """The narrowest the window can be. A tiling desktop gives it a half or a third of a screen whatever it asks for
+    (640 or 425 px on Sway at 1280), and GTK then draws the page as wide as it asked and cuts off its right side, the
+    setup's Copy and the Queue's buttons with it, with no scroll (KAN-860). The page works from NARROWEST: below 768
+    the rail is behind the bar's menu button, and below 34rem of page a row stacks what it held side by side."""
     return NARROWEST if system == "linux" else elsewhere
 
 
