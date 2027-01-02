@@ -57,6 +57,8 @@ them). Notes the scripts don't say:
   `npm ci` in a `node:22` container before pushing.
 - `typecheck` runs `next typegen` first because `LayoutProps`/`PageProps` are
   generated route types that do not exist on a fresh clone; bare `tsc` fails.
+- CI's build sets `TYPES_CHECKED`, which skips the build's own type check,
+  so the job's `typecheck` step must stay and run before it (KAN-1168).
 - **A class added only in a `.ts` or `.tsx` file can miss the dev server's
   CSS** (2026-12-09): Turbopack builds Tailwind's CSS again when a CSS file
   in `globals.css`'s imports changes, not when a file Tailwind scans does,

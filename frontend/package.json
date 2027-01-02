@@ -11,7 +11,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint --concurrency=auto",
     "test": "node --experimental-strip-types --test \"{tests,src}/**/*.test.ts\"",
     "lint:fix": "eslint --fix",
     "typecheck": "next typegen && tsc --noEmit",

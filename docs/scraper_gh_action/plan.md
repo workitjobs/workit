@@ -2,7 +2,7 @@
 
 KAN-726. Agreed on 2026-11-08; Decisions 1 to 4 are built. The computer's
 setup and the cutover are by hand (Setting up the computer, The cutover,
-below). Not built: the shorter PR run.
+below).
 
 It moves the scheduled scrape and import (`.github/workflows/scrape.yml`, KAN-160) off
 GitHub's hosted runners onto a team computer, and moves keyword extraction
@@ -554,28 +554,12 @@ A plan to stay on the free plan, largest saving first. None is built:
    (`services/retention.py`). About 70 MB today, and it stops the table
    growing with every closed posting.
 
-## Not now: a shorter PR run
+## The shorter PR run
 
-Documented, not being built. `scrape.yml` also runs on a PR to `main` that
-changes `scrape.yml`, `scraper/**`, `backend/app/scripts/import_jobs.py` or
-`backend/app/schemas/jobs.py`. It scrapes every board in
-`scraper/boards.csv` (about 5,000) and imports with `--dry-run`, which reads
-the real database, reports what would change and writes nothing; a dry run
-calls no model. It proves a scraper change before merge, and takes as long
-as a scheduled run.
-
-To make it a few minutes, with flags that exist already:
-
-1. **Scrape a sample.** Pass `--boards scraper/pr_boards.csv`, a committed
-   list of one or two boards per hiring system, on PRs only.
-2. **Import with `--dry-run --allow-mass-close`.** A sample feed lacks most
-   stored jobs, which the import would refuse as a mass close; the dry run
-   rolls everything back, so the flag is safe there.
-3. **Skip saving the scraper's store on PRs.**
-
-Lost: a bug that shows only at full scale, or on a board outside the sample,
-is caught by the next scheduled run instead of before the merge. The
-mass-close guard still protects scheduled runs.
+Built 2027-01-01 (KAN-1168). A PR that changes the scraper or the import
+scrapes the small boards in `scraper/pr_boards.csv` and imports them with
+`--dry-run --partial`, which closes nothing. Rules and reasons:
+`.github/CLAUDE.md`, the scrape.
 
 ## What was built
 

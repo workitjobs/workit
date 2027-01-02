@@ -3,6 +3,7 @@ from the scraper's closings.json. Against real Postgres (backend/CLAUDE.md,
 "Tests against real Postgres"). A wrong or missing reason sends whoever looks
 for a bad close to the wrong cause, so each case is one way it could be."""
 
+import asyncio
 import json
 
 import pytest
@@ -10,6 +11,7 @@ from sqlalchemy import text
 
 from app.db import get_engine
 from app.schemas.jobs import JobListing
+from app.scripts import import_jobs
 from app.scripts.import_jobs import import_feed, read_closings
 
 pytestmark = pytest.mark.anyio
@@ -132,3 +134,16 @@ async def test_a_partial_feed_closes_nothing(database):
         report = await import_feed(conn, [_listing(STAYS)], close_missing=False)
     assert await _rows() == {STAYS: ("published", None), GONE: ("published", None)}
     assert report.closed == 0
+
+
+async def test_the_partial_flag_closes_nothing(database, tmp_path, monkeypatch):
+    # A PR's run reads a sample of the boards, so its feed lacks almost every live job.
+    await _import([STAYS, GONE])
+    feed = tmp_path / "feed.json"
+    feed.write_text(f"[{_listing(STAYS).model_dump_json()}]", encoding="utf-8")
+    started = []  # main()'s own event loop can't share this test's database connections
+    with monkeypatch.context() as patched:
+        patched.setattr(asyncio, "run", lambda run: started.append(run) or import_jobs.Report())
+        assert import_jobs.main([str(feed), "--partial"]) == 0
+    assert (await started[0]).closed == 0
+    assert (await _rows())[GONE] == ("published", None)

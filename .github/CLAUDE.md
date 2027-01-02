@@ -215,9 +215,10 @@ moves the pin to an engine commit whose committed `dist/` differs from what its
 `src/` builds: that check must never wait for a Mac. The `extension` job runs only on a PR touching `autofiller_extension/`
 (the engine pointer included) or `mac-tests.yml`: the `place` job
 (`dorny/paths-filter`) decides, and a skipped job counts as passed. The whole
-suite is about 40 minutes on the runner's one worker, so PRs get the smoke
+suite is about 40 minutes on one worker, so PRs get the smoke
 set (an 8-minute limit, KAN-736) and `workflows/extension-nightly.yml` runs
-every spec, the `speed.extension.spec.ts` timing harness too, every night at
+every spec on 3 workers, but not the `speed.extension.spec.ts` timing harness
+(it checks nothing and runs only with `SPEED_OUT` set, KAN-1168), every night at
 07:41 UTC (and by hand: `gh workflow run extension-nightly.yml`). Both need
 `FILL_ENGINE_TOKEN`, as `extension-store-build` does, and are skipped
 without it. Both need a Mac (the nightly's is GitHub's `macos-latest`): on Linux, Chromium
@@ -661,7 +662,7 @@ only writes the rows that changed. Twelve of those minutes are Workday's (KAN-13
 its boards are read for a fixed share of each run and take about four runs to go
 round, page reads stop 20 minutes in (`PAGES_UNTIL_S`), no lane starts a board
 after 30 (`BOARDS_UNTIL_S`) and no board's read goes past 40 (`READS_UNTIL_S`),
-which keeps the job inside its 90-minute timeout
+which keeps the job inside its 90-minute timeout (15 on a PR)
 (`scraper/CLAUDE.md`, "Page reads have a deadline too"): a run cut off by the
 timeout saves no store, so the next one repeats it. The scraper runs with `-u`, so
 a slow run's log shows where it is.
@@ -738,15 +739,15 @@ API at exact times (`scraper/docs/coverage.md`, "Later").
 team computer with Ollama, picked by its `workit-scraper` label; PR runs
 stay on `ubuntu-latest`, since the repo is public and a PR run executes the
 PR's code. With no such runner online, a scheduled run waits in the queue
-and none runs. **A PR run starts from an empty store and passes
-`--allow-mass-close`**: the store's cache is written by the Windows
-computer, and a Linux runner cannot restore it (`enableCrossOsArchive` is
-off), so a PR run reads every board from scratch, runs out of time with
-about a third left, and its feed would close half the live jobs. The
-import's guard refused it ("This feed would close 21561 of 39365", PR 853,
-2026-12-14), so a PR run of the old way failed for that alone. A PR
-run's import is a dry run, which rolls back, so passing the guard there
-writes nothing; scheduled and manual runs keep the guard. The job runs bash on both (a Windows runner needs Git for
+and none runs. **A PR run reads about 20 small
+boards** (`scraper/pr_boards.csv`, KAN-1168; the worker takes two of each
+hiring system, `--per-system`), not all 5,000: full reads took 70 to 90
+minutes of GitHub's time each, from an empty store every time. Its import
+is `--dry-run --partial`, so it closes none of the jobs the sample lacks,
+and it saves no store. It proves the scrape and the import work together; a
+problem on one company's board, or at full size, shows on the next
+scheduled run. A board on the list that disappears is one failed line, not a
+failed run: replace it. The job runs bash on both (a Windows runner needs Git for
 Windows' bash on its PATH) and calls `python`, not `python3`, which Windows
 lacks. A Windows runner also needs the machine's PowerShell policy at
 `RemoteSigned`: Windows' default blocks `setup-python`'s installer script,
@@ -761,15 +762,17 @@ The job sets `PYTHONUTF8=1`: Windows' default output encoding (cp1252)
 failed the import's report on a place name, after the import had worked.
 The setup (the runner
 and the bank job), why every import embedded 0
-before, and a shorter PR run not yet taken up are in
+before are in
 `../docs/scraper_gh_action/plan.md`.
 
 - **Secret:** `API_DATABASE_URL`, the API's own pooler URL, which
   Infisical's `workit-prod/api` sync writes (`../docs/secrets.md`); the step
   passes it as `DATABASE_URL`. The scrape, the purge and the job alerts read
   the API's `API_*` copies, never a second copy of the same value: one
-  change in `/api` reaches the API and every workflow. Without it the run
-  fails at the import step and says so.
+  change in `/api` reaches the API and every workflow. Without it a run
+  fails at the import step and says so, except a PR's: Dependabot's and a
+  fork's get no secrets, so theirs warns first, scrapes and skips the import.
+  Before, they scraped for over an hour and then failed.
 - **The keyword pass's model** (`backend/CLAUDE.md`, The feed import):
   `SCOUT_ENDPOINTS_SMALL` is a plain value in the workflow, the computer's
   own Ollama (`qwen3.5:9b` at `localhost:11434`), since it holds no key; the

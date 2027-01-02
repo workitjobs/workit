@@ -1,0 +1,24 @@
+# The boards a PR's run of scrape.yml reads in place of boards.csv's 5,000 (KAN-1168).
+# Small ones, one or two for each hiring system, so the run takes minutes. Two are left out:
+# TikTok (one board, 3,500 postings) and Jibe (no board tried could be read). iCIMS's refuses robots, which a run must survive.
+ats,token,company
+ashby,8vc,8VC
+ashby,1password,1Password
+bamboohr,adidev,Adidev Technologies Inc
+bamboohr,alleghenycounty,Allegheny County
+greenhouse,10alabs,10a Labs
+greenhouse,1800contacts,1-800 Contacts
+icims,careers-axway,Axway
+lever,achievers,Achievers
+lever,acceldata,Acceldata
+oracle,ebgj.fa.us2/CX_1,Pella Corporation
+oracle,ebhu.fa.us2/CX,Cetera Financial Group
+recruitee,hardrockdigital,Hard Rock Digital
+rippling,aalyria-careers,Aalyria
+rippling,4ag,4AG Robotics
+successfactors,careers-us.stulz.com,Stulz
+successfactors,careers.acuityinc.com,Acuity
+workable,aerones,Aerones
+workable,accora,Accora
+workday,aaaie.wd1/csaacareers,AAA Club Alliance
+workday,busey.wd503/busey,Busey Bank

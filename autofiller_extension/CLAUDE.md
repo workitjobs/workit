@@ -140,8 +140,9 @@ builds it: `dist/engine.js` is committed in the engine repo.
   (the student went back to it, or it loaded again; `workday.filledBefore`,
   session storage) gets only its empty fields filled, so the student's
   saved answers stay. A fill whose step is left while it fills stops
-  planning there (`workday.stepId`), so the step shown next is the step
-  loop's to fill. The extension never presses
+  planning there (`workday.stepId`, read before and after each Plan), so the step shown next is the step
+  loop's to fill. Read only before, a Plan that began as the student went
+  back read their saved step and typed over it (KAN-1168). The extension never presses
   Submit. **Fill to Review** (KAN-369, `workday-walk.js`, Apply's walk): in
   a batch tab, and outside one once the student presses the panel's Fill to
   Review (kept for the tab in sessionStorage), a filled step with nothing
@@ -363,7 +364,8 @@ builds it: `dist/engine.js` is committed in the engine repo.
   by the test) from a WorkIt-shaped profile, checking what each field shows
   and that nothing was submitted. Run: `npm --prefix autofiller_extension/test ci`,
   then `npm --prefix autofiller_extension/test test` (Chromium:
-  `npx playwright install chromium` once).
+  `npx playwright install chromium` once). The specs share nothing, so
+  `-- --workers=4` runs four browsers at once, in about 10 minutes.
 
 ### Move the engine pointer
 
@@ -982,9 +984,9 @@ waits for an opened tab's page and form (`waitForLoad`, `formShows`).
   for their Claude again. The extension never answers it itself. Test:
   `test/connector.extension.spec.ts`.
   **A follow-up is decided again once its parent is answered**: a parent
-  question sent to Claude ("Are you currently working with Amplify?")
-  has no answer at plan time, so its follow-up ("If a contingent worker,
-  which agency...?") waits too. Each poll while rows wait, the tab asks
+  question sent to Claude ("Have you worked for a school district?")
+  has no answer at plan time, so its follow-up ("If yes, please
+  provide...") waits too. Each poll while rows wait, the tab asks
   `fill/moot` (the engine's `notCalledFor` over what the form now shows,
   Claude's and the student's answers alike) and a follow-up the answer
   doesn't call for stops waiting: skipped "Not needed", or filled N/A

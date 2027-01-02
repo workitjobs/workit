@@ -776,7 +776,7 @@ def _disconnected(exc: BaseException) -> bool:
 
 async def _import_once(
     engine, listings: list[JobListing], *, dry_run: bool, allow_mass_close: bool,
-    closings: dict[str, str] | None,
+    closings: dict[str, str] | None, partial: bool = False,
 ) -> Report:
     '''
     steps 1-6 in one transaction, committed, or rolled back on a dry run, and
@@ -789,7 +789,8 @@ async def _import_once(
                 trans = await conn.begin()
                 try:
                     report = await import_feed(
-                        conn, listings, allow_mass_close=allow_mass_close, closings=closings
+                        conn, listings, allow_mass_close=allow_mass_close, closings=closings,
+                        close_missing=not partial,
                     )
                 except BaseException:
                     await trans.rollback()
@@ -811,7 +812,8 @@ async def _import_once(
 
 
 async def _run(
-    path: Path, *, dry_run: bool, allow_mass_close: bool, embed_limit: int | None = None,
+    path: Path, *, dry_run: bool, allow_mass_close: bool, partial: bool = False,
+    embed_limit: int | None = None,
     keywords_limit: int = KEYWORDS_PER_RUN, closings_path: Path | None = None,
 ) -> Report:
     listings = _FEED.validate_json(path.read_bytes())
@@ -819,7 +821,8 @@ async def _run(
     engine = get_engine()
     try:
         report = await _import_once(
-            engine, listings, dry_run=dry_run, allow_mass_close=allow_mass_close, closings=closings
+            engine, listings, dry_run=dry_run, allow_mass_close=allow_mass_close, closings=closings,
+            partial=partial,
         )
         if dry_run or not report.touched:
             return report
@@ -866,6 +869,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("feed", nargs="?", type=Path, help="feed.json to import (default: the one GET /jobs reads)")
     parser.add_argument("--dry-run", action="store_true", help="run every step, then roll back")
     parser.add_argument("--allow-mass-close", action="store_true", help="close however many jobs left the feed")
+    parser.add_argument("--partial", action="store_true",
+                        help="the feed is only some of the boards: close no job it lacks")
     parser.add_argument("--closings", type=Path,
                         help="why each job left the feed (default: closings.json beside the feed)")
     parser.add_argument("--embed-limit", type=int, help="embed at most this many jobs; does not limit feed imports")
@@ -898,7 +903,7 @@ def main(argv: list[str] | None = None) -> int:
     path = args.feed or get_settings().scraper_feed
     try:
         report = asyncio.run(_run(
-            path, dry_run=args.dry_run, allow_mass_close=args.allow_mass_close,
+            path, dry_run=args.dry_run, allow_mass_close=args.allow_mass_close, partial=args.partial,
             embed_limit=args.embed_limit, keywords_limit=args.keywords_limit,
             closings_path=args.closings,
         ))
