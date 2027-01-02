@@ -897,8 +897,9 @@ def _gone(page: Page) -> str:
 
 def _sign_in_view(page: Page) -> bool:
     """Whether the auth form shown is Sign In, not Create Account."""
-    form = page.locator("[data-automation-id=signInFormo]")
-    return form.is_visible() and not form.locator("[data-automation-id=verifyPassword]").count()
+    # One question, never two: asked apart, the page went on to the first step between them, and that step, with no
+    # verifyPassword, read as Sign In (CI, 2027-01-01).
+    return page.locator("[data-automation-id=signInFormo]:not(:has([data-automation-id=verifyPassword]))").is_visible()
 
 
 def _error(page: Page) -> str:
