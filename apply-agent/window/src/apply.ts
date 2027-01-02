@@ -23,6 +23,8 @@ export type Shown = {
   worker?: number;
   at?: string;
   doing?: string; // what a form being filled is doing now, in the Worker's own line (stuck.doing)
+  ai_wait?: string; // it waits for WorkIt's AI, which is "busy" or "unreachable", and asks it again (stuck.ai_waits)
+  error?: string; // a failure's raw error, for a developer: never shown, and its label then holds the plain cause
   writing?: Writing[]; // each essay and short question WorkIt writes for it now (stuck.writing, KAN-1055)
   since?: number; // when the tile took its status (seconds since 1970): how long a form has filled or waited
   from?: string; // "tracker": an Application from an earlier run

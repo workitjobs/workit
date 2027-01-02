@@ -108,6 +108,7 @@ class _Watch:
         self.at = time.time()  # the fill's last progress
         self.waiting = False  # on Claude, in a stoppable step: no stall
         self.rows: dict[str, dict] = {}  # each question WorkIt writes now, by name: its row in the window (`writing`)
+        self.ai: dict[object, str] = {}  # each call to WorkIt's AI that is waited for, and why (`ai_waits`)
         self.showing = threading.Lock()  # a helper's rows reach the tile, or a drop clears them: never both at once
 
 
@@ -258,6 +259,30 @@ def waiting() -> Iterator[None]:
         watch.board.update(watch.worker, waiting=False, progress_at=watch.at)
 
 
+@contextmanager
+def ai_waits() -> Iterator[Callable[[str], None]]:
+    """A call to WorkIt's AI, which gives what says why it is waited for: "busy" (every model is) or "unreachable".
+    The tile's `ai_wait` says so till the call ends, by an answer, a failure or a Stop: a minute and more of waits
+    showed only "Filling" (KAN-860). Each call says its own, so a helper's that ends never hides the form's (`beside`)."""
+    watch, mine = _watch(), object()
+
+    def say(why: str) -> None:
+        if not watch:
+            return
+        with watch.showing:
+            if why and not _dropped():
+                watch.ai[mine] = why
+            elif watch.ai.pop(mine, None) is None:
+                return  # it never waited: nothing to take back
+            if not _dropped():  # a dropped helper's tile may show the Worker's next form by now
+                watch.board.update(watch.worker, ai_wait=next(iter(watch.ai.values()), ""))
+
+    try:
+        yield say
+    finally:
+        say("")
+
+
 def presses() -> Callable[[], bool] | None:
     """Whether Lisul pressed Resume, for a wait on another thread (claude_cli's,
     which stops its `claude -p`); None outside a `stoppable` step."""
@@ -398,7 +423,8 @@ class Pending:
         self._dropped.set()
         if watch := _watch():
             with watch.showing:  # after any show the helper began before the drop
-                watch.board.update(watch.worker, writing=[])
+                watch.ai.clear()  # only the helper waited: the form's own thread is here
+                watch.board.update(watch.worker, writing=[], ai_wait="")
         try:
             done, answer = self._out.get_nowait()
         except queue.Empty:

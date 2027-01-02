@@ -52,7 +52,7 @@ test("stopped jobs are in neither the pile nor the working list", () => {
 test("a failed or skipped job didn't go through, with its reason in the student's words", () => {
   // Each label as verdict() in dashboard.py gives it, by the Application's status.
   const cases: [Partial<Shown>, string][] = [
-    [{ tone: "failed", kind: "failed", status: "failed", label: "Couldn't finish: the page took too long to respond" }, "We couldn't finish filling this one."],
+    [{ tone: "failed", kind: "failed", status: "failed", label: "Couldn't finish: the page took too long to respond", error: "TimeoutError: Page.goto" }, "We couldn't finish filling this one: the page took too long to respond. Nothing was sent."],
     [{ tone: "ended", kind: "skipped", status: "not eligible", label: "Skipped: you don't qualify (needs US work authorization)" }, "You don't qualify (needs US work authorization)"],
     [{ tone: "ended", kind: "skipped", status: "closed", label: "Skipped: no longer taking applications" }, "This job was taken down. Nothing to do."],
     [{ tone: "ended", kind: "skipped", status: "already applied", label: "Already applied" }, "You already applied. Nothing to do."],
@@ -73,9 +73,9 @@ test("a failed or skipped job didn't go through, with its reason in the student'
 
 test("a reason in Apply's developer words is said plainly, never as it is", () => {
   const cases: [Partial<Shown>, string][] = [
-    [{ tone: "failed", status: "failed", label: "Couldn't finish: setup: ask_model: workit needs a WorkIt sign-in" }, "We couldn't finish filling this one."],
-    [{ tone: "failed", status: "failed", label: "Couldn't finish: the rehearsal stopped" }, "We couldn't finish filling this one."],
-    [{ tone: "failed", status: "failed", label: "Couldn't finish: Claude fill gave up on the page" }, "We couldn't finish filling this one."],
+    [{ tone: "failed", status: "failed", label: "Couldn't finish: setup: ask_model: workit needs a WorkIt sign-in" }, "We couldn't finish filling this one. Nothing was sent."],
+    [{ tone: "failed", status: "failed", label: "Couldn't finish: the rehearsal stopped" }, "We couldn't finish filling this one. Nothing was sent."],
+    [{ tone: "failed", status: "failed", label: "Couldn't finish: Claude fill gave up on the page" }, "We couldn't finish filling this one. Nothing was sent."],
     [{ tone: "ended", kind: "skipped", status: "skipped", label: "Skipped: today's limit reached; 3 more go tomorrow" }, "Today's limit was reached before it started"],
     [{ tone: "ended", kind: "skipped", status: "skipped", label: "Skipped: OpenAI takes at most 5 applications in any 180 days" }, "OpenAI takes at most 5 applications in any 180 days"],
   ];
@@ -676,9 +676,34 @@ test("a raw failure is never shown, whatever the label carries", () => {
   const raw = ["PortTimeoutError: Locator.click: Timeout 30000ms exceeded.", "TimeoutError: Oracle page didn't get there in 30 s", "Workday won't leave its step"];
   for (const why of raw) {
     const [j] = view({ tiles: [], items: [job({ id: 3, tone: "failed", status: "failed", label: `Couldn't finish: ${why}` })] }).stopped;
-    assert.equal(j.reason, "We couldn't finish filling this one.", why);
+    assert.equal(j.reason, "We couldn't finish filling this one. Nothing was sent.", why);
     assert.equal(j.stop, "failed");
   }
+});
+
+test("a failure says what stopped it in plain words, and that nothing was sent unless a Submit was pressed", () => {
+  // Fault: a form stopped by a busy AI said only "We couldn't finish filling this one." (KAN-860); or a raw error shows.
+  const failed = (over: Partial<Shown>) => view({ tiles: [job({ tone: "failed", status: "failed", ...over })], items: [] }).stopped[0].reason;
+  const busy = { label: "Couldn't finish: WorkIt's AI is too busy to answer right now", error: "AIModelError: WorkIt's Model route: api.example.com: 503" };
+  assert.equal(failed(busy), "We couldn't finish filling this one: WorkIt's AI is too busy to answer right now. Nothing was sent. Try again in a few minutes.");
+  assert.equal(failed({ label: "Couldn't finish: Not a job posting: a careers home page" }), "We couldn't finish filling this one: the link doesn't open a job posting. Nothing was sent.");
+  assert.equal(failed({ label: "Couldn't finish: something on the page went wrong", error: "KeyError: 'x'" }), "We couldn't finish filling this one. Nothing was sent.");
+  assert.doesNotMatch(failed({ ...busy, maybe_sent: true })!, /Nothing was sent/);
+});
+
+test("a job that didn't go through stays in the Queue with its reason, and an earlier run's doesn't", () => {
+  // Fault: the one job of a run failed, and the Queue said "Nothing Queued Yet" (KAN-860).
+  const v = view({ tiles: [job({ tone: "failed", status: "failed" })], items: [job({ tone: "failed", from: "tracker", posting_url: "https://old", id: 4 })], run: { mode: "rehearsal" } });
+  const { stopped, queued } = inProgress(v, [{ url: "https://s", company: "Stripe" }], 0);
+  assert.deepEqual(stopped.map((j) => [j.key, j.note, j.opens]), [["https://s", v.stopped[0].reason, "See Why"]]);
+  assert.deepEqual(queued, []);
+});
+
+test("a form that waits for WorkIt's AI says so, as it fills or is checked, and no other does", () => {
+  const at = (over: Partial<Shown>) => inProgress(view({ tiles: [job({ doing: "Filling 'My Experience'", ...over })], items: [] }), [], 0).filling[0].note;
+  assert.match(at({ ai_wait: "busy" })!, /^WorkIt's AI is busy/);
+  assert.match(at({ tone: "verifying", ai_wait: "unreachable" })!, /^We can't reach WorkIt's AI/);
+  assert.equal(at({ ai_wait: "" }), undefined);
 });
 
 test("a closed posting, by its status or its Closed: label, has nothing to do and no retry", () => {

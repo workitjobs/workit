@@ -1103,14 +1103,15 @@ for a student, not from `dashboard_page.py`.
     `acts.tsx` and the stage's `opens`), so one job's button looks the
     same on both pages; a run that didn't go through offers a bordered
     See Why there. The
-    groups come most urgent first (Needs You, Ready to Submit, Filling,
-    Queued, Posting Closed). **Why, in one day of reviews:** four small
+    groups come most urgent first (Needs You, Ready to Submit, Didn't Go
+    Through, Filling, Queued, Posting Closed). **Why, in one day of reviews:** four small
     cards across, each group on its own row, left most of the width empty
     and the picture too small to read; then one wide card a row was
     "abnormally large" (the user's words); then two a row, the picture
     beside the text, read as too rectangular. A grey line under the steps
     ("Needs your OK · just now") said the step again; the steps alone say
-    it. One list with no groups was hard to scan, so the groups came back
+    it, and a line shows only for what no step says: why a job didn't go
+    through, and a wait for WorkIt's AI. One list with no groups was hard to scan, so the groups came back
     as List View's headings. A held form's card had
     two buttons to two places (Fix here on its picture and the to-do's
     button). The role was cut ("Software Engineer Intern,…"), and the
@@ -1148,7 +1149,7 @@ for a student, not from `dashboard_page.py`.
        dialog) is missing: the window reads no saved jobs yet.
     2. **Status groups:** the website has In Progress, Queued and Posting
        Closed; the window splits In Progress into Needs You, Ready to
-       Submit and Filling, in the groups, the Status filter and its chips.
+       Submit, Didn't Go Through and Filling, in the groups, the Status filter and its chips.
     3. **The Resume cell:** the website's View (the preview) and Choose
        Resume (the picker); the window names the resume, else "Picked at
        Start", since it has no preview or picker.
@@ -1655,12 +1656,31 @@ for a student, not from `dashboard_page.py`.
   opened (already applied) and one paused have none. Every row says what
   to do (`stopOf`, `stopActions`): a closed posting ("This job was taken
   down. Nothing to do.") and an already applied one ("You already
-  applied. Nothing to do.") offer nothing; any other failure reads "We
-  couldn't finish filling this one." and never shows the raw error (a
-  timeout, `PortTimeoutError: ...`), with Try again, "Open the form and
+  applied. Nothing to do.") offer nothing; any other failure says
+  three things (`view.failedWords`, KAN-860): that WorkIt couldn't finish
+  filling it, what stopped it, and "Nothing was sent." (never that, over a
+  form whose Submit was pressed and not confirmed: `maybe_sent`). What
+  stopped it is `dashboard.CAUSES`' plain words, the one place they are
+  written, or nothing when Apply knows no plain cause; the raw error (a
+  timeout, `PortTimeoutError: ...`, a host and its 503) is never shown. An
+  exception of Apply's own counts as raw though its name doesn't end in
+  Error (`RAW_ERROR`): "Unreachable: api.…: 503" named a host. WorkIt's own
+  trouble is said as WorkIt's, never as the page's, with "Try again in a
+  few minutes." "We couldn't finish filling this one." alone, until then,
+  left a student whose form a busy AI had stopped to guess why, and whether
+  it was sent. The row has Try again, "Open the form and
   finish it yourself" while its page is held, and "Apply on the company's
   site", which calls `Bridge.open_posting` (opens only a posting this run
-  lists, in the student's own browser).
+  lists, in the student's own browser). The page's box has an amber warning
+  sign, never the green tick, while any job is in that list. **The Queue
+  keeps such a job** in a group of its own, Didn't Go Through, with the
+  same reason and See Why (`inProgress`'s `stopped`): left out, a run whose
+  one job failed showed "Nothing Queued Yet", as if the job were gone.
+- **A form that waits for WorkIt's AI says so** (`stuck.ai_waits`, the
+  tile's `ai_wait`, `words.aiWait`; KAN-860): `ask_model.BUSY_WAITS` adds up
+  to more than a minute, in which the window said only "Filling". The line
+  is on its row in the Queue and under "Still working on", and goes as the
+  call ends, however it ends.
 - **Usage (KAN-837).** At the rail's foot under Mode, on every page
   (`app.tsx`'s `UsageMeter`; the user's calls: in the top bar from
   2026-12-01, since it matters on every page and at each page's foot it was

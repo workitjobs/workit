@@ -830,7 +830,7 @@ def test_report_a_problem_on_an_applications_row_reviews_and_sends_with_its_id(m
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click(timeout=5000)
-        page.get_by_role("button", name="See Why").click()
+        page.get_by_role("button", name="See Why", exact=True).click()
         page.click("text=Report a problem", timeout=5000)  # the "Didn't go through" row's
         page.select_option("select", "answer")  # apply.report's categories, put in the page
         page.fill("textarea", "It picked the wrong school.")
@@ -1164,6 +1164,36 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
         assert "Gamma" in page.inner_text("main")
         browser.close()
     assert errors == []
+
+
+def test_a_form_a_busy_ai_stopped_stays_in_the_queue_and_says_so_with_no_green_tick(monkeypatch):
+    """Fault: with the run's one job failed, the Queue says "Nothing Queued Yet"; its reason is nowhere, or is a raw
+    error; a green tick is beside it; or a form that waits for WorkIt's AI says only "Filling" (KAN-860)."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    with Dashboard(1, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        board.run(mode="rehearsal")
+        board.update(0, company="Acme", role="Intern", posting_url="https://j/1", status="filling", ai_wait="busy")
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1100, "height": 820})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             NOTHING.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.get_by_text("WorkIt's AI is busy.").wait_for(timeout=5000)
+        board.update(0, status="failed", ai_wait="", again=True,
+                     why="AIModelError: WorkIt's Model route: api.workitjobs.ai: 503")
+        group = page.get_by_role("region", name="Didn't Go Through")
+        group.get_by_text("too busy to answer right now. Nothing was sent.").wait_for(timeout=5000)
+        assert page.get_by_text("Nothing Queued Yet").count() == 0
+        group.get_by_role("button", name="See Why: Acme, Intern").click(timeout=5000)
+        page.get_by_text("too busy to answer right now. Nothing was sent.").wait_for(timeout=5000)
+        assert page.locator("main .bg-positive-tint").count() == 0
+        assert "503" not in page.inner_text("body") and "workitjobs.ai" not in page.inner_text("body")
+        browser.close()
 
 
 AI_UP = "Your WorkIt AI usage is up. Form answers are not checked or filled by WorkIt AI, you should review them for accuracy."

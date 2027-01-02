@@ -1,5 +1,5 @@
 // The window: one screen that answers "what do I do now?".
-import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, PlusIcon, SignInIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, PlusIcon, SignInIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { AppSidebar, RailFootTile, RailMark, RailSidebarProvider, currentIndex, type SidebarNavGroup } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
@@ -548,12 +548,19 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
         </>
       ) : (
         <div className="rise mt-6 flex items-center gap-4 rounded-shell border border-border bg-panel px-6 py-5">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-positive-tint text-positive-ink">
-            <CheckIcon weight="bold" className="size-5" />
-          </span>
+          {/* Never the green tick over a job that didn't go through (KAN-860). */}
+          {v.stopped.length ? (
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-warning-tint text-warning">
+              <WarningIcon weight="bold" className="size-5" />
+            </span>
+          ) : (
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-positive-tint text-positive-ink">
+              <CheckIcon weight="bold" className="size-5" />
+            </span>
+          )}
           <p className="flex-1 text-ink-meta">
             {inWork(v)
-              ? `${v.working.some((j) => j.putting) ? `${SAVED} ` : ""}Nothing needs you right now. We'll send a notification when something does.`
+              ? `${v.working.some((j) => j.putting) ? `${SAVED} ` : ""}Nothing needs you right now. We'll send a notification when something does.${v.stopped.length ? ` ${v.stopped.length === 1 ? "1 application" : `${v.stopped.length} applications`} didn't go through: see why below.` : ""}`
               : v.stopped.length
                 ? "The reason for each one is below. Try again where it's offered."
                 : "Every application is done."}
@@ -611,7 +618,7 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
           <h3 className="mb-2.5 text-subtitle">Didn't go through</h3>
           <Rows>
             {v.stopped.map((job) => (
-              <Stopped key={job.key} job={job} bridge={bridge} app={app} look={look} fail={fail} />
+              <Stopped key={job.key} opened={job.key === openAt} job={job} bridge={bridge} app={app} look={look} fail={fail} />
             ))}
           </Rows>
         </section>
@@ -622,15 +629,18 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
 
 // A job that failed or was skipped, with why, and Try again where Apply still holds its form to fill anew. Once
 // pressed, the job moves to "Still working on" as Apply starts filling it.
-function Stopped({ job, bridge, app, look, fail }: { job: Job; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail }) {
+// `opened`: See Why on its Queue row opened the page for it, so it comes into view under the to-dos.
+function Stopped({ job, opened, bridge, app, look, fail }: { job: Job; opened: boolean; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail }) {
   const [trying, setTrying] = useState(false);
   const retry = () => {
     setTrying(true);
     bridge.fillAgain(job.retry!).catch((e: Error) => (setTrying(false), fail(e.message)));
   };
   const { finish, site } = stopActions(job, !!app.open_posting);
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => void (opened && row.current?.scrollIntoView({ block: "center" })), [opened]);
   return (
-    <div className="py-2.5">
+    <div ref={row} className="py-2.5">
       <div className="flex items-center gap-3">
         <Logo company={job.company} src={job.source} size="md" />
         <div className="min-w-0 flex-1">

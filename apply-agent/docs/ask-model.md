@@ -55,7 +55,9 @@ runs on a helper thread** (`stuck.call`, KAN-988), while the fill's thread looks
 student's Stop every second (`stuck.STEP`); the waits before a retry look the same way
 (`stuck.sleep`, `WorkItAsk`'s default sleep). A Stop ends the fill at once and frees its slot,
 so the next job starts. Before, a stopped form held its slot until WorkIt answered: 5 minutes
-a try (`ASK_TIMEOUT`), and 3 more tries when WorkIt was busy or down (about 21 minutes). **The
+a try (`ASK_TIMEOUT`), and 3 more tries when WorkIt was busy or down (about 21 minutes). From
+the first such wait until the call ends, the tile's `ai_wait` says why ("busy" for a 503,
+"unreachable" for no answer: `stuck.ai_waits`), which the student's window says in words. **The
 Stop also hangs up the call** (`workit.Line`), as does anything else that ends the wait (Ctrl-C
 in a terminal's rehearsal): the fill's thread shuts the connection, the helper's wait ends with
 it, and WorkIt hears the app go. WorkIt then asks no more models for

@@ -340,8 +340,8 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
         ) : look === "list" ? (
           <QueueTable rows={shown} groupBy={groupBy} picked={picked} setPicked={setPicked} acts={all} loading={up === null} />
         ) : (
-          // The groups by status, the most urgent first (KINDS' order: Needs You, Ready to Submit, Filling, Queued, Posting
-          // Closed), each under List View's heading: its fold, its name and count, and Posting Closed's Remove All.
+          // The groups by status, the most urgent first (KINDS' order: Needs You, Ready to Submit, Didn't Go Through,
+          // Filling, Queued, Posting Closed), each under List View's heading: its fold, its name and count, and Posting Closed's Remove All.
           <div className="flex flex-col gap-6">
             {/* Table Settings' Group By, as in List View (the user's call, 2026-12-03): by status, by match, or one list. */}
             {sectionsOf(shown, groupBy).map(({ key, label, rows: members }) => {
@@ -407,11 +407,13 @@ function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) 
   const button = row.opens ? (
     <Button
       size="sm"
-      className={cn("w-full", row.kind === "needs" ? ACT_LOOK.needs : ACT_LOOK.ready)}
+      // See Why only looks, so it is grey-bordered, as Watch is.
+      variant={row.kind === "stopped" ? "secondary" : undefined}
+      className={cn("w-full", row.kind === "needs" ? ACT_LOOK.needs : row.kind === "ready" && ACT_LOOK.ready)}
       onClick={() => acts.open(row.key)}
       aria-label={`${row.opens}: ${named}`}
     >
-      <ActIcon ask={row.job?.ask} ready={row.kind === "ready"} />
+      {row.kind === "stopped" ? <EyeIcon aria-hidden className="size-4" /> : <ActIcon ask={row.job?.ask} ready={row.kind === "ready"} />}
       {row.opens}
     </Button>
   ) : startable(row) ? (
@@ -452,12 +454,14 @@ function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) 
             {row.role && <span className="truncate">{row.company}</span>}
             {row.match != null && <MatchBadge score={row.match} />}
           </div>
+          {/* Why it didn't go through, or what it waits for, whole: the one line here the steps don't say. */}
+          {row.note && <p className={cn("mt-1 text-note", row.kind === "stopped" ? "text-ink" : "text-ink-muted")}>{row.note}</p>}
         </div>
         <div className="hidden w-64 shrink-0 @min-[44rem]:block">
           {closed ? (
             // The end of the road, as the website Tracker marks a closed posting (applications/closed-saved.tsx).
             <span className="rounded-full bg-ink px-2.5 py-1 text-label font-medium whitespace-nowrap text-on-inverse">Posting Closed</span>
-          ) : (
+          ) : row.kind === "stopped" ? null : (
             <FormSteps row={row} />
           )}
         </div>

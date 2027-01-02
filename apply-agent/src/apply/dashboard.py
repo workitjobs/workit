@@ -203,8 +203,17 @@ JOB_SYSTEMS = {"greenhouse": "Greenhouse", "ashby": "Ashby", "lever": "Lever", "
                "rippling": "Rippling", "workable": "Workable", "smartrecruiters": "SmartRecruiters", "icims": "iCIMS", "amazon": "amazon.jobs",
                "bamboohr": "BambooHR"}
 # A reason that is a raw Python or Playwright error, "TimeoutError: Page.goto: ...", and the plain words for its kinds.
-RAW_ERROR = re.compile(r"^[A-Z]\w*(Error|Exception|Interrupt|Exit)\b:?")
+# An exception of Apply's own need not end in Error ("Unreachable: api.workitjobs.ai: 503", "WorkerGone: ..."): a line
+# that starts with one is as raw, and named a host to the student (KAN-860).
+RAW_ERROR = re.compile(r"^([A-Z]\w*(Error|Exception|Interrupt|Exit)\b:?|[A-Z][a-z]+([A-Z][a-z]+)+: "
+                       r"|(Unreachable|Unreadable|Unsure|Refused|Busy|Missing): (?=\S))")
+NO_ROUTE = r"^\w+: WorkIt's (Model|prompt) route"  # ask_model's and claude_cli's line once the last try got no answer
 CAUSES = [(re.compile(p, re.IGNORECASE), cause) for p, cause in [
+    (NO_ROUTE + r": .*: 503$", "WorkIt's AI is too busy to answer right now"),
+    (NO_ROUTE + r"( refused .*|: .*: \d{3}$)", "WorkIt's AI couldn't give an answer"),
+    (NO_ROUTE, "WorkIt's AI couldn't be reached"),
+    (r"^AIModelError", "WorkIt's AI couldn't give an answer"),
+    (r"^(Unreachable|WorkItError|CapReached|NotLoggedIn|LoginExpired)\b", "WorkIt didn't answer"),
     (r"CERTIFICATE_VERIFY_FAILED", "this computer couldn't check the job site's security certificate"),
     (r"timeout|timed out", "the page took too long to respond"),
     (r"net::|ERR_|connection|unreachable", "the page couldn't be reached"),
@@ -877,7 +886,8 @@ class Dashboard:
                 continue
             why = "today's AI usage is up" if item.get("status") == "paused" \
                 else shown["label"].removeprefix(f"{WORDS['failed'][0]}: ").removeprefix("Skipped: ")
-            lines.append(f"{item.get('company') or job.get('company') or 'A job'} didn't go through: {why.rstrip('.')}.")
+            unsent = " Nothing was sent." if shown["kind"] == "failed" and not item.get("maybe_sent") else ""
+            lines.append(f"{item.get('company') or job.get('company') or 'A job'} didn't go through: {why.rstrip('.')}.{unsent}")
         more = len(lines) - NOTICE_NAMES
         return " ".join(lines[:NOTICE_NAMES] + ([f"And {more} more."] if more > 0 else []))
 

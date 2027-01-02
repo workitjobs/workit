@@ -3,7 +3,7 @@
 import type { ApplyState, Filled, Run, Shown, Waiting, Writing } from "./apply.ts";
 import type { AppliedJob, Queued, Usage } from "./bridge.ts";
 import type { LogoFields } from "./logo.ts";
-import { DEVELOPER, said, step } from "./words.ts";
+import { aiWait, DEVELOPER, said, step } from "./words.ts";
 
 export type Status = "filling" | "checking" | "todo" | "submitted" | "stopped";
 
@@ -23,6 +23,7 @@ export type Job = {
   stop?: Stop; // what kind of end it was, which says the next step
   retry?: string; // what /fill-again names it by, when Apply holds its page to fill again: Try again
   step?: string; // what it is doing now, in the student's words, when Apply says
+  waits?: boolean; // it waits for WorkIt's AI, which its step says: a row says so too, where it says no other step
   putting?: boolean; // the student answered its questions, and WorkIt puts the answers on its form now
   writing?: Writing[]; // each question WorkIt writes for it now, while it fills: Write It Myself names it by `name`
   since?: number; // when it took its status (ms since 1970), when Apply says: how long it has filled or waited
@@ -121,8 +122,20 @@ export function stopOf(shown: Shown): Stop {
 }
 
 // Why a job didn't go through, from verdict()'s label: "Skipped: " said by the list's own heading, and no
-// developer words (words.ts): a cause in Apply's own words is said plainly instead. A failure never shows its cause
-// (a timeout, a raw exception): it says it couldn't finish, and the row offers what to do.
+// developer words (words.ts): a cause in Apply's own words is said plainly instead. A failure says what stopped it, when
+// Apply knows it in plain words (dashboard.CAUSES, which an `error` comes with), and that nothing was sent: "We couldn't
+// finish filling this one." alone left the student to guess both (KAN-860). Its raw error is never shown.
+const causeOf = (shown: Shown) => {
+  const cause = (shown.label ?? "").replace(/^Couldn't finish: /, "");
+  if (/^Not a job posting/.test(cause)) return "the link doesn't open a job posting";
+  return shown.error && !/^something on the page/.test(cause) && !DEVELOPER.test(cause) ? cause : "";
+};
+export const NOTHING_SENT = "Nothing was sent.";
+export const failedWords = (shown: Shown) => {
+  const cause = causeOf(shown);
+  const again = /^WorkIt\b/.test(cause) ? " Try again in a few minutes." : ""; // WorkIt's own trouble passes; a page's may not
+  return `${cause ? `${COULDNT.slice(0, -1)}: ${cause}.` : COULDNT} ${shown.maybe_sent ? MAYBE_APPLIED : NOTHING_SENT + again}`;
+};
 export const reason = (shown: Shown) => {
   const label = (shown.label ?? "").replace(/^Skipped: /, "");
   const stop = stopOf(shown);
@@ -130,7 +143,7 @@ export const reason = (shown: Shown) => {
   if (stop === "applied") return /never confirmed/.test(shown.why ?? label) ? MAYBE_APPLIED : APPLIED;
   if (/^today's limit reached/.test(label)) return "Today's limit was reached before it started";
   if (stop === "limit") return "Stopped at today's limit. Try again once it resets";
-  if (stop === "failed") return COULDNT;
+  if (stop === "failed") return failedWords(shown);
   if (DEVELOPER.test(label)) return COULDNT;
   return label ? label[0].toUpperCase() + label.slice(1) : "Something went wrong";
 };
@@ -206,7 +219,8 @@ export function view(state: ApplyState): View {
       reason: c.status === "stopped" ? reason(shown) : undefined,
       stop: c.status === "stopped" ? stopOf(shown) : undefined,
       retry: c.status === "stopped" && tile && (tile.again || tile.askable || tile.refill) ? `tile-${tile.worker}` : undefined,
-      step: putting ? PUTTING : c.status === "filling" ? step(shown.doing) : undefined,
+      step: putting ? PUTTING : c.status === "filling" || c.status === "checking" ? (aiWait(shown.ai_wait) ?? (c.status === "filling" ? step(shown.doing) : undefined)) : undefined,
+      waits: (c.status === "filling" || c.status === "checking") && !!shown.ai_wait ? true : undefined,
       putting: putting || undefined,
       writing: c.status === "filling" && tile?.writing?.length ? tile.writing : undefined,
       since: sinceOf(shown),
@@ -546,8 +560,9 @@ export function needsYou(todo: Job[], now: number): Need[] {
 // One job on the Queue tab: what it is doing, and its posting's address when that is a web link.
 // `letGo` and `remove` are what its Stop and its Remove name it by, when it has one; `job` is one with a form open, whose
 // live view it opens.
-// `opens` is what its button that opens its to-do on home says, for one that waits on the student.
-export type Listed = { key: string; company: string; role: string; words: string; link?: string; letGo?: string; remove?: string; job?: Job; opens?: string; source: LogoFields };
+// `opens` is what its button that opens its to-do on home says, for one that waits on the student. `note` is a line under
+// its company: why it didn't go through, or that it waits for WorkIt's AI.
+export type Listed = { note?: string; key: string; company: string; role: string; words: string; link?: string; letGo?: string; remove?: string; job?: Job; opens?: string; source: LogoFields };
 
 // A link the page may show: a web address only, since a run takes whatever link it is given.
 const web = (...links: (string | undefined)[]) => links.find((link) => /^https?:\/\/\S+$/i.test(link ?? ""));
@@ -556,8 +571,10 @@ const web = (...links: (string | undefined)[]) => links.find((link) => /^https?:
 // or a fix, as home orders them. Ready to Submit: those filled and checked, which only want a look and Submit. Queued: the jobs a Start just took, then the run's jobs not started yet, which start by themselves, then
 // those that wait for the run to end, then the rest of the student's Auto Apply queue on WorkIt (`queue`), which they start. A queued job this
 // run has had already is told by its jobKey, so it never shows twice, whatever form of its link the run was given; one
-// that ended shows on home or Applied instead.
-export function inProgress(v: View, queue: Queued[], now: number): { filling: Listed[]; needs: Listed[]; ready: Listed[]; queued: Listed[] } {
+// that was sent shows on Applied instead.
+// Stopped: this run's jobs that didn't go through, each with why. With none of them here, the Queue said "Nothing Queued
+// Yet" over a failure, as if the job were gone (KAN-860).
+export function inProgress(v: View, queue: Queued[], now: number): { filling: Listed[]; needs: Listed[]; ready: Listed[]; stopped: Listed[]; queued: Listed[] } {
   const row = (j: Job, words: string): Listed => ({ key: j.key, company: j.company, role: j.role, words, link: web(j.source.posting_url, j.source.link), letGo: j.letGo, job: j.letGo || j.held ? j : undefined, source: j.source });
   const asks = (j: Job) => [ASKS_IN_WORDS[j.ask!], ago(j.since, now)].filter(Boolean).join(" · ");
   // A form Apply is sending, or typing the emailed code into, offers no button: the next step is Apply's (the review).
@@ -565,7 +582,8 @@ export function inProgress(v: View, queue: Queued[], now: number): { filling: Li
   const had = new Set([...[...v.working, ...v.todo, ...v.applied, ...v.stopped].flatMap((j) => [j.source.link ?? "", j.source.posting_url ?? ""]), ...v.over, ...[...v.starting, ...v.waiting, ...v.later].map((w) => w.link)].map(jobKey));
   const waiting = (w: Waits, words: string): Listed => ({ key: w.link, company: w.company, role: w.role, words, link: web(w.link), remove: w.link, source: w.source });
   return {
-    filling: v.working.map((j) => row(j, working(j, now))),
+    filling: v.working.map((j) => ({ ...row(j, working(j, now)), note: j.waits ? j.step : undefined })),
+    stopped: v.stopped.filter((j) => j.source.from !== "tracker").map((j) => ({ ...row(j, j.reason ?? ""), note: j.reason, opens: "See Why" })),
     // A question shows itself on its card, so the student sees what is asked before opening it. The button's words
     // (2026-12-02, the user's picks): Fix for anything else held for the student, Review and Submit for a form ready
     // to send; "See what it needs" said nothing a student could act on.

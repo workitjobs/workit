@@ -403,7 +403,7 @@ def test_a_run_whose_jobs_failed_says_which_and_why_once_it_is_over(board):
     bridge._running.set()
     bridge._run(["https://jobs.lever.co/acme/1"])
     assert bridge.status() == {"running": False, "said": (
-        "Acme didn't go through: this computer couldn't check the job site's security certificate. "
+        "Acme didn't go through: this computer couldn't check the job site's security certificate. Nothing was sent. "
         "Company 3 didn't go through: no longer taking applications.")}
 
 
