@@ -410,6 +410,26 @@ test("a human check's page shows only the check, and Next Thing goes to it first
   expect(forms.submissions).toEqual([]);
 });
 
+// Never idle until React starts the form, as a background tab on a busy computer: a task always waits.
+const NEVER_IDLE = `const { port1, port2 } = new MessageChannel();
+port1.onmessage = () => {
+  const box = document.getElementById("first_name");
+  if (box && Object.keys(box).some((key) => key.startsWith("__react"))) return;
+  for (const end = performance.now() + 8; performance.now() < end; );
+  port2.postMessage(0);
+};
+port2.postMessage(0);`;
+
+test("a Greenhouse form whose background tab is never idle still starts, and is filled", async () => {
+  // Greenhouse starts React only in requestIdleCallback: without a deadline the form stayed dead, and nothing was filled.
+  const ARC = "greenhouse-arc";
+  const forms = new SavedForms([ARC]);
+  const api = await startBatch(forms, [ARC], [withScript(forms, ARC, NEVER_IDLE)]);
+  await expect(page(forms.url(ARC)).locator("#first_name")).toHaveValue("Test");
+  await expect.poll(() => sendFromWebapp(loaded.context.pages()[0], { type: "run/status" })).toMatchObject({ jobs: [{ jobId: "job-0", state: "ready" }] });
+  expect(api.stages.get("job-0")).not.toBe("needs_you");
+});
+
 test("a field that silently rejects its answer is flagged, and its tab needs you", async () => {
   const forms = new SavedForms(["greenhouse-arc"]);
   const api = new FakeApi().queue({ id: "job-0", apply_url: forms.url("greenhouse-arc") });
