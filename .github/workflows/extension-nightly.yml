@@ -28,7 +28,7 @@ jobs:
       run:
         working-directory: autofiller_extension/test
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           submodules: true
           fetch-depth: 0
@@ -44,7 +44,7 @@ jobs:
       - uses: ./.github/actions/extension-setup
       # One browser for each of the Mac's 3 cores. One worker, Playwright's default on CI, took 57 minutes (KAN-1168).
       - run: npx playwright test --workers=3
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: extension-test-results

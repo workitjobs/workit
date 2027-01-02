@@ -61,7 +61,7 @@ jobs:
       apply: ${{ steps.filter.outputs.apply_shared == 'true' || steps.apply_code.outputs.code == 'true' }}
       hostile_pages: ${{ steps.filter.outputs.hostile_pages }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - run: node --test .github/scripts/mac-place.test.mjs
       - name: Choose the Mac
         id: mac
@@ -144,7 +144,7 @@ jobs:
       - name: Which Mac this is
         working-directory: . # the job's own folder isn't there before the checkout
         run: echo "::notice::Running on $RUNNER_NAME"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           submodules: true
           fetch-depth: 0
@@ -161,7 +161,7 @@ jobs:
       - name: Smoke specs
         timeout-minutes: 6
         run: npx playwright test --grep-invert @nightly --workers=2 $(grep -v '^#' ci-smoke.txt)
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: extension-test-results
@@ -185,7 +185,7 @@ jobs:
       - name: Which Mac this is
         working-directory: . # the job's own folder isn't there before the checkout
         run: echo "::notice::Running on $RUNNER_NAME"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         timeout-minutes: 3
         with:
           submodules: true
@@ -238,7 +238,7 @@ jobs:
       - name: Which Mac this is
         working-directory: . # the job's own folder isn't there before the checkout
         run: echo "::notice::Running on $RUNNER_NAME"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         timeout-minutes: 3
         with:
           submodules: true

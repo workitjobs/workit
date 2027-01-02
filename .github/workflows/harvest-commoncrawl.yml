@@ -26,7 +26,7 @@ jobs:
     # A full harvest can take 30-60 minutes when the API is healthy.
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: main
 
