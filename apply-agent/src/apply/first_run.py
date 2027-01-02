@@ -43,7 +43,7 @@ WORKERS, AUTOMATIC_MOST, MOST_WORKERS = 2, 3, 4
 GB = 2**30
 CHROME, SCREEN, SEED, READY = "chrome", "screen", "seed", "ready"
 # The seed's setup, as the window draws it (FirstRun.stage).
-OPEN, DEVELOPER, EXTENSION, CHECK = "open", "developer", "extension", "check"
+OPEN, OPENING, DEVELOPER, EXTENSION, CHECK = "open", "opening", "developer", "extension", "check"
 
 
 def _kept(state: Path) -> dict:
@@ -292,8 +292,9 @@ class FirstRun:
 
     def stage(self) -> str:
         """Where the seed's setup is: OPEN before it runs (Chrome opens on its own profile once the student presses
-        Set Up), then the first unsaved step the seed's preference files show, DEVELOPER or EXTENSION, then CHECK
-        once both are saved and the wizard starts one real Worker to see it say hello."""
+        Set Up), OPENING till Chrome is up and the wizard has said what to do in it (KAN-860: the window said "In
+        the Chrome that opened" seconds before one did), then the first unsaved step the seed's preference files show,
+        DEVELOPER or EXTENSION, then CHECK once both are saved and the wizard starts one real Worker to see it say hello."""
         if not self.seeding():
             return OPEN
         problem = self._problem()
@@ -301,6 +302,9 @@ class FirstRun:
             return CHECK
         from apply.plain import seed_setup
 
+        last = next((line for line in reversed(self._said) if line.startswith((seed_setup.OPENING, seed_setup.NOW))), "")
+        if not last.startswith(seed_setup.NOW):
+            return OPENING
         return DEVELOPER if getattr(problem, "step", "") == seed_setup.DEVELOPER else EXTENSION
 
     def allow_screen(self) -> None:

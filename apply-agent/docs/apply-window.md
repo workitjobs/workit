@@ -476,21 +476,27 @@ docstring first.
   `FirstRun.state`'s `developer` stage, where it is the Developer mode
   switch the student turns on, and its `check` stage, the piece with a
   check (a browser icon at the start read as no extension at all); the
-  left shows only what to do now, by `stage`, and one waiting line; the
-  setup's own lines (paths, timings) show under "Show details" only when
+  left shows only what to do now, by `stage`, and one waiting line, which
+  says how long the wait is (Chrome saves a click after about 10 s). Words
+  about "the Chrome that opened" wait for it: till then the stage is
+  `opening` (`FirstRun.stage` reads the setup's `OPENING` and `NOW` lines).
+  The setup's own lines (paths, timings) show under "Show details" only when
   the setup failed or waits on Try Again. On the folder stage the two ways to add the
   folder are two rows of the app's icon-row pattern with an "or" between
   them, never numbered (they are alternatives, not steps): drag it from the
   Finder window the setup opened ("folder window" off the Mac), or Load
-  unpacked and paste its path (on Linux after Home and Ctrl+L, KAN-1094). The
-  path shows `~` for the home folder and breaks only after a slash, with an
+  unpacked and paste its path (on Linux after Home and Ctrl+L, KAN-1094, and on to the
+  picker's Select or Open). Linux offers the drag only once a file manager
+  did open the folder (`seed_setup.REVEALED`). The path shows `~` for the home folder and breaks only after a slash, with an
   icon-only Copy at its end that turns to a check (2026-11-30, the user's
   review: as one sentence with an "Or" they read as one long instruction,
   and boxed "Option 1/2" cards with a text Copy button read as heavy). The window is no secure page, so Copy goes through a text
   box and `execCommand`, as `live.tsx`'s copy does.
   The page asks `first_run` every
-  1.5 s and calls `go_on` once the step is `ready`, showing "You're all set"
-  till the Apply window loads. There is no mock: check either screen in
+  1.5 s. Once the step is `ready` it says "You're all set" and what to do
+  next, and Open Auto Apply calls `go_on`: when it went on by itself, the
+  words showed for no time and a student couldn't tell that the setup was
+  done (KAN-860). There is no mock: check either screen in
   the real window (`uv run apply app`), signed out for the connect screen.
 - A run is `student.Runs.run` in a thread of the bridge's: one at a time,
   its own `Dashboard(serve=False)` shown while it goes, the queue's again

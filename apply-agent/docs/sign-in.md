@@ -286,7 +286,10 @@ computer makes its own.
   kept would spend it), the window gives the keyring 1.5 s
   (`app_window.KEYRING_GRACE`), then shows the keyring's page
   (`app_window.KEYRING`): answer the prompt, or why the keyring can't be
-  used, with its fix and Try Again. It goes on by itself once the keyring
+  used, with its fix and Try Again. The prompt names no app and covers that
+  page, so the connect screen says before the press, on Linux only, that the
+  computer may ask for a keyring password, why, and that it may be a new one
+  (KAN-860). The window goes on by itself once the keyring
   opens: after Connect in Browser or Create one, the browser opens with no
   second press, and the connect screen comes back at its wait for it
   (`Bridge._go_on_opened`, `sign_in_page(waiting)`; KAN-860). A keyring

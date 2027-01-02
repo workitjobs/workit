@@ -2263,3 +2263,69 @@ def test_a_narrow_linux_window_keeps_every_control_in_reach(monkeypatch, width):
         go("Auto Apply")
         assert page.evaluate(past) == []
         browser.close()
+
+
+def _first_run(browser, state, platform="Linux x86_64"):
+    """First run's page on `platform`, drawing `state` as it is at each ask, and the methods it called."""
+    page, called = browser.new_page(viewport={"width": 1000, "height": 760}), []
+    page.route("**/*", lambda route: route.abort())
+    page.expose_function("__bridge", lambda name, args: called.append(name) or dict(state))
+    page.evaluate("(name) => Object.defineProperty(navigator, 'platform', {get: () => name})", platform)
+    page.set_content(app_window.first_run_page(), wait_until="domcontentloaded")
+    page.evaluate(PYWEBVIEW)
+    return page, called
+
+
+def test_the_setup_says_what_to_do_at_each_moment_and_how_long_a_wait_takes():
+    """Fault: the setup names "the Chrome that opened" before one did, offers a drag from a folder window Linux never
+    opened, stops its steps before the folder box's Select, or waits with no word on how long (KAN-860)."""
+    folder = "Now: No extension yet.\n  Folder (on your clipboard): /home/student/worker-extension"
+    state = {"step": "seed", "stage": "opening", "lines": [], "running": True, "waiting": False, "failed": ""}
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page, _ = _first_run(browser, state)
+        page.get_by_role("heading", name="Opening Chrome…").wait_for(timeout=5000)
+        assert page.get_by_text("that opened").count() == 0
+        state["stage"] = "developer"
+        page.get_by_role("heading", name="Turn on Developer mode").wait_for(timeout=5000)
+        assert page.get_by_text("about 10 seconds after your click").is_visible()
+        state |= {"stage": "extension", "lines": [folder, "No file manager opened the folder. Open it yourself: /home/student"]}
+        page.get_by_text("press Select or Open if the box is still there").wait_for(timeout=5000)
+        assert page.get_by_text("Drag the folder").count() == 0
+        state["lines"] = [folder, "Your file manager shows the folder."]
+        page.get_by_text("Drag the folder").wait_for(timeout=5000)
+        mac, _ = _first_run(browser, state | {"lines": [folder]}, "MacIntel")
+        mac.get_by_text("Drag the folder").wait_for(timeout=5000)  # Finder always shows it: offered at once
+        assert mac.get_by_text("Ctrl+L").count() == 0
+        browser.close()
+
+
+def test_the_setup_ends_with_a_clear_done_and_goes_on_when_the_student_says_so():
+    """Fault: the setup's last screen is gone before anyone reads it, and the student can't tell it is done (KAN-860)."""
+    state = {"step": "ready", "stage": "", "lines": [], "running": False, "waiting": False, "failed": ""}
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page, called = _first_run(browser, state)
+        page.get_by_role("heading", name="You're all set").wait_for(timeout=5000)
+        assert page.get_by_text("Next, find a job you like").is_visible()
+        page.wait_for_timeout(1700)  # past the next ask
+        assert "go_on" not in called
+        page.get_by_role("button", name="Open Auto Apply").click()
+        page.wait_for_function("() => true")
+        assert "go_on" in called
+        browser.close()
+
+
+def test_the_connect_screen_says_the_keyring_may_ask_first_on_linux_alone():
+    """Fault: the computer's password box covers the window with no word before it on why it came (KAN-860)."""
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        for platform, said in (("Linux x86_64", 1), ("MacIntel", 0), ("Win32", 0)):
+            page = browser.new_page()
+            page.route("**/*", lambda route: route.abort())
+            page.evaluate("(name) => Object.defineProperty(navigator, 'platform', {get: () => name})", platform)
+            page.set_content(app_window.sign_in_page(), wait_until="domcontentloaded")
+            page.get_by_role("button", name="Connect in Browser").wait_for(timeout=5000)
+            assert page.get_by_text("may ask for a keyring password first").count() == said, platform
+            page.close()
+        browser.close()

@@ -32,6 +32,7 @@ import { CircleNotchIcon, WarningCircleIcon } from "@phosphor-icons/react";
 
 import type { Legal } from "./bridge.ts";
 import { ArrowButton, Frame, H1, LINK, SUB } from "./frame.tsx";
+import { LINUX } from "./os.ts";
 import { PipelineQuad } from "./pipeline.tsx";
 import { TermsAndPrivacy } from "./settings.tsx";
 import { Button } from "./ui.tsx";
@@ -53,6 +54,10 @@ export type SignInApi = {
 type Waiting = "none" | "sign-in" | "sign-up";
 
 const POLL_MS = 1000;
+// Linux's keyring may ask for a password after Connect in Browser (app_window.KEYRING), in a box of the computer's own
+// that names no app and covers the window: said here, before it comes (KAN-860). The page can't know if it will.
+const KEYRING_FIRST =
+  "Your computer may ask for a keyring password first. WorkIt keeps your sign-in in the keyring, where your computer stores passwords. If you have no keyring yet, choose a new password.";
 const BROKE = "Something went wrong. Press Connect in Browser again.";
 
 // The window's sign-in methods, once pywebview has put them in (pywebviewready). Each is wrapped, never the api
@@ -224,6 +229,7 @@ export function SignIn({ api }: { api: Promise<SignInApi> }) {
         <>
           <h1 className={H1}>Connect your WorkIt account</h1>
           <p className={SUB}>Auto Apply uses your profile, resumes and job queue from WorkIt.</p>
+          {LINUX && <p className="mt-[12px] text-[14px] leading-[20px] text-pretty text-ink-muted">{KEYRING_FIRST}</p>}
           {alert}
           <div className="mt-[24px]">
             <ArrowButton up disabled={busy} onClick={() => begin("sign-in")}>

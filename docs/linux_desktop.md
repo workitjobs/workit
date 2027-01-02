@@ -253,8 +253,8 @@ all five rows.** On NixOS the link failed as first packaged (L15).
   guide now says to wait for those words. L4's and L5's saved forms passed
   there too.
 - **The window's guide** names `chrome://extensions` on Linux, where Chrome
-  opens on a new tab, and offers no drag when no file manager opened the
-  folder (L10).
+  opens on a new tab, offers the drag only once a file manager opened the
+  folder (L10), and goes on to the picker's last button, Select or Open.
 - **Checked on Sway and Hyprland too** (2026-12-22): the seed ended by the
   copied path and Load unpacked. In both, "the folder window" was Chrome or
   a terminal, which L10 now stops.

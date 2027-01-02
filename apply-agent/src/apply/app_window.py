@@ -231,9 +231,11 @@ KEYRING = """<!doctype html><meta charset="utf-8"><title>WorkIt</title>
                  align-items: flex-start; gap: 0.9rem; }
 </style>
 <main class="keyring"><h1>{title}</h1><p role="status">{said}</p>{button}</main>""".replace("{style}", APP_STYLE)
-KEYRING_ASKS = ("Your computer is asking for your keyring's password, or for a new one if you have no keyring yet. "
-                "WorkIt Auto Apply keeps your sign-in there. This window continues by itself once you answer. If you "
-                "see no prompt, look behind your other windows.")
+# The prompt covers this page, so on Linux the connect screen says why it comes before it does (window/src/sign-in.tsx).
+KEYRING_ASKS = ("A password box from your computer is open. If it asks for a new keyring, choose a new password and "
+                "remember it. If it asks to unlock your keyring, type that keyring's password. WorkIt Auto Apply keeps "
+                "your sign-in in the keyring. This window continues by itself once you answer. If you see no box, look "
+                "behind your other windows.")
 KEYRING_AGAIN = '<button type="button" onclick="this.disabled = true; pywebview.api.open_keyring()">Try Again</button>'
 KEYRING_GRACE = 1.5  # seconds the window waits for a keyring that opens with no prompt, before it shows this page
 
@@ -279,7 +281,7 @@ def sign_in_page(waiting: str = "") -> str:
 
 def keyring_page(said: str) -> str:
     """The keyring's page: `said` is why it can't be used, "" while its prompt waits for the student."""
-    return (KEYRING.replace("{title}", "The App Needs Your Keyring" if said else "Unlock Your Keyring")
+    return (KEYRING.replace("{title}", "The App Needs Your Keyring" if said else "Your Computer Asks for a Password")
             .replace("{said}", html.escape(said or KEYRING_ASKS)).replace("{button}", KEYRING_AGAIN if said else ""))
 
 
