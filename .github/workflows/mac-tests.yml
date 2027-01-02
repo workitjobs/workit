@@ -238,7 +238,7 @@ jobs:
             tests/test_window_capture_lifetime.py \
             tests/test_worker_browsers.py
       # Whole applications on fake job systems: the Fillers, a rehearsal, a run, Resume, sign-in, and the window's own
-      # pages, in Playwright's Chromium (KAN-1139; no CI job ran them, and 17 had broken unseen). 7 minutes on 5
+      # pages, in Playwright's Chromium (KAN-1139; no CI job ran them, and 17 had broken unseen). 11 minutes on 5
       # processes of a 10-core Mac. Test by test, not by file, since test_rehearse.py alone is a quarter of them;
       # a case on a plain Worker carries xdist_group("plain-worker"), so one process takes them all.
       - name: Forms, runs and the window

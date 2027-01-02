@@ -385,7 +385,7 @@ job's.
 workflow names. Before, 69 files were in no list, and 17 of their tests had
 broken unseen. First the tests nobody needed were cut; then the Filler,
 rehearsal, run, sign-in and window files became `apply`'s "Forms, runs and the
-window" step (about 7 minutes on 5 processes of a 10-core Mac), the guards'
+window" step (11 minutes on a developer's 10-core Mac, 5 processes), the guards'
 review files joined `apply-hostile` (about 2 minutes), and the live tile,
 Record, Regenerate and reopen files joined the Plain-Worker step (about 2.5
 minutes). These are measured on a developer's Mac; no run on GitHub's has

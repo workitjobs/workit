@@ -37,8 +37,8 @@ def _stage_manager() -> bool:
 
 pytestmark = [
     pytest.mark.skipif(not HAVE_CHROME, reason="needs Chrome for Testing (uv run playwright install chromium)"),
-    # With Stage Manager on, macOS draws no window it has set aside, so a covered Worker's tile stays blank: 11 of these
-    # failed with it on, and none with it off (2027-01-01).
+    # With Stage Manager on, macOS draws few frames of a window it has set aside: a covered Worker's tile is slow or
+    # frozen, and 11 of these failed with it on, and none with it off (2027-01-01).
     pytest.mark.skipif(sys.platform == "darwin" and _stage_manager(), reason="Stage Manager is on: turn it off to test tiles"),
 ]
 

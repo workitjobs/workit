@@ -444,9 +444,10 @@ left out of the app's build.
   `xdist_group("plain-worker")`. Before a push, still run the ones your
   change touches, with `-k`.
 - **Turn Stage Manager off to run `tests/test_plain_tile.py`.** macOS draws
-  no window Stage Manager set aside, so a covered Worker's tile stays blank,
-  and the file skips while it is on. A student with Stage Manager on may see
-  the same blank tile: not looked into yet.
+  few frames of a window Stage Manager set aside, so a covered Worker's tile
+  is slow or frozen and its screenshots can time out, and the file skips
+  while it is on. A student with Stage Manager on may see the same: not
+  looked into yet.
 - **Every test earns its place: one scenario, and a fault it alone turns
   red** (KAN-780: the hostile pages' 495 PR cases became 220 and still
   catch every fault they caught). A fault is a guard check switched off, a
