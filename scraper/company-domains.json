@@ -365,6 +365,12 @@
   "item": null,
   "looked_up": "2026-11-16"
  },
+ "greenhouse/clear": {
+  "company": "CLEAR",
+  "domain": "clear.eco",
+  "item": "Q5130638",
+  "looked_up": "2027-01-02"
+ },
  "greenhouse/clearwayjobs": {
   "company": "Clearway Energy",
   "domain": null,
@@ -437,6 +443,12 @@
   "item": null,
   "looked_up": "2026-11-14"
  },
+ "greenhouse/detroitlions": {
+  "company": "Detroit Lions",
+  "domain": "detroitlions.com",
+  "item": "Q271880",
+  "looked_up": "2027-01-02"
+ },
  "greenhouse/dmcengineering": {
   "company": "DMC Engineering",
   "domain": null,
@@ -455,6 +467,12 @@
   "item": null,
   "looked_up": "2026-11-13"
  },
+ "greenhouse/edgewoodpartnersinsurancecenter": {
+  "company": "EPIC Insurance Brokers & Consultants",
+  "domain": "epicbrokers.com",
+  "item": "Q129483059",
+  "looked_up": "2027-01-02"
+ },
  "greenhouse/eikontherapeutics": {
   "company": "Eikon Therapeutics",
   "domain": null,
@@ -472,6 +490,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "greenhouse/ensemble": {
+  "company": "Ensemble",
+  "domain": null,
+  "item": null,
+  "looked_up": "2027-01-02"
  },
  "greenhouse/eulerity": {
   "company": "Eulerity",
@@ -821,6 +845,12 @@
   "item": null,
   "looked_up": "2026-12-15"
  },
+ "greenhouse/oura": {
+  "company": "Oura",
+  "domain": null,
+  "item": null,
+  "looked_up": "2027-01-02"
+ },
  "greenhouse/parallel": {
   "company": "Parallel Systems",
   "domain": null,
@@ -922,6 +952,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-16"
+ },
+ "greenhouse/sandstonecare": {
+  "company": "Sandstone Care",
+  "domain": null,
+  "item": null,
+  "looked_up": "2027-01-02"
  },
  "greenhouse/schonfeld": {
   "company": "Schonfeld",
@@ -3029,6 +3065,12 @@
   "item": "Q1185863",
   "looked_up": "2026-11-14"
  },
+ "rippling/dlb-associates": {
+  "company": "DLB Associates",
+  "domain": null,
+  "item": null,
+  "looked_up": "2027-01-02"
+ },
  "rippling/edgehog-trading": {
   "company": "Edgehog Trading",
   "domain": null,
@@ -3299,6 +3341,18 @@
   "item": "Q644289",
   "looked_up": "2026-11-13"
  },
+ "workday/aamc.wd5/aamc": {
+  "company": "Association of American Medical Colleges",
+  "domain": "aamc.org",
+  "item": "Q4809610",
+  "looked_up": "2027-01-02"
+ },
+ "workday/abcfinancial.wd5/abcfinancialservices": {
+  "company": "Trainerize",
+  "domain": null,
+  "item": null,
+  "looked_up": "2027-01-02"
+ },
  "workday/accenture.wd103/avanadecareers": {
   "company": "Avanade",
   "domain": "avanade.com",
@@ -3322,6 +3376,12 @@
   "domain": "airgas.com",
   "item": "Q80635",
   "looked_up": "2026-11-14"
+ },
+ "workday/albanymed.wd5/albany_med": {
+  "company": "Albany Medical College",
+  "domain": "amc.edu",
+  "item": "Q4709349",
+  "looked_up": "2027-01-02"
  },
  "workday/albemarle.wd5/external": {
   "company": "Albemarle",
@@ -4493,6 +4553,12 @@
   "item": "Q7080724",
   "looked_up": "2026-11-14"
  },
+ "workday/olg.wd3/careers-students": {
+  "company": "OLG",
+  "domain": null,
+  "item": null,
+  "looked_up": "2027-01-02"
+ },
  "workday/omers.wd3/omers_external": {
   "company": "OMERS",
   "domain": "omers.com",
@@ -4624,6 +4690,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "workday/pultegroup.wd1/pgi": {
+  "company": "PulteGroup",
+  "domain": null,
+  "item": null,
+  "looked_up": "2027-01-02"
  },
  "workday/pvh.wd1/pvh_careers": {
   "company": "PVH",
@@ -4787,6 +4859,12 @@
   "item": null,
   "looked_up": "2026-11-14"
  },
+ "workday/saks.wd1/careers_at_saks": {
+  "company": "Saks Global",
+  "domain": "saksglobal.com",
+  "item": "Q131703524",
+  "looked_up": "2027-01-02"
+ },
  "workday/salesforce.wd12/external_career_site": {
   "company": "Salesforce",
   "domain": "salesforce.com",
@@ -4804,6 +4882,18 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "workday/sarahbush.wd1/sarahbush": {
+  "company": "Sarah Bush Lincoln Health Center",
+  "domain": null,
+  "item": null,
+  "looked_up": "2027-01-02"
+ },
+ "workday/sarepta.wd5/sarepta_external": {
+  "company": "Sarepta",
+  "domain": null,
+  "item": null,
+  "looked_up": "2027-01-02"
  },
  "workday/sartorius.wd3/sartoriuscareers": {
   "company": "Sartorius",
@@ -4919,6 +5009,12 @@
   "item": null,
   "looked_up": "2026-11-16"
  },
+ "workday/tamus.wd1/tarleton_external": {
+  "company": "Tarleton State University",
+  "domain": "tarleton.edu",
+  "item": "Q3551554",
+  "looked_up": "2027-01-02"
+ },
  "workday/taylor.wd1/external": {
   "company": "Taylor Corporation",
   "domain": "taylor.com",
@@ -4936,6 +5032,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-16"
+ },
+ "workday/transamerica.wd5/aegonam": {
+  "company": "Aegon Asset Management",
+  "domain": null,
+  "item": null,
+  "looked_up": "2027-01-02"
  },
  "workday/transamerica.wd5/us": {
   "company": "Transamerica",
@@ -4960,6 +5062,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-12-15"
+ },
+ "workday/tucsonaz.wd1/tucson_talent": {
+  "company": "Tucson Talent",
+  "domain": null,
+  "item": null,
+  "looked_up": "2027-01-02"
  },
  "workday/tulsacounty.wd1/tc": {
   "company": "Tulsa County",
@@ -5044,6 +5152,12 @@
   "domain": null,
   "item": null,
   "looked_up": "2026-11-13"
+ },
+ "workday/vantagedc.wd1/vantage": {
+  "company": "Vantage Data Centers",
+  "domain": "vantage-dc.com",
+  "item": "Q133440987",
+  "looked_up": "2027-01-02"
  },
  "workday/vareximaging.wd103/external_career_site": {
   "company": "Varex Imaging Corporation",
