@@ -1475,7 +1475,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
         bridge._opened = None
         opened()
     window = webview.create_window(TITLE, html=waits or bridge._html(), js_api=bridge, width=1280,
-                                   height=linux_window.height(820, 600), min_size=(900, 600))
+                                   height=linux_window.height(820, 600), min_size=(linux_window.smallest_width(900), 600))
     bridge._window = window
     bridge._site = site_view_for(window)
     bridge._follow_keyring(waits)

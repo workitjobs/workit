@@ -262,7 +262,7 @@ function Levels({ state }: { state: SettingsState }) {
           ref={panel}
           role="group"
           aria-label="What each level does"
-          className="absolute top-full left-1/2 z-5 mt-2 max-h-96 w-184 -translate-x-1/2 overflow-y-auto overscroll-none rounded-card border border-border bg-panel px-4 pb-4 text-detail shadow-lift select-text"
+          className="absolute top-full left-1/2 z-5 mt-2 max-h-96 w-184 -translate-x-1/2 overflow-y-auto max-[900px]:fixed max-[900px]:inset-x-4 max-[900px]:top-20 max-[900px]:w-auto max-[900px]:translate-x-0 overscroll-none rounded-card border border-border bg-panel px-4 pb-4 text-detail shadow-lift select-text"
         >
           <table className="w-full table-fixed">
             <thead>

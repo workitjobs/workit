@@ -9,6 +9,7 @@ import { Greeting } from "../../../frontend/src/shared-ui/greeting.tsx";
 import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
 import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
+import { SidebarTrigger } from "../../../frontend/src/shared-ui/sidebar.tsx";
 import { Account, Bell, Go, Warm, WindowLink } from "./account.tsx";
 import type { ApplyState, Run, Writing } from "./apply.ts";
 import { AnswersPage } from "./answers.tsx";
@@ -270,6 +271,9 @@ export function App({ bridge }: { bridge: Bridge }) {
           <div className={SHELL_COLUMN}>
             <div inert={!!looked} className="sticky top-0 z-10">
               <TopBar
+                // Below 768px the rail is a sheet, as on the website: this opens it. Only a Linux window is ever that
+                // narrow (linux_window.smallest_width, KAN-860).
+                start={<SidebarTrigger aria-label="Open Menu" className="size-10 shrink-0 rounded-full text-ink hover:bg-well md:hidden [&_svg]:size-4" />}
                 title={
                   // On the website's Home, the bar greets, as the website's does: its title is the greeting.
                   site && sitePath === "/home" && firstName ? <Greeting firstName={firstName} className={BAR_TITLE} /> : <Title className={BAR_TITLE}>{title}</Title>

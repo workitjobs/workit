@@ -63,9 +63,12 @@ Each one: what breaks, the fix, the test, the ticket.
   KAN-1091's list. The desktop's own title bar (`title_bar.join` is the
   Mac's only). Hyprland and Sway draw none and tile the window.
 - **Test:** the window shows sign-in in every configuration, tiled as the
-  only window with a bar visible, and in full screen. At half a screen its
-  right column is cut off (900 px is its smallest width): known, and no
-  gate.
+  only window with a bar visible, in full screen, and at half a screen
+  (640 px on Sway). There its right side was cut off, Start applying with
+  it, for the window asked for 900 px at least: on Linux it asks for 600
+  (`linux_window.smallest_width`, KAN-860), and the page works from there
+  (`apply-agent/docs/apply-window.md`, "A narrow window"). Not yet checked
+  on a desktop.
 - **Built** (`linux_window.py`): GTK by name, never Qt; the program's name
   `workit-auto-apply`, for Wayland's app_id, X11's WM_CLASS and the
   `.desktop` file; one line that names the fix where the system lacks a

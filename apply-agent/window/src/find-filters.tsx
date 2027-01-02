@@ -152,7 +152,8 @@ export function FilterRow({ app, filters, set, sort, setSort }: { app: App; filt
 // The row width each facet needs to show: Sort, the facets up to it, Clear and All Filters, with their gaps. Each
 // leaves room for Clear whether it shows or not, so a pick never pushes a facet out. Measured in the window's own
 // type (2026-11-30: Sort 136px, each facet 128 to 132, Clear with All Filters 136, gaps 8), with a little to spare: a
-// longer label moves them. The smallest window (900px) shows all four.
+// longer label moves them. A 900px window, the smallest on a Mac or
+// Windows, shows all four; Linux's goes to 600px, which shows Sort and Location.
 const STEPS = {
   location: "hidden @min-[26.5rem]:block",
   role: "hidden @min-[35rem]:block",

@@ -1075,6 +1075,13 @@ def test_only_linux_prepares_gtk_and_says_what_it_lacks(monkeypatch):
         linux_window.prepare("WorkIt", Path("icon.png"), "linux")
 
 
+def test_only_linuxs_window_goes_under_900_pixels():
+    """Fault: Sway gives the window half a screen, GTK keeps the page 900 px wide, and Start applying is cut off
+    (KAN-860). A Mac's and Windows' stay at 900: no one tiles them, and the Mac's web view stands beside the rail."""
+    assert [linux_window.smallest_width(900, system) for system in ("darwin", "win32")] == [900, 900]
+    assert linux_window.smallest_width(900, "linux") <= 640 - 2 * 8  # half of 1280, less a gap each side
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="PyGObject is Linux's only")
 def test_a_kill_reaches_the_app_while_gtks_main_loop_runs():
     """Fault: PyGObject's loop takes Python's wakeup descriptor as it starts, and `kill` and Ctrl-C did nothing."""

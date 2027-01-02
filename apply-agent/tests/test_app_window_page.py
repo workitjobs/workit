@@ -2092,3 +2092,54 @@ def test_watch_says_when_no_picture_can_come_and_leads_to_the_question_that_wait
         page.wait_for_selector("h2:has-text('Which city?')", timeout=5000)
         browser.close()
     assert errors == []
+
+
+@pytest.mark.parametrize("width", [600, 640, 800])
+def test_a_narrow_linux_window_keeps_every_control_in_reach(monkeypatch, width):
+    """Fault: in half a screen (Sway) Start applying, All Filters, the account menu or the match score is past the
+    window's right edge, with no scroll; or the rail's pages, Mode and Usage are behind nothing that opens (KAN-860)."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    job = {"id": "j1", "url": "https://jobs.lever.co/acme/1", "page": "https://workitjobs.ai/jobs/j1", "company": "Acme",
+           "title": "Software Engineering Intern, Platform and Reliability", "auto_apply": True, "match": 90,
+           "job_type": "internship", "highlights": [{"text": "Uses 4 of your skills", "met": True}]}
+    answers = {"matches": {"jobs": [job], "more": False, "empty_bank": False}, "queue": [], "applied": [],
+               "status": {"running": False, "said": ""}, "stages": {}, "saved_filters": {},
+               "filter_options": {"locations": [{"code": "US", "label": "United States"}], "roles": [], "start_terms": []}}
+    # Every control a student can see, but for one in a box of its own that scrolls sideways.
+    past = """() => [...document.querySelectorAll('button, a, input, [role=img]')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2 || !el.checkVisibility({visibilityProperty: true, opacityProperty: true})) return false;
+        for (let up = el.parentElement; up; up = up.parentElement)
+          if (/auto|scroll/.test(getComputedStyle(up).overflowX) && up.scrollWidth > up.clientWidth) return false;
+        return r.left < 0 || r.right > innerWidth + 0.5;
+      }).map((el) => el.getAttribute('aria-label') || el.textContent)"""
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": width, "height": 700})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             answers.get(name, NOTHING.get(name, {})))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+
+        def go(name):
+            if width < 768:
+                page.get_by_role("button", name="Open Menu").click(timeout=5000)
+            rail(page, name).click(timeout=5000)
+            page.get_by_role("dialog").wait_for(state="detached", timeout=5000)
+
+        go("Jobs")
+        page.locator("[data-job=j1]").get_by_role("button", name="Auto Apply", exact=True).click(timeout=5000)
+        start = page.get_by_role("button", name="Start applying")
+        start.click(trial=True, timeout=5000)
+        assert page.evaluate(past) == [] and page.evaluate("document.documentElement.scrollWidth") <= width
+        page.click("[aria-label^='All Filters']")
+        page.get_by_role("button", name="Clear All").click(trial=True, timeout=5000)
+        assert page.evaluate(past) == []
+        page.keyboard.press("Escape")
+        go("Auto Apply")
+        assert page.evaluate(past) == []
+        browser.close()

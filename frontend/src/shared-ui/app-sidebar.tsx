@@ -425,8 +425,8 @@ export function AppSidebar({
             </SidebarFooter>
           )}
 
-          {tiles && foot && (
-            <SidebarFooter className={RAIL_GROUP}>
+          {rail && foot && (
+            <SidebarFooter className={tiles ? RAIL_GROUP : RAIL_SHEET_GROUP}>
               <SidebarMenu className={MENU}>{foot}</SidebarMenu>
             </SidebarFooter>
           )}
@@ -479,15 +479,17 @@ export function RailMark({
 /**
  * A control at the rail's foot (`foot`): a row's tile, an icon over its name, that opens a menu or a popover rather
  * than a page, so it carries its own hover fill (the glide is a menu's) and keeps it while its popup is open. Pass
- * it as a trigger's `render`, so the trigger's props reach the button.
+ * it as a trigger's `render`, so the trigger's props reach the button. In the sheet below md it is a row, as the
+ * sections are there (KAN-860).
  */
 export function RailFootTile({ className, ...props }: ComponentProps<typeof SidebarMenuButton>) {
+  const { isMobile } = useSidebar();
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         {...props}
         className={cn(
-          RAIL_BUTTON,
+          isMobile ? RAIL_SHEET_BUTTON : RAIL_BUTTON,
           "hover:bg-rail-hover data-popup-open:bg-rail-hover active:bg-rail-hover cursor-pointer",
           className,
         )}

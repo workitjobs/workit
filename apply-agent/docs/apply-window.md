@@ -1493,7 +1493,9 @@ for a student, not from `dashboard_page.py`.
     Workplace, Role and Location, each at the row width it needs, measured
     in the window's type with room for Clear. The row stays one line, and
     All Filters still has every facet. A longer label moves the widths. The
-    smallest window (900 px) shows all four.
+    smallest window (900 px) shows all four; Linux's goes to 600 px
+    (`linux_window.smallest_width`), which shows Sort and Location, and
+    All Filters has the rest.
   - **A job in more than one place shows the first, then "+2 more"**
     (`Places`, 2026-11-30). A rest of the mouse on it, a press or Enter
     opens every place in a small list; a press outside or Escape closes it.
@@ -1625,6 +1627,15 @@ for a student, not from `dashboard_page.py`.
   also had notices for written questions waiting and for closed postings
   in the queue; they are not here, since `Bridge.queue` lists only open
   postings and counts no questions.
+- **A narrow window, Linux's only** (KAN-860). A tiling desktop gives the
+  window half a screen, so its smallest width there is 600 px, and 900 px on
+  a Mac and Windows (`linux_window.smallest_width`): held at 900, GTK cut the
+  page's right side off, with Start applying, All Filters and the account
+  menu. Below 768 px the rail is the website's sheet, behind the bar's Open
+  Menu, with Mode and Usage at its foot; the sign-in and first run drop their
+  picture. Nothing a student needs may depend on more than 600 px: a new
+  fixed width or a row of buttons is checked there
+  (`test_app_window_page.py`, which CI does not run).
 - **Empty and waiting states.** Start shows a one-time, dismissible "How
   it works" strip (remembered in the page's local storage only). When
   nothing is left to do, the home page says how many applications this

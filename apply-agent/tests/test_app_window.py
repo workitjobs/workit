@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 import types
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -1703,3 +1704,10 @@ def test_a_keyring_prompt_shows_its_page_is_asked_once_and_the_window_goes_on_by
         prompt.answered.set()
         until(window, 6)  # its page for each press, then what comes next for each
         assert window.loaded[-1] == app_window.sign_in_page() and cleaned == [1]
+
+
+def test_the_page_has_a_way_to_its_rail_where_the_window_is_too_narrow_to_show_it():
+    """Fault: on Linux the window can be half a screen, where the rail is a sheet, and nothing opened it (KAN-860). The
+    page as built: test_app_window_page.py presses it, in a browser."""
+    page = (Path(app_window.__file__).parent / "student_page" / "index.html").read_text(encoding="utf-8")
+    assert "Open Menu" in page

@@ -34,8 +34,8 @@ export function ArrowButton({ up = false, children, ...props }: React.ButtonHTML
 // grid's two rails 0.5rem inside a 72rem bar, a foot row with its own hairline, and an ink square where lines meet.
 // The form is the left half's column, with no card (the grid's cell is its card), and the right half is the screen's
 // `scene`: the home hero's four products two by two on the connect screen, as on the website (pipeline.tsx, with
-// `quad`, which rules the half in four), and first run's floating coin (coin.tsx), on the half whole. The window is at least 900px wide, so the
-// two halves always show; the website drops its lines below lg. Its sizes are the website's, in px, but for the top
+// `quad`, which rules the half in four), and first run's floating coin (coin.tsx), on the half whole. Below 768px, which
+// only Linux's window reaches, the form has the page alone; the website drops its lines below lg. Its sizes are the website's, in px, but for the top
 // row, which is the window's bar (52px on a Mac, the website's 76px would put the logo off the buttons' line). Copied,
 // not imported: change the two together.
 const MARK = "absolute size-[6px] -translate-x-1/2 -translate-y-1/2 bg-ink";
@@ -52,7 +52,7 @@ export function Frame({ scene, quad = false, children }: { scene: React.ReactNod
         <span aria-hidden className="absolute inset-x-0 bottom-0 h-px bg-grid" />
       </header>
 
-      <div className="relative mx-auto grid w-full max-w-[1152px] flex-1 grid-cols-2 px-[8px]">
+      <div className="relative mx-auto grid w-full max-w-[1152px] flex-1 px-[8px] md:grid-cols-2">
         {/* Centred on the half's height, so it sits on the right half's middle rule (the user's call,
             2026-11-22). The website's auth column hangs from the top instead, since its forms grow as they
             fail; here each state is a whole screen of its own, so a swap moves the column once, not under a
@@ -62,7 +62,7 @@ export function Frame({ scene, quad = false, children }: { scene: React.ReactNod
         </main>
         {/* The right half: the scene, then its left divider and its marks, drawn over it; `quad` adds the rule across
             its middle and the divider between its two columns. */}
-        <div aria-hidden className="relative">
+        <div aria-hidden className="relative hidden md:block">
           {scene}
           <span className="absolute inset-y-0 left-0 w-px bg-grid" />
           <i className={`${MARK} top-0 left-0`} />
