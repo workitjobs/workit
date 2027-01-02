@@ -82,7 +82,12 @@ test("after Collapse, the edge tab left on the page brings the panel back", asyn
 test("pressing a yellow row scrolls to its field, focuses it and rings it", async () => {
   test.setTimeout(120_000);
   const { form } = await anduril();
-  await form.evaluate(() => window.scrollTo(0, 0));
+  // At the top, and staying there: the page's own scroll to the last list the fill opened ends late on a busy computer.
+  await expect.poll(async () => {
+    await form.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await form.waitForTimeout(500);
+    return form.evaluate(() => window.scrollY);
+  }).toBe(0);
 
   await form.locator(`#workit-autofiller-overlay-host [data-key="${HEARD}"] .label`).click();
 
