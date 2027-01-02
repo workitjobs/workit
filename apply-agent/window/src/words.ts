@@ -51,6 +51,12 @@ const STEPS: [RegExp, string][] = [
 
 export const step = (doing?: string): string | undefined => STEPS.find(([pattern]) => pattern.test(doing ?? ""))?.[1];
 
+// Why a form being filled stands still while WorkIt waits to ask its AI again (stuck.ai_waits), for a minute and more.
+export const aiWait = (why?: string): string | undefined =>
+  why === "busy" ? "WorkIt's AI is busy. We'll ask it again in a moment."
+  : why ? "We can't reach WorkIt's AI. We'll try again in a moment."
+  : undefined;
+
 // Where WorkIt is with one question it writes (stuck.STAGES), in the student's words (KAN-1055).
 export const STAGE: Record<Stage, string> = {
   waiting: "Not sent to the model yet",

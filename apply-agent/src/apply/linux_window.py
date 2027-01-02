@@ -7,7 +7,7 @@ other OS each does nothing.
   on KDE Plasma pywebview tries Qt first.
 - `ask_before_close` asks in place of pywebview's `confirm_close`, whose GTK question takes Escape as a yes, and which
   asks `kill` and Remove All My Data too.
-- `height` keeps the window's first size within the screen, and `come_forward` shows the open window when the app is
+- `height` keeps the window's first size within the screen, `smallest_width` lets it be half of one, and `come_forward` shows the open window when the app is
   started a second time (app_window.only_one).
 - `keep_wakeup` gives app_window.closing its signals back: PyGObject's main loop takes Python's one wakeup descriptor
   as it starts, and `kill` and Ctrl-C then did nothing at all.
@@ -22,6 +22,7 @@ from apply import linux_setup
 
 APP_ID = "workit-auto-apply"  # also the .desktop file's name, its StartupWMClass and the icon's name
 GTK = "gtk"  # pywebview's name for the backend
+NARROWEST = 320  # pixels: a third of a 1280 px screen, less the desktop's gaps, with room to spare
 BARS = 96  # pixels of a screen's height kept for the desktop's panel and the window's title bar
 
 
@@ -62,6 +63,14 @@ def height(wanted: int, smallest: int, system: str = sys.platform) -> int:
     display = Gdk.Display.get_default()
     screen = display and (display.get_primary_monitor() or display.get_monitor(0))
     return max(smallest, min(wanted, screen.get_workarea().height - BARS)) if screen else wanted
+
+
+def smallest_width(elsewhere: int, system: str = sys.platform) -> int:
+    """The narrowest the window can be. A tiling desktop gives it a half or a third of a screen whatever it asks for
+    (640 or 425 px on Sway at 1280), and GTK then draws the page as wide as it asked and cuts off its right side, the
+    setup's Copy and the Queue's buttons with it, with no scroll (KAN-860). The page works from NARROWEST: below 768
+    the rail is behind the bar's menu button, and below 34rem of page a row stacks what it held side by side."""
+    return NARROWEST if system == "linux" else elsewhere
 
 
 def come_forward(window, system: str = sys.platform) -> None:

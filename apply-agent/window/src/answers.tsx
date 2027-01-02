@@ -20,7 +20,7 @@ import { Button, cx } from "./ui.tsx";
 // card's part, and where on WorkIt its facts change. It opens on the first, as the website's does (2026-12-01; the
 // Answer Bank led it until then). Job-Site Sign-Up is where the website has Workday Sign-Up, and is the window's own.
 const BANK = "answer-bank";
-const SIGN_UP = "sign-up";
+export const SIGN_UP = "sign-up";
 const PARTS: { key: string; label: string; Icon: Icon; cards: CardKey[]; where: string }[] = [
   { key: "work-authorization", label: "Work Authorization", Icon: StampIcon, cards: ["work-authorization"], where: "Application Info" },
   { key: "self-identification", label: "Self-Identification", Icon: UserFocusIcon, cards: ["self-identification"], where: "Application Info" },
@@ -32,9 +32,10 @@ const PARTS: { key: string; label: string; Icon: Icon; cards: CardKey[]; where: 
   { key: "experience", label: "Education & Work", Icon: GraduationCapIcon, cards: ["education", "experience"], where: "Experiences" },
 ];
 
-export function AnswersPage({ bridge }: { bridge: Bridge }) {
+// `opens`: the part to open on, for a button that leads to it (Set Password); none, the first.
+export function AnswersPage({ bridge, opens = "" }: { bridge: Bridge; opens?: string }) {
   const [view, setView] = useState<BankView | Error | null>(null);
-  const [picked, setPicked] = useState(PARTS[0].key);
+  const [picked, setPicked] = useState(opens || PARTS[0].key);
   const [toTop] = useState(() => topOnSwitch(window));
   useLayoutEffect(() => toTop(picked), [toTop, picked]);
   const [reading, setReading] = useState(false);
@@ -77,9 +78,10 @@ export function AnswersPage({ bridge }: { bridge: Bridge }) {
       )}
       {view === null && <p className="mt-4 animate-pulse text-ink-meta">Reading your answers…</p>}
       {part && (
-        <div className="grid grid-cols-[14rem_minmax(0,1fr)] gap-8">
-          <nav aria-label="Your answers" className="sticky top-[calc(var(--top-bar)+1.5rem)] self-start">
-            <ul className="grid gap-1">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @min-[44rem]/main:grid-cols-[14rem_minmax(0,1fr)] @min-[44rem]/main:gap-8">
+          {/* Beside the part, or over it in half a screen or less (KAN-860), where it would leave the part no room. */}
+          <nav aria-label="Your answers" className="self-start @min-[44rem]/main:sticky @min-[44rem]/main:top-[calc(var(--top-bar)+1.5rem)]">
+            <ul className="flex flex-wrap gap-1 @min-[44rem]/main:grid">
               {parts.map(({ key, label, Icon }) => (
                 <li key={key}>
                   <button

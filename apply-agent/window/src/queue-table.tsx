@@ -16,7 +16,7 @@
 // - The Resume cell names the resume the student picked for the job on WorkIt, or says the run picks one at Start:
 //   the window has no resume preview, so it has no View, and no Change Resume or I Already Applied in the ⋯ menu.
 // - The table grows with the page, never scrolls inside it (no TABLE_FILL): the window scrolls its page, not `main`.
-import { ArrowSquareOutIcon, CheckIcon, ClockIcon, CursorClickIcon, EyeIcon, PencilLineIcon, ProhibitIcon, RadioButtonIcon, StopCircleIcon, WarningIcon, XIcon, type Icon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CheckIcon, ClockIcon, CursorClickIcon, EyeIcon, PencilLineIcon, ProhibitIcon, RadioButtonIcon, StopCircleIcon, WarningIcon, XCircleIcon, XIcon, type Icon } from "@phosphor-icons/react";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { AllFiltersBody, AllFiltersDialog, FilterSection } from "../../../frontend/src/shared-ui/all-filters-dialog.tsx";
@@ -43,13 +43,14 @@ import type { Bridge, UpNext } from "./bridge.ts";
 import { Logo } from "./ui.tsx";
 import { fixes, inProgress, type Job, jobKey, type Listed, MAYBE_SENT, type View } from "./view.ts";
 
-export type Kind = "needs" | "ready" | "filling" | "queued" | "closed";
+export type Kind = "needs" | "ready" | "stopped" | "filling" | "queued" | "closed";
 
 // Each group, in the order a student acts on them, with its glyph and colour (the website's TAB_STATUS and
 // STATUS_OPTIONS). `word` is a started form's status in its row.
 export const KINDS: { kind: Kind; label: string; Icon: Icon; ink: string; word?: string }[] = [
   { kind: "needs", label: "Needs You", Icon: WarningIcon, ink: "text-warning", word: "Needs Your Input" },
   { kind: "ready", label: "Ready to Submit", Icon: CheckIcon, ink: "text-positive-ink", word: "Ready to Submit" },
+  { kind: "stopped", label: "Didn't Go Through", Icon: XCircleIcon, ink: "text-danger", word: "Didn't Go Through" },
   { kind: "filling", label: "Filling", Icon: PencilLineIcon, ink: "text-advanced", word: "Filling" },
   { kind: "queued", label: "Queued", Icon: ClockIcon, ink: "text-ink-meta" },
   { kind: "closed", label: "Posting Closed", Icon: ProhibitIcon, ink: "text-ink" },
@@ -63,14 +64,14 @@ export type Row = Listed & { kind: Kind; id?: string; match: number | null; adde
 
 export function rowsOf(v: View, up: UpNext[], now: number): Row[] {
   const byKey = new Map(up.map((u) => [jobKey(u.url), u]));
-  const { needs, ready, filling, queued } = inProgress(v, up.filter((u) => u.open), now);
+  const { needs, ready, stopped, filling, queued } = inProgress(v, up.filter((u) => u.open), now);
   const of = (kind: Kind) => (r: Listed): Row => {
     const fromQueue = r.key.startsWith("queue ");
     const links = fromQueue ? [r.key.slice(6)] : [r.link, r.job?.source.link, r.job?.source.posting_url, r.remove];
     const u = links.map((l) => (l ? byKey.get(jobKey(l)) : undefined)).find((found): found is UpNext => !!found);
     return { ...r, kind, id: u?.id, match: u?.match ?? null, added: u?.added_at ?? null, resume: u?.resume ?? null, fromQueue, up: u };
   };
-  const rows = [...needs.map(of("needs")), ...ready.map(of("ready")), ...filling.map(of("filling")), ...queued.map(of("queued"))];
+  const rows = [...needs.map(of("needs")), ...ready.map(of("ready")), ...stopped.map(of("stopped")), ...filling.map(of("filling")), ...queued.map(of("queued"))];
   // A job a run holds whose posting WorkIt has since closed is the run's row, not a second, closed one (the review).
   const had = new Set(rows.flatMap((r) => (r.id ? [r.id] : [])));
   const closed = up
@@ -496,7 +497,8 @@ export function Status({ row, acts, step, plain, byStatus = true }: { row: Row; 
     return byStatus ? null : <PlainStatus Icon={ClockIcon} label="Queued" ink="text-ink-meta" />;
   }
   const k = KIND[row.kind];
-  const label = row.job?.status === "checking" ? "Checking" : k.word!;
+  // A form that waits for WorkIt's AI says it in place of Filling: for a minute and more, nothing else moves (KAN-860).
+  const label = row.job?.waits ? "Waiting for WorkIt's AI" : row.job?.status === "checking" ? "Checking" : k.word!;
   const glyph =
     row.kind === "filling" ? (
       // A spinning ring while it fills, as the website's; still with reduced motion.
@@ -507,13 +509,13 @@ export function Status({ row, acts, step, plain, byStatus = true }: { row: Row; 
   const act = plain ? undefined : row.opens ? () => acts.open(row.key) : row.job && acts.look ? () => acts.look!(row.job!) : undefined;
   if (!act)
     return (
-      <span title={row.words} className={cn("inline-flex items-center gap-1.5 text-note font-medium", k.ink)}>
+      <span title={row.note ?? row.words} className={cn("inline-flex items-center gap-1.5 text-note font-medium", k.ink)}>
         {glyph}
         {label}
       </span>
     );
   return (
-    <button type="button" onClick={act} title={row.words} aria-label={`${row.opens ?? "Watch"}: ${nameOf(row)}`} className={cn("inline-flex items-center gap-1.5 rounded-sm text-note font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-brand-ring focus-visible:outline-none", k.ink)}>
+    <button type="button" onClick={act} title={row.note ?? row.words} aria-label={`${row.opens ?? "Watch"}: ${nameOf(row)}`} className={cn("inline-flex items-center gap-1.5 rounded-sm text-note font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-brand-ring focus-visible:outline-none", k.ink)}>
       {glyph}
       {label}
     </button>

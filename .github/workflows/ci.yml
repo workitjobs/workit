@@ -255,6 +255,9 @@ jobs:
             tests/test_accounts_tab.py \
             tests/test_answer_bank.py \
             tests/test_answering.py \
+            tests/test_answers_going_in.py \
+            tests/test_not_ours.py \
+            tests/test_decisive_answers.py \
             tests/test_applicant_name.py \
             tests/test_app_control.py \
             tests/test_app_window.py \

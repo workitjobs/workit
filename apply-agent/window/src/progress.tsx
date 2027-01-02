@@ -31,8 +31,8 @@ import { useFolds } from "../../../frontend/src/shared-ui/table-group.tsx";
 import { TabButtons } from "../../../frontend/src/shared-ui/tabs.tsx";
 import type { App, UpNext } from "./bridge.ts";
 import { type Acts, FilterRow, KINDS, More, nameOf, NO_FILTERS, QueueTable, type Row, rowsOf, sectionsOf, sortRows, startable, StopAsk, filterRows, linkOf, type Sort, useEnding, useGroupBy } from "./queue-table.tsx";
-import { ChromeNotice, Logo, useNow } from "./ui.tsx";
-import { AI_UP, chromeMissing, joinedWords, notStarted, STARTING_WAIT, type View } from "./view.ts";
+import { ChromeNotice, Logo, PasswordNotice, useNow } from "./ui.tsx";
+import { AI_UP, chromeMissing, joinedWords, notStarted, passwordMissing, STARTING_WAIT, type View } from "./view.ts";
 import { said } from "./words.ts";
 
 export type Tab = "queue" | "info" | "accounts";
@@ -124,8 +124,8 @@ function useUpNext(app: App): [UpNext[] | Error | null, () => void] {
 }
 
 // `find` opens the Jobs page, where a window that reads matches picks jobs. `say` shows a line in the toast, with an
-// Undo when it is given one.
-export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, "remove"> & { v: View; app: App; find?: () => void; looking: boolean; warn: boolean; say: (line: string, undo?: () => void) => void }) {
+// Undo when it is given one. `setPassword` opens the general job-site password's field.
+export function Queue({ v, app, find, setPassword, looking, warn, say, ...acts }: Omit<Acts, "remove"> & { v: View; app: App; find?: () => void; setPassword?: () => void; looking: boolean; warn: boolean; say: (line: string, undo?: () => void) => void }) {
   const now = useNow();
   const [look, setLook] = useLook();
   const [groupBy, setGroupBy] = useGroupBy();
@@ -133,7 +133,8 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
   const [up, read] = useUpNext(app);
   // Why the last run couldn't start or stopped: it ends with the window's page loaded again, here.
   const [ended, setEnded] = useState("");
-  useEffect(() => void app.status?.().then((s) => setEnded(s.said && said(s.said)), () => {}), [app]);
+  const [unready, setUnready] = useState(""); // why no run can start yet, said before the first start
+  useEffect(() => void app.status?.().then((s) => (setEnded(s.said && said(s.said)), setUnready(s.unready ?? "")), () => {}), [app]);
   const [filters, setFilters] = useState(NO_FILTERS);
   const [sort, setSort] = useState<Sort>("queue");
   const rows = rowsOf(v, Array.isArray(up) ? up : [], now);
@@ -176,7 +177,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
     }, STARTING_WAIT);
     return () => ((live = false), clearTimeout(timer));
   }, [started, v.running, app]);
-  const stopped = why || (!v.running && ended);
+  const stopped = why || (!v.running && ended) || unready;
 
   // Remove, for any rows (the picks' bar, a row's ⋯, Posting Closed's Remove All): a form being filled or held stops
   // (its form closes, nothing is submitted: asked first), a job of the run not started leaves the run, and a job of the
@@ -226,7 +227,7 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
       {/* The notices over the queue, in the website's amber band: what stops a run, or waits on the student. */}
       <div className="mb-4 flex flex-col gap-3 empty:hidden">
         {warn && <Notice Icon={WarningIcon}>{AI_UP}</Notice>}
-        {stopped && (chromeMissing(stopped) ? <ChromeNotice line={stopped} /> : <Notice Icon={WarningIcon}>{stopped}</Notice>)}
+        {stopped && (chromeMissing(stopped) ? <ChromeNotice line={stopped} /> : passwordMissing(stopped) ? <PasswordNotice line={stopped} set={setPassword} /> : <Notice Icon={WarningIcon}>{stopped}</Notice>)}
         {v.stopped.length > 0 && (
           <Notice
             Icon={WarningIcon}
@@ -340,8 +341,8 @@ export function Queue({ v, app, find, looking, warn, say, ...acts }: Omit<Acts, 
         ) : look === "list" ? (
           <QueueTable rows={shown} groupBy={groupBy} picked={picked} setPicked={setPicked} acts={all} loading={up === null} />
         ) : (
-          // The groups by status, the most urgent first (KINDS' order: Needs You, Ready to Submit, Filling, Queued, Posting
-          // Closed), each under List View's heading: its fold, its name and count, and Posting Closed's Remove All.
+          // The groups by status, the most urgent first (KINDS' order: Needs You, Ready to Submit, Didn't Go Through,
+          // Filling, Queued, Posting Closed), each under List View's heading: its fold, its name and count, and Posting Closed's Remove All.
           <div className="flex flex-col gap-6">
             {/* Table Settings' Group By, as in List View (the user's call, 2026-12-03): by status, by match, or one list. */}
             {sectionsOf(shown, groupBy).map(({ key, label, rows: members }) => {
@@ -407,11 +408,13 @@ function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) 
   const button = row.opens ? (
     <Button
       size="sm"
-      className={cn("w-full", row.kind === "needs" ? ACT_LOOK.needs : ACT_LOOK.ready)}
+      // See Why only looks, so it is grey-bordered, as Watch is.
+      variant={row.kind === "stopped" ? "secondary" : undefined}
+      className={cn("w-full", row.kind === "needs" ? ACT_LOOK.needs : row.kind === "ready" && ACT_LOOK.ready)}
       onClick={() => acts.open(row.key)}
       aria-label={`${row.opens}: ${named}`}
     >
-      <ActIcon ask={row.job?.ask} ready={row.kind === "ready"} />
+      {row.kind === "stopped" ? <EyeIcon aria-hidden className="size-4" /> : <ActIcon ask={row.job?.ask} ready={row.kind === "ready"} />}
       {row.opens}
     </Button>
   ) : startable(row) ? (
@@ -433,7 +436,9 @@ function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) 
     // screens; these rows put about ten on one. The logo, the role and company, the steps at one width so every
     // row's line up, and the act at one width, so the buttons make a column.
     <li aria-busy={ending.step === "ending" || undefined} className={cn("rounded-card border border-border-surface bg-panel transition-opacity", ending.step === "ending" && "opacity-60")}>
-      <div className="flex items-center gap-4 px-4 py-3">
+      {/* In a third of a screen (a tiling desktop's: KAN-860) the act goes under the job, as wide as the row: beside it, it
+          left the role one letter and went past the window's edge. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 @min-[34rem]:flex-nowrap">
         <span className={cn("shrink-0", closed && "opacity-50 grayscale")}>
           <Logo company={row.company} src={row.source} size="xl" />
         </span>
@@ -452,18 +457,20 @@ function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) 
             {row.role && <span className="truncate">{row.company}</span>}
             {row.match != null && <MatchBadge score={row.match} />}
           </div>
+          {/* Why it didn't go through, or what it waits for, whole: the one line here the steps don't say. */}
+          {row.note && <p className={cn("mt-1 text-note", row.kind === "stopped" ? "text-ink" : "text-ink-muted")}>{row.note}</p>}
         </div>
         <div className="hidden w-64 shrink-0 @min-[44rem]:block">
           {closed ? (
             // The end of the road, as the website Tracker marks a closed posting (applications/closed-saved.tsx).
             <span className="rounded-full bg-ink px-2.5 py-1 text-label font-medium whitespace-nowrap text-on-inverse">Posting Closed</span>
-          ) : (
+          ) : row.kind === "stopped" ? null : (
             <FormSteps row={row} />
           )}
         </div>
         {/* The act at one width, so a column of rows reads as a column of buttons. A form being filled has no act: its
             live view is the student's one press there, as the picture's View was. */}
-        <div className="flex w-52 shrink-0 justify-end">
+        <div className="order-last flex w-full shrink-0 justify-end empty:hidden @min-[34rem]:order-none @min-[34rem]:w-52 @min-[34rem]:empty:flex">
           {ending.step === "idle" &&
             (button ??
               (form && acts.look ? (
@@ -488,14 +495,14 @@ function Tile({ row, start, ...acts }: Acts & { row: Row; start?: () => void }) 
 // A card's place while the queue is read, in its shape: no words the card replaces.
 function TileSkeleton() {
   return (
-    <li className="flex items-center gap-4 rounded-card border border-border-surface bg-panel px-4 py-3">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-border-surface bg-panel px-4 py-3 @min-[34rem]:flex-nowrap">
       <span className="size-10 shrink-0 rounded-control bg-ink/6" />
       <span className="flex-1">
         <span className="block h-4 w-1/2 rounded bg-ink/6" />
         <span className="mt-2 block h-3 w-1/4 rounded bg-ink/6" />
       </span>
       <span className="hidden h-8 w-64 rounded bg-ink/6 @min-[44rem]:block" />
-      <span className="h-9 w-52 rounded bg-ink/6" />
+      <span className="h-9 w-full rounded bg-ink/6 @min-[34rem]:w-52" />
     </li>
   );
 }

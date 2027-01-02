@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 import types
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -324,11 +325,17 @@ def test_start_runs_nothing_until_the_general_job_site_password_is_set(board, tm
     bridge._window = Window()
     bridge.signed_in = lambda: True
 
+    # Said before the first start too, by the setup's last screen and the Queue (KAN-860: a refusal was the first word).
+    assert bridge.first_run()["password"] is True and bridge.status()["unready"] == NO_GENERAL_YET
+    bridge.go_on(True)
+    bridge.go_on()
+    assert ["window.APPLY_OPENS = " in page for page in bridge._window.loaded] == [True, False]
     assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"error": NO_GENERAL_YET} and not bridge._running.is_set()
     app_window.send_links(["https://jobs.lever.co/acme/2"], inbox)
     bridge._take_inbox(inbox)
     assert bridge._waiting == ["https://jobs.lever.co/acme/2"] and bridge.status()["said"].startswith(NO_GENERAL_YET)
     keychain.save(CHOSEN, "Fake!Chosen7xQ")
+    assert bridge.first_run()["password"] is False and bridge.status()["unready"] == ""
     assert bridge.start(["https://jobs.lever.co/acme/1"]) == {"started": 1}
 
 
@@ -345,6 +352,8 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
         runs.append(links)
         with Dashboard(len(links), OneFrame(), serve=False) as run_board:
             show(run_board)
+            # The run's board opens with its jobs on their way: empty, it opened on the Jobs page (KAN-860).
+            assert [job["link"] for job in run_board.state()["run"]["starting"]] == links
             shown.append(run_board)
             go.wait(5)
         if len(runs) == 2:
@@ -380,7 +389,30 @@ def test_start_shows_the_runs_window_then_the_queue_again_and_says_why_one_stopp
         if bridge.status()["said"]:
             break
         threading.Event().wait(0.02)
-    assert bridge.status() == {"running": False, "said": "WorkIt refused this Fill engine."}
+    assert bridge.status() == {"running": False, "said": "WorkIt refused this Fill engine.", "unready": ""}
+
+
+def test_a_run_whose_jobs_failed_says_which_and_why_once_it_is_over(board):
+    """Fault (the packaged app on NixOS, 2026-12-22): each job failed in a second, the window went back to the idle
+    board, which lists none of them, and nothing said why. One that failed and then went through, or was let go, is
+    not named."""
+    def start(links, show, jobs):
+        with Dashboard(1, OneFrame(), serve=False) as run_board:
+            show(run_board)
+            for n, status, why in ((1, "failed", "URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed>"),
+                                   (2, "failed", "TimeoutError: goto"), (2, "submitted", ""), (3, "closed", "")):
+                url = f"https://jobs.lever.co/acme/{n}"
+                run_board.update(0, status="filling", company="" if n == 1 else f"Company {n}", posting_url=url)
+                run_board.update(0, status=status, why=why, posting_url=url)
+
+    bridge = Bridge(board, WorkIt(workit.LIVE), start=start)
+    bridge._window = Window()
+    bridge._queued["https://jobs.lever.co/acme/1"] = {"company": "Acme", "title": "Intern"}
+    bridge._running.set()
+    bridge._run(["https://jobs.lever.co/acme/1"])
+    assert bridge.status() == {"running": False, "said": (
+        "Acme didn't go through: this computer couldn't check the job site's security certificate. Nothing was sent. "
+        "Company 3 didn't go through: no longer taking applications."), "unready": ""}
 
 
 def test_stop_applying_through_the_bridge_returns_the_window_to_the_queue(board):
@@ -1654,8 +1686,8 @@ def test_with_no_keyring_connect_says_the_fix_and_opens_no_browser(board, tmp_pa
         assert "gnome-keyring or KeePassXC" in window.loaded[-1] and "Try Again" in window.loaded[-1]
         prompt.words = ""  # the student started one
         bridge.open_keyring()
-        assert window.loaded[-1] == app_window.sign_in_page()
-        assert bridge.sign_in() == urls[0]
+        assert window.loaded[-1] == app_window.sign_in_page("sign-up") and len(urls) == 1  # the last press goes on
+        assert bridge.sign_in() == urls[1]
 
 
 def test_a_keyring_prompt_shows_its_page_is_asked_once_and_the_window_goes_on_by_itself(board, tmp_path, monkeypatch):
@@ -1678,5 +1710,48 @@ def test_a_keyring_prompt_shows_its_page_is_asked_once_and_the_window_goes_on_by
         bridge.open_keyring()
         assert prompt.asked == 2  # one for each press that found no prompt waiting
         prompt.answered.set()
-        until(window, 6)  # its page for each press, then what comes next for each
-        assert window.loaded[-1] == app_window.sign_in_page() and cleaned == [1]
+        until(window, 5)  # its page for each press, then what comes next, once
+        assert window.loaded[-1] == app_window.sign_in_page("sign-in") and cleaned == [1]
+        assert len(urls) == 1
+
+
+@pytest.mark.parametrize("press, waiting", [("sign_in", "sign-in"), ("sign_up", "sign-up"), (None, "")])
+def test_once_the_keyring_opens_the_press_that_asked_for_it_goes_on(board, tmp_path, monkeypatch, press, waiting):
+    """Fault: after the student makes or unlocks the keyring the window goes back to its first page, and Connect in
+    Browser wants a second press (KAN-860); or the keyring of a launch, which nobody pressed for, opens a browser."""
+    monkeypatch.setattr(app_window, "KEYRING_GRACE", 0.02)
+    with FakeWorkIt() as fake:
+        prompt = Prompt()
+        bridge, window, urls = keyring_bridge(board, tmp_path, fake, prompt)
+        if press:
+            assert getattr(bridge, press)() == "" and urls == []
+        else:  # run()'s own opening at launch
+            bridge._opening = Opening(prompt)
+            bridge._follow_keyring(app_window.keyring_page(""))
+        loads = len(window.loaded)
+        prompt.answered.set()
+        until(window, loads + 1)
+        assert window.loaded[-1] == app_window.sign_in_page(waiting)
+        assert len(urls) == (1 if press else 0) and (bridge._verifier is not None) == bool(press)
+
+
+def test_a_browser_that_does_not_open_after_the_keyring_leaves_connect_to_press_again(board, tmp_path, capsys):
+    """Fault: the keyring's page stays for ever, or the window waits for a browser that never opened (KAN-860)."""
+    with FakeWorkIt() as fake:
+        prompt = Prompt()
+        prompt.words = NO_SERVICE
+        prompt.answered.set()
+        bridge, window, _ = keyring_bridge(board, tmp_path, fake, prompt)
+        bridge._open_link = lambda url: 1 / 0
+        bridge.sign_in()
+        prompt.words = ""
+        bridge.open_keyring()
+        assert window.loaded[-1] == app_window.sign_in_page()
+        assert "didn't open" in capsys.readouterr().err
+
+
+def test_the_page_has_a_way_to_its_rail_where_the_window_is_too_narrow_to_show_it():
+    """Fault: on Linux the window can be half a screen, where the rail is a sheet, and nothing opened it (KAN-860). The
+    page as built: test_app_window_page.py presses it, in a browser."""
+    page = (Path(app_window.__file__).parent / "student_page" / "index.html").read_text(encoding="utf-8")
+    assert "Open Menu" in page

@@ -192,6 +192,7 @@ def test_the_setup_goes_on_with_no_file_manager_and_names_the_folder(tmp_path):
     run.desk.reveal = none_opens
     assert run.wizard.run() is True
     assert f"Open it yourself: {run.workers.copy.resolve().parent}" in run.text
+    assert seed_setup.REVEALED not in run.text  # the window would offer a drag from no window (KAN-860)
 
 
 def test_a_fresh_profile_reaches_a_working_worker_with_only_the_users_clicks(tmp_path):
@@ -203,7 +204,8 @@ def test_a_fresh_profile_reaches_a_working_worker_with_only_the_users_clicks(tmp
     # Fault: Chrome 157 opens a New Tab for a chrome:// page on its command line, and the user had nothing to paste.
     assert run.desk.copied == [EXTENSIONS_PAGE, str(run.workers.copy.resolve())]
     assert EXTENSIONS_PAGE in run.text and "address bar" in run.text
-    assert run.desk.revealed == [run.workers.copy.resolve()]
+    assert run.desk.revealed == [run.workers.copy.resolve()] and seed_setup.REVEALED in run.said
+    assert run.said.index(seed_setup.OPENING) < next(i for i, line in enumerate(run.said) if line.startswith(seed_setup.NOW))
     assert run.desk.terminated == [4242]
     assert run.workers.launched == [0] and run.workers.stopped == [0]
     for confirmed in ("Done: Developer mode is on.", "Done: The worker extension is registered",

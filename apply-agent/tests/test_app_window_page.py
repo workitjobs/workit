@@ -356,10 +356,13 @@ def test_the_profile_menu_says_who_is_signed_in_and_holds_settings_and_sign_out(
     assert errors == []
 
 
-def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
+@pytest.mark.parametrize("platform, computer, keyring", [
+    ("MacIntel", "Mac", "Keychain"), ("Linux x86_64", "computer", "keyring")])
+def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path, platform, computer, keyring):
     """Fault: Settings loads a page of its own over the window, with its own Back; a control there shows a value other
     than the one kept, or saves another; Write optional cover letters keeps a change WorkIt refused, or takes a second
-    change while one saves (two saves at once can reach WorkIt in either order); or one press of Remove removes."""
+    change while one saves (two saves at once can reach WorkIt in either order); one press of Remove removes; or Linux
+    reads the Mac's words, or the Mac Linux's (KAN-860)."""
     from apply import dashboard
 
     monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
@@ -393,6 +396,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", lambda route: route.abort())
         page.expose_function("__bridge", call)
+        page.evaluate("(name) => Object.defineProperty(navigator, 'platform', {get: () => name})", platform)
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         settings(page)
@@ -401,7 +405,7 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         assert page.is_visible("nav >> text=Tracker") and not page.get_by_role("button", name="Back").count()
         page.wait_for_selector("#workers", timeout=5000)
         assert page.input_value("#workers") == "3"
-        assert page.locator("#workers option").all_inner_texts() == ["Automatic (2 for this Mac)", "1", "2", "3", "4"]
+        assert page.locator("#workers option").all_inner_texts() == [f"Automatic (2 for this {computer})", "1", "2", "3", "4"]
         page.select_option("#workers", "4")
         assert page.input_value("#workers") == "4"
         # A level that couldn't be kept goes back to the one that is, and says so.
@@ -451,7 +455,8 @@ def test_settings_opens_in_place_like_every_other_page(monkeypatch, tmp_path):
         page.get_by_role("button", name="View Third-Party Notices").click()
         # One press of Remove only asks, saying what goes; Cancel removes nothing.
         page.get_by_role("button", name="Remove", exact=True).click()
-        assert "Keychain" in page.get_by_role("alertdialog").inner_text()
+        asks = page.get_by_role("alertdialog").inner_text()
+        assert f"from this {computer}?" in asks and f"their key in your {keyring}" in asks
         page.get_by_role("button", name="Cancel").click()
         assert not page.get_by_role("alertdialog").count()
         page.get_by_role("button", name="Sign Out").click()
@@ -825,7 +830,7 @@ def test_report_a_problem_on_an_applications_row_reviews_and_sends_with_its_id(m
         page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
         page.evaluate(PYWEBVIEW)
         rail(page, "Auto Apply").click(timeout=5000)
-        page.get_by_role("button", name="See Why").click()
+        page.get_by_role("button", name="See Why", exact=True).click()
         page.click("text=Report a problem", timeout=5000)  # the "Didn't go through" row's
         page.select_option("select", "answer")  # apply.report's categories, put in the page
         page.fill("textarea", "It picked the wrong school.")
@@ -1159,6 +1164,53 @@ def test_the_window_opens_on_find_jobs_or_on_a_run_going_and_every_to_do_is_a_cl
         assert "Gamma" in page.inner_text("main")
         browser.close()
     assert errors == []
+
+
+def test_the_connect_screen_waits_for_the_browser_the_app_opened_after_the_keyring():
+    """Fault: after the keyring opens, the screen asks for Connect in Browser again, or never asks for the link the
+    browser sends (KAN-860)."""
+    calls = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: calls.append(name) or {"takes_link": True}.get(name, {}))
+        page.set_content(app_window.sign_in_page("sign-in"), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.get_by_text("Waiting for WorkIt…").wait_for(timeout=5000)
+        page.wait_for_timeout(1500)
+        assert "take_link" in calls and "sign_in" not in calls
+        browser.close()
+
+
+def test_a_form_a_busy_ai_stopped_stays_in_the_queue_and_says_so_with_no_green_tick(monkeypatch):
+    """Fault: with the run's one job failed, the Queue says "Nothing Queued Yet"; its reason is nowhere, or is a raw
+    error; a green tick is beside it; or a form that waits for WorkIt's AI says only "Filling" (KAN-860)."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    with Dashboard(1, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        board.run(mode="rehearsal")
+        board.update(0, company="Acme", role="Intern", posting_url="https://j/1", status="filling", ai_wait="busy")
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1100, "height": 820})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             NOTHING.get(name, {}))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        page.get_by_text("WorkIt's AI is busy.").wait_for(timeout=5000)
+        board.update(0, status="failed", ai_wait="", again=True,
+                     why="AIModelError: WorkIt's Model route: api.workitjobs.ai: 503")
+        group = page.get_by_role("region", name="Didn't Go Through")
+        group.get_by_text("too busy to answer right now. Nothing was sent.").wait_for(timeout=5000)
+        assert page.get_by_text("Nothing Queued Yet").count() == 0
+        group.get_by_role("button", name="See Why: Acme, Intern").click(timeout=5000)
+        page.get_by_text("too busy to answer right now. Nothing was sent.").wait_for(timeout=5000)
+        assert page.locator("main .bg-positive-tint").count() == 0
+        assert "503" not in page.inner_text("body") and "workitjobs.ai" not in page.inner_text("body")
+        browser.close()
 
 
 AI_UP = "Your WorkIt AI usage is up. Form answers are not checked or filled by WorkIt AI, you should review them for accuracy."
@@ -2046,3 +2098,312 @@ def test_the_answers_page_keeps_an_open_edit_hides_self_identification_and_undoe
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         browser.close()
     assert errors == []
+
+
+def test_watch_says_when_no_picture_can_come_and_leads_to_the_question_that_waits(monkeypatch):
+    """Fault: on a desktop where Chrome draws no picture of the form, Watch says "Waiting for the form's screen" for
+    ever; and over a form stopped for a question it says to type in the form, with no way to the question (KAN-860)."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    errors = []
+
+    class NoPicture(OneFrame):
+        def frame(self, worker, tab=None):
+            return None
+
+        def wait(self, worker, after, timeout, tab=None):
+            return None, after
+
+    with Dashboard(1, NoPicture(), serve=False) as board, sync_playwright() as playwright:
+        board.run(mode="rehearsal")
+        board.update(0, company="Acme", role="Intern", status="filling", posting_url="https://j/1")
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 820})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in ("request", "frames") else
+                             {"queue": [], "applied": []}.get(name, NOTHING.get(name, {})))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        rail(page, "Auto Apply").click(timeout=5000)
+        page.click("text=Watch >> nth=0")
+        form = page.get_by_role("dialog")
+        form.get_by_text("WorkIt can't show a picture of this form").wait_for(timeout=9000)
+        board.update(0, status="missing fact", again=True, missing=["Which city?"], why="Which city?")
+        form.get_by_text("Acme needs an answer from you.").wait_for(timeout=5000)
+        assert form.get_by_text("Click and type in the form").count() == 0
+        form.get_by_role("button", name="Answer 1 Question").click()
+        form.wait_for(state="detached", timeout=5000)
+        page.wait_for_selector("h2:has-text('Which city?')", timeout=5000)
+        browser.close()
+    assert errors == []
+
+
+# Every control a student can see that runs past the window's side, but for one in a box of its own that scrolls
+# sideways, and a link cut off with "…" inside one that fits.
+PAST = """() => [...document.querySelectorAll('button, a, input, select, [role=img]')].filter((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || !el.checkVisibility({visibilityProperty: true, opacityProperty: true})) return false;
+    for (let up = el.parentElement; up; up = up.parentElement) {
+      const css = getComputedStyle(up), box = up.getBoundingClientRect();
+      if (/auto|scroll/.test(css.overflowX) && up.scrollWidth > up.clientWidth) return false;
+      if (css.textOverflow === 'ellipsis' && css.overflowX === 'hidden' && box.left >= 0 && box.right <= innerWidth + 0.5) return false;
+    }
+    return r.left < 0 || r.right > innerWidth + 0.5;
+  }).map((el) => el.getAttribute('aria-label') || el.textContent)"""
+
+
+@pytest.mark.parametrize("width", [320, 425])
+def test_the_pages_before_the_app_fit_a_third_of_a_screen(width):
+    """Fault: beside Chrome in a Sway tile, the setup's instructions and its Copy button are past the window's edge, with
+    no scroll; or the connect screen's or the keyring page's are (KAN-860)."""
+    folder = "Folder (on your clipboard): /home/student/.local/share/workit-auto-apply/worker-extension"
+    base = {"step": "seed", "stage": "", "lines": [], "running": True, "waiting": False, "failed": ""}
+    steps = [{"step": "chrome"}, {"running": False}, {"stage": "developer"}, {"stage": "extension", "lines": [folder]},
+             {"waiting": True, "lines": ["Now: look"]}, {"step": "ready"}]
+    pages = [(app_window.sign_in_page(), {}), (app_window.sign_in_page("sign-in"), {}), (app_window.keyring_page(""), {}),
+             *((app_window.first_run_page(), base | step) for step in steps)]
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        for html, state in pages:
+            page = browser.new_page(viewport={"width": width, "height": 700})
+            page.route("**/*", lambda route: route.abort())
+            page.expose_function("__bridge", lambda name, args, state=state: state)
+            page.set_content(html, wait_until="domcontentloaded")
+            page.evaluate(PYWEBVIEW)
+            page.locator("h1").first.wait_for(timeout=5000)
+            assert page.evaluate(PAST) == [] and page.evaluate("document.documentElement.scrollWidth") <= width, state
+            if state.get("stage") == "extension":
+                page.get_by_role("button", name="Copy path").click(trial=True, timeout=5000)
+            page.close()
+        browser.close()
+
+
+@pytest.mark.parametrize("width", [320, 425, 600])
+def test_a_run_and_its_to_dos_fit_a_narrow_linux_window(monkeypatch, width):
+    """Fault: in a third of a screen the Queue row's button is past the window's edge and its job's name one letter wide,
+    or a to-do's, a failure's or the account menu's controls can't be reached (KAN-860)."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    with Dashboard(4, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        board.run(mode="rehearsal")
+        role = "Software Engineering Intern, Platform and Reliability"
+        for k, caption in enumerate([
+                {"status": "missing fact", "again": True, "missing": ["Notice period?"], "required": {"Notice period?": True}},
+                {"status": "ready to submit", "again": True}, {"status": "filling"},
+                {"status": "failed", "again": True, "why": "AIModelError: WorkIt's Model route: api.workitjobs.ai: 503"}]):
+            board.update(k, company=f"Company {k}", role=role, posting_url=f"https://j/{k}", **caption)
+        answers = {"account": {"name": "A Student", "email": "student@example.com"}, "status": {"running": True, "said": ""}}
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": width, "height": 700})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             answers.get(name, NOTHING.get(name, {})))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        act = page.get_by_role("button", name="Answer 1 Question: Company 0")
+        act.wait_for(timeout=5000)
+        fits = lambda: page.evaluate(PAST) == [] and page.evaluate("document.documentElement.scrollWidth") <= width
+        assert fits()
+        for row in page.locator("main li p[title]").all():  # the role, wide enough to read
+            assert row.bounding_box()["width"] >= 120
+        page.get_by_role("button", name=re.compile("^Account|A Student")).first.click(timeout=5000)
+        page.get_by_role("menuitem", name="Settings").click(trial=True, timeout=5000)
+        assert fits()
+        page.keyboard.press("Escape")
+        page.get_by_role("button", name="See Why: Company 3").click(timeout=5000)
+        page.get_by_role("button", name="Try again").click(trial=True, timeout=5000)
+        assert fits()
+        browser.close()
+
+
+@pytest.mark.parametrize("width", [320, 425, 600, 640, 800])
+def test_a_narrow_linux_window_keeps_every_control_in_reach(monkeypatch, width):
+    """Fault: in half a screen (Sway) Start applying, All Filters, the account menu or the match score is past the
+    window's right edge, with no scroll; or the rail's pages, Mode and Usage are behind nothing that opens (KAN-860)."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    job = {"id": "j1", "url": "https://jobs.lever.co/acme/1", "page": "https://workitjobs.ai/jobs/j1", "company": "Acme",
+           "title": "Software Engineering Intern, Platform and Reliability", "auto_apply": True, "match": 90,
+           "job_type": "internship", "highlights": [{"text": "Uses 4 of your skills", "met": True}]}
+    answers = {"matches": {"jobs": [job], "more": False, "empty_bank": False}, "queue": [], "applied": [],
+               "status": {"running": False, "said": ""}, "stages": {}, "saved_filters": {},
+               "filter_options": {"locations": [{"code": "US", "label": "United States"}], "roles": [], "start_terms": []}}
+    past = PAST
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": width, "height": 700})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             answers.get(name, NOTHING.get(name, {})))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+
+        def go(name):
+            if width < 768:
+                page.get_by_role("button", name="Open Menu").click(timeout=5000)
+            rail(page, name).click(timeout=5000)
+            page.get_by_role("dialog").wait_for(state="detached", timeout=5000)
+
+        go("Jobs")
+        page.locator("[data-job=j1]").get_by_role("button", name="Auto Apply", exact=True).click(timeout=5000)
+        start = page.get_by_role("button", name="Start applying")
+        start.click(trial=True, timeout=5000)
+        assert page.evaluate(past) == [] and page.evaluate("document.documentElement.scrollWidth") <= width
+        page.click("[aria-label^='All Filters']")
+        page.get_by_role("button", name="Clear All").click(trial=True, timeout=5000)
+        assert page.evaluate(past) == []
+        page.keyboard.press("Escape")
+        go("Auto Apply")
+        assert page.evaluate(past) == []
+        browser.close()
+
+
+def _first_run(browser, state, platform="Linux x86_64"):
+    """First run's page on `platform`, drawing `state` as it is at each ask, and the methods it called."""
+    page, called = browser.new_page(viewport={"width": 1000, "height": 760}), []
+    page.route("**/*", lambda route: route.abort())
+    page.expose_function("__bridge", lambda name, args: called.append(name) or dict(state))
+    page.evaluate("(name) => Object.defineProperty(navigator, 'platform', {get: () => name})", platform)
+    page.set_content(app_window.first_run_page(), wait_until="domcontentloaded")
+    page.evaluate(PYWEBVIEW)
+    return page, called
+
+
+def test_the_setup_says_what_to_do_at_each_moment_and_how_long_a_wait_takes():
+    """Fault: the setup names "the Chrome that opened" before one did, offers a drag from a folder window Linux never
+    opened, stops its steps before the folder box's Select, or waits with no word on how long (KAN-860)."""
+    folder = "Now: No extension yet.\n  Folder (on your clipboard): /home/student/worker-extension"
+    state = {"step": "seed", "stage": "opening", "lines": [], "running": True, "waiting": False, "failed": ""}
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page, _ = _first_run(browser, state)
+        page.get_by_role("heading", name="Opening Chrome…").wait_for(timeout=5000)
+        assert page.get_by_text("that opened").count() == 0
+        state["stage"] = "developer"
+        page.get_by_role("heading", name="Turn on Developer mode").wait_for(timeout=5000)
+        assert page.get_by_text("about 10 seconds after your click").is_visible()
+        state |= {"stage": "extension", "lines": [folder, "No file manager opened the folder. Open it yourself: /home/student"]}
+        page.get_by_text("press Select or Open if the box is still there").wait_for(timeout=5000)
+        assert page.get_by_text("Drag the folder").count() == 0
+        state["lines"] = [folder, "Your file manager shows the folder."]
+        page.get_by_text("Drag the folder").wait_for(timeout=5000)
+        mac, _ = _first_run(browser, state | {"lines": [folder]}, "MacIntel")
+        mac.get_by_text("Drag the folder").wait_for(timeout=5000)  # Finder always shows it: offered at once
+        assert mac.get_by_text("Ctrl+L").count() == 0
+        browser.close()
+
+
+def test_the_setup_ends_with_a_clear_done_and_goes_on_when_the_student_says_so():
+    """Fault: the setup's last screen is gone before anyone reads it, and the student can't tell it is done (KAN-860)."""
+    state = {"step": "ready", "stage": "", "lines": [], "running": False, "waiting": False, "failed": ""}
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page, called = _first_run(browser, state)
+        page.get_by_role("heading", name="You're all set").wait_for(timeout=5000)
+        assert page.get_by_text("Next, find a job you like").is_visible()
+        page.wait_for_timeout(1700)  # past the next ask
+        assert "go_on" not in called
+        page.get_by_role("button", name="Open Auto Apply").click()
+        page.wait_for_function("() => true")
+        assert "go_on" in called
+        browser.close()
+
+
+def test_the_connect_screen_says_the_keyring_may_ask_first_on_linux_alone():
+    """Fault: the computer's password box covers the window with no word before it on why it came (KAN-860)."""
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        for platform, said in (("Linux x86_64", 1), ("MacIntel", 0), ("Win32", 0)):
+            page = browser.new_page()
+            page.route("**/*", lambda route: route.abort())
+            page.evaluate("(name) => Object.defineProperty(navigator, 'platform', {get: () => name})", platform)
+            page.set_content(app_window.sign_in_page(), wait_until="domcontentloaded")
+            page.get_by_role("button", name="Connect in Browser").wait_for(timeout=5000)
+            assert page.get_by_text("may ask for a keyring password first").count() == said, platform
+            page.close()
+        browser.close()
+
+
+def test_a_missing_job_site_password_is_said_before_the_first_start_with_a_button_to_its_field(monkeypatch):
+    """Fault: the student learns of the missing password from a refusal, which names a place and has no button to it
+    (KAN-860)."""
+    from apply import dashboard
+    from apply.accounts_tab import AccountsTab
+    from apply.keychain import InMemoryKeychain
+    from apply.tracker import InMemoryTracker
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    listed = InMemoryTracker()
+    with Dashboard(0, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        bridge = Bridge(board, WorkIt(workit.LIVE), start=lambda links, show, jobs: None,
+                        accounts=AccountsTab(listed.employer_accounts, InMemoryKeychain(), put=listed.put_employer_account))
+        mine = ("request", "accounts", "choose_password", "status")
+        browser = playwright.chromium.launch()
+
+        def opened(html):
+            page = browser.new_page(viewport={"width": 1280, "height": 820})
+            page.route("**/*", lambda route: route.abort())
+            page.expose_function("__bridge", lambda name, args: getattr(bridge, name)(*args) if name in mine else
+                                 NOTHING.get(name, {}))
+            page.set_content(html, wait_until="domcontentloaded")
+            page.evaluate(PYWEBVIEW)
+            return page
+
+        page = opened(app_window.student_page(board))
+        rail(page, "Auto Apply").click(timeout=5000)
+        page.get_by_text("Auto Apply needs your general job-site password before it can start").wait_for(timeout=5000)
+        page.get_by_role("button", name="Set Password").click()
+        field = page.get_by_label("General job-site password", exact=True)
+        field.fill("Fake!Chosen7xQ", timeout=5000)
+        page.locator("form", has=field).get_by_role("button", name="Save").click()
+        page.get_by_text("Auto Apply can start now.").wait_for(timeout=5000)
+        page.get_by_role("tab", name="Queue").click()
+        page.get_by_role("button", name="Set Password").wait_for(state="detached", timeout=5000)
+        page.get_by_role("tab", name="Application Info").click()  # opened by hand: its first part again
+        page.get_by_label("Your answers").wait_for(timeout=5000)
+        assert field.count() == 0
+        # The setup's Set Password opens the window on the same field (Bridge.go_on).
+        page = opened(app_window._before_scripts(app_window.student_page(board), app_window.SIGN_UP_OPENS))
+        page.get_by_role("heading", name="Job-Site Sign-Up").wait_for(timeout=5000)
+        # And the setup's last screen has it.
+        state = {"step": "ready", "stage": "", "lines": [], "running": False, "waiting": False, "failed": "", "password": True}
+        setup, called = _first_run(browser, state)
+        setup.get_by_text("One thing is left: a password").wait_for(timeout=5000)
+        assert setup.get_by_role("button", name="Not now").is_visible()
+        setup.get_by_role("button", name="Set Password").click()
+        setup.wait_for_function("() => true")
+        assert "go_on" in called
+        browser.close()
+
+
+def test_a_runs_board_opens_on_the_queue_with_its_jobs_starting(monkeypatch):
+    """Fault: a run just started shows the Jobs page for a moment, then its row as Queued with no button and no word
+    (KAN-860)."""
+    from apply import dashboard
+
+    monkeypatch.setattr(dashboard, "ThreadingHTTPServer", None)
+    with Dashboard(1, OneFrame(), serve=False) as board, sync_playwright() as playwright:
+        board.run(starting=["https://jobs.lever.co/acme/1"])  # Bridge._run's, before the run says anything
+        bridge = Bridge(board, WorkIt(workit.LIVE))
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1100, "height": 820})
+        page.route("**/*", lambda route: route.abort())
+        page.expose_function("__bridge", lambda name, args: bridge.request(*args) if name == "request" else
+                             {"up_next": up_next([{"url": "https://jobs.lever.co/acme/1", "company": "Acme", "title": "Intern"}]),
+                              "matches": {"jobs": [], "more": False, "empty_bank": False}}.get(name, NOTHING.get(name, {})))
+        page.set_content(app_window.student_page(board), wait_until="domcontentloaded")
+        page.evaluate(PYWEBVIEW)
+        row = page.locator("ul[aria-label='Queued'] > li")
+        row.get_by_text("Starting…").wait_for(timeout=5000)
+        assert page.get_by_label("Search jobs").count() == 0
+        board.run(mode="rehearsal", queued=1, waiting=["https://jobs.lever.co/acme/1"])  # no Worker yet
+        page.wait_for_timeout(1500)
+        assert row.count() == 1 and row.get_by_text("Starting…").is_visible()
+        browser.close()

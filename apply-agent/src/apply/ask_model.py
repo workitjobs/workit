@@ -481,6 +481,10 @@ class WorkItAsk:
         return self._post("/apply-app/ask", {"kind": kind, "version": VERSIONS.get(kind, 1), "data": data}, kind)
 
     def _post(self, path: str, body: dict, kind: str) -> dict:
+        with stuck.ai_waits() as says:
+            return self._answer(path, body, kind, says)
+
+    def _answer(self, path: str, body: dict, kind: str, says: Callable[[str], None]) -> dict:
         waited, busy = False, list(BUSY_WAITS)
         while True:
             try:
@@ -499,6 +503,7 @@ class WorkItAsk:
             except Unreachable as e:
                 # No answer, or every model busy (503): asked again. A 502 (no answer fit) would fail again.
                 if e.status in (None, 503) and busy:
+                    says("busy" if e.status else "unreachable")  # the window says so while it waits (KAN-860)
                     self._sleep(busy.pop(0))
                     continue
                 raise AIModelError(f"WorkIt's Model route: {e}") from None

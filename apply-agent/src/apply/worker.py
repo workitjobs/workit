@@ -10,7 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -33,6 +33,7 @@ from apply import (
     recording,
     regenerate,
     sameness,
+    sent_capture,
     stuck,
     unsent,
     verify,
@@ -41,6 +42,7 @@ from apply.adapters import Claude, JobSite, UsageLimitHit
 from apply.answer_bank import AnswerBank
 from apply.applicant import as_applicant
 from apply.fill_engine import (
+    asks_for,
     attested_line,
     context_free,
     left_blank,
@@ -138,18 +140,29 @@ CATCH_ALL_BLANK = "an optional catch-all box, which Apply always leaves blank"
 # profile, their own saved answer (the Answer bank's, one they gave in the window or put on the page), or one WorkIt
 # wrote (an essay, a draft, an earlier unreviewed draft, the Pre-submit review's fix).
 PROFILE, SAVED, WRITTEN = "profile", "saved", "written"
+# On the form, but not from Apply: the job system put it there (from the resume it read), or the student did.
+NOT_OURS = "form"
+# No fact of the student's is behind it: the profile doesn't say, so the engine gave an optional Yes/No its No.
+GUESSED = "guessed"
 # The answers a student most needs to glance at before Submit, by the question's words (`topic`): legal and
 # eligibility (verify.LEGAL), demographic (EEO), school and graduation, and pay.
 EEO = re.compile(r"\bgender\b|\bsex\b|\brace\b|ethnic|hispanic|latin[oax]|veteran|disabilit|sexual orientation"
                  r"|\blgbt|transgender|pronoun", re.IGNORECASE)
+# The profile's facts that settle whether a student may be hired at all.
+ELIGIBILITY = ("work_authorization.", "identity.age_18_or_over", "screeners.felony", "screeners.non_compete")
 SCHOOL = re.compile(r"graduat|\bdegree\b|\bschool\b|universit|college|\bmajor\b|\bgpa\b|education", re.IGNORECASE)
 
 
-def topic(question: Question) -> str:
-    """What of an answer the student most needs to check: "legal", "eeo", "school", "pay" or "file"; "" else."""
+def topic(question: Question, fact: str = "") -> str:
+    """What of an answer the student most needs to check: "legal", "work" (where and when they can work: a move, on-site
+    days, hours, dates), "eeo", "school", "pay" or "file"; "" else. `fact` is the profile's fact the engine answers it
+    from (fill_engine.asks_for): a legal or work answer can end the application, so it is told by what the engine
+    knows it asks, never by more words of ours (KAN-860)."""
     label = question.label
-    if verify.LEGAL.search(label):
+    if verify.LEGAL.search(label) or fact.startswith(ELIGIBILITY):
         return "legal"
+    if fact.startswith("logistics."):
+        return "work"
     if EEO.search(label):
         return "eeo"
     if question.kind == "file":
@@ -168,6 +181,21 @@ def as_text(answer: object) -> str:
     if isinstance(answer, (list, tuple)):
         return "; ".join(as_text(a) for a in answer)
     return "" if answer is None else str(answer)
+
+
+def with_answer(listed: Iterable[dict], questions: Iterable[Question], label: str, answer: object,
+                posting: Posting) -> tuple[dict, ...]:
+    """`listed` (_Planned.listed) once the field labelled `label` holds the student's own `answer`, given on the held
+    form or in the window: its row is theirs, in the form's order. It was missing from "What we filled" (KAN-860)."""
+    order = {one_line(q.label): at for at, q in reversed(list(enumerate(questions)))}
+    q = next((q for q in questions if q.label.strip() == label.strip()), None)
+    said = as_text(answer)
+    if q is None or not said.strip() or SECRET.search(q.label) or SECRET.search(q.name):
+        return tuple(listed)
+    row = {"question": one_line(q.label), "answer": said, "from": SAVED, "kind": q.kind,
+           "topic": topic(q, asks_for(q, posting))}
+    return tuple(sorted([r for r in listed if r["question"] != row["question"]] + [row],
+                        key=lambda r: order.get(r["question"], len(order))))
 
 
 @dataclass
@@ -641,7 +669,8 @@ def _apply(planned: "_Planned", filler, site, before_submit, rehearse, before_fi
                          + [f"Verify: {EXTRA_ENTRY}: {entry}" for entry in getattr(filler, "extra_entries", None) or ()])
                 if build.STUDENT:  # no Rescue: each field its Filler failed on is the student's, in Needs you (KAN-855)
                     behind += tuple(dict(planned.failed).items())  # once each, though a fill again failed it too
-                filled = Filled(questions, answers, readback, _screenshot(page), html=page_html(page))
+                planned.not_ours = sent_capture.not_ours(page, questions, answers)
+                filled = Filled(questions, answers, readback | planned.not_ours, _screenshot(page), html=page_html(page))
                 # A search result the fill picked for an answer, worded the form's own way, is that answer: the
                 # Pre-submit check takes the Filler's word for it ("Stony Brook University - SUNY", live: Airbnb).
                 for name, wordings in getattr(filler, "picked", lambda answers, readback: {})(answers, readback).items():
@@ -864,6 +893,7 @@ class _Planned:
         self.where: dict[str, str] = {}  # each one's context line, by question (apply.asking), and its brief's lines
         self.briefs: dict[str, str] = {}  # the Recording brief of each link to a video he makes, by question ("" for none)
         self.found: dict[str, str] = {}  # what Apply already held for a field it would have asked, by name (asking.known)
+        self.not_ours: dict[str, str] = {}  # what the form shows in fields Apply gave no answer, by name (sent_capture)
         self.unfilled: list[str] = []  # why a rehearsal's Filler couldn't fill each answer it left out
         self.failed: list[tuple[str, object]] = []  # each of those fields, by its label, with its planned answer
         self._skipped: set[str] = set()
@@ -877,6 +907,7 @@ class _Planned:
         self._answers: dict = {}
         self.accepted: dict[str, tuple[str, ...]] = {}  # other wordings Lisul accepts for an answer, by Question name
         self.blanks: dict[str, str] = {}  # fields the engine's plan leaves blank on purpose, by name: why
+        self.sources: dict[str, str] = {}  # where the engine's plan took each answer from, by name (fill_engine.Plan.sources)
         self.attestations: dict[str, str] = {}  # attestations and signatures, by name: their wording, Lisul's to tick
         self.attested: dict[str, str] = {}  # attestations the plan answered from the profile's facts, by name: that fact
         self.filed: dict[str, str | None] = {}  # each bare date's Answer bank wording, by name (fill_engine.Plan.filed)
@@ -1003,6 +1034,7 @@ class _Planned:
         self.accepted = planned.accepted
         self.blanks = planned.blanks
         self.attestations = planned.attestations
+        self.sources = planned.sources
         self.attested = planned.attested
         self.filed, self.sections = planned.filed, planned.sections
         for q in self.questions:  # Lisul's answer to a bare date on this form, as he gave it
@@ -1291,7 +1323,7 @@ class _Planned:
             left=self.left | self._skipped, blanks=self.blanks | self.kept_blank, accepted=self.accepted, today=self._today, guessed=guessed, review=review,
             essays={e.question.name: e.text for e in self.written if e.text},
             allowed=essays.sources(self.profile, self.known(), facts=True, employer=self.posting.company), posting_text=self.text,
-            dismissed=verify.dismissed(self.posting.id))
+            dismissed=verify.dismissed(self.posting.id), not_ours=self.not_ours, attested=self.attestations)
 
     def _letter_file(self, text: str, folder: Path) -> Path:
         """An essay asked as an upload, as the PDF cover letter; as plain text
@@ -1344,19 +1376,24 @@ class _Planned:
 
     def listed(self) -> list[dict]:
         """Each answer the form is filled with, in form order, as the student page's "What we filled" lists it:
-        {question, answer, from (PROFILE, SAVED or WRITTEN), kind, topic}. Never a secret (a job-site password Apply
-        made), a blank, or a file's path: a file is named only."""
+        {question, answer, from (PROFILE, GUESSED, SAVED, WRITTEN or NOT_OURS), kind, topic}, and each value the form holds that
+        Apply didn't put there. Never a secret (a job-site password Apply made), a blank, or a file's path: a file is
+        named only."""
         own, banked = self.own(), {q.name for q in self.banked}
         written = {e.question.name for e in self.written} | {d.question.name for d in self.drafted + self.unbanked}
         rows = []
         for q in self.questions:
-            answer = as_text(self._answers.get(q.name))
+            answer = as_text(self._answers.get(q.name, self.not_ours.get(q.name)))
             if not answer.strip() or SECRET.search(q.label) or SECRET.search(q.name):
                 continue
             yours = q.name in self.lisuls or q.name in own or q.name in self.found or q.label.strip() in self._answered
-            source = SAVED if q.name in self.lisuls or yours \
+            source = NOT_OURS if q.name not in self._answers else SAVED if q.name in self.lisuls or yours \
                 else WRITTEN if q.name in written or q.name in banked else PROFILE
-            rows.append({"question": one_line(q.label), "answer": answer, "from": source, "kind": q.kind, "topic": topic(q)})
+            fact = asks_for(q, self.posting)
+            if source == PROFILE and fact and self.sources.get(q.name) == "guessed" and self.profile.get(fact) is None:
+                source = GUESSED  # a policy's answer is the student's own choice, and no guess
+            rows.append({"question": one_line(q.label), "answer": answer, "from": source, "kind": q.kind,
+                         "topic": topic(q, fact)})
         return rows
 
     def unreviewed(self) -> list[str]:

@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from apply import os_words
 from apply.accounts import RULE
 from apply.accounts_tab import AccountsTab
 from apply.chrome_finder import NO_CHROME
@@ -268,7 +269,8 @@ def test_the_windows_bridge_gives_the_tabs_view_password_and_refusals():
     assert PASSWORD not in json.dumps(app.account_password("evil.wd1.myworkdayjobs.com"))
     assert app.choose_password("short1!A") == {"error": f"Use {RULE}."} and keychain.password(CHOSEN) is None
     assert app.general_password() == {"error": "No general job-site password is set yet."}
-    assert "said" in app.choose_password("Fake!Chosen7xQ")
+    assert "Auto Apply can start now" in app.choose_password("Fake!Chosen7xQ")["said"]
+    assert "can start now" not in app.choose_password("Fake!Chosen7xQ")["said"]  # it could before
     assert app.general_password() == {"password": "Fake!Chosen7xQ"}
     assert "error" in bridge(None).accounts()  # a window given no accounts shows none
 
@@ -447,7 +449,7 @@ def test_a_settings_write_that_fails_leaves_the_account_as_it_was():
     keychain.mark_failed(ASML.site)
     app = bridge(AccountsTab(listed.employer_accounts, keychain, put=listed.put_employer_account))
     keychain.locked = True
-    assert "Unlock Keychain" in app.change_email(ASML.site, "lisul.old@example.com")["error"]
+    assert f"Unlock {os_words.keychain()} and" in app.change_email(ASML.site, "lisul.old@example.com")["error"]
     assert listed.employer_accounts() == [ASML] and keychain.failed(ASML.site)
     keychain.locked = False
     assert "said" in app.change_email(ASML.site, "lisul.old@example.com")  # the retry goes through

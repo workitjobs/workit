@@ -7,7 +7,8 @@
 // "Show details" only when something went wrong.
 //
 // The window asks Bridge.first_run every 1.5s: Chrome may be installed, or a setup step saved, while the student is
-// elsewhere. Once every step is done (`ready`) it calls go_on, and Apply loads the Apply window in its place.
+// elsewhere. Once every step is done (`ready`) the screen says so and what comes next, and its button calls go_on: Apply
+// loads the Apply window in its place. It went on by itself till KAN-860, and nobody saw that the setup was done.
 import {
   SealCheckIcon,
   CheckIcon,
@@ -21,25 +22,27 @@ import {
   PuzzlePieceIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { StageCoin } from "./coin.tsx";
 import { ArrowButton, Frame, H1, LINK, SUB } from "./frame.tsx";
+import { COMPUTER, LINUX, MAC } from "./os.ts";
 
 // app_window.Bridge's first-run state (apply.first_run.FirstRun.state).
 export type FirstRunState = {
   step: "chrome" | "screen" | "seed" | "ready";
-  stage: "" | "open" | "developer" | "extension" | "check";
+  stage: "" | "open" | "opening" | "developer" | "extension" | "check";
   lines: string[];
   running: boolean;
   waiting: boolean;
   failed: string;
+  password?: boolean; // done, but the general job-site password, which Start needs, is still to set
 };
 
 // app_window.Bridge's first-run methods: each answers the state after it.
 export type FirstRunApi = Record<
   "first_run" | "get_chrome" | "allow_screen" | "skip_screen" | "start_seed" | "seed_again" | "go_on",
-  () => Promise<FirstRunState>
+  (...args: boolean[]) => Promise<FirstRunState>
 >;
 
 const NAMES = ["first_run", "get_chrome", "allow_screen", "skip_screen", "start_seed", "seed_again", "go_on"] as const;
@@ -51,7 +54,7 @@ export function firstRunApi(): Promise<FirstRunApi> {
     const found = () => {
       const api = window.pywebview?.api;
       if (!api) return;
-      done(Object.fromEntries(NAMES.map((name) => [name, () => api[name]() as Promise<FirstRunState>])) as FirstRunApi);
+      done(Object.fromEntries(NAMES.map((name) => [name, (...args: boolean[]) => api[name](...args) as Promise<FirstRunState>])) as FirstRunApi);
     };
     if (window.pywebview?.api?.first_run) found(); // `api` is empty at first on GTK (bridge.ts, appMethods)
     else window.addEventListener("pywebviewready", found, { once: true });
@@ -110,7 +113,6 @@ export function FirstRun({ api }: { api: Promise<FirstRunApi> }) {
   const [state, setState] = useState<FirstRunState | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const gone = useRef(false); // go_on called: Apply is loading the Apply window
 
   useEffect(() => {
     let stop = false;
@@ -127,17 +129,11 @@ export function FirstRun({ api }: { api: Promise<FirstRunApi> }) {
     return () => void (stop = true);
   }, [api]);
 
-  useEffect(() => {
-    if (state?.step !== "ready" || gone.current) return;
-    gone.current = true;
-    api.then((bridge) => bridge.go_on());
-  }, [state, api]);
-
-  const press = async (name: keyof FirstRunApi) => {
+  const press = async (name: keyof FirstRunApi, ...args: boolean[]) => {
     setBusy(true);
     setError("");
     try {
-      setState(await (await api)[name]());
+      setState(await (await api)[name](...args));
     } catch {
       setError("Auto Apply didn't take that. Try again.");
     }
@@ -189,12 +185,25 @@ export function FirstRun({ api }: { api: Promise<FirstRunApi> }) {
           </p>
         </>
       ) : shown.step === "ready" ? (
-        // Done: go_on is loading the Apply window in this one's place. Without this, the Worker step's first words
-        // showed again for the moment before it did.
-        <div role="status">
-          <h1 className={H1}>You're all set</h1>
-          <p className={SUB}>Opening Auto Apply…</p>
-        </div>
+        <>
+          <div role="status">
+            <h1 className={H1}>You're all set</h1>
+            <p className={SUB}>Auto Apply is set up on this {COMPUTER}. {shown.password ? "One thing is left: a password for the accounts it makes on job sites. Set it now, then" : "Next,"} find a job you like and press Auto Apply on it. You check each form before it is sent.</p>
+          </div>
+          {alert}
+          <div className="mt-[24px]">
+            <ArrowButton disabled={busy} onClick={() => press("go_on", ...(shown.password ? [true] : []))}>
+              {shown.password ? "Set Password" : "Open Auto Apply"}
+            </ArrowButton>
+          </div>
+          {shown.password && (
+            <p className={note}>
+              <button type="button" disabled={busy} onClick={() => press("go_on")} className={LINK}>
+                Not now
+              </button>
+            </p>
+          )}
+        </>
       ) : (
         <Seed state={shown as FirstRunState} busy={busy} alert={alert} press={press} />
       )}
@@ -205,7 +214,9 @@ export function FirstRun({ api }: { api: Promise<FirstRunApi> }) {
 /** The Worker extension's step: the one thing to do now, the setup's own lines folded under it. */
 function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boolean; alert: ReactNode; press: (name: keyof FirstRunApi) => void }) {
   const folder = folderOf(state.lines);
-  const drag = !state.lines.some((line) => line.includes(NOT_SHOWN));
+  // A Linux may have no file manager, which the setup knows a moment after it names the folder: the drag is offered
+  // once there is a window to drag from, and never taken back (KAN-860).
+  const drag = !LINUX || state.lines.some((line) => line.includes(REVEALED));
   const now =
     !state.running || state.failed
       ? {
@@ -216,11 +227,14 @@ function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boole
         }
       : state.waiting
         ? { title: "Make sure the extension is on", line: "In the Chrome window that opened, turn on Auto Apply's extension on the Extensions page. Then try again." }
-        : state.stage === "developer"
-          ? { title: "Turn on Developer mode", line: DEVELOPER_MODE }
-          : state.stage === "extension"
-            ? { title: "Add the extension's folder", line: `Add it to the Extensions page in the Chrome that opened.${drag ? " Either way works." : ""}` }
-            : { title: "Checking the extension…", line: "Auto Apply closes that window to save your setup, then checks that the extension answers." };
+        : state.stage === "open" || state.stage === "opening"
+          ? { title: "Opening Chrome…", line: "A new Chrome window opens in a few seconds. It is Auto Apply's own. The steps for it show here." }
+          : state.stage === "developer"
+            ? { title: "Turn on Developer mode", line: DEVELOPER_MODE }
+            : state.stage === "extension"
+              ? { title: "Add the extension's folder", line: `Add it to the Extensions page in the Chrome that opened.${drag ? " Either way works." : ""}` }
+              : { title: "Checking the extension…", line: "Auto Apply closes that window to save your setup, then checks that the extension answers." };
+  const clicks = state.stage === "developer" || state.stage === "extension"; // the student's to do, in Chrome
   return (
     <>
       <h1 className={H1}>{now.title}</h1>
@@ -240,9 +254,9 @@ function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boole
           </ArrowButton>
         </div>
       ) : (
-        <p role="status" className="mt-[24px] flex items-center gap-[8px] text-[14px] leading-[20px] text-ink-muted">
-          <CircleNotchIcon aria-hidden className="size-[16px] animate-spin text-brand motion-reduce:animate-none" />
-          Waiting for Chrome to save your click…
+        <p role="status" className="mt-[24px] flex items-start gap-[8px] text-[14px] leading-[20px] text-ink-muted">
+          <CircleNotchIcon aria-hidden className="mt-[2px] size-[16px] shrink-0 animate-spin text-brand motion-reduce:animate-none" />
+          {state.stage === "check" ? "This takes a few seconds." : clicks ? "Goes on by itself about 10 seconds after your click, when Chrome saves it." : "Waiting for Chrome…"}
         </p>
       )}
       {/* The setup's own log (paths, timings) only when something went wrong: shown at every step it was a wall
@@ -263,17 +277,22 @@ function Seed({ state, busy, alert, press }: { state: FirstRunState; busy: boole
 // folder and breaks only after a slash, never mid-name (cut at its start, it lost where it was), with an icon-only
 // Copy at its end. The
 // setup puts the path on the clipboard already; Copy is for a student who copied something else since.
-const MAC = /^Mac/.test(navigator.platform);
-// GTK's folder picker takes a path only after Ctrl+L, and opens it only from a real folder, not from Recent (KAN-1094).
-const LINUX = /^Linux/.test(navigator.platform);
+//
+// On Linux, Home and Ctrl+L come before the path: GTK's folder picker takes a path only after Ctrl+L, and opens it only
+// from a real folder, not from Recent (KAN-1094). The picker covers this window in a tiled desktop, so the words say so
+// before it opens, and go on to its last button: Select in GTK's own, Open in GNOME's and KDE's (KAN-860).
 
 // On Linux Chrome opens on a new tab: it takes no chrome:// address from its command line (KAN-1094).
 const DEVELOPER_MODE = LINUX
   ? "In the Chrome that opened, go to chrome://extensions. Then use the switch at the top right."
   : "Use the switch at the top right of the Extensions page, in the Chrome that opened.";
 
-// The setup's line when no file manager opened the folder (linux_desktop.NoFileManager): there is nothing to drag from.
-const NOT_SHOWN = "No file manager opened the folder";
+// The setup's line once the file manager was asked and opened (seed_setup.REVEALED): there is a window to drag from.
+const REVEALED = "Your file manager shows the folder";
+
+const UNPACKED = LINUX
+  ? "on the Extensions page. The box that opens may cover these steps, so read them first: click Home, press Ctrl+L, paste the path, press Enter, then press Select or Open if the box is still there."
+  : "on the Extensions page, then paste the path.";
 
 function FolderOptions({ folder, drag }: { folder: string; drag: boolean }) {
   return (
@@ -288,7 +307,7 @@ function FolderOptions({ folder, drag }: { folder: string; drag: boolean }) {
           </div>
         </>
       )}
-      <Way icon={<FolderOpenIcon />} lead="Click Load unpacked" rest={`on the Extensions page, ${LINUX ? "click Home, press Ctrl+L, " : ""}then paste the path.`}>
+      <Way icon={<FolderOpenIcon />} lead="Click Load unpacked" rest={UNPACKED}>
         {folder && <CopyPath path={folder} />}
       </Way>
     </div>

@@ -647,7 +647,9 @@ helps with each click and confirms it. It refuses to start while a plain Worker 
   `open -R` on the Mac, File Explorer on Windows, its folder through `xdg-open` on Linux), so the user
   can drag it onto the page or paste it in the picker. The steps name each OS's file manager and keys
   (`seed_setup.WORDS`): Finder and Cmd+Shift+G on the Mac, File Explorer and Ctrl+L on Windows,
-  "your file manager", Home and Ctrl+L on Linux. A Linux with no clipboard tool is told which to install, and to type. There is no
+  "your file manager", Home and Ctrl+L on Linux. The window reads three of the setup's
+  lines (`OPENING`, `NOW`, `REVEALED`), so a change to one changes `first_run.py` or `first-run.tsx` too.
+  A Linux with no clipboard tool is told which to install, and to type. There is no
   Allow User Scripts step since KAN-839: the
   extension asks for no user scripts.
 - **What Apply never does.** It never clicks a `chrome://` page, never changes a Chrome setting and never

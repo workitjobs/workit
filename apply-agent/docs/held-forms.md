@@ -35,6 +35,17 @@ reads: it does not click, type or submit.
   section read back with more entries than the plan gave it (JPMorgan's
   Oracle kept a Princeton entry the profile doesn't list), and an employer
   field of a work entry Apply didn't fill that names no job on file.
+  **A value Apply did not put there holds** (`sent_capture.not_ours`,
+  `verify._not_ours`, KAN-860). The engine reads back only the fields it
+  filled, so a value the job system put in a field Apply left blank
+  (Lever reads the resume and fills "Other website") was seen by
+  nothing: the form was Verified, with a note that the field was blank.
+  After the fill, each field with no answer is read once more, and only
+  where the page holds it under its own id or name: one found by its
+  label's words may be another question's. On a form of steps that reads
+  the last step alone. The value is in the Record and in What we filled,
+  marked, and never goes to the Pre-submit review's model. A Missing
+  fact and a box that is the student's to tick or sign get no such flag.
   The engine reads Greenhouse's location from the form's own state, not
   from the text of its box. A place that the box shows but that the form
   does not hold reads back blank, so the read-back flags it. Submit
@@ -694,6 +705,25 @@ form goes on. `policies.yaml: page_gates` turns this on (default off).
 - Oracle and Workday have no gates yet.
 
 **Tests.** `tests/test_claude_fill.py -k page_gates`.
+
+## An answer on its way onto the form (KAN-860)
+
+An answer given in the window leaves Needs you at its Save, and goes onto the
+held form on the hold's next turn (`rehearsal._fill_answer`), which can take
+most of a minute. `Dashboard` keeps it in `_putting` from the Save till Apply
+says how it went, and the tile says `putting`, so the window shows the job in
+work. `filled` ends it once the form shows the answer. `untaken` ends it when
+the form wouldn't take it: the question is asked again, with what the student
+wrote, and the card says so (the tile's `untaken`). Kept as answered, as it
+was before, the field stayed blank and no one was asked. An answer handed
+over and never heard of again (its page failed under it) is asked again too.
+A paused form that goes on with its answers stays `putting` till it fills.
+
+An answer picked from a form's own search shows worded that form's way
+("Acton, MA, USA" for "Acton, MA"). `_engine_fill` takes that as the answer
+(`greenhouse.names`, for `greenhouse.SEARCHED`'s fields); before, it read as
+refused, and the form waited till Apply read the same answer off the page.
+Tests: `tests/test_answers_going_in.py`.
 
 ## Asking Lisul a question (`apply.asking`, KAN-527)
 

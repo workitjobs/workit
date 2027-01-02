@@ -1,11 +1,13 @@
 import { WarningCircleIcon } from "@phosphor-icons/react/ssr";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 
 import { AccountTypeSwitcher } from "@/components/account-type-switcher";
 import { AuthAlternatives } from "@/components/auth-alternatives";
 import { AuthCard } from "@/components/auth-card";
 import { TextLink } from "@/components/ui/text-link";
+import { appName } from "@/lib/app-name";
 import { redirectIfSignedIn } from "@/lib/session";
 import { withNext } from "@/lib/sign-in-next";
 
@@ -43,7 +45,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       subtitle={
         // From the desktop app's connect page: say what this sign-in is for (KAN-934).
         typeof next === "string" && next.startsWith("/app-sign-in?")
-          ? "Sign in to connect WorkIt for Mac"
+          ? `Sign in to connect ${appName((await headers()).get("user-agent"))}`
           : "Sign in to find your next career move"
       }
       footer={

@@ -203,8 +203,18 @@ JOB_SYSTEMS = {"greenhouse": "Greenhouse", "ashby": "Ashby", "lever": "Lever", "
                "rippling": "Rippling", "workable": "Workable", "smartrecruiters": "SmartRecruiters", "icims": "iCIMS", "amazon": "amazon.jobs",
                "bamboohr": "BambooHR"}
 # A reason that is a raw Python or Playwright error, "TimeoutError: Page.goto: ...", and the plain words for its kinds.
-RAW_ERROR = re.compile(r"^[A-Z]\w*(Error|Exception|Interrupt|Exit)\b:?")
+# An exception of Apply's own need not end in Error ("Unreachable: api.workitjobs.ai: 503", "WorkerGone: ..."): a line
+# that starts with one is as raw, and named a host to the student (KAN-860).
+RAW_ERROR = re.compile(r"^([A-Z]\w*(Error|Exception|Interrupt|Exit)\b:?|[A-Z][a-z]+([A-Z][a-z]+)+: "
+                       r"|(Unreachable|Unreadable|Unsure|Refused|Busy|Missing): (?=\S))")
+NO_ROUTE = r"^\w+: WorkIt's (Model|prompt) route"  # ask_model's and claude_cli's line once the last try got no answer
 CAUSES = [(re.compile(p, re.IGNORECASE), cause) for p, cause in [
+    (NO_ROUTE + r": .*: 503$", "WorkIt's AI is too busy to answer right now"),
+    (NO_ROUTE + r"( refused .*|: .*: \d{3}$)", "WorkIt's AI couldn't give an answer"),
+    (NO_ROUTE, "WorkIt's AI couldn't be reached"),
+    (r"^AIModelError", "WorkIt's AI couldn't give an answer"),
+    (r"^(Unreachable|WorkItError|CapReached|NotLoggedIn|LoginExpired)\b", "WorkIt didn't answer"),
+    (r"CERTIFICATE_VERIFY_FAILED", "this computer couldn't check the job site's security certificate"),
     (r"timeout|timed out", "the page took too long to respond"),
     (r"net::|ERR_|connection|unreachable", "the page couldn't be reached"),
     (r"closed|crash|disconnected", "the browser closed before it finished"),
@@ -495,6 +505,14 @@ class Board(Protocol):
         open form to be filled with; each is given once."""
         ...
 
+    def filled(self, worker: int, questions: Iterable[str]) -> None:
+        """The answers to `questions`, given by `answered`, are on Worker `worker`'s form now."""
+        ...
+
+    def untaken(self, worker: int, question: str) -> None:
+        """Worker `worker`'s form wouldn't take the answer to `question`: the window asks it again."""
+        ...
+
     def file_given(self, worker: int) -> None:
         """Claude gave Worker `worker`'s page the file it asked for, so the
         window stops asking Lisul for one."""
@@ -596,6 +614,12 @@ class NoBoard:
 
     def answered(self, worker: int) -> list[tuple[str, str]]:
         return []
+
+    def filled(self, worker: int, questions: Iterable[str]) -> None:
+        pass
+
+    def untaken(self, worker: int, question: str) -> None:
+        pass
 
     def resumed(self, worker: int) -> bool:
         return False
@@ -749,6 +773,12 @@ class Dashboard:
         # The Workers whose paused form had its last question answered in the window, by its posting: it goes on by
         # itself once those answers are on the page, as if he pressed Resume (KAN-981).
         self._answered_all: dict[int, str] = {}
+        # Each answer on its way onto a Worker's open form, by its question, from its Save till Apply says how it went
+        # (filled, untaken), and the Workers whose paused form was told to go on and doesn't fill yet: the tile says
+        # `putting`, so the window keeps the job in view as one in work.
+        self._putting: dict[int, dict[str, object]] = {}
+        self._going_on: set[int] = set()
+        self._trying: set[int] = set()  # those of them that say nothing new of their form yet (fill_again)
         self._again: set[int] = set()  # the tiles whose held form was asked to fill again (fill_again_asked)
         self._letting_go: set[int] = set()  # the tiles whose held form the student isn't applying to (let_go_asked)
         # Write It Myself (KAN-1055): each tile's questions the student writes, by name (yours), and the text WorkIt
@@ -839,6 +869,28 @@ class Dashboard:
         """`remove(link)` takes the job of `link` out of the run before it starts, and says whether it could (False:
         it started already): Remove in the student's window (KAN-874), through POST /remove."""
         self._remove = remove
+
+    def unsent(self) -> str:
+        """Which of the run's jobs didn't go through, and why, in one line for the window once the run is over: the
+        idle board that follows lists none of them. "" when each was sent or let go. A job that failed and then went
+        through is told by its newest ending."""
+        with self._lock:
+            newest: dict[object, dict] = {}
+            for item in reversed(self._items):
+                newest.setdefault(item.get("posting_url") or item["id"], item)
+            ended = [(item, self._queued_job(item.get("link")) or self._queued_job(item.get("posting_url")))
+                     for item in newest.values()]
+        lines = []
+        for item, job in reversed(ended):
+            shown = verdict(item)
+            if item.get("let_go") or shown.get("kind") not in ("failed", "skipped"):
+                continue
+            why = "today's AI usage is up" if item.get("status") == "paused" \
+                else shown["label"].removeprefix(f"{WORDS['failed'][0]}: ").removeprefix("Skipped: ")
+            unsent = " Nothing was sent." if shown["kind"] == "failed" and not item.get("maybe_sent") else ""
+            lines.append(f"{item.get('company') or job.get('company') or 'A job'} didn't go through: {why.rstrip('.')}.{unsent}")
+        more = len(lines) - NOTICE_NAMES
+        return " ".join(lines[:NOTICE_NAMES] + ([f"And {more} more."] if more > 0 else []))
 
     def later(self, links: list[str]) -> None:
         """`links` wait for this run to end, and start the next one (app_window.Bridge): the list itself, not a copy,
@@ -955,7 +1007,10 @@ class Dashboard:
                     self._begun_texts.pop(worker, None)
                 self._submitting.discard(worker)
                 self._cancelling.discard(worker)
+                self._trying.discard(worker)
                 self._answered_all.pop(worker, None)  # the pause it was for is over: never a later one's
+                if not same:  # the last form's answers never went in; this posting's still go in once it ends
+                    self._putting.pop(worker, None)
                 self._codes.pop(worker, None)
                 self._overrides.pop(worker, None)
             if "files" in caption:  # the plan's files, and each one Lisul picked in the tile too
@@ -970,6 +1025,16 @@ class Dashboard:
             if caption.get("status") == "submitted":  # sent: its Missing facts and Essay facts ask him no more
                 caption = caption | {"missing": [], "choices": {}, "required": {}, "where": {}, "planned": {},
                                      "let_go": False, "sending": False, "maybe_sent": False}
+            if "status" in caption or "resume" in caption:
+                self._going_on.discard(worker)
+            # The new try says how it goes, or there is none: the page sent itself instead, or went before its Worker
+            # took the ask (fill_again_asked), which a page let go for the new try has.
+            if caption.keys() & {"status", "submitting", "submit_said"} or (caption.get("again") is False
+                                                                            and worker in self._again):
+                self._trying.discard(worker)
+            if caption.get("status") == "submitted" or (caption.get("again") is False
+                                                           and worker not in self._going_on):
+                self._putting.pop(worker, None)  # sent, or its form is held no more: no answer goes in now
             moved = "status" in caption and caption["status"] != tile.get("status")
             tile.update(caption)
             if moved or not tile.get("since"):
@@ -1076,7 +1141,36 @@ class Dashboard:
 
     def answered(self, worker: int) -> list[tuple[str, str]]:
         with self._lock:
-            return self._to_fill.pop(worker, [])
+            given = self._to_fill.pop(worker, [])
+            lost = self._putting.get(worker, {}).keys() - {question for question, _ in given}
+        for question in lost:  # handed over before and never heard of again: its page failed under it
+            self.untaken(worker, question)
+        return given
+
+    def filled(self, worker: int, questions: Iterable[str]) -> None:
+        """The answers to `questions` are on Worker `worker`'s form now, or were left out as the student asked."""
+        with self._lock:
+            going, tile = self._putting.get(worker, {}), self._captions[worker]
+            for question in questions:
+                going.pop(question, None)
+                if question in (tile.get("untaken") or []):
+                    tile["untaken"] = [q for q in tile["untaken"] if q != question]
+
+    def untaken(self, worker: int, question: str) -> None:
+        """Worker `worker`'s form wouldn't take the answer to `question`: it waits on the student again, with what
+        they wrote, and the tile's `untaken` names it. Kept as answered, the question was hidden for good."""
+        with self._lock:
+            answer = self._putting.get(worker, {}).pop(question, None)
+            tile = self._captions[worker]
+            url = tile.get("posting_url")
+            if answer is None or not url:
+                return
+            ids = {str(i["id"]) for i in self._items if i.get("posting_url") == url} | {str(url), f"live-{worker}"}
+            for of in ids:
+                self._answered.pop(f"{of}|{question}", None)
+            tile["untaken"] = [*(q for q in tile.get("untaken") or [] if q != question), question]
+            if isinstance(answer, str):
+                tile["planned"] = {**(tile.get("planned") or {}), question: answer}
 
     def resumed(self, worker: int) -> bool:
         with self._lock:
@@ -1087,6 +1181,8 @@ class Dashboard:
                 del self._answered_all[worker]
                 caption = self._captions[worker] if 0 <= worker < len(self._captions) else {}
                 pressed = pressed or caption.get("posting_url") == url  # still the form he answered
+            if pressed:
+                self._going_on.add(worker)
             return pressed
 
     def _go_on_once_answered(self, item: dict, key: str) -> None:
@@ -1351,6 +1447,7 @@ class Dashboard:
                 raise Refused("That form isn't held for you now: Fill again works once Apply has stopped on it, "
                               "before Submit.", 409)
             self._again.add(k)
+            self._trying.add(k)  # its form opens anew in some seconds: till then the window showed the old end (KAN-860)
         return "Filling it again: Apply opens the form anew and fills it. It never presses Submit."
 
     def regenerations(self, worker: int) -> list[tuple[str, str]]:
@@ -1526,6 +1623,11 @@ class Dashboard:
             captions = [dict(caption) for caption in self._captions]
             items = [dict(item) for item in reversed(self._items)]
             run = dict(self._run)
+            for k, caption in enumerate(captions):
+                if self._putting.get(k) or k in self._going_on or k in self._answered_all:
+                    caption["putting"] = True
+                if k in self._trying:
+                    caption["trying"] = True
             for links in ("waiting", "starting"):  # each link not started yet, named as the queue or names_by named it
                 if links in run:
                     run[links] = [{"link": link} | self._queued_job(link) for link in run[links]]
@@ -2005,6 +2107,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.dashboard._answered[f"{item['posting_url']}|{question}"] = answer
             if _fills_in_place(item, question):
                 self.dashboard._to_fill.setdefault(item["worker"], []).append((question, answer))
+                self.dashboard._putting.setdefault(item["worker"], {})[question] = answer
                 message += " Claude fills it in on the open form now."
                 self.dashboard._go_on_once_answered(item, key)
         print(f"Answered in the window, for {item.get('company') or 'an application'}: {question} → {masked.sized(answer)}")
@@ -2359,6 +2462,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.dashboard._answered[f"{item['posting_url']}|{question}"] = str(answer or "")
             if isinstance(item.get("worker"), int) and item["worker"] >= 0:
                 self.dashboard._to_fill.setdefault(item["worker"], []).append((question, answer))
+                self.dashboard._putting.setdefault(item["worker"], {})[question] = answer
                 self.dashboard._go_on_once_answered(item, key)
         print(f"Answered in the window, for {item.get('company') or 'an application'}: {question} → {masked.sized(answer) if answer else 'skipped'}")
         self._json(200, {"message": message})

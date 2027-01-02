@@ -149,7 +149,7 @@ export type App = Partial<{
   frames(seen: Record<number, number>, tile?: number): Promise<Frame[]>; // `tile`: only that one's
   // During a run the links join it instead (Find jobs beside a run): how many did, and how many wait for it to end.
   start(links: string[]): Promise<{ added?: number; later?: number }>;
-  status(): Promise<{ running: boolean; said: string }>;
+  status(): Promise<{ running: boolean; said: string; unready?: string }>; // `unready`: why no run can start yet
   update(): Promise<Update>; // {} off Linux, and when there is nothing to do
   usage(): Promise<Usage>;
   account(): Promise<Who>;
@@ -236,6 +236,8 @@ declare global {
   interface Window {
     pywebview?: { api?: Record<string, (...args: unknown[]) => Promise<unknown>> };
     APPLY_TOKEN?: string; // the window's token, put in the page when it is served
+    APPLY_WAITING?: "sign-in" | "sign-up"; // the connect screen starts at its wait: the browser's page is open already
+    APPLY_OPENS?: "sign-up"; // the Apply window opens on Application Info's Job-Site Sign-Up (Bridge.go_on)
     APPLY_SCREEN?: "sign-in" | "first-run"; // the screen to draw in place of the Apply window (app_window.sign_in_page, first_run_page)
     REPORT_CATEGORIES?: Record<string, string>; // what a report can be about (apply.report.CATEGORIES), put in with it
   }

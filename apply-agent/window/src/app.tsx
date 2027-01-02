@@ -1,5 +1,5 @@
 // The window: one screen that answers "what do I do now?".
-import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, PlusIcon, SignInIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon, CheckIcon, CheckSquareIcon, CursorClickIcon, PlusIcon, SignInIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { AppSidebar, RailFootTile, RailMark, RailSidebarProvider, currentIndex, type SidebarNavGroup } from "../../../frontend/src/shared-ui/app-sidebar.tsx";
@@ -9,9 +9,10 @@ import { Greeting } from "../../../frontend/src/shared-ui/greeting.tsx";
 import { Notice } from "../../../frontend/src/shared-ui/notice.tsx";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../../frontend/src/shared-ui/popover.tsx";
 import { BAR_TITLE, RailCount, SHELL_COLUMN, SHELL_FRAME_STYLE, TopBar, seekerRail } from "../../../frontend/src/shared-ui/shell.tsx";
+import { SidebarTrigger } from "../../../frontend/src/shared-ui/sidebar.tsx";
 import { Account, Bell, Go, Warm, WindowLink } from "./account.tsx";
 import type { ApplyState, Run, Writing } from "./apply.ts";
-import { AnswersPage } from "./answers.tsx";
+import { AnswersPage, SIGN_UP } from "./answers.tsx";
 import type { App as AppMethods, Bridge, Update, Usage } from "./bridge.ts";
 import { TodoCard, FocusFollows } from "./cards.tsx";
 import { Find } from "./find.tsx";
@@ -24,7 +25,7 @@ import { Mode, Settings, useSettings } from "./settings.tsx";
 import { Todos } from "./todos.tsx";
 import { Applied } from "./tracker.tsx";
 import { Button, Logo, cx, pressed, useNow } from "./ui.tsx";
-import { type Job, type Place, type View, type Waits, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, limit, stopActions, submittedLine, resetWords, AT_THE_LIMIT, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
+import { type Job, type Place, type View, type Waits, SAVED, addsJobs, aiUp, fixes, findsJobs, joinedWords, bar, headline, inWork, limit, stopActions, submittedLine, resetWords, AT_THE_LIMIT, usedShare, view, needsYou, placeOf, runLine, working } from "./view.ts";
 import { STAGE } from "./words.ts";
 
 type Fail = (message: string) => void;
@@ -49,7 +50,8 @@ const OVER_THE_PAGE = "[role=menu],[role=dialog],[role=alertdialog],[role=listbo
 export function App({ bridge }: { bridge: Bridge }) {
   const [state, setState] = useState<ApplyState | null>(null);
   const [app, setApp] = useState<AppMethods>({});
-  const [picked, setPage] = useState<Page | null>(null); // none yet: the first page
+  const [picked, setPage] = useState<Page | null>(window.APPLY_OPENS ? "answers" : null); // none yet: the first page
+  const [infoAt, setInfoAt] = useState<string>(window.APPLY_OPENS ?? ""); // the part Application Info opens on, for Set Password
   const [openAt, setOpenAt] = useState(""); // the to-do Find jobs opened home at, by its key
   const [todosOn, setTodosOn] = useState(false); // the developer to-do tracker's flag is on (apply.todos)
   const [toast, setToast] = useState("");
@@ -121,7 +123,10 @@ export function App({ bridge }: { bridge: Bridge }) {
   // The main page is Find jobs, where the window can read the student's matches. It is the first one, unless a run goes:
   // the window's page is loaded again as a run starts and ends.
   const main: Page = findsJobs(!!app.start, !!app.matches) ? "find" : "progress";
-  const page = picked ?? (v?.running ? "progress" : main);
+  // Or is about to: a run's board says its links are on their way before it says a run goes, and the Jobs page showed
+  // for a moment between (KAN-860).
+  const going = !!v && (v.running || v.starting.length > 0);
+  const page = picked ?? (going ? "progress" : main);
   // A run started from Find jobs: it shows on Auto Apply now. Only as it starts: Find jobs stays open beside a run going.
   const wasRunning = useRef(false);
   useEffect(() => {
@@ -129,12 +134,13 @@ export function App({ bridge }: { bridge: Bridge }) {
     if (v) wasRunning.current = v.running;
   }, [v?.running, picked]);
   useEffect(() => void (page !== "home" && setOpenAt("")), [page]);
+  useEffect(() => void (page !== "answers" && setInfoAt("")), [page]);
   // A window with a web view opens on the website's own Jobs page, where the window's own would open (`main`).
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current || !v || !app.show_site) return;
     opened.current = true;
-    if (picked || v.running || main !== "find") return;
+    if (picked || going || main !== "find") return;
     const mine = pressSeq.current;
     void app.show_site("/jobs").then((shown) => {
       if (mine !== pressSeq.current) return void (showsNow.current || app.hide_site?.().catch(() => {}));
@@ -168,6 +174,8 @@ export function App({ bridge }: { bridge: Bridge }) {
   const toQueue = () => setPage("progress");
   // A job's to-do, on its page under the Queue: from its row or card there, or its card in Find jobs.
   const open = (key: string) => (setOpenAt(key), setPage("home"));
+  // The general job-site password's field. The window's own page, never the website's (`go`): its Application Info has none.
+  const setPassword = app.accounts && (() => (pressSeq.current++, setInfoAt(SIGN_UP), setPage("answers")));
   // Find jobs (find.tsx) is where a student picks jobs, when the window can read their matches.
   const finds = page === "find" && findsJobs(!!app.start, !!app.matches);
   const jobs = findsJobs(!!app.start, !!app.matches) ? () => setPage("find") : undefined;
@@ -270,6 +278,9 @@ export function App({ bridge }: { bridge: Bridge }) {
           <div className={SHELL_COLUMN}>
             <div inert={!!looked} className="sticky top-0 z-10">
               <TopBar
+                // Below 768px the rail is a sheet, as on the website: this opens it. Only a Linux window is ever that
+                // narrow (linux_window.smallest_width, KAN-860).
+                start={<SidebarTrigger aria-label="Open Menu" className="size-10 shrink-0 rounded-full text-ink hover:bg-well md:hidden [&_svg]:size-4" />}
                 title={
                   // On the website's Home, the bar greets, as the website's does: its title is the greeting.
                   site && sitePath === "/home" && firstName ? <Greeting firstName={firstName} className={BAR_TITLE} /> : <Title className={BAR_TITLE}>{title}</Title>
@@ -308,11 +319,11 @@ export function App({ bridge }: { bridge: Bridge }) {
                   accounts={!!app.accounts}
                 >
                   {page === "answers" ? (
-                    <AnswersPage bridge={bridge} />
+                    <AnswersPage bridge={bridge} opens={infoAt} />
                   ) : page === "accounts" ? (
                     <JobSiteAccounts app={app} />
                   ) : (
-                    <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} />
+                    <Queue v={v} bridge={bridge} app={app} look={look} looking={!!looked} warn={aiUp(usage)} open={open} fail={setToast} say={say} find={jobs && (() => go("/jobs"))} setPassword={setPassword} />
                   )}
                 </AutoApply>
               ) : page === "todos" && todosOn ? (
@@ -322,7 +333,7 @@ export function App({ bridge }: { bridge: Bridge }) {
               ) : page === "applied" ? (
                 <Applied jobs={v.applied} app={app} tracker={typeof state?.context?.tracker_url === "string" ? state.context.tracker_url : ""} find={jobs && (() => go("/jobs"))} />
               ) : finds ? (
-                <Find app={app} v={v} open={open} queue={v.running ? undefined : toQueue} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
+                <Find app={app} v={v} open={open} setPassword={setPassword} queue={v.running ? undefined : toQueue} joined={v.running ? (got) => setToast(joinedWords(got)) : undefined} />
               ) : (
                 <Home v={v} openAt={openAt} bridge={bridge} app={app} look={look} fail={setToast} back={toQueue} add={app.queue && addsJobs(v, !!app.start) ? toQueue : undefined} applied={() => go("/applications")} />
               )}
@@ -330,7 +341,7 @@ export function App({ bridge }: { bridge: Bridge }) {
             )}
           </div>
         </RailSidebarProvider>
-        {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} fail={setToast} />}
+        {looked && app.frames && <LiveForm key={looked.key} job={looked} control={fixes(looked)} bridge={bridge} frames={app.frames} close={() => setLooking("")} answer={() => (setLooking(""), open(looked.key))} fail={setToast} />}
         {toast && (
           <div role="alert" className="rise fixed right-4 bottom-4 z-40 flex items-center gap-4 rounded-card bg-ink px-4 py-3 text-on-brand shadow-lift">
             {toast}
@@ -478,11 +489,11 @@ function Needs({ v, at, go, now }: { v: View; at: number; go: (at: number) => vo
                 <button
                   onClick={() => go(n.at)}
                   aria-current={n.at === at ? "true" : undefined}
-                  className={cx("flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-hover", n.at === at && "bg-hover")}
+                  className={cx("flex w-full cursor-pointer flex-wrap items-center gap-x-3 px-4 py-2.5 text-left hover:bg-hover", n.at === at && "bg-hover")}
                 >
                   <Logo company={n.company} src={v.todo[n.at].source} size="sm" />
-                  <span className="min-w-0 flex-1 truncate font-semibold">{n.company}</span>
-                  <span className="shrink-0 text-detail text-ink-meta">{n.words}</span>
+                  <span className="min-w-[calc(100%-3rem)] flex-1 truncate font-semibold @min-[22rem]/main:min-w-0">{n.company}</span>
+                  <span className="ml-10 shrink-0 text-detail text-ink-meta @min-[22rem]/main:ml-0">{n.words}</span>
                 </button>
               </li>
             ))}
@@ -500,7 +511,7 @@ const kin = (todo: Job[], i: number) => todo.flatMap((j, k) => ((j.ask === "subm
 // The to-do page: a page under the Queue tab, with its own Back and no tabs, as the website's Written Answers is a page
 // under its Queue. `back` goes to the Queue.
 function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: View; openAt: string; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail; add?: () => void; applied: () => void; back: () => void }) {
-  const submitted = !v.todo.length && !v.working.length && !v.queued ? submittedLine(v) : "";
+  const submitted = !v.todo.length && !inWork(v) ? submittedLine(v) : "";
   // Which to-do is on top. Skip moves it to the next one; a done one leaves the pile by itself.
   const [top, setTop] = useState<Place>({ key: openAt, at: 0 });
   const i = placeOf(v.todo, top);
@@ -544,12 +555,19 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
         </>
       ) : (
         <div className="rise mt-6 flex items-center gap-4 rounded-shell border border-border bg-panel px-6 py-5">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-positive-tint text-positive-ink">
-            <CheckIcon weight="bold" className="size-5" />
-          </span>
+          {/* Never the green tick over a job that didn't go through (KAN-860). */}
+          {v.stopped.length ? (
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-warning-tint text-warning">
+              <WarningIcon weight="bold" className="size-5" />
+            </span>
+          ) : (
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-positive-tint text-positive-ink">
+              <CheckIcon weight="bold" className="size-5" />
+            </span>
+          )}
           <p className="flex-1 text-ink-meta">
-            {v.working.length || v.queued
-              ? "Nothing needs you right now. We'll send a notification when something does."
+            {inWork(v)
+              ? `${v.working.some((j) => j.putting) ? `${SAVED} ` : ""}Nothing needs you right now. We'll send a notification when something does.${v.stopped.length ? ` ${v.stopped.length === 1 ? "1 application" : `${v.stopped.length} applications`} didn't go through: see why below.` : ""}`
               : v.stopped.length
                 ? "The reason for each one is below. Try again where it's offered."
                 : "Every application is done."}
@@ -563,14 +581,14 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
               </>
             )}
           </p>
-          {add && !v.working.length && !v.queued && (
+          {add && !inWork(v) && (
             <Button tone="primary" onClick={add}>
               <PlusIcon className="size-4" /> Add jobs
             </Button>
           )}
         </div>
       )}
-      {(v.working.length > 0 || v.queued > 0 || v.waiting.length > 0) && (
+      {inWork(v) && (
         <section className="mt-10">
           <h3 className="mb-2.5 text-subtitle">Still working on</h3>
           {v.working.length > 0 && (
@@ -580,6 +598,12 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
               ))}
             </Rows>
           )}
+          {v.starting.map((w) => (
+            <p key={w.link} className="px-0.5 pt-2 text-detail text-ink-meta">
+              {w.company}: Starting…
+            </p>
+          ))}
+          {v.later.length > 0 && <p className="px-0.5 pt-2 text-detail text-ink-meta">{v.later.length === 1 ? "1 job starts" : `${v.later.length} jobs start`} when this run ends</p>}
           {v.queued > 0 && <p className="px-0.5 pt-2 text-detail text-ink-meta">and {v.queued} more waiting to start</p>}
           {v.full && (
             <p className="px-0.5 pt-1 text-detail text-ink-meta">
@@ -601,7 +625,7 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
           <h3 className="mb-2.5 text-subtitle">Didn't go through</h3>
           <Rows>
             {v.stopped.map((job) => (
-              <Stopped key={job.key} job={job} bridge={bridge} app={app} look={look} fail={fail} />
+              <Stopped key={job.key} opened={job.key === openAt} job={job} bridge={bridge} app={app} look={look} fail={fail} />
             ))}
           </Rows>
         </section>
@@ -612,24 +636,27 @@ function Home({ v, openAt, bridge, app, look, fail, add, applied, back }: { v: V
 
 // A job that failed or was skipped, with why, and Try again where Apply still holds its form to fill anew. Once
 // pressed, the job moves to "Still working on" as Apply starts filling it.
-function Stopped({ job, bridge, app, look, fail }: { job: Job; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail }) {
+// `opened`: See Why on its Queue row opened the page for it, so it comes into view under the to-dos.
+function Stopped({ job, opened, bridge, app, look, fail }: { job: Job; opened: boolean; bridge: Bridge; app: AppMethods; look?: (job: Job) => void; fail: Fail }) {
   const [trying, setTrying] = useState(false);
   const retry = () => {
     setTrying(true);
     bridge.fillAgain(job.retry!).catch((e: Error) => (setTrying(false), fail(e.message)));
   };
   const { finish, site } = stopActions(job, !!app.open_posting);
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => void (opened && row.current?.scrollIntoView({ block: "center" })), [opened]);
   return (
-    <div className="py-2.5">
-      <div className="flex items-center gap-3">
+    <div ref={row} className="py-2.5">
+      <div className="flex flex-wrap items-center gap-3">
         <Logo company={job.company} src={job.source} size="md" />
-        <div className="min-w-0 flex-1">
+        <div className={BESIDE_LOGO}>
           <div className="font-semibold">{job.company}</div>
           <div className="truncate text-detail text-ink-meta">{job.role}</div>
           <div className="mt-1 text-ink-muted">{job.reason}</div>
         </div>
         {job.retry && (
-          <Button size="sm" disabled={trying} onClick={retry}>
+          <Button size="sm" className="ml-11 @min-[34rem]/main:ml-0" disabled={trying} onClick={retry}>
             <ArrowClockwiseIcon className="size-3.5" /> {trying ? "Trying again…" : "Try again"}
           </Button>
         )}
@@ -642,7 +669,7 @@ function Stopped({ job, bridge, app, look, fail }: { job: Job; bridge: Bridge; a
             </Button>
           )}
           {finish && (
-            <Button tone="quiet" size="sm" onClick={() => bridge.open(job.worker!).catch((e: Error) => fail(e.message))}>
+            <Button tone="quiet" size="sm" className="h-auto min-h-8 text-left whitespace-normal" onClick={() => bridge.open(job.worker!).catch((e: Error) => fail(e.message))}>
               <ArrowSquareOutIcon className="size-3.5" /> Open the form and finish it yourself
             </Button>
           )}
@@ -657,6 +684,10 @@ function Stopped({ job, bridge, app, look, fail }: { job: Job; bridge: Bridge; a
     </div>
   );
 }
+
+// A row's words beside its logo: what comes after them goes on a line of its own where the two don't fit (a third of a
+// screen on a tiling desktop, KAN-860).
+const BESIDE_LOGO = "min-w-[min(16rem,calc(100%-3rem))] flex-1";
 
 // A list of jobs in a box, a line between each two: a row runs across the whole window, and the line is what leads the
 // eye from a company to its status.
@@ -687,13 +718,13 @@ function Waiting({ job, bridge, fail }: { job: Waits; bridge: Bridge; fail: Fail
 function Row({ job, look, now = Date.now(), bridge, fail }: { job: Job; look?: (job: Job) => void; now?: number; bridge: Bridge; fail: Fail }) {
   return (
     <div className="py-2.5">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Logo company={job.company} src={job.source} size="md" />
-        <div className="min-w-0 flex-1">
+        <div className={BESIDE_LOGO}>
           <div className="font-semibold">{job.company}</div>
           <div className="truncate text-detail text-ink-meta">{job.role}</div>
         </div>
-          <span className="w-40 shrink-0 text-right">
+          <span className="w-full shrink-0 pl-11 text-right @min-[34rem]/main:w-40 @min-[34rem]/main:pl-0">
             {look && job.worker !== undefined && (
               <Button tone="link" size="sm" className="-mr-3" onClick={() => look(job)}>
                 Watch

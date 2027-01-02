@@ -23,6 +23,8 @@ export type Shown = {
   worker?: number;
   at?: string;
   doing?: string; // what a form being filled is doing now, in the Worker's own line (stuck.doing)
+  ai_wait?: string; // it waits for WorkIt's AI, which is "busy" or "unreachable", and asks it again (stuck.ai_waits)
+  error?: string; // a failure's raw error, for a developer: never shown, and its label then holds the plain cause
   writing?: Writing[]; // each essay and short question WorkIt writes for it now (stuck.writing, KAN-1055)
   since?: number; // when the tile took its status (seconds since 1970): how long a form has filled or waited
   from?: string; // "tracker": an Application from an earlier run
@@ -50,6 +52,9 @@ export type Shown = {
   choices?: Record<string, Choice>;
   required?: Record<string, boolean>;
   planned?: Record<string, string>;
+  trying?: boolean; // the student pressed Try again, and its form opens anew
+  putting?: boolean; // an answer given in the window is on its way onto the form, or the form is about to go on with it
+  untaken?: string[]; // the questions whose answer the form wouldn't take: asked again, each with what the student wrote
   only_here?: string[]; // the questions whose answers are kept for this form alone
   essays?: { question: string; text: string }[];
   written?: { name: string; label: string }[]; // each answer the AI wrote on the form, marked there (regenerate.form_of)
@@ -70,13 +75,14 @@ export type Stage = "waiting" | "planning" | "needs facts" | "writing" | "checki
 export type Writing = { name: string; label: string; stage: Stage; used?: boolean; text?: string };
 
 // One answer on the filled form, as Apply lists it: where it came from (the student's profile, their own saved answer,
-// or one WorkIt wrote), and what of it is worth a glance before Submit (worker.topic).
+// one WorkIt wrote, none of these (guessed: the profile doesn't say), or the form itself: a value WorkIt never put
+// there), and what of it is worth a glance before Submit (worker.topic).
 export type Filled = {
   question: string;
   answer: string;
-  from: "profile" | "saved" | "written";
+  from: "profile" | "saved" | "written" | "guessed" | "form";
   kind?: string; // the field's: "text", "textarea", "select", "multi_select", "file"...
-  topic?: "legal" | "eeo" | "school" | "pay" | "file" | "";
+  topic?: "legal" | "work" | "eeo" | "school" | "pay" | "file" | "";
 };
 
 // What names a queued job, one shape wherever it shows (dashboard.QUEUED_JOB): its WorkIt job's company and title
@@ -98,7 +104,7 @@ export type Run = {
   mode?: string; // "rehearsal" while a run goes; none on the idle board
   queued?: number;
   waiting?: Waiting[]; // the links not started yet, named as the queue named them
-  starting?: Waiting[]; // the links a Start just took, until its run has a board of its own
+  starting?: Waiting[]; // the links a Start just took, until its run has a board of its own; then each link opening, till its tile shows it
   later?: Waiting[]; // the links that wait for this run to end, and start the next one
   paused?: boolean; // paused until a developer's own usage limit (Claude's) resets
   reason?: string; // why it's paused: "usage cap"

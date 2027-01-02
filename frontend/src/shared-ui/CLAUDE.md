@@ -41,7 +41,8 @@ and the window's `app.tsx` build the same frame from them. The rail
 takes the window's own parts as props, which the website never passes:
 `brand`, its top cell (the Mac's buttons, or `RailMark` where they are
 not), and `foot`, controls at its foot (`RailFootTile`s: the window's
-Mode and Usage, 2026-12-02). A part only the window draws goes in by a
+Mode and Usage, 2026-12-02; at the foot of the sheet too, as rows,
+below md, which only its Linux window reaches, KAN-860). A part only the window draws goes in by a
 prop like these, never as a branch inside the rail.
 
 **The CSS both apps draw is here too** (2026-12-01): `tokens.css` (the

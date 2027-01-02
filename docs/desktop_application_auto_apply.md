@@ -2431,7 +2431,9 @@ for all three systems; F4 builds, packages and tests the app on Windows
 and Linux. W4's "Found on the way" list names what W4 left for it (file
 locks, the plain Workers' channel, the process check, Chrome's profile
 lock, signals, the hosts' wrappers, the seed guide's words), and
-`windows_desktop.md` (KAN-929) takes them one at a time.
+`windows_desktop.md` (KAN-929) takes them one at a time. Linux is built and
+not published: `linux_desktop.md` (KAN-860) has its decisions, its problems
+and what passed on each distro.
 
 | Part | macOS | Windows | Linux |
 |---|---|---|---|
@@ -2440,15 +2442,16 @@ lock, signals, the hosts' wrappers, the seed guide's words), and
 | Apply ↔ host channel | A socket file | A named pipe (no port; `windows_desktop.md`, P4) | A socket file |
 | Starting Chrome in the background | `open -g` | A process with no focus | A background process |
 | Keeping Workers behind | FocusKeeper | The OS (a flashing taskbar button) | The desktop's focus-stealing prevention |
-| Window | pywebview on WKWebView | pywebview on WebView2 | pywebview on GTK or Qt |
+| Window | pywebview on WKWebView | pywebview on WebView2 | pywebview on GTK 3 and WebKitGTK 4.1, both the system's |
 | Secrets | The secrets file; its key through `keyring` on Keychain | The secrets file; its key through `keyring` on Credential Manager | The secrets file; its key through `keyring` on the Secret Service (GNOME Keyring, KWallet) |
-| Signing | Developer ID and notarization | A code-signing certificate, so SmartScreen doesn't warn | To decide with the package |
-| Updates | Sparkle | WinSparkle or similar | To decide with the package (an AppImage, a `.deb`, or both) |
+| Signing | Developer ID and notarization | A code-signing certificate, so SmartScreen doesn't warn | WorkIt's key signs the apt and dnf repositories; the AUR and Nix packages check the tarball's SHA-256 |
+| Updates | Sparkle | WinSparkle or similar | The package manager (apt, dnf, an AUR helper, Nix). The app only says that a newer version exists, and refuses Start below the minimum version (KAN-1102) |
 
 Test early: background-window behaviour (`--disable-backgrounding-occluded-windows`
 reads window cover differently per OS), the native host under a school's
-managed Chrome, and on Linux, focus on more than one desktop (GNOME, KDE),
-since each has its own focus-stealing rules.
+managed Chrome, and on Linux, focus on more than one desktop, since each has
+its own focus-stealing rules: a new Worker's window took the focus on GNOME,
+Sway and Hyprland (`linux_desktop.md`, L9).
 
 ### F5. One Worker kind with no port
 

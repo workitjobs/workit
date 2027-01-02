@@ -25,7 +25,7 @@ from contextlib import suppress
 from datetime import date
 from urllib.parse import urlsplit
 
-from apply import build, captcha, fill_engine
+from apply import build, captcha, fill_engine, os_words
 from apply.accounts import RULE, broken_rule
 from apply.adapters import Keychain
 from apply.answers_tab import Refused
@@ -34,9 +34,10 @@ from apply.keychain import CHOSEN, NEW_EMAIL
 from apply.tracker import EmployerAccount, account_at, account_site
 
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
-# Start's answer while no general job-site password is set (AccountsTab.unready).
-NO_GENERAL_YET = ("Set your general job-site password first, in Auto Apply, under Application Info. Auto Apply makes "
-                  "each new job-site account with it.")
+# Start's answer while no general job-site password is set (AccountsTab.unready), and the Queue's notice before it. The
+# page knows it by its first words (view.ts's passwordMissing) and puts Set Password beside it.
+NO_GENERAL_YET = ("Auto Apply needs your general job-site password before it can start. It makes each new job-site "
+                  "account with it. Set it in Application Info, under Job-Site Sign-Up.")
 
 
 class AccountsTab:
@@ -74,7 +75,7 @@ class AccountsTab:
                 return "Saved. Apply makes each new account with your profile's email. Accounts made before keep their own."
             self._keychain.save(NEW_EMAIL, email := _email(email))
         except RuntimeError:
-            raise Refused("Apply did not save the email. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply did not save the email. Unlock {os_words.keychain()} and try again.", 502) from None
         return f"Saved. Apply makes each new account with {email}. Accounts made before keep their own."
 
     def add(self, link: object, email: object, password: object) -> str:
@@ -90,7 +91,7 @@ class AccountsTab:
         try:
             self._keychain.save(site, password)  # first: a listed account Apply has no password for would be made anew
         except RuntimeError:
-            raise Refused("Apply did not save the account. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply did not save the account. Unlock {os_words.keychain()} and try again.", 502) from None
         try:
             put(EmployerAccount("", site, email, date.today()))
         except (OSError, RuntimeError):
@@ -120,7 +121,7 @@ class AccountsTab:
             if password is not None:
                 self._keychain.save(account.site, password)  # the one write of a password clears its failure
         except RuntimeError:
-            raise Refused("Apply did not save the email. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply did not save the email. Unlock {os_words.keychain()} and try again.", 502) from None
         try:
             put(dataclasses.replace(account, login=email))
         except (OSError, RuntimeError):
@@ -145,10 +146,11 @@ class AccountsTab:
         if not isinstance(password, str) or (why := broken_rule(password)):
             raise Refused(why if isinstance(password, str) else "Not a password.", 400)
         try:
+            first = self._keychain.password(CHOSEN) is None
             self._keychain.save(CHOSEN, password)
         except RuntimeError:
-            raise Refused("Apply did not save the password. Unlock Keychain and try again.", 502) from None
-        return "Saved. Apply uses this password for each new account. Accounts made before keep their own."
+            raise Refused(f"Apply did not save the password. Unlock {os_words.keychain()} and try again.", 502) from None
+        return f"Saved.{' Auto Apply can start now.' if first else ''} Apply uses this password for each new account. Accounts made before keep their own."
 
     def change(self, site: object, password: object) -> str:
         """Save the password Lisul uses now on the listed account at `site`: one he set on the site itself (a reset,
@@ -164,7 +166,7 @@ class AccountsTab:
                 raise Refused("That is the password Apply has now. Type the new one you set on the site.", 400)
             self._keychain.save(account.site, password)
         except RuntimeError:
-            raise Refused("Apply did not save the password. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply did not save the password. Unlock {os_words.keychain()} and try again.", 502) from None
         return f"Saved. Apply signs in to {account.company or account.site} with this password from now on."
 
     def show(self, site: object) -> str:
@@ -179,7 +181,7 @@ class AccountsTab:
         try:
             password = self._keychain.password(CHOSEN)
         except RuntimeError:
-            raise Refused("Apply could not read the password. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply could not read the password. Unlock {os_words.keychain()} and try again.", 502) from None
         if not password:
             raise Refused("No general job-site password is set yet.", 404)
         return password
@@ -208,7 +210,7 @@ class AccountsTab:
         try:
             password = self._keychain.password(account.site)
         except RuntimeError:  # Keychain is locked, or Lisul denied it the key
-            raise Refused("Apply could not read the password. Unlock Keychain and try again.", 502) from None
+            raise Refused(f"Apply could not read the password. Unlock {os_words.keychain()} and try again.", 502) from None
         if not password:
             raise Refused(f"Apply has no password for {account.site}. Apply made no password for it, "
                           "or it was made with Google.", 404)

@@ -189,10 +189,11 @@ class AnswersTab:
                 self._rows = list(self._held()) if self._held else []
             except Exception:  # the Sheet unreachable: no offers, the rest of the tab still shows
                 self._rows = []
+        rows = [row for row in self._rows if row.status == Status.HELD and row.essay]
+        if not rows:  # and no Question types to read: the first Start fetches them, and this page shows before it
+            return []
         guides, kept, offers = answering.load(), {s.type for s in stock.approved()}, []
-        for row in self._rows:
-            if row.status != Status.HELD or not row.essay:
-                continue
+        for row in rows:
             for essay in essays.from_cell(row.essay, essays.headings(row.essay)):
                 type = answering.classify(essay.question.label)
                 if essay.text and type in guides and guides[type].stock and type not in kept:

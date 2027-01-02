@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { TEXT } from "../../../frontend/src/shared-ui/text-roles.ts";
 import type { App, JobSiteAccount, JobSiteAccounts as View } from "./bridge.ts";
 import { copyText } from "./jobs-ui.tsx";
+import { COMPUTER } from "./os.ts";
 import { Button, cx } from "./ui.tsx";
 
 const TH = `px-4 ${TEXT.columnHeader}`;
@@ -30,7 +31,7 @@ export function JobSiteAccounts({ app }: { app: App }) {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 text-ink-meta">The email and password Auto Apply signs in to each job site with. They stay on this Mac, encrypted.</p>
+        <p className="min-w-0 flex-1 text-ink-meta">The email and password Auto Apply signs in to each job site with. They stay on this {COMPUTER}, encrypted.</p>
         {accounts && !adding && (
           <Button size="sm" onClick={() => (setAdding(true), say(""))}>
             Add Account
@@ -71,8 +72,8 @@ export function JobSiteAccounts({ app }: { app: App }) {
           <Table className="table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className={cx(TH, "w-[32%]")}>Job Site</TableHead>
-                <TableHead className={cx(TH, "w-[32%]")}>Email</TableHead>
+                <TableHead className={cx(TH, "w-[45%] @min-[34rem]/main:w-[32%]")}>Job Site</TableHead>
+                <TableHead className={cx(TH, WIDE, "w-[32%]")}>Email</TableHead>
                 <TableHead className={TH}>Password</TableHead>
                 <TableHead className={cx(TH, "w-32")}>
                   <span className="sr-only">Actions</span>
@@ -90,6 +91,9 @@ export function JobSiteAccounts({ app }: { app: App }) {
     </>
   );
 }
+
+// The Email column, which a third of a screen (KAN-860) has no room for: the email goes under the site there.
+const WIDE = "hidden @min-[34rem]/main:table-cell";
 
 // One account: its site, its email, and its password as dots until Show. Copy reads the password without showing it,
 // and shows it only when the copy is refused, so the student can copy it by hand.
@@ -119,8 +123,11 @@ function AccountRow({ app, account, say, saved }: { app: App; account: JobSiteAc
               {account.site}
             </div>
           )}
+          <div className="truncate text-ink-meta select-text @min-[34rem]/main:hidden" title={account.login}>
+            {account.login}
+          </div>
         </TableCell>
-        <TableCell className={TD}>
+        <TableCell className={cx(TD, WIDE)}>
           <div aria-label={`Email for ${account.site}`} className="truncate select-text" title={account.login}>
             {account.login}
           </div>
@@ -245,12 +252,12 @@ export function FieldsForm({ fields, hint, verb = "Save", cancel = true, save, c
       autoComplete={FILLS[field.type]}
       spellCheck={false}
       aria-label={field.label}
-      className="h-9 min-w-0 flex-1 rounded-control border border-border-surface bg-panel px-3 text-body outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+      className="h-9 min-w-0 flex-1 basis-40 rounded-control border border-border-surface bg-panel px-3 text-body outline-none focus:border-brand focus:ring-1 focus:ring-brand"
     />
   );
   return (
     <form
-      className="mt-3 grid gap-2"
+      className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
@@ -263,7 +270,7 @@ export function FieldsForm({ fields, hint, verb = "Save", cancel = true, save, c
     >
       <p className="text-detail text-ink-meta">{hint}</p>
       {fields.slice(0, -1).map(box)}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {box(fields[fields.length - 1], fields.length - 1)}
         <Button type="submit" tone="primary" size="sm" disabled={busy || lines.some((line) => !line)}>
           {busy ? "Saving…" : verb}

@@ -66,7 +66,8 @@ before "Set up". `uv run apply doctor` then checks it: its lines "Chrome",
    prompt for its password.
 
 **On NixOS**, `nix develop` in `apply-agent/` replaces steps 1 and 2: it opens
-a shell with Python, uv, Node and Chrome. Run every `uv` command in it. For
+a shell with Python, uv, Node and Chrome. Run every `uv` command in it. You
+need git before that, to clone: `nix shell nixpkgs#git` gives it. For
 step 3 without GNOME or KDE Plasma, set
 `services.gnome.gnome-keyring.enable = true;` in your NixOS configuration.
 

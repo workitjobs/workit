@@ -32,9 +32,9 @@ from apply.records import SECRET
 # The kinds of flag. Each holds a live run (goes to Needs you), except a guess and a blank the engine's plan meant
 # and says why (notes). Any other blank optional field holds too: a blank optional is a bug (Lisul, 2026-11-02),
 # except an optional catch-all box ("Additional information") Apply had nothing new for: a note (Lisul, 2026-11-04).
-BLANK, READBACK, FILE, CHOICE, DATE, PAY, PRONOUN, NAME, COMPANY, REVIEW, GUESSED, HISTORY_KIND, LEFTOVER = (
+BLANK, READBACK, FILE, CHOICE, DATE, PAY, PRONOUN, NAME, COMPANY, REVIEW, GUESSED, HISTORY_KIND, LEFTOVER, NOT_OURS = (
     "blank", "readback", "file", "choice", "date", "pay", "pronoun", "name", "company", "review", "guessed", "history",
-    "leftover")
+    "leftover", "not ours")
 # Starts each flag's part of a held row's reason.
 PREFIX = "Verify: "
 # The flags Lisul dismissed, by Application ID: each Application's Record keeps them, past a reload or a new run.
@@ -180,6 +180,7 @@ def check(
     asked: Iterable[str] = (), left: Iterable[str] = (), blanks: dict[str, str] | None = None, accepted: dict[str, tuple[str, ...]] | None = None,
     essays: dict[str, str] | None = None, allowed: str = "", posting_text: str = "", today: date | None = None,
     guessed: Iterable[tuple[str, str]] = (), review: Iterable[str] = (), dismissed: Iterable[tuple[str, str]] = (),
+    not_ours: dict[str, str] | None = None, attested: Iterable[str] = (),
 ) -> Verification:
     """Verify one filled form. `answers` is what Apply meant to fill and
     `readback` what the page shows. `asked` names the Missing facts Lisul is
@@ -193,14 +194,19 @@ def check(
     other company's name. `guessed` is each (question, answer) Claude
     guessed, and `review` each problem the Pre-submit review found.
     `dismissed` is each (field, why) Lisul dismissed for this Application
-    (dismissed()): its flag is kept, marked dismissed, and holds no more."""
+    (dismissed()): its flag is kept, marked dismissed, and holds no more.
+    `not_ours` is what the page shows in fields Apply gave no answer, by name
+    (sent_capture.not_ours): each holds, for the form would send it, but one of
+    `attested` (by name), which is the student's own to tick or sign."""
+    not_ours = not_ours or {}
     today = today or date.today()
     essays = dict(essays or {}) | {q.name: a for q in questions if q.kind == "textarea"
                                    and isinstance(a := readback.get(q.name) or answers.get(q.name), str) and a.strip()}
     labels = {q.name: one_line(q.label) for q in questions}
     flags = (
-        _blanks(questions, answers, readback, set(asked), set(left), blanks or {})
-        + _leftovers(questions, answers, readback, blanks or {})
+        _blanks(questions, answers, not_ours | readback, set(asked), set(left) | set(not_ours), blanks or {})
+        + _leftovers(questions, answers, readback | not_ours, blanks or {})
+        + _not_ours(questions, not_ours, set(asked), set(attested), blanks or {})
         + [Flag(*_split(p), READBACK) for p in fill_engine.readback_problems(questions, answers, readback, accepted)]
         + _files(questions, answers, profile)
         + _choices(questions, readback)
@@ -215,7 +221,7 @@ def check(
     )
     gone = set(dismissed)
     flags = [replace(f, holds=False, dismissed=True) if (f.field, f.why) in gone else f for f in flags]
-    return Verification(tuple(dict.fromkeys(flags)), sum(1 for q in questions if q.name in readback))
+    return Verification(tuple(dict.fromkeys(flags)), sum(1 for q in questions if q.name in readback or q.name in not_ours))
 
 
 def dismissed(application_id: str) -> set[tuple[str, str]]:
@@ -325,6 +331,19 @@ def _leftovers(questions, answers, readback, planned: dict[str, str]) -> list[Fl
             value = ", ".join(map(str, shown)) if isinstance(shown, list) else str(shown)
             flags.append(Flag(one_line(q.label), f"shows {value!r}, but your profile has none: clear it", LEFTOVER))
     return flags
+
+
+def _not_ours(questions, shown: dict[str, str], asked: set[str], attested: set[str], planned: dict[str, str]) -> list[Flag]:
+    """Each field that holds a value Apply didn't put there (Lever's "Other website", from the resume it read). It was
+    noted as left blank, so the student sent a value no one had shown them (KAN-860). A Missing fact is asked already,
+    an attestation or signature is the student's own to give, and a leftover has its own flag."""
+    return [Flag(one_line(q.label), f"shows {_short(shown[q.name])!r}, which WorkIt didn't fill: check it, or clear it", NOT_OURS)
+            for q in questions if q.name in shown and q.label.strip() not in asked
+            and not fill_engine.left_as_none(planned.get(q.name, "")) and q.name not in attested]
+
+
+def _short(text: str, most: int = 80) -> str:
+    return text if len(text) <= most else text[:most].rstrip() + "…"
 
 
 def _role(name: str, profile: ApplicantProfile) -> str:

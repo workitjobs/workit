@@ -1,0 +1,37 @@
+name: Nix flake
+
+# `nix flake check` on Apply's flake (KAN-860, KAN-1101): it patches and wraps a stand-in program as the Nix package does
+# the app, checks what that program finds, and evaluates the modules and the developer shell. It builds no app, uses no
+# secret and uploads nothing.
+on:
+  pull_request:
+    paths:
+      # What the flake reads, and nothing else of apply-agent/.
+      - apply-agent/flake.nix
+      - apply-agent/flake.lock
+      - apply-agent/packaging/nix/**
+      - .github/workflows/nix-flake.yml
+  workflow_dispatch:
+
+concurrency:
+  group: nix-flake-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Nix's own image, so no action of another publisher runs here. `path:` reads the folder without git, whose
+      # checkout belongs to another user than the container's.
+      - name: nix flake check
+        run: >-
+          docker run --rm --volume "$PWD/apply-agent:/flake:ro" nixos/nix:2.35.6
+          nix --extra-experimental-features 'nix-command flakes' flake check --no-update-lock-file --print-build-logs
+          path:/flake

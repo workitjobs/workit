@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import type { Shown } from "./apply.ts";
-import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, opensFor } from "./view.ts";
+import { type Job, AI_OFF, MAYBE_APPLIED, addsJobs, aiUp, aiReview, submitNotes, findsJobs, joinedWords, autoLeft, answerOf, appliedDay, appliedJobs, appliedRows, bar, checks, asking, chosen, classify, clip, filledIn, liveSays, SCREEN_LATE_MS, sourceOf, fileIn, flagged, openLabel, toCheck, ONE_ANSWER, headline, inProgress, fixes, HANDOFF, submittedLine, WAITING_FOR_SCREEN, PUTTING, TRYING, stopActions, limit, notStarted, queueNote, reuse, sends, shortcut, startWords, leftWords, usageWords, usedShare, view, wantedFields, ago, needsYou, placeOf, runLine, working, chromeMissing, passwordMissing, opensFor } from "./view.ts";
 
 const job = (over: Partial<Shown>): Shown => ({ tone: "filling", company: "Stripe", role: "SWE Intern", posting_url: "https://s", ...over });
 
@@ -52,7 +53,7 @@ test("stopped jobs are in neither the pile nor the working list", () => {
 test("a failed or skipped job didn't go through, with its reason in the student's words", () => {
   // Each label as verdict() in dashboard.py gives it, by the Application's status.
   const cases: [Partial<Shown>, string][] = [
-    [{ tone: "failed", kind: "failed", status: "failed", label: "Couldn't finish: the page took too long to respond" }, "We couldn't finish filling this one."],
+    [{ tone: "failed", kind: "failed", status: "failed", label: "Couldn't finish: the page took too long to respond", error: "TimeoutError: Page.goto" }, "We couldn't finish filling this one: the page took too long to respond. Nothing was sent."],
     [{ tone: "ended", kind: "skipped", status: "not eligible", label: "Skipped: you don't qualify (needs US work authorization)" }, "You don't qualify (needs US work authorization)"],
     [{ tone: "ended", kind: "skipped", status: "closed", label: "Skipped: no longer taking applications" }, "This job was taken down. Nothing to do."],
     [{ tone: "ended", kind: "skipped", status: "already applied", label: "Already applied" }, "You already applied. Nothing to do."],
@@ -73,9 +74,9 @@ test("a failed or skipped job didn't go through, with its reason in the student'
 
 test("a reason in Apply's developer words is said plainly, never as it is", () => {
   const cases: [Partial<Shown>, string][] = [
-    [{ tone: "failed", status: "failed", label: "Couldn't finish: setup: ask_model: workit needs a WorkIt sign-in" }, "We couldn't finish filling this one."],
-    [{ tone: "failed", status: "failed", label: "Couldn't finish: the rehearsal stopped" }, "We couldn't finish filling this one."],
-    [{ tone: "failed", status: "failed", label: "Couldn't finish: Claude fill gave up on the page" }, "We couldn't finish filling this one."],
+    [{ tone: "failed", status: "failed", label: "Couldn't finish: setup: ask_model: workit needs a WorkIt sign-in" }, "We couldn't finish filling this one. Nothing was sent."],
+    [{ tone: "failed", status: "failed", label: "Couldn't finish: the rehearsal stopped" }, "We couldn't finish filling this one. Nothing was sent."],
+    [{ tone: "failed", status: "failed", label: "Couldn't finish: Claude fill gave up on the page" }, "We couldn't finish filling this one. Nothing was sent."],
     [{ tone: "ended", kind: "skipped", status: "skipped", label: "Skipped: today's limit reached; 3 more go tomorrow" }, "Today's limit was reached before it started"],
     [{ tone: "ended", kind: "skipped", status: "skipped", label: "Skipped: OpenAI takes at most 5 applications in any 180 days" }, "OpenAI takes at most 5 applications in any 180 days"],
   ];
@@ -186,6 +187,65 @@ test("a question answered in the window leaves the pile while its form fills it 
   const tile = job({ tone: "needs", kind: "missing fact" });
   const live = job({ tone: "needs", kind: "missing fact", id: "live-0", questions: ["When can you start?"], answered: true });
   assert.equal(view({ tiles: [tile], items: [live] }).todo.length, 0);
+});
+
+test("a job whose questions are answered stays in work while its answers go onto the form", () => {
+  // Fault (a NixOS run, 2026-12-26): in none of the lists for 47 s, so the page said every application was done, and
+  // the job was gone from the Queue.
+  const tile = job({ tone: "needs", kind: "missing fact", again: true, putting: true });
+  const item = job({ tone: "needs", kind: "missing fact", id: 3, questions: [], answered: true });
+  const v = view({ tiles: [tile], items: [item], run: { mode: "rehearsal" } });
+  assert.equal(v.todo.length, 0);
+  assert.deepEqual(v.working.map((j) => [j.status, j.step, j.putting]), [["filling", PUTTING, true]]);
+  assert.equal(headline(v), "We're on it");
+  assert.equal(runLine(v), "0 of 1 done · 1 filling");
+  assert.equal(inProgress(v, [], 0).filling.length, 1);
+  assert.equal(v.working[0].letGo, "tile-0"); // it can still be stopped
+  assert.equal(fixes(v.working[0]), false); // WorkIt has the form: Watch only watches
+  // A form held with an answer that goes nowhere on it waits on no one, as before.
+  assert.equal(view({ tiles: [{ ...tile, putting: undefined }], items: [item] }).working.length, 0);
+});
+
+test("a question whose answer the form wouldn't take is asked again, and says so", () => {
+  // Fault: it stayed answered, so the job left the page with its field blank and no one told.
+  const tile = job({ tone: "needs", kind: "missing fact", untaken: ["City"], planned: { City: "Acton" } });
+  const [todo] = view({ tiles: [tile], items: [job({ tone: "needs", kind: "missing fact", id: 3, questions: ["City", "Pronouns"] })] }).todo;
+  const first = asking(todo.source, [])!;
+  assert.deepEqual([first.question, first.untaken, first.planned], ["City", true, "Acton"]);
+  assert.equal(asking(todo.source, ["City"])!.untaken, undefined);
+});
+
+test("a form asked to fill again is in work at once, and no longer a failure", () => {
+  // Fault: "didn't go through" stays for 4 s after Try again, with no word that a new try began (KAN-860).
+  const tile = job({ tone: "failed", again: true, since: 1, why: "TimeoutError: x" });
+  const v = view({ tiles: [{ ...tile, trying: true }], items: [] });
+  assert.deepEqual([v.stopped.length, v.working.map((j) => [j.step, j.since, j.held, j.letGo])], [0, [[TRYING, undefined, false, undefined]]]);
+  assert.equal(headline(v), "We're on it");
+  assert.equal(view({ tiles: [tile], items: [] }).stopped.length, 1);
+});
+
+test("a run's jobs on their way and waiting at once show once, as Starting…", () => {
+  // Fault: between a Start and the first Worker the row says Queued with no button, or shows twice (KAN-860).
+  const links = [{ link: "https://q/1", company: "Acme" }];
+  const v = view({ tiles: [], items: [], run: { mode: "rehearsal", queued: 1, waiting: links, starting: links } });
+  assert.deepEqual([v.queued, v.waiting.length, v.starting.length], [0, 0, 1]);
+  assert.deepEqual(inProgress(v, [], 0).queued.map((j) => j.note), ["Starting…"]);
+});
+
+test("a job is in view from Start to its tile, once, and nothing is all done meanwhile", () => {
+  // Fault: about 1 s between Queued and Filling with the job in no list.
+  const starting = { mode: "rehearsal", starting: [{ link: "https://jobs.lever.co/acme/1", company: "Acme" }] };
+  const before = view({ tiles: [], items: [], run: starting });
+  assert.deepEqual(inProgress(before, [], 0).queued.map((j) => [j.company, j.words]), [["Acme", "Starting…"]]);
+  assert.equal(headline(before), "We're on it");
+  const after = view({ tiles: [job({ posting_url: "https://jobs.lever.co/acme/1/" })], items: [], run: starting });
+  assert.deepEqual([after.starting.length, after.working.length], [0, 1]);
+  // One that failed and is sent in again opens beside its old row.
+  const again = view({ tiles: [job({ tone: "failed", posting_url: "https://jobs.lever.co/acme/1" })], items: [], run: starting });
+  assert.equal(again.starting.length, 1);
+  for (const run of [{ waiting: [{ link: "https://q/1" }] }, { later: [{ link: "https://q/1" }] }]) {
+    assert.equal(headline(view({ tiles: [], items: [], run })), "We're on it");
+  }
 });
 
 test("the usage bar shows the share of today's limit used, never as tokens and never past full", () => {
@@ -516,6 +576,13 @@ test("only a run stopped for want of Google Chrome brings the Download Chrome no
   assert.ok(!chromeMissing(""));
 });
 
+test("only a run refused for want of the general job-site password brings Set Password", () => {
+  // Fault: the refusal names a tab and a part with no button to them (KAN-860). The line is accounts_tab.NO_GENERAL_YET.
+  const line = readFileSync(new URL("../../src/apply/accounts_tab.py", import.meta.url), "utf8").match(/^NO_GENERAL_YET = \("([^"]+)"/m)![1];
+  assert.ok(passwordMissing(line));
+  assert.ok(!passwordMissing("Google Chrome isn't installed. Install it.") && !passwordMissing(""));
+});
+
 test("an Essay fact's card never says its answer is used on every application", () => {
   // Fault: the card promised to reuse an answer the app keeps for one application's essay and never saves.
   assert.equal(reuse("Essay fact: What made you pick YOLOv8-OBB?"), "We use this for this application's essay only.");
@@ -548,16 +615,52 @@ test("what we filled groups the answers worth a glance first, in their order, th
     { question: "Sponsorship?", answer: "No", from: "profile", kind: "select", topic: "legal" },
     { question: "Heard from?", answer: "WorkIt", from: "saved", kind: "select", topic: "" },
     { question: "Veteran?", answer: "No", from: "profile", kind: "select", topic: "eeo" },
+    // Fault: a value the form put in itself read as one of WorkIt's answers, or sat behind "Show the other" (KAN-860).
+    // Fault: a No that can end the application sat behind "Show the other 7 answers" (KAN-860).
+    { question: "Able to work from our office?", answer: "No", from: "guessed", kind: "select", topic: "work" },
+    { question: "Other website", answer: "https://sam.example", from: "form", kind: "text", topic: "" },
   ];
   const { look, rest } = filledIn(job({ tone: "ready", answers }));
   assert.deepEqual(look.map((g) => [g.name, g.rows.map((r) => r.question)]), [
+    ["Not filled by WorkIt", ["Other website"]],
     ["Written answers", ["Why us?"]],
     ["Work authorization", ["Sponsorship?"]],
+    ["Location and availability", ["Able to work from our office?"]],
     ["Demographics", ["Gender", "Veteran?"]],
     ["Files", ["Resume"]],
   ]);
   assert.deepEqual(rest.map((r) => r.question), ["First Name", "Heard from?"]);
   assert.deepEqual(filledIn(job({ tone: "ready" })), { look: [], rest: [] });
+});
+
+test("the live view says what waits on the student, and that no picture can come", () => {
+  // Fault: a form stopped for a question read "Click and type in the form" over a view that stayed blank for 89 s, with
+  // no word of the question and no way to it (KAN-860).
+  const live = (more: Partial<Job>, seen: boolean, late: boolean) => liveSays({ ...base, source: { tone: "ready" }, ...more } as Job, seen, late);
+  const base = { key: "k", company: "Acme", role: "Intern", worker: 0 };
+  const asked = live({ held: true, ask: "question", source: { tone: "ready", questions: ["City?"] } as Job["source"] }, false, true);
+  assert.equal(asked.line, "Acme needs an answer from you.");
+  assert.equal(asked.answer, "Answer 1 Question");
+  assert.match(asked.blank, /can't show a picture.*Open it in Chrome/);
+  assert.match(live({ status: "filling" }, false, false).blank, /^Waiting for the form's screen/);
+  const filling = live({ status: "filling" }, false, true);
+  assert.match(filling.blank, /can't show a picture.*still filling/);
+  assert.doesNotMatch(filling.blank, /Chrome/); // no button opens one that is still filling
+  assert.equal(filling.line, "Just watching. WorkIt is filling this form.");
+  assert.doesNotMatch(live({ held: true, ask: "submit" }, false, false).line, /Click and type/);
+  assert.match(live({ held: true, ask: "submit" }, true, true).line, /^Click and type in the form/);
+  assert.equal(live({ held: true, ask: "submit" }, true, true).answer, undefined);
+  assert.ok(SCREEN_LATE_MS <= 10_000);
+});
+
+test("only an answer that can end an application says where it came from", () => {
+  // Fault: a No the profile never gave read as the student's own; or every answer had a source under it again.
+  const row = { question: "Able to work from our office?", answer: "No", kind: "select", topic: "work" } as const;
+  assert.match(sourceOf({ ...row, from: "guessed" }) ?? "", /profile doesn't say/);
+  assert.equal(sourceOf({ ...row, from: "profile" }), "From your WorkIt profile");
+  assert.equal(sourceOf({ ...row, topic: "legal", from: "saved" }), "Your own answer");
+  assert.equal(sourceOf({ ...row, topic: "", from: "guessed" }), undefined);
+  assert.equal(sourceOf({ ...row, topic: "school", from: "profile" }), undefined);
 });
 
 test("a long answer is cut at a word with Show more, and a short one is left whole", () => {
@@ -598,9 +701,34 @@ test("a raw failure is never shown, whatever the label carries", () => {
   const raw = ["PortTimeoutError: Locator.click: Timeout 30000ms exceeded.", "TimeoutError: Oracle page didn't get there in 30 s", "Workday won't leave its step"];
   for (const why of raw) {
     const [j] = view({ tiles: [], items: [job({ id: 3, tone: "failed", status: "failed", label: `Couldn't finish: ${why}` })] }).stopped;
-    assert.equal(j.reason, "We couldn't finish filling this one.", why);
+    assert.equal(j.reason, "We couldn't finish filling this one. Nothing was sent.", why);
     assert.equal(j.stop, "failed");
   }
+});
+
+test("a failure says what stopped it in plain words, and that nothing was sent unless a Submit was pressed", () => {
+  // Fault: a form stopped by a busy AI said only "We couldn't finish filling this one." (KAN-860); or a raw error shows.
+  const failed = (over: Partial<Shown>) => view({ tiles: [job({ tone: "failed", status: "failed", ...over })], items: [] }).stopped[0].reason;
+  const busy = { label: "Couldn't finish: WorkIt's AI is too busy to answer right now", error: "AIModelError: WorkIt's Model route: api.example.com: 503" };
+  assert.equal(failed(busy), "We couldn't finish filling this one: WorkIt's AI is too busy to answer right now. Nothing was sent. Try again in a few minutes.");
+  assert.equal(failed({ label: "Couldn't finish: Not a job posting: a careers home page" }), "We couldn't finish filling this one: the link doesn't open a job posting. Nothing was sent.");
+  assert.equal(failed({ label: "Couldn't finish: something on the page went wrong", error: "KeyError: 'x'" }), "We couldn't finish filling this one. Nothing was sent.");
+  assert.doesNotMatch(failed({ ...busy, maybe_sent: true })!, /Nothing was sent/);
+});
+
+test("a job that didn't go through stays in the Queue with its reason, and an earlier run's doesn't", () => {
+  // Fault: the one job of a run failed, and the Queue said "Nothing Queued Yet" (KAN-860).
+  const v = view({ tiles: [job({ tone: "failed", status: "failed" })], items: [job({ tone: "failed", from: "tracker", posting_url: "https://old", id: 4 })], run: { mode: "rehearsal" } });
+  const { stopped, queued } = inProgress(v, [{ url: "https://s", company: "Stripe" }], 0);
+  assert.deepEqual(stopped.map((j) => [j.key, j.note, j.opens]), [["https://s", v.stopped[0].reason, "See Why"]]);
+  assert.deepEqual(queued, []);
+});
+
+test("a form that waits for WorkIt's AI says so, as it fills or is checked, and no other does", () => {
+  const at = (over: Partial<Shown>) => inProgress(view({ tiles: [job({ doing: "Filling 'My Experience'", ...over })], items: [] }), [], 0).filling[0].note;
+  assert.match(at({ ai_wait: "busy" })!, /^WorkIt's AI is busy/);
+  assert.match(at({ tone: "verifying", ai_wait: "unreachable" })!, /^We can't reach WorkIt's AI/);
+  assert.equal(at({ ai_wait: "" }), undefined);
 });
 
 test("a closed posting, by its status or its Closed: label, has nothing to do and no retry", () => {

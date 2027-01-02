@@ -16,6 +16,8 @@ import { FaqList } from "../faq-list";
 import { getStarted } from "../data";
 import { FEATURES } from "../features/catalog";
 import { CONTAINER, SectionHeading, StudioBox, studioGround, TYPE } from "../layout-parts";
+import { LinuxInstalls } from "./linux-installs";
+import { LINUX_LIVE } from "./live";
 
 /** The app's pictures, taken from its own window page with sample jobs by
  *  apply-agent/scripts/download_page_pictures.py, never drawn: the window
@@ -152,6 +154,10 @@ const FAQS = [
  * submits a form only after the student approves it (ADR 0006), so the
  * page never says it applies or submits by itself.
  *
+ * The app for Linux waits behind `LINUX_LIVE` (./live.ts, KAN-860): a third
+ * hero button, Download for Linux, and Install on Linux, the steps for each
+ * distro.
+ *
  * It follows the marketing design system (docs/marketing-design-system.md):
  * `TYPE`, headings with no label above them and no full stop,
  * `.surface-card`s, Download for Mac in the primary button's solid violet
@@ -182,6 +188,12 @@ export default function DownloadPage() {
             <ChromeMark className="size-5" />
             Add to Chrome
           </SecondaryButton>
+          {LINUX_LIVE && (
+            <SecondaryButton href="#linux" size="lg">
+              <DownloadSimpleIcon aria-hidden className="size-5" />
+              Download for Linux
+            </SecondaryButton>
+          )}
         </div>
         <p className="text-ink-meta mx-auto mt-5 max-w-xl text-sm text-balance">
           {DESKTOP_NEEDS.price}.
@@ -225,6 +237,16 @@ export default function DownloadPage() {
           </WayCard>
         </div>
       </Section>
+
+      {LINUX_LIVE && (
+        <Section
+          id="linux"
+          title="Install on Linux"
+          line="For 64-bit Intel and AMD computers. On Hyprland and Sway, set up a keyring first, such as gnome-keyring or KeePassXC: the app keeps your sign-in there."
+        >
+          <LinuxInstalls />
+        </Section>
+      )}
 
       <Section
         title="Why Auto Apply is better on Mac"
@@ -333,11 +355,14 @@ function Compare() {
 /** A section as claude.com/download sets one: a hairline above, the heading
  *  and its line on the left, the cards on the right; stacked below lg. */
 function Section({
+  id,
   title,
   line,
   more,
   children,
 }: {
+  /** What a link on the page goes to. */
+  id?: string;
   title: string;
   line: string;
   /** A link under the line, to read more somewhere else. */
@@ -345,7 +370,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className={CONTAINER}>
+    <section id={id} className={CONTAINER}>
       <div className="border-border-subtle grid gap-8 border-t py-16 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-12">
         <div>
           <h2 className={cn(TYPE.product, "text-ink")}>{title}</h2>

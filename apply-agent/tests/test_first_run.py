@@ -15,6 +15,7 @@ from apply.first_run import (
     DEVELOPER,
     EXTENSION,
     OPEN,
+    OPENING,
     READY,
     SCREEN,
     SEED,
@@ -119,7 +120,12 @@ def test_the_seed_runs_in_its_own_thread_and_try_again_answers_it(tmp_path):
     mac, asked, answered = Mac(), threading.Event(), threading.Event()
     mac.chrome, mac.screen = CHROME_BINARY, True
 
+    opening, opened = threading.Event(), threading.Event()
+
     def seeding(out, again):
+        out("Opening Chrome.")
+        opening.set()
+        assert opened.wait(5)
         out("Now: Turn on Developer mode.")
         asked.set()
         assert again() is True
@@ -129,6 +135,8 @@ def test_the_seed_runs_in_its_own_thread_and_try_again_answers_it(tmp_path):
     run = mac.first_run(tmp_path / "app.json", seeding)
     assert run.state()["stage"] == OPEN  # before Set Up
     run.start_seed()
+    assert opening.wait(5) and run.state()["stage"] == OPENING  # not "In the Chrome that opened" before one did (KAN-860)
+    opened.set()
     assert asked.wait(5)
     for _ in range(50):
         if run.state()["waiting"]:
@@ -136,7 +144,7 @@ def test_the_seed_runs_in_its_own_thread_and_try_again_answers_it(tmp_path):
         threading.Event().wait(0.02)
     state = run.state()
     assert state["step"] == SEED and state["running"] and state["waiting"]
-    assert state["lines"] == ["Now: Turn on Developer mode."]
+    assert state["lines"] == ["Opening Chrome.", "Now: Turn on Developer mode."]
     assert state["stage"] == DEVELOPER
     mac.problem = SimpleNamespace(step="Load unpacked")
     assert run.state()["stage"] == EXTENSION

@@ -50,6 +50,11 @@ from apply.plain.launcher import (
 # it: its address goes on the clipboard, and the step says to paste it in the address bar.
 EXTENSIONS_PAGE = "chrome://extensions"
 DETAILS_PAGE = f"{EXTENSIONS_PAGE}/?id={extension.EXTENSION_ID}"
+# Two lines the window reads (first_run.FirstRun.stage, window/src/first-run.tsx): Chrome is on its way, and a step
+# the user can do now. REVEALED is the third: the folder is there to drag.
+OPENING = "Opening Chrome."
+NOW = "Now: "
+REVEALED = "Your file manager shows the folder."
 POLL = 1.0  # s between two reads of the preference files
 NUDGE = 45.0  # s on one step before Apply says what may have gone wrong
 QUIT_WAIT = 15.0  # s from the ask to quit to telling the user that Chrome is still up
@@ -303,6 +308,7 @@ class Wizard:
             self.sleep(POLL)
 
     def _open(self, problem: Problem) -> None:
+        self.out(OPENING)
         self.desk.open_chrome(EXTENSIONS_PAGE)
         deadline = self.clock() + OPEN_WAIT
         while self.desk.chrome() is None:
@@ -321,12 +327,14 @@ class Wizard:
             copied = self._copy(EXTENSIONS_PAGE)
         elif loads:
             copied = self._copy(str(self.folder.resolve()))
-        self.out(f"Now: {instruction(problem, self.folder, self.system, copied)}")
+        self.out(f"{NOW}{instruction(problem, self.folder, self.system, copied)}")
         if loads:
             try:
                 self.desk.reveal(self.folder.resolve())
             except linux_desktop.NoFileManager as error:  # the user opens it by hand: the setup goes on
                 self.out(str(error))
+            else:
+                self.out(REVEALED)
 
     def _copy(self, text: str) -> bool:
         """Put `text` on the clipboard. The first time it can't, say how to fix that."""

@@ -196,8 +196,9 @@ fill-engine submodule: each needs `FILL_ENGINE_TOKEN` and is skipped
 without it. Their setup is two actions shared with `apply-nightly.yml`:
 `apply-setup` (the engine pin, Python, on Linux the headers PyGObject
 builds with, `uv sync`) and, in the Mac jobs
-only, `apply-browsers`, which installs Chrome for Testing (cached by
-`uv.lock`). A test file that needs no browser, network or `claude` CLI joins
+and the nightly's Linux job, `apply-browsers`, which installs Chrome for
+Testing (cached by `uv.lock`; on Ubuntu also the libraries it links, and it
+turns off the AppArmor setting that stops its sandbox). A test file that needs no browser, network or `claude` CLI joins
 `apply-fast`'s list; one that needs a plain Worker joins `apply`'s
 Plain-Worker step.
 **`test_submit_guard_hostile.py` runs in its own job, `apply-hostile`**, on a
@@ -229,6 +230,15 @@ job's.
 `security` tool. The full suite takes more than 20
 minutes. Run the files that a change touches on a Mac, with `-k`
 (`apply-agent/CLAUDE.md`, Testing).
+
+**The nightly's `apply-linux` job runs real Workers on Ubuntu** (KAN-860):
+Chrome for Testing in windows on a virtual X11 screen (`xvfb-run`), with the
+Worker tests by name and the hostile pages as a PR runs them. No PR job runs a
+Worker on Linux: a break there shows the next morning, or after
+`gh workflow run apply-nightly.yml`. It reads no secret but
+`FILL_ENGINE_TOKEN`. It proves nothing about Wayland, Google Chrome or a
+distro's desktop: those are the test matrix's (`docs/linux_desktop.md`). A new
+test file that needs a plain Worker joins its list as well as `apply`'s.
 
 Each test step has its own `timeout-minutes` and skips tests marked
 `nightly` (KAN-780). The fast tests and the hostile pages run in parallel
@@ -1105,6 +1115,16 @@ committed; that commit is the approval, one per channel.
 - **Setup, once, before staging:** the bucket, its custom domain, a token
   that writes only that bucket, the environment (`main` only, as in Publish
   the Fill engine, step 3) and its Infisical sync, then the key.
+
+## Nix flake (`workflows/nix-flake.yml`, KAN-860)
+
+`nix flake check` on `apply-agent/flake.nix`, in Nix's own container, on a
+PR that changes what the flake reads: `flake.nix`, `flake.lock` or
+`packaging/nix/`. A file the flake starts to read joins the workflow's
+paths. It checks a stand-in program, never the app: that is a guest's job
+(`docs/linux_desktop.md`, L15). It downloads nixpkgs' pinned Google Chrome
+from Google, which may delete an old version: a 404 there means
+`nix flake update`, not a fault in the PR.
 
 ## Harvest Common Crawl boards (`workflows/harvest-commoncrawl.yml`)
 

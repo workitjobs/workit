@@ -200,7 +200,7 @@ export function Places({ places, wrap = false }: { places: string[]; wrap?: bool
         +{rest.length} more
       </button>
       {open && (
-        <span role="group" aria-label={`${places.length} places`} className="absolute top-full left-0 z-4 mt-1 w-max max-w-72 cursor-default rounded-card border border-border bg-panel p-3 shadow-lift">
+        <span role="group" aria-label={`${places.length} places`} className="absolute top-full left-0 z-4 mt-1 w-max max-w-[min(18rem,calc(100vw-5rem))] cursor-default rounded-card border border-border bg-panel p-3 shadow-lift">
           <span className="block text-note text-ink-meta">{places.length} places</span>
           <span role="list" className="mt-1.5 flex flex-col gap-1">
             {places.map((place) => (
@@ -290,7 +290,7 @@ export function Menu({ label, trigger, triggerClass, items, wide }: { label: str
         {trigger}
       </button>
       {open && (
-        <div role="menu" aria-label={label} className={cx("absolute top-full right-0 z-10 mt-1 rounded-card border border-border bg-panel p-1.5 shadow-lift", wide ? "w-80" : "w-64")}>
+        <div role="menu" aria-label={label} className={cx("absolute top-full right-0 z-10 mt-1 rounded-card border border-border bg-panel p-1.5 shadow-lift", wide ? "w-80 max-w-[calc(100vw-3rem)]" : "w-64")}>
           {items.map((item) => {
             const body = (
               <>

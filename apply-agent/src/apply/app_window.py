@@ -213,6 +213,7 @@ there, it comes from the company's job board or Google's website icons.</dd></di
 # Apply window, when APPLY_SCREEN is set before its scripts. Neither needs a token, since neither makes a route call.
 SIGN_IN_SCREEN = '<script>window.APPLY_SCREEN = "sign-in";</script>'
 FIRST_RUN_SCREEN = '<script>window.APPLY_SCREEN = "first-run";</script>'
+SIGN_UP_OPENS = '<script>window.APPLY_OPENS = "sign-up";</script>'  # the Apply window opens on Job-Site Sign-Up
 
 
 # What Remove All My Data leaves when it names submits WorkIt never got: nothing but that, since nothing else remembers
@@ -231,9 +232,11 @@ KEYRING = """<!doctype html><meta charset="utf-8"><title>WorkIt</title>
                  align-items: flex-start; gap: 0.9rem; }
 </style>
 <main class="keyring"><h1>{title}</h1><p role="status">{said}</p>{button}</main>""".replace("{style}", APP_STYLE)
-KEYRING_ASKS = ("Your computer is asking for your keyring's password, or for a new one if you have no keyring yet. "
-                "WorkIt Auto Apply keeps your sign-in there. This window continues by itself once you answer. If you "
-                "see no prompt, look behind your other windows.")
+# The prompt covers this page, so on Linux the connect screen says why it comes before it does (window/src/sign-in.tsx).
+KEYRING_ASKS = ("A password box from your computer is open. If it asks for a new keyring, choose a new password and "
+                "remember it. If it asks to unlock your keyring, type that keyring's password. WorkIt Auto Apply keeps "
+                "your sign-in in the keyring. This window continues by itself once you answer. If you see no box, look "
+                "behind your other windows.")
 KEYRING_AGAIN = '<button type="button" onclick="this.disabled = true; pywebview.api.open_keyring()">Try Again</button>'
 KEYRING_GRACE = 1.5  # seconds the window waits for a keyring that opens with no prompt, before it shows this page
 
@@ -268,16 +271,18 @@ def first_run_page() -> str:
     return _before_scripts(STUDENT_PAGE.read_text(encoding="utf-8"), SHIM + FIRST_RUN_SCREEN)
 
 
-def sign_in_page() -> str:
+def sign_in_page(waiting: str = "") -> str:
     """The student page drawing its connect screen (KAN-934): Connect in Browser and Create one (Bridge.sign_in,
     Bridge.sign_up), the wait for the browser's link (Bridge.take_link), the pasted code (Bridge.trade), and Terms and
-    Privacy (Bridge.legal, Bridge.open_legal). The window shows it signed out."""
-    return _before_scripts(STUDENT_PAGE.read_text(encoding="utf-8"), SHIM + SIGN_IN_SCREEN)
+    Privacy (Bridge.legal, Bridge.open_legal). The window shows it signed out. `waiting` ("sign-in" or "sign-up"):
+    WorkIt's page is open in the browser already, so the screen starts at its wait for it."""
+    began = f'<script>window.APPLY_WAITING = "{waiting}";</script>' if waiting else ""
+    return _before_scripts(STUDENT_PAGE.read_text(encoding="utf-8"), SHIM + SIGN_IN_SCREEN + began)
 
 
 def keyring_page(said: str) -> str:
     """The keyring's page: `said` is why it can't be used, "" while its prompt waits for the student."""
-    return (KEYRING.replace("{title}", "The App Needs Your Keyring" if said else "Unlock Your Keyring")
+    return (KEYRING.replace("{title}", "The App Needs Your Keyring" if said else "Your Computer Asks for a Password")
             .replace("{said}", html.escape(said or KEYRING_ASKS)).replace("{button}", KEYRING_AGAIN if said else ""))
 
 
@@ -308,7 +313,7 @@ class Bridge:
         self._forward = forward  # the window brought in front of the browser
         self._name = name or queued_names.namer(self._client)
         self._running = threading.Event()  # a run is going
-        self._said = ""  # why the last run couldn't start or stopped
+        self._said = ""  # why the last run couldn't start or stopped, or which of its jobs didn't go through
         self._queued: dict[str, dict] = {}  # each queued job (QUEUED_JOB) by its link, for a run's window (KAN-871)
         self._jobs: dict[str, str] = {}  # each queued job's WorkIt id by its link (Posting.job_id), for the run
         self._find_kept: dict = {}  # Find jobs' filters, picks and hidden jobs, over a load of the window's page
@@ -317,6 +322,8 @@ class Bridge:
         self._renamed: dict[str, dict] = {}  # what `name` gave each applied job whose title is a page's chrome
         self._keyring = keyring
         self._opening: Opening | None = None  # the keyring's last opening, still waiting or done
+        self._followed: Opening | None = None  # the opening a thread waits on already: its answer goes on once
+        self._asked: Callable[..., str] | None = None  # the WorkIt page a press asked for when the keyring wasn't open
         self._opened = opened
         self._verifier: str | None = None  # this sign-in's PKCE verifier, till its code is traded
         self._takes_link = True  # the last sign-in's link can reach this window (takes_link)
@@ -375,10 +382,16 @@ class Bridge:
     def sign_in(self) -> str:
         """WorkIt's sign-in page in the default browser, for a new sign-in: its URL. The keyring comes first: the
         page's code works once, and a session that can't be kept would spend it. While the keyring isn't open the
-        window shows its page instead, and the answer is ""."""
+        window shows its page instead, and the answer is "": once it opens, the sign-in goes on by itself
+        (_go_on_opened)."""
+        return self._begin_once_opened(workit.sign_in_page)
+
+    def _begin_once_opened(self, page: Callable[..., str]) -> str:
+        self._asked = page
         if not self._keyring_opens():
             return ""
-        return self._begin(workit.sign_in_page)
+        self._asked = None
+        return self._begin(page)
 
     def open_keyring(self) -> None:
         """The keyring page's Try Again."""
@@ -409,7 +422,8 @@ class Bridge:
 
     def _follow_keyring(self, shown: str | None) -> None:
         """With the prompt's page `shown`, go on once the student answers, off the window's thread."""
-        if shown == keyring_page(""):
+        if shown == keyring_page("") and self._followed is not self._opening:
+            self._followed = self._opening
             threading.Thread(target=self._when_answered, args=(self._opening,), daemon=True, name="keyring-page").start()
 
     def _when_answered(self, opening: Opening) -> None:
@@ -420,9 +434,19 @@ class Bridge:
             self._go_on_opened()
 
     def _go_on_opened(self) -> None:
+        """The keyring is open: what the student pressed goes on, with no second press (KAN-860: the window went back
+        to its first page). Nothing pressed (the keyring of the launch), the window shows what it shows now."""
         opened, self._opened = self._opened, None
+        asked, self._asked = self._asked, None
         if opened:
             opened()
+        if asked and not self.signed_in():
+            try:
+                self._begin(asked)  # first: the page asks at once whether the browser's link can come (takes_link)
+            except Exception as error:  # no browser opened: the first page, whose Connect in Browser is there again
+                print(f"WorkIt: the sign-in's page didn't open: {error}", file=sys.stderr)
+            else:
+                return self._load(sign_in_page("sign-up" if asked is workit.sign_up_page else "sign-in"))
         self._load(self._html())
 
     def sign_up(self) -> str:
@@ -430,9 +454,7 @@ class Bridge:
         to the sign-in page with this sign-in's challenge once the account signs in, so an account that already
         exists comes back as Sign In's does. A new one goes to onboarding first; the student then presses Connect in
         Browser again, which starts a new sign-in. The keyring comes first here too, as in sign_in."""
-        if not self._keyring_opens():
-            return ""
-        return self._begin(workit.sign_up_page)
+        return self._begin_once_opened(workit.sign_up_page)
 
     def takes_link(self) -> bool:
         """Whether the browser's workit-auto-apply:// link can reach this window (KAN-934): the helper registered,
@@ -489,7 +511,9 @@ class Bridge:
     # First run (apply.first_run): each answers the steps' state, which first_run_page shows.
 
     def first_run(self) -> dict:
-        return self._first.state()
+        """The steps' state, and once they are done, whether the password Start needs is still to set (`password`)."""
+        state = self._first.state()
+        return state | {"password": bool(self._unready())} if state["step"] == READY else state
 
     def get_chrome(self) -> dict:
         self._open_link(CHROME_DOWNLOAD)
@@ -511,12 +535,17 @@ class Bridge:
         self._first.seed_again()
         return self._first.state()
 
-    def go_on(self) -> dict:
-        """First run done: the Apply window."""
+    def go_on(self, password: bool = False) -> dict:
+        """First run done: the Apply window, or with `password` its Job-Site Sign-Up, where the student sets the one
+        thing Start still needs."""
         state = self._first.state()
         if state["step"] == READY and self._window is not None:
-            self._load(self._page())
+            self._load(_before_scripts(self._page(), SIGN_UP_OPENS) if password else self._page())
         return state
+
+    def _unready(self) -> str:
+        """Why no run may start yet (AccountsTab.unready), "" when one may."""
+        return self._accounts.unready() if self._accounts is not None else ""
 
     # A run (W5 step 4).
 
@@ -792,7 +821,9 @@ class Bridge:
         return self._version.state()
 
     def status(self) -> dict:
-        return {"running": self._running.is_set(), "said": self._said}
+        """Whether a run goes, why the last one couldn't start or stopped, and why none can start now (`unready`): the
+        Queue says it before the student's first start (KAN-860)."""
+        return {"running": self._running.is_set(), "said": self._said, "unready": self._unready()}
 
     def start(self, links: list | None = None) -> dict:
         """Start a run of `links` (Start), one at a time: {started} or {error}. While a run goes (Find jobs beside it,
@@ -805,7 +836,7 @@ class Bridge:
             return {"error": "Tick a job in your queue, or paste a job posting's link."}
         if why := self._version.refusal():  # on Linux: too old for WorkIt, or replaced on the disk since it opened
             return {"error": why}
-        if self._accounts is not None and (why := self._accounts.unready()):  # no general job-site password yet
+        if why := self._unready():  # no general job-site password yet
             return {"error": why}
         if self._running.is_set():
             self._unpick(links)
@@ -867,12 +898,17 @@ class Bridge:
         self._find_kept = self._find_kept | {"picked": [job for job in self._find_kept.get("picked") or [] if job.get("url") not in links]}
 
     def _run(self, links: list[str]) -> None:
+        boards = []
+
         def show(board: Dashboard) -> None:
+            boards.append(board)
+            board.run(starting=links)  # on their way still, till the run says more: it opens on the Queue, as Starting…
             self._unpick(links)  # only once the run has a board: a run that can't start leaves them picked
             self.show_board(board)
 
         try:
             self._start(links, show, {link: self._jobs[link] for link in links if link in self._jobs})
+            self._said = " ".join(filter(None, (board.unsent() for board in boards)))
         except SetupError as error:  # no engine (W7), a Worker profile in use, no Chrome: one sentence
             self._said = str(error)
         except Exception as error:
@@ -1471,7 +1507,7 @@ def run(dashboard: Dashboard, client: workit.WorkIt | None = None,
         bridge._opened = None
         opened()
     window = webview.create_window(TITLE, html=waits or bridge._html(), js_api=bridge, width=1280,
-                                   height=linux_window.height(820, 600), min_size=(900, 600))
+                                   height=linux_window.height(820, 600), min_size=(linux_window.smallest_width(900), 600))
     bridge._window = window
     bridge._site = site_view_for(window)
     bridge._follow_keyring(waits)

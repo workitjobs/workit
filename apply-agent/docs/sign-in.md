@@ -286,9 +286,14 @@ computer makes its own.
   kept would spend it), the window gives the keyring 1.5 s
   (`app_window.KEYRING_GRACE`), then shows the keyring's page
   (`app_window.KEYRING`): answer the prompt, or why the keyring can't be
-  used, with its fix and Try Again. It goes on by itself once the keyring
-  opens; after Connect that is the connect screen, and the student presses
-  Connect again. The clean-up at launch (`student.clean_up`) reads the
+  used, with its fix and Try Again. The prompt names no app and covers that
+  page, so the connect screen says before the press, on Linux only, that the
+  computer may ask for a keyring password, why, and that it may be a new one
+  (KAN-860). The window goes on by itself once the keyring
+  opens: after Connect in Browser or Create one, the browser opens with no
+  second press, and the connect screen comes back at its wait for it
+  (`Bridge._go_on_opened`, `sign_in_page(waiting)`; KAN-860). A keyring
+  nobody pressed for, at launch, opens no browser. The clean-up at launch (`student.clean_up`) reads the
   secrets, so it waits for the keyring too. `docs/linux_desktop.md` (L2)
   has the steps for Hyprland and Sway.
 - **No test reaches the system's keychain.** `tests/conftest.py` puts
@@ -456,7 +461,10 @@ general job-site password.
     it (`accounts.NO_GENERAL`), and nothing is saved. The app's Start runs
     nothing until it is set (`AccountsTab.unready`, `Bridge.start`; links
     sent in wait, and the window says why, round 13 of the review), and
-    Application Info marks its part "Required". A keychain that can't be
+    Application Info marks its part "Required". The student learns it
+    before the first start (KAN-860): the setup's last screen and the Queue
+    say it (`Bridge.status`'s `unready`), each with a Set Password button
+    that opens the field, as the refusal has. A keychain that can't be
     read at Start stops no run: a sign-in that needs it says why. The
     same password then goes to every new account, so a site that leaks
     one leaks it for each site made with it; Job-Site Accounts changes

@@ -242,7 +242,8 @@ app      ──POST /apply-app/session {code, verifier}──▶ FastAPI
   can't stop a phisher who starts the sign-in with their own challenge,
   sends a signed-in student the page's link and asks for "the code to
   verify your account": the phisher holds the verifier. So the page opens
-  the app's link by itself, and its Open WorkIt for Mac button opens
+  the app's link by itself, and its Open WorkIt for Mac button (Open
+  WorkIt for Linux in a Linux browser, `frontend/src/lib/app-name.ts`) opens
   it again with no `href`: nothing on screen to copy or send. Only for
   WorkIt's admins (`WORKIT_ADMINS`; the API answers `paste`) the page
   shows the code with Copy Code, for a Developer checkout where the

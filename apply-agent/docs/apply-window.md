@@ -165,6 +165,9 @@ docstring first.
   - The page's `overscroll-behavior-y` is `auto` on `html`
     (`window/src/main.tsx`): with base.css's `none`, WebKitGTK never
     scrolls the page with the mouse wheel.
+  - The page says "this computer" and "your keyring" where the Mac's says
+    "this Mac" and "your Keychain" (`window/src/os.ts`, KAN-860). The Privacy
+    Notice and the EULA still name the Mac: legal text, which the team words.
   - `keep_wakeup` sets the signals' wakeup descriptor again once GTK's loop
     runs. PyGObject's loop takes it as it starts, and `kill` and Ctrl-C then
     did nothing. Test: `tests/test_each_os.py`.
@@ -249,7 +252,8 @@ docstring first.
   merges.
 
   Connect in Browser calls `Bridge.sign_in`, which on Linux first opens the
-  keyring and shows its page while it isn't open (`docs/sign-in.md`), then
+  keyring and shows its page while it isn't open, then goes on by itself
+  (`docs/sign-in.md`), then
   readies the helper
   that takes the page's `workit-auto-apply://` link (`sign_in_link.ready`,
   then `clear` to forget an old link), then opens WorkIt's page. Create one
@@ -472,21 +476,27 @@ docstring first.
   `FirstRun.state`'s `developer` stage, where it is the Developer mode
   switch the student turns on, and its `check` stage, the piece with a
   check (a browser icon at the start read as no extension at all); the
-  left shows only what to do now, by `stage`, and one waiting line; the
-  setup's own lines (paths, timings) show under "Show details" only when
+  left shows only what to do now, by `stage`, and one waiting line, which
+  says how long the wait is (Chrome saves a click after about 10 s). Words
+  about "the Chrome that opened" wait for it: till then the stage is
+  `opening` (`FirstRun.stage` reads the setup's `OPENING` and `NOW` lines).
+  The setup's own lines (paths, timings) show under "Show details" only when
   the setup failed or waits on Try Again. On the folder stage the two ways to add the
   folder are two rows of the app's icon-row pattern with an "or" between
   them, never numbered (they are alternatives, not steps): drag it from the
   Finder window the setup opened ("folder window" off the Mac), or Load
-  unpacked and paste its path (on Linux after Home and Ctrl+L, KAN-1094). The
-  path shows `~` for the home folder and breaks only after a slash, with an
+  unpacked and paste its path (on Linux after Home and Ctrl+L, KAN-1094, and on to the
+  picker's Select or Open). Linux offers the drag only once a file manager
+  did open the folder (`seed_setup.REVEALED`). The path shows `~` for the home folder and breaks only after a slash, with an
   icon-only Copy at its end that turns to a check (2026-11-30, the user's
   review: as one sentence with an "Or" they read as one long instruction,
   and boxed "Option 1/2" cards with a text Copy button read as heavy). The window is no secure page, so Copy goes through a text
   box and `execCommand`, as `live.tsx`'s copy does.
   The page asks `first_run` every
-  1.5 s and calls `go_on` once the step is `ready`, showing "You're all set"
-  till the Apply window loads. There is no mock: check either screen in
+  1.5 s. Once the step is `ready` it says "You're all set" and what to do
+  next, and Open Auto Apply calls `go_on`: when it went on by itself, the
+  words showed for no time and a student couldn't tell that the setup was
+  done (KAN-860). There is no mock: check either screen in
   the real window (`uv run apply app`), signed out for the connect screen.
 - A run is `student.Runs.run` in a thread of the bridge's: one at a time,
   its own `Dashboard(serve=False)` shown while it goes, the queue's again
@@ -850,7 +860,16 @@ for a student, not from `dashboard_page.py`.
   "Needs you" lists every to-do in one row each, forms ready to submit first, with what it asks and how long it has waited
   ("Ready to submit · 12 min", from the tile's `since` or the item's `at`);
   a row jumps to its card. Below it, "Still working on" lists only the jobs WorkIt is filling
-  or checking, so no job shows twice. A job WorkIt hasn't counted the
+  or checking, so no job shows twice. **A job is in view from Start to its end**
+  (KAN-860): it is "Starting…" till its tile names it (the run's `starting`,
+  which `Bridge._run` sets before the window loads the run's board, so that
+  board opens on the Queue and never on the Jobs page for a moment),
+  and one whose questions are all answered is in work, with "Putting your
+  answer on the form" (`PUTTING`), till Apply says how each answer went (the
+  tile's `putting`; `held-forms.md`, "An answer on its way onto the form").
+  The heading says all is done only when `view.inWork` is false: no job
+  fills, starts or waits to. A NixOS student's run read "Every application is
+  done" for 47 s over a form that was taking their answer. A job WorkIt hasn't counted the
   questions of yet (Apply counts them when a fill pauses or ends) or is
   checking has a bar that moves (`bar`), never a made-up share. Each one's
   Watch opens its form's live view.
@@ -880,6 +899,14 @@ for a student, not from `dashboard_page.py`.
   page), a captcha's Chrome only. The Queue tab's pictures open it too; a captcha's
   opens to say so, with Open in Chrome. `_InProcess` gives `/input` the window's Origin: without it
   every press was refused in the app's window (2026-11-15 to 2026-11-29).
+  **What it says is `view.liveSays`'s** (KAN-860): a form that waits for an
+  answer, a sign-in or a code says so, with the button that leads to its
+  to-do; "Click and type in the form" only over a picture; and after 5 s with
+  none, that it can't be shown, with Open in Chrome on a held form. No key
+  goes to a form with no picture. Off the Mac the pictures are Chrome's own
+  (the worker extension's screencast, then `captureVisibleTab`), and Chrome
+  draws none of a window the desktop doesn't show (Linux: `linux_desktop.md`,
+  L10).
   **A form's tab comes forward before it takes a press** (`front`): a plain
   Worker that holds a form and fills the next has both as tabs, and only the
   one that shows has new frames. A press on an old picture would land on
@@ -1029,7 +1056,8 @@ for a student, not from `dashboard_page.py`.
     step's name and dot say its state: upcoming, the bare verb on a
     hollow grey dot, and a queued job (on WorkIt or in the run) is all
     three, since a clock for the run's turns and a starting spinner meant
-    nothing to the student; **a hold is always on Fill**, in the hold
+    nothing to the student (a job just started says "Starting…" under its
+    company, for it has lost its button: KAN-860); **a hold is always on Fill**, in the hold
     button's amber (`warning-button`) with an ink "!", so the dot and the
     button are one colour as Review's green is, whatever holds the form (a
     question, a captcha, a sign-in, a field to check, a code), since it
@@ -1085,14 +1113,15 @@ for a student, not from `dashboard_page.py`.
     `acts.tsx` and the stage's `opens`), so one job's button looks the
     same on both pages; a run that didn't go through offers a bordered
     See Why there. The
-    groups come most urgent first (Needs You, Ready to Submit, Filling,
-    Queued, Posting Closed). **Why, in one day of reviews:** four small
+    groups come most urgent first (Needs You, Ready to Submit, Didn't Go
+    Through, Filling, Queued, Posting Closed). **Why, in one day of reviews:** four small
     cards across, each group on its own row, left most of the width empty
     and the picture too small to read; then one wide card a row was
     "abnormally large" (the user's words); then two a row, the picture
     beside the text, read as too rectangular. A grey line under the steps
     ("Needs your OK · just now") said the step again; the steps alone say
-    it. One list with no groups was hard to scan, so the groups came back
+    it, and a line shows only for what no step says: why a job didn't go
+    through, and a wait for WorkIt's AI. One list with no groups was hard to scan, so the groups came back
     as List View's headings. A held form's card had
     two buttons to two places (Fix here on its picture and the to-do's
     button). The role was cut ("Software Engineer Intern,…"), and the
@@ -1106,7 +1135,10 @@ for a student, not from `dashboard_page.py`.
     skeletons hold the place.
   - **Notices** over the toolbar are the website's amber notice
     (`ui.Notice`): today's use at the Usage cap (`AI_UP`), why a run couldn't
-    start (`status.said`; Chrome missing is `ChromeNotice`, the same look
+    start, or which of its jobs didn't go through and why once it is over
+    (`status.said`, from `Dashboard.unsent`: the idle board that follows a
+    run lists none of them, so a run whose jobs all failed ended with no
+    word, 2026-12-22; Chrome missing is `ChromeNotice`, the same look
     with Download Chrome), "N applications didn't go through." with See Why
     (the to-do page's list), and a queue WorkIt didn't answer. On Linux,
     the same notice is on top of every page when the app is to be updated
@@ -1127,7 +1159,7 @@ for a student, not from `dashboard_page.py`.
        dialog) is missing: the window reads no saved jobs yet.
     2. **Status groups:** the website has In Progress, Queued and Posting
        Closed; the window splits In Progress into Needs You, Ready to
-       Submit and Filling, in the groups, the Status filter and its chips.
+       Submit, Didn't Go Through and Filling, in the groups, the Status filter and its chips.
     3. **The Resume cell:** the website's View (the preview) and Choose
        Resume (the picker); the window names the resume, else "Picked at
        Start", since it has no preview or picker.
@@ -1472,7 +1504,9 @@ for a student, not from `dashboard_page.py`.
     Workplace, Role and Location, each at the row width it needs, measured
     in the window's type with room for Clear. The row stays one line, and
     All Filters still has every facet. A longer label moves the widths. The
-    smallest window (900 px) shows all four.
+    smallest window (900 px) shows all four; Linux's goes to 320 px
+    (`linux_window.smallest_width`), which shows Sort alone, and All
+    Filters, an icon there, has the rest.
   - **A job in more than one place shows the first, then "+2 more"**
     (`Places`, 2026-11-30). A rest of the mouse on it, a press or Enter
     opens every place in a small list; a press outside or Escape closes it.
@@ -1522,11 +1556,24 @@ for a student, not from `dashboard_page.py`.
   application's essay only (`reuse`).
 - **What we filled** (the Submit and Check cards, `filledIn`): every
   answer the form was filled with, from the tile's `answers`
-  (`worker._Planned.listed`). **Only the answers, never where each came
+  (`worker._Planned.listed`), the student's own in the window or on the
+  held form too once it is on the form (`worker.with_answer`). **Only the answers, never where each came
   from** (the user's call, 2026-12-16): a "Your profile" line under each
-  told the student nothing to act on. The ones worth a glance come first,
-  in groups named for what they are, in this order: Written answers (what
-  WorkIt wrote), Work authorization, Demographics, Education, Pay, Files
+  told the student nothing to act on. **But an answer that can end an
+  application says its source** (`sourceOf`, KAN-860): a "No" to "Are you
+  able to work from our office?" was behind "Show the other 7 answers",
+  and nothing said the student's profile never gave it. These are the
+  topics `legal` and `work`, told by the fact the engine's rule answers
+  the question from (`fill_engine.asks_for`: `logistics.*`,
+  `work_authorization.*`), not by a list of words here. `guessed` is an
+  answer whose fact the profile lacks: the engine answers an optional
+  Yes/No of that kind No. A question the engine has a rule for but no
+  fact ("Are you based in this city?") has no such topic. The ones worth a glance come first,
+  in groups named for what they are, in this order: Not filled by WorkIt (a
+  value the form put in itself or the student typed during the fill, which
+  is the one source the list names, so nothing the form sends goes unsaid:
+  `held-forms.md`, KAN-860), Written answers (what WorkIt wrote), Work authorization,
+  Location and availability, Demographics, Education, Pay, Files
   (`worker.topic`); the rest are behind "Show the other N answers", as
   Other answers. Each group is a list with hairlines, never a box per
   answer: the question in `ink-meta`, the answer beside it in `ink` at
@@ -1591,12 +1638,32 @@ for a student, not from `dashboard_page.py`.
   also had notices for written questions waiting and for closed postings
   in the queue; they are not here, since `Bridge.queue` lists only open
   postings and counts no questions.
+- **The general job-site password missing** (`passwordMissing`,
+  `PasswordNotice`, KAN-860) is the other notice with a button: Set Password
+  opens Application Info on Job-Site Sign-Up, on the Queue (said there
+  before any start) and beside a refusal on Find jobs. It opens the window's own page
+  even where the website's is shown, whose Application Info has no such
+  field. A line that names a place in the window gets a button to it.
+- **A narrow window, Linux's only** (KAN-860). A tiling desktop gives the
+  window a half or a third of a screen and the app cannot refuse, so its
+  smallest width there is 320 px, and 900 px on a Mac and Windows
+  (`linux_window.smallest_width`): held wider than its tile, GTK cut the
+  page's right side off, with the setup's Copy, Start applying, All Filters
+  and the account menu, and no scroll reached them. Below 768 px the rail is the website's sheet, behind the bar's Open
+  Menu, with Mode and Usage at its foot; the sign-in and first run drop their
+  picture. Below 34rem of page (`@min-[34rem]`, the page's width
+  and not the window's, so 900 px never meets it) a row stacks: its button
+  goes under its words, full width on the Queue, and a table puts a second
+  column's words under the first. Nothing a student needs may depend on
+  more than 320 px: a new fixed width or a row of buttons is checked there
+  (`test_app_window_page.py`, which CI does not run).
 - **Empty and waiting states.** Start shows a one-time, dismissible "How
   it works" strip (remembered in the page's local storage only). When
   nothing is left to do, the home page says how many applications this
   run submitted (`submittedLine`, not the student's earlier ones from
   WorkIt) with a link to Applied. Watch's blank screen says "It can take a
-  minute the first time."
+  minute the first time.", and after 5 s (`SCREEN_LATE_MS`) that WorkIt
+  can't show a picture of this form (the live view, above).
 - **The Approve card stays (decided, stories 16 and 17)**,
   though no Hold reaches a Student run yet: a rehearsal maps Held to ready.
 - **Didn't go through (KAN-873).** A failed or skipped job (not eligible,
@@ -1605,16 +1672,37 @@ for a student, not from `dashboard_page.py`.
   developer words). Try again shows only where Apply still holds the
   job's page (the tile's `again`, `askable` or `refill`): it posts
   `/fill-again` for that tile, and the job moves back to "Still working
-  on" as the form fills anew. A job whose Worker moved on, one never
+  on" at once, with "Trying again…" (the tile's `trying`, till its next
+  status; the old failure stayed some 4 s, KAN-860), then as the form
+  fills anew. A job whose Worker moved on, one never
   opened (already applied) and one paused have none. Every row says what
   to do (`stopOf`, `stopActions`): a closed posting ("This job was taken
   down. Nothing to do.") and an already applied one ("You already
-  applied. Nothing to do.") offer nothing; any other failure reads "We
-  couldn't finish filling this one." and never shows the raw error (a
-  timeout, `PortTimeoutError: ...`), with Try again, "Open the form and
+  applied. Nothing to do.") offer nothing; any other failure says
+  three things (`view.failedWords`, KAN-860): that WorkIt couldn't finish
+  filling it, what stopped it, and "Nothing was sent." (never that, over a
+  form whose Submit was pressed and not confirmed: `maybe_sent`). What
+  stopped it is `dashboard.CAUSES`' plain words, the one place they are
+  written, or nothing when Apply knows no plain cause; the raw error (a
+  timeout, `PortTimeoutError: ...`, a host and its 503) is never shown. An
+  exception of Apply's own counts as raw though its name doesn't end in
+  Error (`RAW_ERROR`): "Unreachable: api.…: 503" named a host. WorkIt's own
+  trouble is said as WorkIt's, never as the page's, with "Try again in a
+  few minutes." "We couldn't finish filling this one." alone, until then,
+  left a student whose form a busy AI had stopped to guess why, and whether
+  it was sent. The row has Try again, "Open the form and
   finish it yourself" while its page is held, and "Apply on the company's
   site", which calls `Bridge.open_posting` (opens only a posting this run
-  lists, in the student's own browser).
+  lists, in the student's own browser). The page's box has an amber warning
+  sign, never the green tick, while any job is in that list. **The Queue
+  keeps such a job** in a group of its own, Didn't Go Through, with the
+  same reason and See Why (`inProgress`'s `stopped`): left out, a run whose
+  one job failed showed "Nothing Queued Yet", as if the job were gone.
+- **A form that waits for WorkIt's AI says so** (`stuck.ai_waits`, the
+  tile's `ai_wait`, `words.aiWait`; KAN-860): `ask_model.BUSY_WAITS` adds up
+  to more than a minute, in which the window said only "Filling". The line
+  is on its row in the Queue and under "Still working on", and goes as the
+  call ends, however it ends.
 - **Usage (KAN-837).** At the rail's foot under Mode, on every page
   (`app.tsx`'s `UsageMeter`; the user's calls: in the top bar from
   2026-12-01, since it matters on every page and at each page's foot it was

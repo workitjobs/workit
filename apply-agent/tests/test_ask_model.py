@@ -1,12 +1,14 @@
 """apply.ask_model: `ask` on hosted models (KAN-723), against a fake HTTPS post; no test reaches a provider."""
 
+import contextlib
 import json
 import urllib.error
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fakes import RecordingBoard
 
-from apply import ask_model, doctor, workit
+from apply import ask_model, doctor, stuck, workit
 from apply.adapters import AIModelError, SetupError, UsageLimitHit, UsageReading, lean
 from apply.ask_model import PROVIDERS, Endpoint, HostedAsk, live_claude, strict
 from apply.keychain import InMemoryKeychain
@@ -353,6 +355,25 @@ def test_workit_busy_or_down_is_asked_again_and_a_misfit_is_not():
     with pytest.raises(AIModelError):
         asks.ask_kind("probe.typical", {})
     assert slept == []
+
+
+def test_the_tile_says_it_waits_for_workits_ai_until_the_call_ends():
+    """Fault: a minute and more of waits for a busy AI showed only "Filling"; or the line stays once the AI answered or
+    the form failed (KAN-860)."""
+    busy, down = workit.Unreachable("api.workitjobs.ai: 503", 503), workit.Unreachable("api.workitjobs.ai: timed out")
+    for replies, ends in (((busy, down, {"answer": {"a": 1}}), None), ((busy,) * 4, AIModelError)):
+        board, seen = RecordingBoard(), []
+        fake = FakeWorkIt(*replies)
+        asks = ask_model.WorkItAsk(_NoClaude(), fake, lambda s, board=board, seen=seen: seen.append(
+            board.captions[0]["ai_wait"]))
+        with stuck.watching(board, 0), contextlib.nullcontext() if ends is None else pytest.raises(ends):
+            asks.ask_kind("probe.typical", {})
+        assert seen == (["busy", "unreachable"] if ends is None else ["busy"] * 3)
+        assert board.captions[0]["ai_wait"] == ""
+    board = RecordingBoard()
+    with stuck.watching(board, 0):
+        ask_model.WorkItAsk(_NoClaude(), FakeWorkIt({"answer": {}})).ask_kind("probe.typical", {})
+    assert "ai_wait" not in board.captions.get(0, {})  # a call that never waits says nothing
 
 
 @pytest.mark.parametrize(("refusal", "raised"), [
