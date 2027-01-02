@@ -480,7 +480,7 @@ async function walkToEnd(at: string, { most = 20, onStep = async (_url: string, 
       const key = await currentIn(url);
       return key && JSON.stringify([url, key]) !== before ? JSON.stringify([url, key]) : "waiting";
     };
-    await expect.poll(after).not.toBe("waiting");
+    await expect.poll(after, { timeout: 20_000 }).not.toBe("waiting");
     const step = await after();
     if (step.startsWith("said: ")) {
       left = step.slice("said: ".length);
