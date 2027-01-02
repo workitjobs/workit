@@ -117,6 +117,7 @@ from apply.worker import (
     page_html,
     sent_files,
     sent_folder,
+    with_answer,
 )
 
 if TYPE_CHECKING:  # developer modules (apply.build): for their types only
@@ -273,6 +274,7 @@ class Rehearsed:
     # on its own step once, through the window's in-place fill, and lists it as left blank till then.
     left_behind: tuple[tuple[str, object], ...] = ()
     no_ai: bool = False  # AI was refused at the usage limit: it wrote or checked none of this form, or only some
+    listed: tuple[dict, ...] = ()  # each answer on the form, as the window's What we filled lists it (_Planned.listed)
     overridden: str = ""  # the student's reason to send it past the Pre-submit review's holds (Send anyway)
 
     def holding(self) -> str:
@@ -1345,6 +1347,7 @@ def _rehearse(url: str, site: "_Kept", adapters: Adapters, profile: ApplicantPro
     rehearsed.files = list(files)
     rehearsed.history = tuple(history)
     rehearsed.form = result.regenerable
+    rehearsed.listed = tuple(result.listed)
     # Every outcome has its Record, one that stopped before any form was filled too: what the page showed.
     # A page gone by now (a shutdown closed it) shows nothing: what a pause saw stands instead.
     filled = result.filled
@@ -1540,8 +1543,9 @@ def _filled_in(page, field: str, asked: list[str], answer: "str | Path", adapter
     done.missing = tuple(q for q in done.missing if q not in asked)
     done.filled += 1
     _record_again(done, field, answer, adapters)
+    done.listed = with_answer(done.listed, done.questions, field, answer)
     adapters.board.update(n, status=done.outcome, filled=done.filled, missing=list(done.missing), files=done.files,
-                          line=done.line(), why=one_line(done.why))
+                          answers=list(done.listed), line=done.line(), why=one_line(done.why))
     # After the tile says so: told first, the window had a moment with the answer neither on its way nor on the form.
     getattr(adapters.board, "filled", lambda n, asked: None)(n, asked)
     try:

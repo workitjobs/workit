@@ -590,9 +590,12 @@ test("what we filled groups the answers worth a glance first, in their order, th
     { question: "Sponsorship?", answer: "No", from: "profile", kind: "select", topic: "legal" },
     { question: "Heard from?", answer: "WorkIt", from: "saved", kind: "select", topic: "" },
     { question: "Veteran?", answer: "No", from: "profile", kind: "select", topic: "eeo" },
+    // Fault: a value the form put in itself read as one of WorkIt's answers, or sat behind "Show the other" (KAN-860).
+    { question: "Other website", answer: "https://sam.example", from: "form", kind: "text", topic: "" },
   ];
   const { look, rest } = filledIn(job({ tone: "ready", answers }));
   assert.deepEqual(look.map((g) => [g.name, g.rows.map((r) => r.question)]), [
+    ["Not filled by WorkIt", ["Other website"]],
     ["Written answers", ["Why us?"]],
     ["Work authorization", ["Sponsorship?"]],
     ["Demographics", ["Gender", "Veteran?"]],

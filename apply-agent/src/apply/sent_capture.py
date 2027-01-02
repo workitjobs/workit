@@ -17,6 +17,7 @@ import json
 from apply.model import Question
 from apply.on_page import FIELD
 from apply.records import SECRET
+from apply.verify import PLACEHOLDER
 
 BINDING = "__applySentFields"
 MOST = 1_000_000  # characters a press may hand over: far past 300 answers of a page; a page's own call past it is dropped
@@ -51,6 +52,30 @@ LISTEN = """(questions) => {
   }
   addEventListener('click', window.__applySentListener, true);
 }""".replace("@READ@", READ).replace("@BINDING@", BINDING)
+
+
+# READ, of only the fields the page holds under their own id or name: one found by its label's words alone may be
+# another question's, which is no proof that this one holds a value.
+READ_NAMED = """(questions) => (@READ@)(questions.filter(([name]) => name
+  && (document.getElementById(name) || document.getElementsByName(name).length)))""".replace("@READ@", READ)
+
+
+def not_ours(page, questions: list[Question], answers: dict) -> dict[str, str]:
+    """What the form shows in each field Apply gave no answer (`answers`), by name: a value the job system put there
+    itself, as Lever does from the resume it reads, or the student typed during the fill. The engine reads back only
+    what it filled, so nothing else sees one. Never a secret, a blank or a list's placeholder."""
+    asked = [q for q in questions if q.name not in answers and not (SECRET.search(q.label) or SECRET.search(q.name))]
+    names, seen = {q.name for q in asked}, {}
+    for frame in _frames(page) if asked else []:
+        try:
+            got = frame.evaluate(READ_NAMED, [[q.name, q.label] for q in asked])
+        except Exception:
+            continue
+        for pair in got if isinstance(got, list) else []:
+            if isinstance(pair, list) and len(pair) == 2 and pair[0] in names and isinstance(pair[1], str) \
+                    and pair[1].strip() and not PLACEHOLDER.match(pair[1]):
+                seen[pair[0]] = pair[1].strip().replace("C:\\fakepath\\", "")[:20000]
+    return seen
 
 
 class Capture:

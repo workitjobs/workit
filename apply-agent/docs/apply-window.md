@@ -1535,11 +1535,14 @@ for a student, not from `dashboard_page.py`.
   application's essay only (`reuse`).
 - **What we filled** (the Submit and Check cards, `filledIn`): every
   answer the form was filled with, from the tile's `answers`
-  (`worker._Planned.listed`). **Only the answers, never where each came
+  (`worker._Planned.listed`), the student's own in the window or on the
+  held form too once it is on the form (`worker.with_answer`). **Only the answers, never where each came
   from** (the user's call, 2026-12-16): a "Your profile" line under each
   told the student nothing to act on. The ones worth a glance come first,
-  in groups named for what they are, in this order: Written answers (what
-  WorkIt wrote), Work authorization, Demographics, Education, Pay, Files
+  in groups named for what they are, in this order: Not filled by WorkIt (a
+  value the form put in itself or the student typed during the fill, which
+  is the one source the list names, so nothing the form sends goes unsaid:
+  `held-forms.md`, KAN-860), Written answers (what WorkIt wrote), Work authorization, Demographics, Education, Pay, Files
   (`worker.topic`); the rest are behind "Show the other N answers", as
   Other answers. Each group is a list with hairlines, never a box per
   answer: the question in `ink-meta`, the answer beside it in `ink` at

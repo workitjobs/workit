@@ -35,6 +35,17 @@ reads: it does not click, type or submit.
   section read back with more entries than the plan gave it (JPMorgan's
   Oracle kept a Princeton entry the profile doesn't list), and an employer
   field of a work entry Apply didn't fill that names no job on file.
+  **A value Apply did not put there holds** (`sent_capture.not_ours`,
+  `verify._not_ours`, KAN-860). The engine reads back only the fields it
+  filled, so a value the job system put in a field Apply left blank
+  (Lever reads the resume and fills "Other website") was seen by
+  nothing: the form was Verified, with a note that the field was blank.
+  After the fill, each field with no answer is read once more, and only
+  where the page holds it under its own id or name: one found by its
+  label's words may be another question's. On a form of steps that reads
+  the last step alone. The value is in the Record and in What we filled,
+  marked, and never goes to the Pre-submit review's model. A Missing
+  fact and a box that is the student's to tick or sign get no such flag.
   The engine reads Greenhouse's location from the form's own state, not
   from the text of its box. A place that the box shows but that the form
   does not hold reads back blank, so the read-back flags it. Submit

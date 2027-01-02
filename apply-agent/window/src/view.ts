@@ -349,11 +349,14 @@ export function aiReview(s: Shown): string | undefined {
 export const AI_OFF = "Filled while WorkIt AI was off. Check these answers.";
 export const submitNotes = (s: Shown) => [s.no_ai && AI_OFF, aiReview(s)].filter((line): line is string => !!line);
 
-// Why an answer is worth a glance before Submit, most first, each the name of its group: what WorkIt wrote, then work
+// Why an answer is worth a glance before Submit, most first, each the name of its group: a value the form holds that
+// WorkIt never put there (Lever fills some from the resume it reads: KAN-860), what WorkIt wrote, then work
 // authorization and sponsorship, demographics, school and graduation, pay, and the files attached. A wrong one of these
 // is what an employer reads first; the rest (a name, a phone number) comes straight from the student's profile. A name
-// says what the answers are, never where they came from (the user's call, 2026-12-16).
+// says what the answers are, never where they came from (the user's call, 2026-12-16), but for the first: no one showed
+// the student that value.
 const GLANCE: [(a: Filled) => boolean, string][] = [
+  [(a) => a.from === "form", "Not filled by WorkIt"],
   [(a) => a.from === "written", "Written answers"],
   [(a) => a.topic === "legal", "Work authorization"],
   [(a) => a.topic === "eeo", "Demographics"],

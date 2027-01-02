@@ -11,7 +11,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from apply.model import Question
-from apply.sent_capture import Capture
+from apply.sent_capture import Capture, not_ours
 
 STEP_ONE = """<form onsubmit="return false">
 <label for="first_name">First Name</label><input id="first_name" value="Sam">
@@ -136,3 +136,17 @@ def test_a_plain_workers_held_form_keeps_each_press_too(plain_page):
 
     assert {k: captured.values.get(k) for k in ("first_name", "why", "email")} == {
         "first_name": "Samuel", "why": "I rode their trains every day.", "email": "sam@example.com"}
+
+
+def test_a_value_the_page_put_in_an_unanswered_field_is_read_by_the_fields_own_name(page):
+    """Fault: Lever's own "Other website" is read by nothing; or a field the page holds under no such name is given the
+    value of another one its label's words happen to find (KAN-860)."""
+    page.set_content("""<form><label>Full name <input name="name" value="Sam"></label>
+    <label>Other website <input name="urls[Other]" value="https://sam.example"></label>
+    <label>GitHub URL <input name="urls[GitHub]"></label>
+    <label>School <select name="school"><option value="0">Select...</option><option>Acme</option></select></label>
+    <label>Pronouns <input name="p" value="they/them"></label></form>""")
+    asked = [Question("name", "Full name", "text"), Question("urls[Other]", "Other website", "text"),
+             Question("urls[GitHub]", "GitHub URL", "text"), Question("school", "School", "select"),
+             Question("elsewhere", "Pronouns", "text")]
+    assert not_ours(page, asked, {"name": "Sam"}) == {"urls[Other]": "https://sam.example"}
