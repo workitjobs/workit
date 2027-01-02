@@ -29,6 +29,7 @@ from apply import (
     cover_letter,
     description,
     fill_engine,
+    plan_sources,
     private,
     probe,
     sameness,
@@ -111,11 +112,19 @@ class Plan:
     slots: tuple[Backed, ...] = ()  # the slots of its type the sources back, in the guide's order
     asks: tuple[str, ...] = ()  # for each required slot no line backs, the question for Lisul (ASK opens each)
     closest: bool = False  # written from the closest facts its backed slots hold, its unbacked ones never asked
+    question_driven: bool = False
+    missing: tuple[str, ...] = ()  # v3: the parts no line backs, which the writer of a partly backed essay is told
+
+    @property
+    def least(self) -> int:
+        """Characters a quote needs. V3 cites whole lines by ID, and "Languages: Yoruba." is a whole fact."""
+        return 1 if self.question_driven else QUOTED
 
     def shown(self) -> dict:
         return {"type": self.type, "parts": list(self.parts), "story": self.story,
                 "company_fact": self.company_fact, "angle": self.angle,
-                "slots": {b.slot: list(b.quotes) for b in self.slots}}
+                "slots": {b.slot: list(b.quotes) for b in self.slots},
+                **({"no_evidence": list(self.missing)} if self.missing else {})}
 
 
 @dataclass(frozen=True)
@@ -397,11 +406,11 @@ def plan(claude: Claude, posting: Posting, essays: list[Question], profile: Appl
     angles = {key: list(found.angles) for key, q in keys.items() if (found := (typical or {}).get(q)) and found.angles}
     led = {kind: stories for kind, stories in sameness.Ledger().led(posting.company).items()
            if kind in classified.values()}
-    held = "\n".join([sources(profile, company, types=answering.load(), employer=posting.company),
+    held = "\n".join([sources(profile, company, types=answering.load(), employer=posting.company, bank=bank),
                       description.block(posting, posting_text, essays),
                       json.dumps(shown or {}, ensure_ascii=False)])
     plans = _fact_quoted(_ask_plan(claude, posting, keys, classified, profile, company, posting_text, shown or {},
-                                   mapped=mapped, angles=angles, led=led, redo=redo), company, held)
+                                   mapped=mapped, angles=angles, led=led, redo=redo, bank=bank), company, held)
     # One plan call (KAN-774): a second one cost 8,700 tokens a form and still failed often. Code drops what fails.
     for key, fields in check_plan(plans, company, bank, mapped, held).items():
         plans[key] = replace(plans[key], **{field: _DROPPED[field](keys[key])
@@ -415,11 +424,19 @@ FACT_SLOT = "company-fact"  # the slot that holds the Company brief fact a plan 
 
 def _fact_quoted(plans: dict[str, Plan], company: str, held: str) -> dict[str, Plan]:
     """`plans` with each company-fact slot that no quote backs quoted from the brief line its plan's company_fact
-    names: the model chose the fact but didn't copy its line (gpt-oss and Gemini, KAN-723, 2026-11-10)."""
+    names: the model chose the fact but didn't copy its line (gpt-oss and Gemini, KAN-723, 2026-11-10). A
+    question-driven plan has no such slot: there it backs the one employer request no line backs. With two, or with
+    the fact already cited for another request, which one it answers would be a guess."""
     text = _quotable(held)
 
     def quoted(p: Plan) -> Plan:
         line = named_fact(p.company_fact, company)
+        if p.question_driven:
+            bare = [b for b in p.slots if plan_sources.is_employers(b.slot) and not b.quotes]
+            cited = any(line in quote for b in p.slots for quote in b.quotes)
+            if not line or cited or len(bare) != 1 or answering.load()[p.type].company_link == "never":
+                return p
+            return replace(p, slots=tuple(replace(b, quotes=(line,)) if b is bare[0] else b for b in p.slots))
         if not line or FACT_SLOT not in {s.name for s in answering.load()[p.type].slots}:
             return p
         given = next((b for b in p.slots if b.slot == FACT_SLOT), None)
@@ -475,15 +492,21 @@ def check_plan(plans: Mapping[str, Plan], company: str, bank: str,
     return failed
 
 
+def _requirements(p: Plan) -> tuple[answering.Slot, ...]:
+    if p.question_driven:
+        return tuple(answering.Slot(b.slot, True, b.slot) for b in p.slots)
+    return answering.load()[p.type].slots
+
+
 def _slot_failures(p: Plan, held: str) -> list[str]:
     """Each quote of `p`'s slots that `held` doesn't hold, and each required
     slot of its type (or asked slot it gives) that no quote backs."""
-    text, guide = _quotable(held), {s.name: s for s in answering.load()[p.type].slots}
+    text, guide = _quotable(held), {s.name: s for s in _requirements(p)}
     given = {b.slot: b for b in p.slots if b.slot in guide}
     wrong = [f"{b.slot}: {q!r} is not word for word in the sources" for b in given.values() for q in b.quotes
-             if not _holds(text, q)]
+             if not _holds(text, q, p.least)]
     bare = [f"{name}: no quote backs it" for name, slot in guide.items()
-            if (slot.required is True or name in given and slot.required) and not _backers(given.get(name), text)]
+            if (slot.required is True or name in given and slot.required) and not _backers(given.get(name), text, p.least)]
     return wrong + bare
 
 
@@ -494,30 +517,34 @@ def _backed(p: Plan, held: str, profile: ApplicantProfile | None = None, employe
     answer to (apply.asking.known: a link, a fact Lisul gave before) is
     never asked: what it holds backs the slot instead. A `nearest` question (closest), or one some quote
     backs, asks nothing: it is written from the slots its quotes back (`closest`)."""
-    text, guide = _quotable(held), answering.load()[p.type].slots
+    text, guide = _quotable(held), _requirements(p)
     given = {b.slot: b for b in p.slots}
     wanted = lambda s: s.required is True or s.required and s.name in given
     asked = {s.name: ASK + (b.ask if (b := given.get(s.name)) and getattr(b, "ask", "") else f"{s.holds}?")
-             for s in guide if wanted(s) and not _backers(given.get(s.name), text)}
+             for s in guide if wanted(s) and not _backers(given.get(s.name), text, p.least)}
     found = {name: facts for name, ask in asked.items() if profile and (facts := asking.known(ask, profile, employer=employer))}
     slots = tuple(Backed(s.name, quotes) for s in guide
-                  if (quotes := _backers(given.get(s.name), text) or found.get(s.name, ())))
+                  if (quotes := _backers(given.get(s.name), text, p.least) or found.get(s.name, ())))
     asks = tuple(ask for name, ask in asked.items() if name not in found)
     # A story the sources tell in part is written from what they hold, never held for the rest (Lisul, 2026-11-27:
     # Veeva's "jobs or projects you had as a younger person" waited on FIRST swerve facts the bank roughly covers).
     # Only an essay no line backs at all asks him: there is nothing to write it from.
     close = bool(asks) and (nearest or bool(slots))
-    return replace(p, slots=slots, asks=() if close or nearest else asks, closest=close)
+    # A `nearest` question's answer is their pick among the closest facts, so its gaps are no reason to hold back.
+    gaps = tuple(plan_sources.request_of(name) for name in asked if name not in found)
+    return replace(p, slots=slots, asks=() if close or nearest else asks, closest=close,
+                   missing=gaps if p.question_driven and not nearest else ())
 
 
-def _backers(given: "Backed | None", text: str) -> tuple[str, ...]:
-    return tuple(q for q in given.quotes if _holds(text, q)) if given else ()
+def _backers(given: "Backed | None", text: str, least: int = QUOTED) -> tuple[str, ...]:
+    return tuple(q for q in given.quotes if _holds(text, q, least)) if given else ()
 
 
-def _holds(text: str, quote: str) -> bool:
-    """Whether the sources' quotable `text` holds `quote` word for word: the same words in the same order, whole."""
+def _holds(text: str, quote: str, least: int = QUOTED) -> bool:
+    """Whether the sources' quotable `text` holds `quote` word for word: the same words in the same order, whole,
+    and `least` characters of them."""
     quote = _quotable(quote)
-    return len(quote) >= QUOTED and f" {quote} " in f" {text} "
+    return len(quote) >= least and f" {quote} " in f" {text} "
 
 
 # Small numbers a model may spell out in a quote the sources give as digits ("every five minutes" for "every
@@ -567,15 +594,27 @@ def _ask_plan(claude: Claude, posting: Posting, keys: Mapping[str, Question], cl
               profile: ApplicantProfile, company: str, posting_text: str, shown: Mapping[str, object],
               mapped: Sequence[story_map.Entry] = (), angles: Mapping[str, list[str]] | None = None,
               led: Mapping[str, list[str]] | None = None,
-              redo: Mapping[Question, tuple[str, str]] | None = None) -> dict[str, Plan]:
+              redo: Mapping[Question, tuple[str, str]] | None = None, bank: str | None = None) -> dict[str, Plan]:
     # WorkIt's essays.plan kind (D5, KAN-723): its prompt, schema and guides are on the server.
-    data = {"sources": sources(profile, company, types=classified.values(), employer=posting.company),
+    if bank is None:
+        bank = story_bank(posting.company)
+    data = {"sources": sources(profile, company, types=classified.values(), employer=posting.company, bank=bank),
             "posting": description.block(posting, posting_text, list(keys.values())),
             "questions": {key: _sent(q, classified[key], closest(q, profile)) for key, q in keys.items()},
             "form_answers": {k[:2000]: v for k, v in shown.items()},
             "story_map": story_map.prompt_block(list(mapped)) if mapped else "", "typical": dict(angles or {}),
             "led_before": dict(led or {}), "redo": _redone(redo, keys)}
+    evidence = plan_sources.Evidence() if plan_sources.VERSION == 3 else None
+    if evidence:
+        evidence.prepare(data, bank, company)
     given = claude.ask_kind("essays.plan", data).get("plan") or {}
+    if evidence:
+        given = given if isinstance(given, dict) else {}
+        resolved = {}
+        for key, question in keys.items():
+            entry = evidence.requests(given.get(key), question.label, classified[key])
+            resolved[key] = replace(_plan(entry, classified[key], question), question_driven=True)
+        return resolved
     plans = {key: _plan(given.get(key), classified[key], keys[key]) for key in keys}
     # An episode id names its line: the writer sees the Story bank, never the map.
     return {key: replace(p, story=entry.anchor) if (entry := next((e for e in mapped if e.id == p.story), None)) else p
@@ -807,13 +846,13 @@ def picked(plans: Sequence[Plan], bank: str, company: str) -> tuple[str | None, 
     holds."""
     if not plans or any(not p.story and not any(b.quotes for b in p.slots) for p in plans):
         return None, company
-    quotes = [q for p in plans for b in p.slots for q in b.quotes]
+    quotes, least = [q for p in plans for b in p.slots for q in b.quotes], min(p.least for p in plans)
     stories = [_plain(p.story) for p in plans if p.story]
     # The text before the first "## " too: a Developer checkout's own bank may use other headings, or none.
     sections = re.split(r"(?m)^(?=## )", bank)
     kept = [part for part in sections if part.strip() and (
             _plain(part.splitlines()[0]) in ALWAYS or any(story in _plain(part) for story in stories)
-            or any(_holds(_quotable(part), q) for q in quotes))]
+            or any(_holds(_quotable(part), q, least) for q in quotes))]
     facts = {line for p in plans if (line := named_fact(p.company_fact, company))}
     lines, source, taken = [], "", []
     for line in company.splitlines():
@@ -823,10 +862,10 @@ def picked(plans: Sequence[Plan], bank: str, company: str) -> tuple[str | None, 
             lines += [source, *taken, line] if taken else []
             source = ""
         elif not line.startswith("<") and (line.startswith("- ") and line[2:] in facts
-                                           or any(_holds(_quotable(line), q) for q in quotes)):
+                                           or any(_holds(_quotable(line), q, least) for q in quotes)):
             (taken if source else lines).append(line)
     held = _quotable("\n".join(lines))
-    loose = [f"- {q}" for q in dict.fromkeys(quotes) if _holds(_quotable(company), q) and not _holds(held, q)]
+    loose = [f"- {q}" for q in dict.fromkeys(quotes) if _holds(_quotable(company), q, least) and not _holds(held, q, least)]
     shown = "<company>\n" + "\n".join([*lines, *loose]) + "\n</company>" if lines or loose else ""
     return "".join(kept), shown
 

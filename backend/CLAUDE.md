@@ -620,6 +620,22 @@ Find files with a directory listing; these are the rules for where code goes.
   KAN-774; Apply's `ask_model.VERSIONS` names each kind it
   reads at a version past 1). A new kind
   joins its module's `KINDS` and a sample in `tests/test_apply_prompts.py`.
+  **KAN-1088 local planning comparison.** The default remains `essays.plan`
+  v1. In v3 the evidence answers the question's own requests, not its type's
+  slots, and the answer's shape is one `$defs` entry, since Groq counts the
+  schema as input. `essays.write` 3 goes with it: a plan's `no_evidence` names
+  the parts no line backs. A v3 answer's parts take no `maxItems`: Gemini
+  refuses the format with it, and a form too large for Groq then has no model
+  left (2026-12-28).
+  `story_ranking.shortlist` cuts a bank of more than 8,000
+  characters to whole stories (never lines), by the words they share with
+  each question, and only when every question shares one. A redo, and a
+  posting that lists the prompts itself, get the whole bank, since the
+  ranking reads only the questions. Education, Skills
+  and the student's own writing always stay, and so do the line IDs. No hint
+  points the model at a line: matched by words, hints led it to weaker
+  stories (`apply-agent/docs/prompts-and-gates.md`, "Local planner
+  comparison").
   **A kind's build puts what is the same for many calls first** (its
   instructions, then the student's sources, then the form's data), so the
   providers' prompt cache matches more of it: half price on Groq, and not

@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from apply import stuck, trace, usage
+from apply import plan_sources, stuck, trace, usage
 from apply.adapters import (
     NEEDS_WORKIT,
     AIModelError,
@@ -59,7 +59,9 @@ if TYPE_CHECKING:
 # The version of each WorkIt kind this app reads, where it is not 1 (backend/app/apply_prompts/).
 # essays.write 2: a question only the applicant can answer is flagged needs_applicant.
 # presubmit.review 2: the review asks for no fixes, since the app fills none (KAN-774).
-VERSIONS = {"essays.write": 2, "presubmit.review": 2}
+# essays.write 3: a plan names its parts no line backs, which only essays.plan 3 finds (KAN-1088).
+VERSIONS = {"essays.plan": plan_sources.VERSION, "essays.write": 3 if plan_sources.VERSION == 3 else 2,
+            "presubmit.review": 2}
 
 
 @dataclass(frozen=True)

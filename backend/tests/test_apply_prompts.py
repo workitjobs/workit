@@ -11,7 +11,7 @@ import json
 import pytest
 from jsonschema import Draft202012Validator
 
-from app.apply_prompts import KINDS, essays, presubmit, said, writing
+from app.apply_prompts import KINDS, essays, presubmit, said, story_ranking, writing
 from app.apply_prompts.guides import load
 from app.apply_prompts.kind import NAME
 
@@ -25,6 +25,7 @@ PLANNED = {"type": "why-company", "parts": ["why"], "story": "HackSBU", "slots":
 
 # One sample of each kind's data: a new kind adds its own.
 SAMPLES = {
+    ("essays.plan", 3): {"sources": SOURCES, "posting": "<posting>Acme</posting>", "questions": {"q1": WHY, "q2": LETTER}},
     ("essays.plan", 1): {"sources": SOURCES, "posting": "<posting>Acme</posting>", "questions": {"q1": WHY, "q2": LETTER}},
     ("essays.write", 1): {"sources": SOURCES, "posting": "<posting>Acme</posting>", "questions": {"q1": WHY, "q2": LETTER},
                           "plans": {"q1": PLANNED, "q2": PLANNED | {"type": "cover-letter"}},
@@ -57,7 +58,7 @@ SAMPLES = {
 
 
 # Version 2 takes version 1's data; only its answer's flag is named again.
-SAMPLES["essays.write", 2] = SAMPLES["essays.write", 1]
+SAMPLES["essays.write", 2] = SAMPLES["essays.write", 3] = SAMPLES["essays.write", 1]
 SAMPLES["presubmit.review", 2] = SAMPLES["presubmit.review", 1]  # version 2 asks for no fixes
 
 
@@ -69,6 +70,135 @@ def _built(key):
 
 def test_every_kind_has_a_sample():
     assert set(SAMPLES) == set(KINDS)
+
+
+def test_question_planner_keeps_unfamiliar_requests_and_is_independent_of_the_guide():
+    extra = "Where did the unused materials go?"
+    q = {"label": "Describe a time you changed a recipe.", "kind": "textarea",
+         "description": "Details " * 55 + extra, "type": "failure"}
+    data = essays.PlanData.model_validate({**SAMPLES["essays.plan", 3], "questions": {"q1": q}})
+    plan = essays.plan_questions(data)
+    assert extra in plan.prompt
+    q["type"] = "general"
+    other = essays.PlanData.model_validate({**SAMPLES["essays.plan", 3], "questions": {"q1": q}})
+    assert plan == essays.plan_questions(other)
+    Draft202012Validator(plan.schema).validate({"plan": {"q1": {"story": "", "parts": [
+        {"request": extra, "source_ids": [], "employer": False, "ask": extra}]}}})
+
+
+def test_the_question_planner_defines_its_answer_once_and_still_checks_every_question():
+    # Groq counts the schema as input: a copy for each question cost about 110 tokens.
+    built = _built(("essays.plan", 3))
+    assert json.dumps(built.schema).count("source_ids") == 2  # its property and its place in required
+    check = Draft202012Validator(built.schema)
+    part = {"request": "why", "source_ids": [], "employer": False, "ask": ""}
+    answer = {"story": "", "parts": [part], "company_fact": ""}
+    answer = {k: v for k, v in answer.items() if k in built.schema["$defs"]["answer"]["properties"]}
+    assert check.is_valid({"plan": {"q1": answer, "q2": answer}})
+    assert not check.is_valid({"plan": {"q1": answer, "q2": {"story": ""}}})
+    assert not check.is_valid({"plan": {"q1": answer}})
+    del part["source_ids"]  # without it no line backs the request
+    assert not check.is_valid({"plan": {"q1": answer, "q2": answer}})
+
+
+def test_the_question_planner_sets_no_upper_limit_on_an_answers_parts():
+    # With one, Gemini refused the whole format ("too many states for serving"), and a form too large for Groq failed.
+    assert "maxItems" not in json.dumps(_built(("essays.plan", 3)).schema)
+
+
+def _bank(*stories: tuple[str, str]) -> str:
+    """A bank of two-line stories, large enough to be cut."""
+    filler = "- Kept careful records of every session and shared them with the group afterwards." + " Then again." * 150
+    rows = [row for title, line in stories for row in (f"## {title}", f"- {line}", filler)]
+    return "<story_bank>\n" + "".join(f"[{i}] {row}\n" for i, row in enumerate(rows, 1)) + "</story_bank>"
+
+
+STORIES = _bank(("Concerts", "Catalogued sound effects."), ("Chat platform", "Ran load tests on servers."),
+                ("Radio", "Edited interviews."), ("Garden", "Installed irrigation for the plots."),
+                ("Kim's own answers, word for word", "Why us: the river."), ("Skills", "Spanish"))
+
+
+def test_a_large_bank_is_cut_to_whole_stories_and_no_other_line_can_be_cited():
+    data = essays.PlanData.model_validate({
+        "sources": STORIES + "\n[90] Prior answer", "posting": "[91] Keep our plots green",
+        "form_answers": {"Area": "studio"}, "questions": {"q1": {**WHY, "label": "What irrigation did you install?"}}})
+    built = essays.plan_questions(data)
+    # The garden's second line shares no word with the question, and stays with its story.
+    for line in ("[10] ## Garden", "[12] - Kept", "own answers", "Spanish", "[90] ", "[91] ", "[f1] "):
+        assert line in built.prompt
+    assert "Radio" not in built.prompt
+    ids = Draft202012Validator(built.schema["$defs"]["answer"]["properties"]["parts"]["items"]["properties"]["source_ids"])
+    assert ids.is_valid(["11", "90", "91", "f1"]) and not ids.is_valid(["8"])
+    # An ID list that costs more than the cut saves: the whole bank instead.
+    long = data.model_copy(update={"posting": "".join(f"[{i}] Details\n" for i in range(100, 900))})
+    assert STORIES in essays.plan_questions(long).prompt
+
+
+@pytest.mark.parametrize("question", ["Tell us about your proudest accomplishment", "What is one project you're really proud of?",
+                                      "Which forklift licence do you hold?"])
+def test_the_whole_bank_is_sent_when_a_question_names_nothing_a_story_tells(question):
+    assert story_ranking.shortlist(STORIES, ["What irrigation did you install?"]) != STORIES
+    assert story_ranking.shortlist(STORIES, ["What irrigation did you install?", question]) == STORIES
+
+
+@pytest.mark.parametrize("limit", ["Limit 200 characters.", "Maximum 150 words", "(200-character limit)", "Max. 200",
+                                   "In two lines."])
+def test_a_forms_length_limit_is_no_topic(limit):
+    # "limit" matched a story about rate limits, and the cut dropped the story the question was for.
+    bank = _bank(("Chat platform", "Added a rate limit of 200 characters to lines, maximum 150."), ("Concerts", "My hardest work."),
+                 ("Radio", "Edited interviews."), ("Garden", "Installed irrigation."), ("Shop", "Sold shirts."))
+    built = lambda description: essays.plan_questions(essays.PlanData.model_validate({
+        "sources": bank, "posting": "", "questions": {"q1": {**WHY, "label": "What is your proudest project?",
+                                                             "description": description}}}))
+    assert len(bank) > story_ranking.LARGE_BANK and bank in built(limit).prompt
+    assert bank not in built("Was it about interviews?").prompt  # a topic still cuts it
+
+
+@pytest.mark.parametrize("more", [
+    {"redo": {"q1": {"earlier_answer": "I dug.", "added_context": "Lead with the Radio interviews story instead."}}},
+    {"posting": "<asked_in_description>\nTell us about interviews you edited.\n</asked_in_description>"}])
+def test_the_whole_bank_is_sent_when_more_than_the_questions_says_what_to_tell(more):
+    # The ranking reads only the questions, and cut the Radio story the student or the posting asked for.
+    data = {"sources": STORIES, "posting": "", "questions": {"q1": {**WHY, "label": "What irrigation did you install?"}}}
+    assert "Radio" not in essays.plan_questions(essays.PlanData.model_validate(data)).prompt
+    assert STORIES in essays.plan_questions(essays.PlanData.model_validate(data | more)).prompt
+
+
+@pytest.mark.parametrize("version", [1, 3])
+def test_a_plan_takes_the_stories_led_before_by_a_type_with_a_hyphen(version):
+    # Refused, the next form with a why-company question got a 422 once the student had sent such an answer.
+    kind = KINDS["essays.plan", version]
+    data = kind.data.model_validate(SAMPLES["essays.plan", version] | {"led_before": {"why-company": ["HackSBU"]}})
+    assert '"why-company": [' in kind.build(data).prompt
+
+
+def test_the_writer_gets_the_parts_no_line_backs_and_only_version_3_takes_them():
+    sample = SAMPLES["essays.write", 3]
+    gap = sample | {"plans": sample["plans"] | {"q1": PLANNED | {"no_evidence": ["water saved"]}}}
+    kind = KINDS["essays.write", 3]
+    told = kind.build(kind.data.model_validate(gap))
+    assert told.prompt.count('"no_evidence"') == 1 and '"water saved"' in told.prompt  # the other plan has no gap
+    # With no gap, and for an older app, the request stays version 2's.
+    assert _built(("essays.write", 3)) == _built(("essays.write", 2)) and told.system != _built(("essays.write", 2)).system
+    with pytest.raises(ValueError, match="no_evidence"):
+        KINDS["essays.write", 2].data.model_validate(gap)
+
+
+def test_a_bank_that_is_not_large_is_sent_whole():
+    small = STORIES.replace(" Then again.", "")
+    assert len(small) < story_ranking.LARGE_BANK and story_ranking.shortlist(small, ["irrigation"]) == small
+
+
+def test_question_planner_preserves_company_and_form_context():
+    data = essays.PlanData.model_validate({
+        **SAMPLES["essays.plan", 3],
+        "sources": SOURCES + "\n<company>\n[8] - **Market** makes signs.\n</company>",
+        "story_map": "e1", "form_answers": {"Which area?": "printmaking"},
+    })
+    built = essays.plan_questions(data)
+    assert '[f1] "Which area?": "printmaking"' in built.prompt
+    plan = built.schema["$defs"]["answer"]
+    assert set(plan["required"]) == {"story", "parts", "company_fact", "link_kind"}
 
 
 @pytest.mark.parametrize("key", sorted(KINDS))
@@ -160,7 +290,8 @@ def test_write_data_that_doesnt_hold_together_is_refused(change):
 def test_only_the_calls_apply_says_as_the_applicant_get_the_pronouns_note():
     # Apply's as_applicant wraps essays.py's calls, the recording brief and the Pre-submit review (worker.py), no others.
     assert {key for key, kind in KINDS.items() if kind.applicant} == {
-        ("essays.plan", 1), ("essays.write", 1), ("essays.write", 2), ("writing.check", 1), ("writing.edit", 1),
+        ("essays.plan", 1), ("essays.plan", 3),
+        ("essays.write", 1), ("essays.write", 2), ("essays.write", 3), ("writing.check", 1), ("writing.edit", 1),
         ("probe.typical", 1), ("recording.brief", 1), ("presubmit.review", 1), ("presubmit.review", 2),
         ("presubmit.fix", 1)}
     assert "pronouns" not in _built(("claude_fill.sent", 1)).system

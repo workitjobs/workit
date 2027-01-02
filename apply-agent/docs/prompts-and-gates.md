@@ -142,3 +142,67 @@ rehearsal's Record keeps them in `usage.json`, its summary line names the
 four biggest stages after its tokens ("351,014 tokens (research 290k, edit
 61k ×2)"), and each call's Trace line carries its own row. Measure a change
 to a prompt, a cap or a model by these rows, before and after.
+
+## Local planner comparison (KAN-1088)
+
+The default is `essays.plan` v1. Set `APPLY_PLAN_VERSION=3` before starting
+Apply, with a WorkIt API that has v3, to plan from the question's own
+requests. Unset it to return to v1. Both ask and prompt routes use the same
+kind registry. No stored bank format changes. Version 2 was a trial and
+never merged.
+
+Apply numbers the evidence for one request, and the planner cites line
+numbers. The app restores the original lines before the existing quote,
+missing-fact and company checks. The Markdown document title gets no number.
+A valid ID proves text origin only. Review the meaning and the final essay,
+including whether a writer inferred a habit or overstated a result.
+
+V3 asks for the requests in the actual question and its full description.
+The returned parts supply the plan's evidence requirements. Apply takes the
+type from classification and leaves the writer's angle empty. The type still
+guides the writer and existing policy checks. An uncited story is dropped.
+The app keeps the parts no line backs in `Plan.missing`, separately from
+`Plan.asks`, which controls whether to wait for the applicant. A partly
+supported essay can still proceed under the existing closest-facts rule:
+its writer gets those parts as `no_evidence` (`essays.write` 3, asked for
+only with `essays.plan` 3) and is told to suggest no answer to them. An
+opinion question sends none, since its answer is a pick among the closest
+facts. Whether this lowers invented facts is not measured.
+Whose line an ID is comes from the numbering, never from the model: its
+`employer` flag only lets an employer's line count. The answer's shape is
+defined once for the form, since Groq counts the schema as input. Its list
+of parts has no `maxItems`: with it, Gemini refused the whole format ("too
+many states for serving"), so a form too large for Groq had no model left
+and failed (December 28). Apply keeps the first 20 parts itself.
+
+Nothing points the model at a line. Hints matched by shared words were
+tried and dropped: most questions name no topic, so they matched on "one"
+or "two", and a blind comparison preferred the plans without them 19 to 4.
+
+A bank of more than 8,000 characters is cut on WorkIt to the stories
+nearest the questions (`story_ranking.shortlist`), only when every
+question shares a word with a story. It keeps whole stories, about 70% of
+their text, and the original IDs, and the schema takes only the lines
+shown. That saves 12% of the request's input, and the blind comparison
+found those plans as good as the whole bank's. The ranking reads only the
+questions, so the whole bank goes when a student asks for an answer again
+(`redo`) or the posting lists the prompts (`<asked_in_description>`). A
+form's length limit and other instruction words are no topic: "Limit 200
+characters" once matched a story about rate limits and cut the best one.
+
+When the plan names a brief fact in `company_fact` but cites no line for
+its one employer request, Apply backs that request with the fact's line
+(`_fact_quoted`), as in v1. With two such requests it asks, since which
+one the fact answers would be a guess.
+
+Whether a line supports the request (managed or took part, certified or
+trained) is the planner's judgment, by its instructions, and a cited line
+can still fall short of its claim. Two checks were tried and dropped:
+
+- **Word patterns** overruled more right citations than wrong ones.
+- **A mark on each part**, whether its lines say what the request asks
+  (`stated`), cost more than it caught (December 28, local Qwen). As a
+  warning to the writer, it cut the misleading lines used with no warning
+  from 8 to 3 of 27. But on 24 real questions the plans cited 42 lines, not
+  63, 6 questions waited for the applicant, not 3, and the blind lead over
+  v1 fell from 10 to 3 to 8 to 7. As a stop, 9 of the 24 would wait.
