@@ -161,9 +161,13 @@ V3 asks for the requests in the actual question and its full description.
 The returned parts supply the plan's evidence requirements. Apply takes the
 type from classification and leaves the writer's angle empty. The type still
 guides the writer and existing policy checks. An uncited story is dropped.
-The app keeps unresolved requests in `Plan.missing` separately from
+The app keeps the parts no line backs in `Plan.missing`, separately from
 `Plan.asks`, which controls whether to wait for the applicant. A partly
-supported essay can still proceed under the existing closest-facts rule.
+supported essay can still proceed under the existing closest-facts rule:
+its writer gets those parts as `no_evidence` (`essays.write` 3, asked for
+only with `essays.plan` 3) and is told to suggest no answer to them. An
+opinion question sends none, since its answer is a pick among the closest
+facts. Whether this lowers invented facts is not measured.
 Whose line an ID is comes from the numbering, never from the model: its
 `employer` flag only lets an employer's line count. The answer's shape is
 defined once for the form, since Groq counts the schema as input. Its list

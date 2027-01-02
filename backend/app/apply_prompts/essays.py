@@ -97,6 +97,12 @@ class Planned(BaseModel):
     _type = field_validator("type")(classmethod(lambda cls, kind: _known(kind)))
 
 
+class GapPlanned(Planned):
+    """A version 3 plan: it also names the parts of its question no line backs."""
+
+    no_evidence: list[Line] = Field(default_factory=list, max_length=MAX_KEYS)
+
+
 class Redo(BaseModel):
     """An earlier answer and the context the student typed when they asked for it again."""
 
@@ -151,6 +157,10 @@ class WriteData(Data):
         if set(self.questions) & set(self.short_questions):
             raise ValueError("an essay and a one-off question share a key")
         return self
+
+
+class GapWriteData(WriteData):
+    plans: dict[Key, GapPlanned] = Field(default_factory=dict, max_length=MAX_KEYS)
 
 
 SYSTEM = """You write a student's answers to the essay questions on one internship application, in their own voice.
@@ -212,6 +222,8 @@ TYPES_HEAD = "Question types, each with its company link and its slots"
 CLOSEST = """A question marked "closest facts" is answered from the closest true facts the sources hold: never ask @NAME@ for it and never set needs_applicant for it. One that asks their opinion, preference or personality (a favorite tool, design or project, how they like to work) gets their pick among the things they did, built, designed or used, and why it fits. Any other is written from its plan's slots, about the story they tell: where the question asks for a detail no slot holds (a bug, a choice, a lesson, an age), give the nearest thing the sources state about that story in its place, and leave the rest out. Never state a fact, preference, habit or experience no source backs, and say when something happened only as the sources do ("in high school"), never with an age or a year they don't give."""
 
 CLOSEST_PLAN = """For a question marked "closest facts", never give a slot an ask: quote the closest lines the sources hold for each slot, and leave out a slot no line comes near."""
+
+NO_EVIDENCE = """An entry's no_evidence in <plan> lists the parts of its question that no source answers. Never state, estimate or suggest an answer to one, and never take one from <posting>. Answer the other parts in full from the slots, and never say that anything is missing."""
 
 LEAN_PLAN = """Only the types these questions were matched to are listed: keep each question's type."""
 
@@ -474,6 +486,10 @@ def plan(data: PlanData) -> Built:
     return Built(system, prompt, schema)
 
 
+def _planned(p: Planned) -> dict:
+    return {name: value for name, value in p.model_dump().items() if name != "no_evidence" or value}
+
+
 def write(data: WriteData) -> Built:
     keys, short = data.questions, data.short_questions
     types = {key: q.type for key, q in keys.items()}
@@ -493,7 +509,7 @@ def write(data: WriteData) -> Built:
         keys and f"<style_card>\n{data.style_card}\n</style_card>",
         keys and data.form_answers and f"<form_answers>\n{json.dumps(data.form_answers, indent=1)}\n</form_answers>",
         keys and f"<questions>\n{json.dumps(asked, indent=1)}\n</questions>",
-        keys and f"<plan>\n{json.dumps({key: data.plans[key].model_dump() for key in keys}, indent=1)}\n</plan>",
+        keys and f"<plan>\n{json.dumps({key: _planned(data.plans[key]) for key in keys}, indent=1)}\n</plan>",
         short and f"<short_questions>\n{json.dumps({key: _short(q, q.about) for key, q in short.items()}, indent=1)}\n</short_questions>",
         data.redraft and f"<redraft>\n{json.dumps(redraft, indent=1)}\n</redraft>",
         _redo_block(data.redo, {**keys, **short}),
@@ -504,6 +520,14 @@ def write(data: WriteData) -> Built:
                                        short and DRAFTS, data.redraft and REDRAFT, data.redo and REDO,
                                        any(q.closest_facts for q in (*keys.values(), *short.values())) and CLOSEST]))
     return Built(system, prompt, schema)
+
+
+def write_gaps(data: GapWriteData) -> Built:
+    """Version 3: the writer is told which parts of a question-driven plan no line backs."""
+    built = write(data)
+    if not any(p.no_evidence for p in data.plans.values()):
+        return built
+    return Built(f"{built.system}\n\n{NO_EVIDENCE}", built.prompt, built.schema)
 
 
 def write_v1(data: WriteData) -> Built:
@@ -523,4 +547,6 @@ KINDS = (
     Kind("essays.write", 1, WriteData, "large", write_v1),
     # 2 (2026-11-20): the flag is needs_applicant, since WorkIt Auto Apply is no one person's.
     Kind("essays.write", 2, WriteData, "large", write),
+    # 3: each plan can name its parts no line backs. Apply asks for it only with essays.plan 3 (KAN-1088).
+    Kind("essays.write", 3, GapWriteData, "large", write_gaps),
 )

@@ -58,7 +58,7 @@ SAMPLES = {
 
 
 # Version 2 takes version 1's data; only its answer's flag is named again.
-SAMPLES["essays.write", 2] = SAMPLES["essays.write", 1]
+SAMPLES["essays.write", 2] = SAMPLES["essays.write", 3] = SAMPLES["essays.write", 1]
 SAMPLES["presubmit.review", 2] = SAMPLES["presubmit.review", 1]  # version 2 asks for no fixes
 
 
@@ -172,6 +172,18 @@ def test_a_plan_takes_the_stories_led_before_by_a_type_with_a_hyphen(version):
     assert '"why-company": [' in kind.build(data).prompt
 
 
+def test_the_writer_gets_the_parts_no_line_backs_and_only_version_3_takes_them():
+    sample = SAMPLES["essays.write", 3]
+    gap = sample | {"plans": sample["plans"] | {"q1": PLANNED | {"no_evidence": ["water saved"]}}}
+    kind = KINDS["essays.write", 3]
+    told = kind.build(kind.data.model_validate(gap))
+    assert told.prompt.count('"no_evidence"') == 1 and '"water saved"' in told.prompt  # the other plan has no gap
+    # With no gap, and for an older app, the request stays version 2's.
+    assert _built(("essays.write", 3)) == _built(("essays.write", 2)) and told.system != _built(("essays.write", 2)).system
+    with pytest.raises(ValueError, match="no_evidence"):
+        KINDS["essays.write", 2].data.model_validate(gap)
+
+
 def test_a_bank_that_is_not_large_is_sent_whole():
     small = STORIES.replace(" Then again.", "")
     assert len(small) < story_ranking.LARGE_BANK and story_ranking.shortlist(small, ["irrigation"]) == small
@@ -279,7 +291,7 @@ def test_only_the_calls_apply_says_as_the_applicant_get_the_pronouns_note():
     # Apply's as_applicant wraps essays.py's calls, the recording brief and the Pre-submit review (worker.py), no others.
     assert {key for key, kind in KINDS.items() if kind.applicant} == {
         ("essays.plan", 1), ("essays.plan", 3),
-        ("essays.write", 1), ("essays.write", 2), ("writing.check", 1), ("writing.edit", 1),
+        ("essays.write", 1), ("essays.write", 2), ("essays.write", 3), ("writing.check", 1), ("writing.edit", 1),
         ("probe.typical", 1), ("recording.brief", 1), ("presubmit.review", 1), ("presubmit.review", 2),
         ("presubmit.fix", 1)}
     assert "pronouns" not in _built(("claude_fill.sent", 1)).system

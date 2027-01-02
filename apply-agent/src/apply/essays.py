@@ -113,7 +113,7 @@ class Plan:
     asks: tuple[str, ...] = ()  # for each required slot no line backs, the question for Lisul (ASK opens each)
     closest: bool = False  # written from the closest facts its backed slots hold, its unbacked ones never asked
     question_driven: bool = False
-    missing: tuple[str, ...] = ()  # v3 evidence gaps, even when the existing partial-story policy allows writing
+    missing: tuple[str, ...] = ()  # v3: the parts no line backs, which the writer of a partly backed essay is told
 
     @property
     def least(self) -> int:
@@ -123,7 +123,8 @@ class Plan:
     def shown(self) -> dict:
         return {"type": self.type, "parts": list(self.parts), "story": self.story,
                 "company_fact": self.company_fact, "angle": self.angle,
-                "slots": {b.slot: list(b.quotes) for b in self.slots}}
+                "slots": {b.slot: list(b.quotes) for b in self.slots},
+                **({"no_evidence": list(self.missing)} if self.missing else {})}
 
 
 @dataclass(frozen=True)
@@ -529,8 +530,10 @@ def _backed(p: Plan, held: str, profile: ApplicantProfile | None = None, employe
     # Veeva's "jobs or projects you had as a younger person" waited on FIRST swerve facts the bank roughly covers).
     # Only an essay no line backs at all asks him: there is nothing to write it from.
     close = bool(asks) and (nearest or bool(slots))
+    # A `nearest` question's answer is their pick among the closest facts, so its gaps are no reason to hold back.
+    gaps = tuple(plan_sources.request_of(name) for name in asked if name not in found)
     return replace(p, slots=slots, asks=() if close or nearest else asks, closest=close,
-                   missing=asks if p.question_driven else ())
+                   missing=gaps if p.question_driven and not nearest else ())
 
 
 def _backers(given: "Backed | None", text: str, least: int = QUOTED) -> tuple[str, ...]:

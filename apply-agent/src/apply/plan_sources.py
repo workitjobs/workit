@@ -22,6 +22,11 @@ def is_employers(slot: str) -> bool:
     return re.match(r"\d+\. Employer: ", slot) is not None
 
 
+def request_of(slot: str) -> str:
+    """The question's own request that a slot `Evidence.requests` named is for."""
+    return re.sub(r"^\d+\. (?:Applicant|Employer): ", "", slot)
+
+
 @dataclass
 class Evidence:
     lines: dict[str, str] = field(default_factory=dict)

@@ -1452,7 +1452,7 @@ def test_dynamic_plan_keeps_requested_gap_without_inheriting_unasked_guide_slots
     plan = essays.plan(SimpleNamespace(ask_kind=ask_kind), posting, [q], ApplicantProfile({}, home.HOME))[q]
     assert plan.parts == ("irrigation change", "water saved")
     assert plan.story == fact and plan.slots[0].quotes == (fact,)
-    assert plan.missing == ("Essay fact: How much water did you save?",)
+    assert plan.missing == ("water saved",) and plan.shown()["no_evidence"] == ["water saved"]
     assert plan.closest and not plan.asks
     assert not plan.shown()["angle"] and "water saved" in plan.shown()["parts"]
 
@@ -1484,10 +1484,18 @@ def test_a_company_fact_the_plan_names_backs_its_one_bare_employer_request():
         return essays._backed(essays._fact_quoted({"q1": plan}, company, company)["q1"], company)
     filled = backed(why)
     assert filled.slots == (essays.Backed(why.slot, (line,)),) and not filled.asks
+    assert "no_evidence" not in filled.shown()  # essays.write 2 refuses a field it doesn't know
     # Whose request it answers would be a guess, or the type never ties a company fact: asked as before.
     assert len(backed(why, product).asks) == 2
     assert backed(why, kind="failure").asks and backed(replace(why, slot="1. Applicant: your goal")).asks
     assert backed(why, replace(product, quotes=("- " + line,))).missing
+
+
+def test_an_opinion_questions_gap_is_never_sent_to_the_writer():
+    # Its answer is their pick among the closest facts: told not to suggest one, the writer would leave it blank.
+    slot = essays._Given("1. Applicant: favorite tool", (), "Which tool?")
+    plan = essays.Plan("preference", ("favorite tool",), slots=(slot,), question_driven=True)
+    assert not essays._backed(plan, "", nearest=True).missing and essays._backed(plan, "").missing == ("favorite tool",)
 
 
 def test_an_applicants_line_counts_when_the_model_calls_the_request_the_employers():
@@ -1527,7 +1535,7 @@ def test_request_evidence_rejects_document_titles_and_cross_source_citations():
     question = Question("license", "Which license do you hold?", "textarea", True)
     raw = replace(essays._plan(unsupported, "general", question), question_driven=True)
     checked = essays._backed(raw, "I attended a training seminar.")
-    assert checked.asks == checked.missing == ("Essay fact: Which license do you hold?",)
+    assert checked.asks == ("Essay fact: Which license do you hold?",) and checked.missing == ("license",)
     assert not checked.closest
 
 
