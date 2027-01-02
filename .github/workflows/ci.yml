@@ -26,7 +26,7 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -52,7 +52,7 @@ jobs:
       run:
         working-directory: autofiller_extension
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         if: needs.setup.outputs.engine == 'true'
         with:
           submodules: true
@@ -70,7 +70,7 @@ jobs:
           git -C autofiller_extension/fill-engine fetch --depth 1 origin "$PINNED"
           git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
           echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         if: needs.setup.outputs.engine != 'true'
       - uses: actions/setup-node@v7
         with:
@@ -146,7 +146,7 @@ jobs:
             printf '## SKIPPED: %s\n\nFILL_ENGINE_TOKEN is not set, so this did not run. Nothing was tested.\n' "$SKIPPED" >> "$GITHUB_STEP_SUMMARY"
           fi
       # A PR's files come from the API; any other event diffs the checkout.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       # What a Mac asks and shows before it goes online (KAN-1150). A second, so it needs no filter.
       - run: node --test .github/scripts/mac-queue.test.mjs .github/scripts/actions-usage.test.mjs
       - uses: dorny/paths-filter@v4
@@ -270,7 +270,7 @@ jobs:
         shell: bash  # Windows' default is PowerShell, which can't read the lists' "\" line ends
         working-directory: apply-agent
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         timeout-minutes: 3
         with:
           submodules: true
@@ -438,7 +438,7 @@ jobs:
       run:
         working-directory: apply-agent
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         timeout-minutes: 3
         with:
           submodules: true
@@ -463,7 +463,7 @@ jobs:
       run:
         working-directory: apply-agent/window
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -495,7 +495,7 @@ jobs:
       run:
         working-directory: backend/cloudflare
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -537,7 +537,7 @@ jobs:
       # The Rules table's tests (tests/test_rules_watermark.py, KAN-756) read
       # the fill-engine submodule's table and run its round trip with Node;
       # without FILL_ENGINE_TOKEN they skip and the rest runs.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         if: needs.setup.outputs.engine == 'true'
         with:
           submodules: true
@@ -551,14 +551,14 @@ jobs:
           git -C autofiller_extension/fill-engine fetch --depth 1 origin "$PINNED"
           git -C autofiller_extension/fill-engine checkout --detach "$PINNED"
           echo "fill-engine pinned at: $(git -C autofiller_extension/fill-engine rev-parse HEAD)"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         if: needs.setup.outputs.engine != 'true'
       # Node 22 reads the engine's TypeScript fixtures as they are.
       - uses: actions/setup-node@v7
         if: needs.setup.outputs.engine == 'true'
         with:
           node-version-file: .nvmrc
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv sync --locked
         id: sync
       # Real Tectonic for the template text test (KAN-204), from the cache that tectonic-cache.yml saves on main; a miss
